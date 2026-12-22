@@ -27,6 +27,7 @@ import {
 } from "@src/databases/auth/revocation-epoch";
 import { hashCredentialSha256HexSync } from "@utils/security/credential-hash";
 import { Policy } from "@src/hooks/policy";
+import { logger } from "@utils/logger";
 
 const mocks = vi.hoisted(() => ({
   privateSettings: new Map<string, unknown>(),
@@ -534,7 +535,9 @@ describe("handleAuthentication — deep behavioral coverage", () => {
       expect(evCrash.locals.user).toBeNull();
       expect(evCrash.cookies.delete).not.toHaveBeenCalled();
 
-      // Valid DB session with has2fa=true, Date createdAt, adopted surface, and cacheService.set failure
+      // Valid DB session with a legacy has2fa flag (no persisted AMR), Date createdAt,
+      // adopted surface, and cacheService.set failure. Enrollment/legacy flags must
+      // never fabricate an interactive MFA claim.
       mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
         success: true,
         data: {
@@ -565,10 +568,32 @@ describe("handleAuthentication — deep behavioral coverage", () => {
         resolve: vi.fn().mockResolvedValue(new Response("ok")),
       });
       expect(ev2fa.locals.user?._id).toBe("u-2fa");
-      expect(ev2fa.locals.sessionAmr).toEqual(["pwd", "mfa"]);
-      expect(ev2fa.locals.mfaVerifiedAt).toBeTruthy();
+      expect(ev2fa.locals.sessionAmr).toEqual(["pwd"]);
+      expect(ev2fa.locals.mfaVerifiedAt).toBeUndefined();
       expect(ev2fa.locals.sessionRisk).toBe("allow");
       expect(ev2fa.locals.sessionBoundUserAgent).toBe("NewBrowser/2.0");
+
+      // Persisted AMR + mfaVerifiedAt from the session row are restored on reload.
+      mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
+        success: true,
+        data: {
+          user_id: "u-persisted-mfa",
+          expiresAt: FUTURE_ISO,
+          amr: ["pwd", "mfa"],
+          mfaVerifiedAt: "2026-12-01T10:00:00.000Z",
+        },
+      });
+      mocks.dbAuth.getUserById.mockResolvedValueOnce({
+        success: true,
+        data: { _id: "u-persisted-mfa", email: "mfa@b.de", role: "editor" },
+      });
+      const evPersisted = createAuthEvent("/dashboard", { sessionCookie: "sess-persisted-mfa" });
+      await handleAuthentication({
+        event: evPersisted,
+        resolve: vi.fn().mockResolvedValue(new Response("ok")),
+      });
+      expect(evPersisted.locals.sessionAmr).toEqual(["pwd", "mfa"]);
+      expect(evPersisted.locals.mfaVerifiedAt).toBe("2026-12-01T10:00:00.000Z");
     });
 
     it("adopts a new browser surface via adoptSessionSurface and suppresses step-up risk", async () => {
@@ -1159,6 +1184,7 @@ describe("handleAuthentication — deep behavioral coverage", () => {
       });
       await handleAuthentication({ event: postTurboEv, resolve });
       expect(postTurboEv.locals.user?._id).toBe("u-post-turbo");
+      expect(postTurboEv.locals.session_id).toBe("sess-post-turbo");
       expect((postTurboEv.locals as unknown as Record<string, unknown>).__turboAuth).toBe(true);
 
       // Upstream pre-validated system user & regular user
@@ -1266,6 +1292,311 @@ describe("handleAuthentication — deep behavioral coverage", () => {
       // User-wide invalidation drops remaining session
       invalidateUserSessionCaches("u-peek");
       expect(peeker("sess-peek-2", "t2")).toBeNull();
+    });
+  });
+
+  describe("Session validation, cache, idle, credential, risk, and tenant cases", () => {
+    it("passes through public routes and cookie-less requests without a user", async () => {
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+      for (const pathname of ["/login", "/api/system/health", "/dashboard"]) {
+        const event = createAuthEvent(pathname);
+        const response = await handleAuthentication({ event, resolve });
+        expect(response.status, pathname).toBe(200);
+        expect(event.locals.user, pathname).toBeNull();
+      }
+    });
+
+    it("uses joined validateSession and reloads persisted AMR without the two-step fallback", async () => {
+      const verifiedAt = "2026-12-01T10:00:00.000Z";
+      mocks.dbAuth.validateSession = vi.fn().mockResolvedValue({
+        success: true,
+        data: { _id: "u-joined", email: "joined@test.com", role: "admin", tenantId: "t1" },
+      });
+      mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
+        success: true,
+        data: {
+          user_id: "u-joined",
+          expiresAt: FUTURE_ISO,
+          amr: ["pwd", "mfa"],
+          mfaVerifiedAt: verifiedAt,
+        },
+      });
+      const event = createAuthEvent("/dashboard", { sessionCookie: "joined-session" });
+
+      await handleAuthentication({
+        event,
+        resolve: vi.fn().mockResolvedValue(new Response("ok")),
+      });
+
+      expect(mocks.dbAuth.validateSession).toHaveBeenCalledTimes(1);
+      expect(mocks.dbAuth.getSessionTokenData).toHaveBeenCalledWith("joined-session");
+      expect(mocks.dbAuth.getUserById).not.toHaveBeenCalled();
+      expect(event.locals.user?._id).toBe("u-joined");
+      expect(event.locals.sessionAmr).toEqual(["pwd", "mfa"]);
+      expect(event.locals.mfaVerifiedAt).toBe(verifiedAt);
+    });
+
+    it("keeps the cookie and skips two-step lookup when validateSession fails transiently", async () => {
+      mocks.dbAuth.validateSession = vi.fn().mockResolvedValue({ success: false });
+      const event = createAuthEvent("/dashboard", { sessionCookie: "transient-joined" });
+
+      await handleAuthentication({
+        event,
+        resolve: vi.fn().mockResolvedValue(new Response("ok")),
+      });
+
+      expect(mocks.dbAuth.getSessionTokenData).not.toHaveBeenCalled();
+      expect(mocks.dbAuth.getUserById).not.toHaveBeenCalled();
+      expect(event.cookies.delete).not.toHaveBeenCalled();
+      expect(event.locals.user).toBeNull();
+    });
+
+    it("coalesces concurrent cold session validations (single-flight)", async () => {
+      let releaseDb!: (value: unknown) => void;
+      const gate = new Promise((resolve) => {
+        releaseDb = resolve;
+      });
+      mocks.dbAuth.getSessionTokenData = vi.fn(() => gate);
+      mocks.dbAuth.getUserById.mockResolvedValueOnce({
+        success: true,
+        data: { _id: "u-cold", email: "cold@test.com", role: "editor" },
+      });
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+      const evA = createAuthEvent("/dashboard", { sessionCookie: "cold-session" });
+      const evB = createAuthEvent("/dashboard", { sessionCookie: "cold-session" });
+
+      const pA = handleAuthentication({ event: evA, resolve });
+      const pB = handleAuthentication({ event: evB, resolve });
+      await vi.waitFor(() => {
+        expect(mocks.dbAuth.getSessionTokenData).toHaveBeenCalledTimes(1);
+      });
+      releaseDb({ success: true, data: { user_id: "u-cold", expiresAt: FUTURE_ISO } });
+      await Promise.all([pA, pB]);
+
+      expect(mocks.dbAuth.getSessionTokenData).toHaveBeenCalledTimes(1);
+      expect(evA.locals.user?._id).toBe("u-cold");
+      expect(evB.locals.user?._id).toBe("u-cold");
+      expect(evB.cookies.delete).not.toHaveBeenCalled();
+    });
+
+    it("enforces and slides the warm LRU idle window from SESSION_IDLE_HOURS", async () => {
+      mocks.privateSettings.set("SESSION_IDLE_HOURS", 12);
+      mocks.dbAuth.getSessionTokenData.mockResolvedValue({
+        success: true,
+        data: { user_id: "u-idle", expiresAt: FUTURE_ISO },
+      });
+      mocks.dbAuth.getUserById.mockResolvedValue({
+        success: true,
+        data: { _id: "u-idle", email: "idle@test.com", role: "editor" },
+      });
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+
+      try {
+        const idle1 = createAuthEvent("/dashboard", { sessionCookie: "idle-session" });
+        await handleAuthentication({ event: idle1, resolve });
+        expect(idle1.locals.user?._id).toBe("u-idle");
+
+        vi.useFakeTimers();
+        vi.advanceTimersByTime(13 * 60 * 60 * 1000);
+        const idle2 = createAuthEvent("/dashboard", { sessionCookie: "idle-session" });
+        await handleAuthentication({ event: idle2, resolve });
+        expect(idle2.locals.user).toBeNull();
+        expect(idle2.cookies.delete).toHaveBeenCalled();
+
+        vi.useRealTimers();
+        clearAllSessionCaches();
+        clearTurboAuthCache();
+        const active1 = createAuthEvent("/dashboard", { sessionCookie: "active-session" });
+        await handleAuthentication({ event: active1, resolve });
+        expect(active1.locals.user?._id).toBe("u-idle");
+
+        vi.useFakeTimers();
+        vi.advanceTimersByTime(10 * 60 * 60 * 1000);
+        const active2 = createAuthEvent("/dashboard", { sessionCookie: "active-session" });
+        await handleAuthentication({ event: active2, resolve });
+        expect(active2.locals.user?._id).toBe("u-idle");
+        expect(active2.cookies.delete).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(10 * 60 * 60 * 1000);
+        const active3 = createAuthEvent("/dashboard", { sessionCookie: "active-session" });
+        await handleAuthentication({ event: active3, resolve });
+        expect(active3.locals.user?._id).toBe("u-idle");
+      } finally {
+        vi.useRealTimers();
+        mocks.privateSettings.delete("SESSION_IDLE_HOURS");
+        clearTurboAuthCache();
+      }
+    });
+
+    it("revokes blocked users on warm LRU and DB revalidation paths", async () => {
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+      primeSessionMemoryCache(
+        "warm-blocked-session",
+        { _id: "u-warm-blocked", email: "wb@test.com", role: "editor", blocked: true } as User,
+        null,
+      );
+      clearTurboAuthCache();
+      const warmEv = createAuthEvent("/dashboard", { sessionCookie: "warm-blocked-session" });
+      await handleAuthentication({ event: warmEv, resolve });
+      expect(warmEv.locals.user).toBeNull();
+      expect(warmEv.cookies.delete).toHaveBeenCalled();
+
+      clearAllSessionCaches();
+      clearTurboAuthCache();
+      mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
+        success: true,
+        data: { user_id: "u-db-blocked", expiresAt: FUTURE_ISO },
+      });
+      mocks.dbAuth.getUserById.mockResolvedValueOnce({
+        success: true,
+        data: { _id: "u-db-blocked", email: "db@test.com", role: "editor", blocked: true },
+      });
+      const coldEv = createAuthEvent("/dashboard", { sessionCookie: "db-blocked-session" });
+      await handleAuthentication({ event: coldEv, resolve });
+      expect(coldEv.locals.user).toBeNull();
+      expect(coldEv.cookies.delete).toHaveBeenCalled();
+    });
+
+    it("strips credential material from validated and warm-cached user snapshots", async () => {
+      const userData = {
+        _id: "u-cred",
+        email: "cred@test.com",
+        role: "admin",
+        tenantId: "t1",
+        password: "$argon2id$fake-hash",
+        totpSecret: "encrypted-envelope",
+        backupCodes: ["hashed-code-1"],
+        resetToken: "reset-secret",
+        googleRefreshToken: "refresh-secret",
+        twoFactorTrustedDevices: ["fp-1"],
+      };
+      mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
+        success: true,
+        data: { user_id: "u-cred", expiresAt: FUTURE_ISO },
+      });
+      mocks.dbAuth.getUserById.mockResolvedValueOnce({ success: true, data: userData });
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+
+      const first = createAuthEvent("/dashboard", { sessionCookie: "cred-session" });
+      await handleAuthentication({ event: first, resolve });
+      const u1 = first.locals.user as unknown as Record<string, unknown>;
+      expect(u1.email).toBe("cred@test.com");
+      expect(u1.role).toBe("admin");
+      for (const field of [
+        "password",
+        "totpSecret",
+        "backupCodes",
+        "resetToken",
+        "googleRefreshToken",
+        "twoFactorTrustedDevices",
+      ]) {
+        expect(u1[field], field).toBeUndefined();
+      }
+
+      clearTurboAuthCache();
+      const second = createAuthEvent("/dashboard", { sessionCookie: "cred-session" });
+      await handleAuthentication({ event: second, resolve });
+      expect(mocks.dbAuth.getUserById).toHaveBeenCalledTimes(1);
+      expect(mocks.dbAuth.getSessionTokenData).toHaveBeenCalledTimes(1);
+      const u2 = second.locals.user as unknown as Record<string, unknown>;
+      expect(u2.email).toBe("cred@test.com");
+      expect(u2.password).toBeUndefined();
+    });
+
+    it("steps up a changed user-agent session without signing out and stays allow when it matches", async () => {
+      const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+      try {
+        mocks.dbAuth.getSessionTokenData.mockResolvedValue({
+          success: true,
+          data: {
+            user_id: "u-risk",
+            expiresAt: FUTURE_ISO,
+            ipAddress: "127.0.0.1",
+            userAgent: "UA-Chrome/Stored",
+          },
+        });
+        mocks.dbAuth.getUserById.mockResolvedValue({
+          success: true,
+          data: { _id: "u-risk", email: "risk@test.com", role: "editor" },
+        });
+        const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+
+        const changed = createAuthEvent("/dashboard", {
+          sessionCookie: "drift-session",
+          headers: { "user-agent": "UA-Firefox/New" },
+        });
+        await handleAuthentication({ event: changed, resolve });
+        expect(changed.locals.user).not.toBeNull();
+        expect(changed.locals.sessionRisk).toBe("step-up");
+        expect(changed.cookies.delete).not.toHaveBeenCalled();
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("Session context change"));
+
+        clearAllSessionCaches();
+        clearTurboAuthCache();
+        warnSpy.mockClear();
+        const matching = createAuthEvent("/dashboard", {
+          sessionCookie: "match-session",
+          headers: { "user-agent": "UA-Chrome/Stored" },
+        });
+        await handleAuthentication({ event: matching, resolve });
+        expect(matching.locals.sessionRisk).toBe("allow");
+        expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining("Session context change"));
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("enforces tenant isolation for a pre-set request tenant and allows a global admin", async () => {
+      mocks.privateSettings.set("MULTI_TENANT", false);
+      resetMultiTenantCache();
+      mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
+        success: true,
+        data: { user_id: "u-tenant-a", expiresAt: FUTURE_ISO },
+      });
+      mocks.dbAuth.getUserById.mockResolvedValueOnce({
+        success: true,
+        data: {
+          _id: "u-tenant-a",
+          email: "ta@test.com",
+          role: "editor",
+          tenantId: "tenant-a",
+        },
+      });
+      const mismatch = createAuthEvent("/dashboard", {
+        sessionCookie: "tenant-mismatch-session",
+        localsExtra: { tenantId: "tenant-b" },
+      });
+      await expect(
+        handleAuthentication({ event: mismatch, resolve: vi.fn() }),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(mismatch.cookies.delete).toHaveBeenCalled();
+
+      clearAllSessionCaches();
+      clearTurboAuthCache();
+      mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
+        success: true,
+        data: { user_id: "u-global-admin", expiresAt: FUTURE_ISO },
+      });
+      mocks.dbAuth.getUserById.mockResolvedValueOnce({
+        success: true,
+        data: {
+          _id: "u-global-admin",
+          email: "ga@test.com",
+          role: "admin",
+          isAdmin: true,
+          tenantId: null,
+        },
+      });
+      const globalAdmin = createAuthEvent("/dashboard", {
+        sessionCookie: "global-admin-session",
+        localsExtra: { tenantId: "tenant-b" },
+      });
+      const res = await handleAuthentication({
+        event: globalAdmin,
+        resolve: vi.fn().mockResolvedValue(new Response("ok")),
+      });
+      expect(res.status).toBe(200);
+      expect(globalAdmin.locals.user?._id).toBe("u-global-admin");
     });
   });
 });

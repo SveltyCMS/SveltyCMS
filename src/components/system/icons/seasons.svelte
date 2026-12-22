@@ -342,14 +342,20 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 		{#if isMayDay}
 			<!-- May Day -->
 			<div class="absolute inset-x-0 -top-24 mx-auto w-fit -translate-y-1/2">
-				<iconify-icon icon="noto:tulip" width="60" class="absolute -inset-s-4 -top-11.25 rotate-12"
+				<iconify-icon
+					icon="noto:tulip"
+					width="60"
+					class="absolute -inset-s-4 -top-11.25 rotate-12"
 				></iconify-icon>
 				<iconify-icon
 					icon="fluent-emoji:tulip"
 					width="40"
 					class="absolute -top-3.5 inset-e-5 -rotate-12"
 				></iconify-icon>
-				<iconify-icon icon="noto:sunflower" width="50" class="absolute -top-4 inset-s-10 rotate-6"
+				<iconify-icon
+					icon="noto:sunflower"
+					width="50"
+					class="absolute -top-4 inset-s-10 rotate-6"
 				></iconify-icon>
 			</div>
 		{/if}
@@ -382,7 +388,10 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 					width="40"
 					class="absolute -inset-s-15 -top-5 text-error-600"
 				></iconify-icon>
-				<iconify-icon icon="noto:dragon-face" width="40" class="absolute -inset-e-15 -top-5"
+				<iconify-icon
+					icon="noto:dragon-face"
+					width="40"
+					class="absolute -inset-e-15 -top-5"
 				></iconify-icon>
 			</div>
 			<p
@@ -416,7 +425,10 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 		{#if isDragonBoatFestival}
 			<!-- Dragon Boat Festival -->
 			<div class="absolute inset-x-0 -top-12.5 mx-auto w-fit justify-center">
-				<iconify-icon icon="noto:dragon" width="100" class="absolute inset-s-0 -top-8.75 rotate-12"
+				<iconify-icon
+					icon="noto:dragon"
+					width="100"
+					class="absolute inset-s-0 -top-8.75 rotate-12"
 				></iconify-icon>
 			</div>
 		{/if}
@@ -424,9 +436,15 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 		{#if isMidAutumnFestival}
 			<!-- Mid-Autumn Festival -->
 			<div class="absolute inset-x-0 -top-12.5 mx-auto w-fit justify-center">
-				<iconify-icon icon="noto:full-moon" width="80" class="absolute -inset-s-25 -top-2.5"
+				<iconify-icon
+					icon="noto:full-moon"
+					width="80"
+					class="absolute -inset-s-25 -top-2.5"
 				></iconify-icon>
-				<iconify-icon icon="noto:moon-cake" width="60" class="absolute -inset-e-30 top-55"
+				<iconify-icon
+					icon="noto:moon-cake"
+					width="60"
+					class="absolute -inset-e-30 top-55"
 				></iconify-icon>
 			</div>
 		{/if}
@@ -436,7 +454,10 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 		{#if isDiwali}
 			<!-- Diwali -->
 			<div class="absolute inset-x-0 -top-12.5 mx-auto w-fit justify-center">
-				<iconify-icon icon="noto:diya-lamp" width="70" class="absolute inset-s-30 top-47.5"
+				<iconify-icon
+					icon="noto:diya-lamp"
+					width="70"
+					class="absolute inset-s-30 top-47.5"
 				></iconify-icon>
 				<iconify-icon
 					icon="noto:sparkles"
@@ -512,11 +533,20 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 		{#if isNavratri}
 			<!-- Navratri -->
 			<div class="absolute inset-x-0 -top-12.5 mx-auto w-fit justify-center">
-				<iconify-icon icon="noto:prayer-beads" width="40" class="absolute -inset-s-25 top-7.5"
+				<iconify-icon
+					icon="noto:prayer-beads"
+					width="40"
+					class="absolute -inset-s-25 top-7.5"
 				></iconify-icon>
-				<iconify-icon icon="token-branded:starl" width="40" class="absolute -inset-e-15 -top-5"
+				<iconify-icon
+					icon="token-branded:starl"
+					width="40"
+					class="absolute -inset-e-15 -top-5"
 				></iconify-icon>
-				<iconify-icon icon="token-branded:starl" width="60" class="absolute -inset-e-40 top-12.5"
+				<iconify-icon
+					icon="token-branded:starl"
+					width="60"
+					class="absolute -inset-e-40 top-12.5"
 				></iconify-icon>
 			</div>
 

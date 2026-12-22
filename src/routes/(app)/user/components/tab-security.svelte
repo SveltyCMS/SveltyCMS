@@ -652,7 +652,11 @@ Features:
 
 			<div class={rowClass} data-testid="security-passkey-section">
 				<div class="flex min-w-0 items-center gap-3">
-					<iconify-icon icon="mdi:fingerprint" class={securityRowIcon} width={20} aria-hidden="true"
+					<iconify-icon
+						icon="mdi:fingerprint"
+						class={securityRowIcon}
+						width={20}
+						aria-hidden="true"
 					></iconify-icon>
 					<div class="min-w-0">
 						<p class="flex items-center gap-1 text-sm font-medium text-(--admin-text-body)">
@@ -694,7 +698,11 @@ Features:
 			<div class="py-3" data-testid="active-sessions-section">
 				<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
 					<div class="flex min-w-0 items-center gap-2">
-						<iconify-icon icon="mdi:devices" class={securityRowIcon} width={20} aria-hidden="true"
+						<iconify-icon
+							icon="mdi:devices"
+							class={securityRowIcon}
+							width={20}
+							aria-hidden="true"
 						></iconify-icon>
 						<div class="flex items-center gap-1 text-sm font-medium text-(--admin-text-body)">
 							{adminarea_activesession()}
@@ -808,11 +816,13 @@ Features:
 											size="sm"
 											class="shrink-0 self-end text-xs sm:self-center"
 											onclick={() => handleRevokeGroup(group)}
-											aria-label={group.isCurrent && group.revokableIds.length > 0
-												? userpage_sign_out_device_others_aria()
-												: group.isCurrent
-													? userpage_end_session_aria()
-													: userpage_revoke_device_all_aria()}
+											aria-label={
+												group.isCurrent && group.revokableIds.length > 0
+													? userpage_sign_out_device_others_aria()
+													: group.isCurrent
+														? userpage_end_session_aria()
+														: userpage_revoke_device_all_aria()
+											}
 											data-testid="session-group-revoke-btn"
 										>
 											{#if group.isCurrent && group.revokableIds.length > 0}
@@ -844,7 +854,10 @@ Features:
 													<span
 														class="inline-flex items-center gap-1 font-bold text-primary-600 dark:text-primary-500"
 													>
-														<iconify-icon icon="mdi:check-circle" width={14} aria-hidden="true"
+														<iconify-icon
+															icon="mdi:check-circle"
+															width={14}
+															aria-hidden="true"
 														></iconify-icon>
 														{userpage_current_this_tab()}
 													</span>
@@ -876,7 +889,11 @@ Features:
 		<div class="space-y-1">
 			<div class={rowClass} data-testid="pref-passkey">
 				<div class="flex min-w-0 flex-1 items-center gap-3">
-					<iconify-icon icon="mdi:fingerprint" class={securityRowIcon} width={20} aria-hidden="true"
+					<iconify-icon
+						icon="mdi:fingerprint"
+						class={securityRowIcon}
+						width={20}
+						aria-hidden="true"
 					></iconify-icon>
 					<div class="min-w-0 flex-1">
 						<div
@@ -905,7 +922,11 @@ Features:
 
 			<div class={rowClass} data-testid="pref-magic-link">
 				<div class="flex min-w-0 flex-1 items-center gap-3">
-					<iconify-icon icon="mdi:magic-staff" class={securityRowIcon} width={20} aria-hidden="true"
+					<iconify-icon
+						icon="mdi:magic-staff"
+						class={securityRowIcon}
+						width={20}
+						aria-hidden="true"
 					></iconify-icon>
 					<div class="min-w-0 flex-1">
 						<div

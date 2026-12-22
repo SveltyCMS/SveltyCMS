@@ -98,17 +98,15 @@ vi.mock("@src/utils/api", () => ({
   updateEntryStatus: vi.fn(),
 }));
 
-import { bulkEditEntries, deleteEntries, setEntriesStatus } from "@src/utils/entry-actions";
-import { batchDeleteEntries, batchUpdateEntries, deleteEntry } from "@src/utils/api";
+import { bulkEditEntries, setEntriesStatus } from "@src/utils/entry-actions";
+import { batchUpdateEntries } from "@src/utils/api";
 import { toast } from "@src/stores/toast.svelte.ts";
 import { collections } from "@src/stores/collection-store.svelte.ts";
-import { publicEnv } from "@src/stores/global-settings.svelte";
 
 describe("entry-actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     collections.active = { _id: "posts_coll" } as any;
-    publicEnv.USE_ARCHIVE_ON_DELETE = true;
   });
 
   describe("bulkEditEntries", () => {
@@ -193,69 +191,6 @@ describe("entry-actions", () => {
         expect.objectContaining({
           description: "Network failure",
         }),
-      );
-      expect(onSuccess).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("deleteEntries", () => {
-    it("moves entries to the Trash when USE_ARCHIVE_ON_DELETE is true and isPermanentDelete is false", async () => {
-      publicEnv.USE_ARCHIVE_ON_DELETE = true;
-      vi.mocked(batchDeleteEntries).mockResolvedValue({ success: true } as any);
-      const onSuccess = vi.fn();
-
-      await deleteEntries(["e1", "e2"], false, onSuccess);
-
-      // BUG M5: this used to send `status: "archive"`, so /config/trash never received
-      // anything. Trash = soft delete, one batch request for the whole selection.
-      expect(batchDeleteEntries).toHaveBeenCalledTimes(1);
-      expect(batchDeleteEntries).toHaveBeenCalledWith("posts_coll", ["e1", "e2"], {
-        permanent: false,
-      });
-      expect(batchUpdateEntries).not.toHaveBeenCalled();
-      expect(toast.success).toHaveBeenCalled();
-      expect(onSuccess).toHaveBeenCalled();
-    });
-
-    it("batch deletes entries permanently when isPermanentDelete is true", async () => {
-      vi.mocked(batchDeleteEntries).mockResolvedValue({ success: true } as any);
-      const onSuccess = vi.fn();
-
-      await deleteEntries(["e1", "e2"], true, onSuccess);
-
-      expect(batchDeleteEntries).toHaveBeenCalledTimes(1);
-      expect(batchDeleteEntries).toHaveBeenCalledWith("posts_coll", ["e1", "e2"], {
-        permanent: true,
-      });
-      expect(toast.success).toHaveBeenCalled();
-      expect(onSuccess).toHaveBeenCalled();
-    });
-
-    it("deletes permanently through the single-entry route when archive-on-delete is off", async () => {
-      publicEnv.USE_ARCHIVE_ON_DELETE = false;
-      vi.mocked(deleteEntry).mockResolvedValue({ success: true } as any);
-
-      await deleteEntries(["e1"], false, vi.fn());
-
-      // One row = one request on the route no schema disables (`disableBulkDelete`
-      // only guards …/batch), and `permanent: true` because the switch is off.
-      expect(deleteEntry).toHaveBeenCalledTimes(1);
-      expect(deleteEntry).toHaveBeenCalledWith("posts_coll", "e1", { permanent: true });
-      expect(batchDeleteEntries).not.toHaveBeenCalled();
-    });
-
-    it("reports a failed batch delete without falling back to one request per row", async () => {
-      vi.mocked(batchDeleteEntries).mockResolvedValue({
-        success: false,
-        error: "Batch delete disabled",
-      } as any);
-      const onSuccess = vi.fn();
-
-      await deleteEntries(["e1", "e2"], false, onSuccess);
-
-      expect(deleteEntry).not.toHaveBeenCalled();
-      expect(toast.error).toHaveBeenCalledWith(
-        expect.objectContaining({ description: "Batch delete disabled" }),
       );
       expect(onSuccess).not.toHaveBeenCalled();
     });

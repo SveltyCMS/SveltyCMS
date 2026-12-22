@@ -1,23 +1,50 @@
 /**
  * @file tests/unit/routes/redirects-remote-admin.test.ts
- * @description Source contract for redirects remotes — admin-only mutations.
+ * @description Behavior contract for redirects remote commands — non-admin callers are rejected with 403.
  */
 
-import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { describe, it, expect, vi } from "vitest";
 
-const remotePath = join(process.cwd(), "src/routes/(app)/config/redirects/redirects.remote.ts");
+const nonAdminLocals = vi.hoisted(() => ({
+  user: { _id: "u2", email: "editor@example.com", role: "editor" },
+  isAdmin: false,
+  tenantId: "tenant-a",
+}));
 
-describe("redirects.remote admin gate contract", () => {
-  it("remote module exists and delegates to redirects.server", () => {
-    expect(existsSync(remotePath)).toBe(true);
-    const src = readFileSync(remotePath, "utf8");
-    expect(src).toMatch(/redirects\.server/);
-    // Either inline admin check or imports server helpers that enforce admin
-    expect(
-      /isAdmin|requireAdmin|saveRedirect|deleteRedirect/.test(src),
-      "must reference admin gate or server helpers",
-    ).toBe(true);
+vi.mock("$app/server", () => ({
+  command: (_schema: unknown, handler: (...args: unknown[]) => unknown) => handler,
+  getRequestEvent: () => ({ locals: nonAdminLocals }),
+}));
+
+vi.mock("@src/databases/db", () => ({
+  dbAdapter: {
+    crud: {
+      insert: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      findMany: vi.fn(),
+    },
+  },
+}));
+
+vi.mock("@src/services/sdk", () => ({
+  LocalCMS: class {},
+}));
+
+vi.mock("@src/hooks/handle-redirects", () => ({
+  invalidateRedirectCache: vi.fn(),
+}));
+
+import { deleteRedirect, saveRedirect } from "@src/routes/(app)/config/redirects/redirects.remote";
+
+describe("redirects remote admin gate", () => {
+  it("rejects non-admin saveRedirect with 403", async () => {
+    await expect(
+      saveRedirect({ from: "/a", to: "/b", type: 301, active: true, isRegex: false }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("rejects non-admin deleteRedirect with 403", async () => {
+    await expect(deleteRedirect("redirect-1")).rejects.toMatchObject({ status: 403 });
   });
 });

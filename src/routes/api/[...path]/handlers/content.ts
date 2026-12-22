@@ -311,9 +311,55 @@ export async function handleContentEventsStream(event: RequestEvent, tenantId: D
     tenantId: tenantId ? String(tenantId) : null,
   });
 
-  const stream = new ReadableStream({
+  let isClosed = false;
+  let cleanupDone = false;
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let keepAlive: ReturnType<typeof setInterval> | null = null;
+  let eventBuffer: string[] = [];
+  let handler: ((payload: { event?: string; data?: Record<string, unknown> }) => void) | null =
+    null;
+  let abortListener: (() => void) | null = null;
+  let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null;
+
+  /**
+   * Shared, idempotent teardown: clears timers, detaches the wildcard listener
+   * and the abort listener. Called from stream cancellation, request abort, and
+   * every enqueue-failure path so no teardown path can strand the interval or
+   * the EventBus listener.
+   */
+  const cleanup = (options: { closeController?: boolean } = {}) => {
+    if (cleanupDone) return;
+    cleanupDone = true;
+    isClosed = true;
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (keepAlive !== null) {
+      clearInterval(keepAlive);
+      keepAlive = null;
+    }
+    if (handler !== null) {
+      eventBus.off("*", handler);
+      handler = null;
+    }
+    if (abortListener !== null) {
+      event.request.signal.removeEventListener("abort", abortListener);
+      abortListener = null;
+    }
+    eventBuffer = [];
+    if (options.closeController && controllerRef !== null) {
+      try {
+        controllerRef.close();
+      } catch {
+        /* already closed */
+      }
+    }
+  };
+
+  const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      let isClosed = false;
+      controllerRef = controller;
 
       // Initial connection confirmation
       try {
@@ -326,7 +372,7 @@ export async function handleContentEventsStream(event: RequestEvent, tenantId: D
         // so emit an immediate comment frame to keep SSE responsive in production.
         controller.enqueue(encoder.encode(": connected\n\n"));
       } catch {
-        isClosed = true;
+        cleanup();
         return;
       }
 
@@ -334,9 +380,6 @@ export async function handleContentEventsStream(event: RequestEvent, tenantId: D
       // Events are buffered and flushed in batches 32ms after the first one, so an
       // idle connection owns no flush timer (a per-connection interval would wake
       // every subscriber 31×/s just to find an empty buffer).
-      let eventBuffer: string[] = [];
-      let flushTimer: ReturnType<typeof setTimeout> | null = null;
-
       const flushBuffer = () => {
         if (flushTimer !== null) {
           clearTimeout(flushTimer);
@@ -347,8 +390,7 @@ export async function handleContentEventsStream(event: RequestEvent, tenantId: D
           controller.enqueue(encoder.encode(eventBuffer.join("")));
           eventBuffer = [];
         } catch {
-          isClosed = true;
-          eventBus.off("*", handler);
+          cleanup();
         }
       };
 
@@ -371,7 +413,7 @@ export async function handleContentEventsStream(event: RequestEvent, tenantId: D
       let authQueue: Promise<void> = Promise.resolve();
       let pendingAuthorizations = 0;
 
-      const handler = (payload: { event?: string; data?: Record<string, unknown> }) => {
+      const wildcardHandler = (payload: { event?: string; data?: Record<string, unknown> }) => {
         if (isClosed) return;
         const clientPayload = normalizeSseEventPayload(payload, tenantId);
         if (!clientPayload) return;
@@ -414,41 +456,30 @@ export async function handleContentEventsStream(event: RequestEvent, tenantId: D
           });
       };
 
-      eventBus.on("*", handler);
+      handler = wildcardHandler;
+      eventBus.on("*", wildcardHandler);
 
       // Keep-alive ping every 30s
-      const keepAlive = setInterval(() => {
-        if (!isClosed) {
-          try {
-            controller.enqueue(encoder.encode(": keep-alive\n\n"));
-          } catch {
-            isClosed = true;
-            clearInterval(keepAlive);
-            if (flushTimer !== null) {
-              clearTimeout(flushTimer);
-              flushTimer = null;
-            }
-            eventBus.off("*", handler);
-          }
+      const keepAliveTimer = setInterval(() => {
+        if (isClosed) return;
+        try {
+          controller.enqueue(encoder.encode(": keep-alive\n\n"));
+        } catch {
+          cleanup();
         }
       }, 30000);
-      (keepAlive as { unref?: () => void }).unref?.();
+      keepAlive = keepAliveTimer;
+      (keepAliveTimer as { unref?: () => void }).unref?.();
 
       // Cleanup on client disconnect
-      event.request.signal.addEventListener("abort", () => {
-        isClosed = true;
-        clearInterval(keepAlive);
-        if (flushTimer !== null) {
-          clearTimeout(flushTimer);
-          flushTimer = null;
-        }
-        eventBus.off("*", handler);
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      });
+      const onAbort = () => cleanup({ closeController: true });
+      abortListener = onAbort;
+      event.request.signal.addEventListener("abort", onAbort);
+    },
+    cancel() {
+      // The response body can be cancelled without the request signal aborting
+      // (e.g. the client closes the connection or the reader is cancelled).
+      cleanup();
     },
   });
 

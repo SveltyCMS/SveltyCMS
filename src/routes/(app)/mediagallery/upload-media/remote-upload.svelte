@@ -245,7 +245,8 @@
 	<p class="text-xs text-(--admin-text-muted)" aria-live="polite" data-testid="remote-url-count">
 		{parsedUrls.length}
 		{parsedUrls.length === 1 ? 'valid URL' : 'valid URLs'} ready{#if ignoredLines > 0}
-			· {ignoredLines} ignored{/if}
+			· {ignoredLines} ignored
+		{/if}
 	</p>
 	<Button
 		variant="primary"

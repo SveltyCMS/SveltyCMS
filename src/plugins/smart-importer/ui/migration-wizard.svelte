@@ -33,7 +33,10 @@
 	import Input from '@components/ui/input.svelte';
 	import Checkbox from '@components/ui/checkbox.svelte';
 	import Progress from '@components/ui/progress.svelte';
-	import { inferTargetCollectionFromMigration } from '@plugins/smart-importer/infer-collection';
+	import {
+		inferTargetCollectionFromMigration,
+		inferTargetCollectionsForContentTypes
+	} from '@plugins/smart-importer/infer-collection';
 	import {
 		describeImportCompletion,
 		postDetectAction,
@@ -59,6 +62,7 @@
 	} | null>(null);
 	let isProcessing = $state(false);
 	let targetCollection = $state('');
+	let contentTypeTargets = $state<Record<string, string>>({});
 
 	// Field mappings (from AI analysis)
 	let fieldMappings = $state<
@@ -90,6 +94,7 @@
 	let importResult = $state<any>(null);
 	let transactionToken = $state('');
 	const completionSummary = $derived(importResult ? describeImportCompletion(importResult) : null);
+	const hasPageActions = $derived(step > 1 || Boolean(file));
 
 	// Selection toggle state
 	let selectAllContentTypes = $state(true);
@@ -167,13 +172,24 @@
 				contentTypeCounts = data.contentTypeCounts || {};
 				mediaCount = data.mediaCount || 0;
 				skippedCount = data.skippedCount || 0;
+				const detectedTargets =
+					data.contentTypeTargets && Object.keys(data.contentTypeTargets).length > 0
+						? { ...data.contentTypeTargets }
+						: inferTargetCollectionsForContentTypes({
+								format: detectedFormat,
+								contentTypes: availableContentTypes
+							});
+				contentTypeTargets = detectedTargets;
+				const firstType = availableContentTypes.find((ct) => selectedContentTypes.has(ct));
 				if (data.suggestedTargetCollection) {
 					targetCollection = data.suggestedTargetCollection;
 				} else {
-					targetCollection = inferTargetCollectionFromMigration({
-						format: detectedFormat,
-						contentTypes: availableContentTypes
-					});
+					targetCollection =
+						(firstType && detectedTargets[firstType]) ||
+						inferTargetCollectionFromMigration({
+							format: detectedFormat,
+							contentTypes: availableContentTypes
+						});
 				}
 				logger.info(`Migration: detected "${detectedFormat}" with ${estimatedCount} items`);
 			} else {
@@ -191,19 +207,57 @@
 		availableContentTypes = [];
 		selectedContentTypes = new Set();
 		contentTypeCounts = {};
+		contentTypeTargets = {};
 		mediaCount = 0;
 		skippedCount = 0;
 		step = 1;
 		fieldMappings = [];
 	}
 
-	function syncTargetCollectionFromSelection() {
-		if (!detectedFormat || selectedContentTypes.size === 0) return;
-		targetCollection = inferTargetCollectionFromMigration({
+	function ensureTargetsForSelectedTypes() {
+		const missing = availableContentTypes.filter(
+			(ct) => selectedContentTypes.has(ct) && !contentTypeTargets[ct]?.trim()
+		);
+		if (missing.length === 0) return;
+		const inferred = inferTargetCollectionsForContentTypes({
 			format: detectedFormat,
-			contentTypes: availableContentTypes,
-			selectedContentTypes: [...selectedContentTypes]
+			contentTypes: missing
 		});
+		contentTypeTargets = { ...contentTypeTargets, ...inferred };
+	}
+
+	function syncTargetCollectionFromSelection() {
+		const selected = [...selectedContentTypes];
+		if (!detectedFormat || selected.length === 0) return;
+		const first = selected[0];
+		targetCollection =
+			contentTypeTargets[first]?.trim() ||
+			inferTargetCollectionFromMigration({
+				format: detectedFormat,
+				contentTypes: availableContentTypes,
+				selectedContentTypes: selected
+			});
+	}
+
+	function updateContentTypeTarget(type: string, value: string) {
+		contentTypeTargets = { ...contentTypeTargets, [type]: value };
+		const firstSelected = [...selectedContentTypes][0] ?? availableContentTypes[0];
+		if (type === firstSelected) targetCollection = value;
+	}
+
+	function buildContentTypeTargetsPayload(): Record<string, string> {
+		const selected = availableContentTypes.filter((ct) => selectedContentTypes.has(ct));
+		if (availableContentTypes.length <= 1) {
+			const only = selected[0] ?? availableContentTypes[0];
+			const value = targetCollection.trim();
+			return only && value ? { [only]: value } : {};
+		}
+		const targets: Record<string, string> = {};
+		for (const ct of selected) {
+			const value = contentTypeTargets[ct]?.trim();
+			if (value) targets[ct] = value;
+		}
+		return targets;
 	}
 
 	function toggleContentType(type: string) {
@@ -212,6 +266,7 @@
 		else next.add(type);
 		selectedContentTypes = next;
 		selectAllContentTypes = next.size === availableContentTypes.length;
+		ensureTargetsForSelectedTypes();
 		syncTargetCollectionFromSelection();
 	}
 
@@ -223,6 +278,7 @@
 			selectedContentTypes = new Set(availableContentTypes);
 			selectAllContentTypes = true;
 		}
+		ensureTargetsForSelectedTypes();
 		syncTargetCollectionFromSelection();
 	}
 
@@ -253,6 +309,7 @@
 			formData.set('format', detectedFormat);
 			formData.set('targetCollection', targetCollection);
 			formData.set('contentTypes', JSON.stringify([...selectedContentTypes]));
+			formData.set('contentTypeTargets', JSON.stringify(buildContentTypeTargetsPayload()));
 			formData.set('mappings', JSON.stringify(fieldMappings));
 
 			const data = await postDryRunAction(formData);
@@ -297,6 +354,7 @@
 			formData.set('format', detectedFormat);
 			formData.set('targetCollection', targetCollection);
 			formData.set('contentTypes', JSON.stringify([...selectedContentTypes]));
+			formData.set('contentTypeTargets', JSON.stringify(buildContentTypeTargetsPayload()));
 			formData.set('mappings', JSON.stringify(fieldMappings));
 			formData.set('importMedia', importMedia ? 'true' : 'false');
 
@@ -451,6 +509,59 @@
 	</span>
 {/snippet}
 
+{#snippet stepActions()}
+	{#if step === 1}
+		{#if file}
+			<Button variant="primary" onclick={() => goToStep(2)} disabled={fieldMappings.length === 0}>
+				Next: Map Fields →
+			</Button>
+		{/if}
+	{:else if step === 2}
+		<Button variant="outline" onclick={() => goToStep(1)}>← Back</Button>
+		<Button variant="primary" onclick={() => goToStep(3)} disabled={fieldMappings.length === 0}>
+			Next: Validate →
+		</Button>
+	{:else if step === 3}
+		<Button variant="outline" onclick={() => goToStep(2)}>← Back to Mapping</Button>
+		<Button variant="primary" onclick={runDryRun} disabled={isProcessing}>
+			{isProcessing ? 'Validating...' : 'Run Dry Run'}
+		</Button>
+	{:else if step === 4}
+		{#if !importResult}
+			<Button variant="outline" onclick={() => goToStep(3)}>← Back</Button>
+			<Button variant="primary" onclick={startImport} disabled={isProcessing}>
+				{isProcessing ? 'Importing...' : 'Start Import'}
+			</Button>
+		{:else}
+			<Button variant="primary" onclick={() => goToStep(5)}>View Results →</Button>
+		{/if}
+	{:else if step === 5}
+		<Button variant="outline" onclick={() => goToStep(2)}>← Adjust & Re-import</Button>
+		<Button
+			variant="primary"
+			onclick={() => {
+				file = null;
+				step = 1;
+				importResult = null;
+				transactionToken = '';
+			}}
+		>
+			Start New Migration
+		</Button>
+		{#if transactionToken}
+			<Button variant="error" onclick={rollbackMigration}>↩ Rollback This Migration</Button>
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet pageActions()}
+	{#if hasPageActions}
+		<div class="hidden items-center gap-2 lg:flex">
+			{@render stepActions()}
+		</div>
+	{/if}
+{/snippet}
+
 <AdminPageShell
 	title="Smart AI-Driven Migration Pro"
 	icon="mdi:database-import-outline"
@@ -459,6 +570,7 @@
 	fullHeight={true}
 	flushContent={true}
 	titleCompact={true}
+	actions={hasPageActions ? pageActions : undefined}
 >
 	<div class="flex min-h-0 flex-1 flex-col gap-2 -mt-1 sm:mt-0">
 		<div class="shrink-0 space-y-2">
@@ -492,7 +604,18 @@
 						file is never modified, and nothing is written before step 4.
 					</p>
 					<ol class="grid gap-2 text-xs sm:grid-cols-5">
-						{#each [{ title: 'Upload', text: 'Pick one export file; the format is detected automatically.' }, { title: 'Map fields', text: 'Review the suggested source → target fields.' }, { title: 'Validate', text: 'Dry-run every row without writing.' }, { title: 'Import', text: 'Write the drafts with live progress.' }, { title: 'Review', text: 'Check the result and roll back if needed.' }] as item, index (item.title)}
+						{#each
+							[
+								{
+									title: 'Upload',
+									text: 'Pick one export file; the format is detected automatically.'
+								},
+								{ title: 'Map fields', text: 'Review the suggested source → target fields.' },
+								{ title: 'Validate', text: 'Dry-run every row without writing.' },
+								{ title: 'Import', text: 'Write the drafts with live progress.' },
+								{ title: 'Review', text: 'Check the result and roll back if needed.' }
+							] as item, index (item.title)
+						}
 							<li class="rounded border border-tertiary-500/30 bg-(--admin-bg-card) p-2">
 								<span class="block font-semibold text-(--admin-text-body)">
 									{index + 1}. {item.title}
@@ -503,9 +626,10 @@
 					</ol>
 					<div class="space-y-1 text-xs text-(--admin-text-muted)">
 						<p>
-							<strong class="text-(--admin-text-body)">Standard export formats:</strong> WordPress (WXR
-							export via Tools → Export), Strapi, Directus, Contentful (JSON exports), Shopify (product
-							CSV), and generic CSV or TSV files with a header row are supported for data portability.
+							<strong class="text-(--admin-text-body)">Standard export formats:</strong> WordPress
+							(WXR export via Tools → Export), Strapi, Directus, Contentful (JSON exports), Shopify
+							(product CSV), and generic CSV or TSV files with a header row are supported for data
+							portability.
 						</p>
 						<p>
 							<strong class="text-(--admin-text-body)">Large file?</strong> Browser uploads are
@@ -556,11 +680,18 @@
 			</div>
 		</div>
 
-		<div class="min-h-0 flex-1 overflow-y-auto pb-4 pe-0.5">
+		<div
+			class="flex min-h-0 flex-1 flex-col {step === 2
+				? 'overflow-hidden'
+				: 'overflow-y-auto pb-4 pe-0.5'}"
+		>
 			<AdminCard
-				class="flex min-h-full flex-col border border-surface-500/30 bg-white p-3.5 sm:p-6 shadow-xs dark:border-surface-500/40 dark:bg-surface-900/20"
+				class="flex flex-col border border-surface-500/30 bg-white p-3.5 sm:p-6 shadow-xs dark:border-surface-500/40 dark:bg-surface-900/20 {step ===
+				2
+					? 'min-h-0 flex-1'
+					: 'min-h-full'}"
 			>
-				<div class="space-y-4 sm:space-y-6">
+				<div class="flex flex-1 flex-col {step === 2 ? 'min-h-0' : ''}">
 					<!-- ================================================================ -->
 					<!-- STEP 1: Upload & Detect -->
 					<!-- ================================================================ -->
@@ -568,7 +699,7 @@
 						{#if !file}
 							<!-- Drop Zone -->
 							<div
-								class="relative rounded border-2 border-dashed p-10 text-center transition-all duration-200 cursor-pointer {isDragging
+								class="relative flex min-h-64 flex-1 flex-col items-center justify-center rounded border-2 border-dashed p-10 text-center transition-all duration-200 cursor-pointer {isDragging
 									? 'border-tertiary-500 dark:border-primary-500 bg-tertiary-500/10 scale-[1.02]'
 									: 'border-surface-500/30 dark:border-surface-600 hover:border-surface-500'}"
 								ondragover={handleDragOver}
@@ -654,7 +785,10 @@
 												<span
 													class="mt-2 inline-flex items-center gap-1 rounded-full bg-tertiary-500/10 px-2.5 py-1 text-xs font-medium text-tertiary-600 dark:bg-primary-500/10 dark:text-primary-500"
 												>
-													<iconify-icon icon="mdi:check-circle" width="14" aria-hidden="true"
+													<iconify-icon
+														icon="mdi:check-circle"
+														width="14"
+														aria-hidden="true"
 													></iconify-icon>
 													{formatLabels[detectedFormat] || detectedFormat}
 												</span>
@@ -686,11 +820,15 @@
 										class="mt-4 flex items-start gap-2 rounded border border-warning-500/30 bg-warning-500/10 p-3 text-xs text-warning-500"
 										data-testid="migration-large-file-hint"
 									>
-										<iconify-icon icon="mdi:alert-outline" width="16" class="mt-0.5 shrink-0"
+										<iconify-icon
+											icon="mdi:alert-outline"
+											width="16"
+											class="mt-0.5 shrink-0"
 										></iconify-icon>
 										<span>
 											This file may exceed the browser upload limit (15 MB minimum). If detection
-											fails, use the CLI: <code class="font-mono">
+											fails, use the CLI:
+											<code class="font-mono">
 												bun run migrate import --file={file.name} --format=csv --collection={targetCollection ||
 													'imported_data'}
 											</code>.
@@ -757,36 +895,50 @@
 								{/if}
 
 								<!-- Target Collection -->
-								<div class="mt-4">
-									<Input
-										label="Target Collection"
-										labelSnippet={targetCollectionLabel}
-										type="text"
-										placeholder="Auto-detected from source content type (e.g. post, page)"
-										bind:value={targetCollection}
-									/>
+								<div class="mt-4 space-y-3">
+									{#if availableContentTypes.length > 1}
+										<h4
+											class="flex items-center gap-1.5 text-sm font-semibold text-surface-600 dark:text-surface-400"
+										>
+											Target Collections
+											{@render helpTrigger(
+												'Each selected content type can import into its own collection. A collection is scaffolded from the mapped fields when it does not exist.',
+												'Target Collections'
+											)}
+										</h4>
+										{#each
+											availableContentTypes.filter((ct) => selectedContentTypes.has(ct)) as ct (ct)
+										}
+											<Input
+												label={`Target collection for ${ct}`}
+												type="text"
+												placeholder="Collection id (e.g. post, pages)"
+												value={contentTypeTargets[ct] ?? ''}
+												oninput={(e) =>
+													updateContentTypeTarget(ct, (e.target as HTMLInputElement).value)
+												}
+											/>
+										{/each}
+									{:else}
+										<Input
+											label="Target Collection"
+											labelSnippet={targetCollectionLabel}
+											type="text"
+											placeholder="Auto-detected from source content type (e.g. post, page)"
+											bind:value={targetCollection}
+										/>
+									{/if}
 								</div>
 
-								<div
-									class="mt-5 flex flex-col items-end gap-2 sm:flex-row sm:items-center sm:justify-end"
-								>
-									{#if fieldMappings.length === 0}
-										<p
-											class="text-xs text-(--admin-text-muted) sm:me-2"
-											data-testid="migration-mapping-missing"
-										>
-											No fields detected yet. Check that the file has a header row, or use the CLI
-											for large exports.
-										</p>
-									{/if}
-									<Button
-										variant="primary"
-										onclick={() => goToStep(2)}
-										disabled={fieldMappings.length === 0}
+								{#if fieldMappings.length === 0}
+									<p
+										class="mt-4 text-xs text-(--admin-text-muted)"
+										data-testid="migration-mapping-missing"
 									>
-										Next: Map Fields →
-									</Button>
-								</div>
+										No fields detected yet. Check that the file has a header row, or use the CLI for
+										large exports.
+									</p>
+								{/if}
 							</div>
 						{/if}
 
@@ -794,8 +946,10 @@
 						<!-- STEP 2: Visual Field Mapping -->
 						<!-- ================================================================ -->
 					{:else if step === 2}
-						<div class="space-y-4">
-							<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+						<div class="flex min-h-0 flex-1 flex-col gap-4">
+							<div
+								class="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+							>
 								<div>
 									<h3
 										class="flex items-center gap-1.5 text-lg font-semibold text-surface-900 dark:text-white"
@@ -817,7 +971,9 @@
 										🟢 {fieldMappings.filter((m) => m.confidence >= 80).length} High
 									</span>
 									<span class="px-2 py-1 rounded bg-warning-500/10 text-warning-600">
-										🟡 {fieldMappings.filter((m) => m.confidence >= 50 && m.confidence < 80).length} Medium
+										🟡
+										{fieldMappings.filter((m) => m.confidence >= 50 && m.confidence < 80).length}
+										Medium
 									</span>
 									<span class="px-2 py-1 rounded bg-error-500/10 text-error-600">
 										🔴 {fieldMappings.filter((m) => m.confidence < 50).length} Low
@@ -827,7 +983,7 @@
 
 							<!-- Mapping Table -->
 							<div
-								class="max-h-96 overflow-y-auto rounded border border-surface-500/30 dark:border-surface-500/40"
+								class="min-h-0 flex-1 overflow-y-auto rounded border border-surface-500/30 dark:border-surface-500/40"
 							>
 								<table class="w-full text-sm" aria-label="Field mapping table">
 									<thead class="sticky top-0 bg-(--admin-bg-overlay)">
@@ -861,7 +1017,8 @@
 														type="text"
 														value={mapping.target}
 														oninput={(e) =>
-															updateMapping(mapping.source, (e.target as HTMLInputElement).value)}
+															updateMapping(mapping.source, (e.target as HTMLInputElement).value)
+														}
 														class="w-full rounded border border-surface-500/30 bg-transparent px-2 py-1 font-mono text-xs text-surface-600 focus:border-tertiary-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) dark:border-surface-600 dark:text-surface-400 dark:focus:border-primary-500"
 													/>
 												</td>
@@ -879,27 +1036,15 @@
 									</tbody>
 								</table>
 							</div>
-
-							<!-- In-place actions: the wizard runs inside the fullscreen Plugin
-               workspace dialog, so the layout sticky bar (outside the dialog)
-               must not be the only copy of the step buttons. -->
-							<div class="flex justify-end gap-2">
-								<Button variant="outline" onclick={() => goToStep(1)}>← Back</Button>
-								<Button
-									variant="primary"
-									onclick={() => goToStep(3)}
-									disabled={fieldMappings.length === 0}
-								>
-									Next: Validate →
-								</Button>
-							</div>
 						</div>
 
 						<!-- ================================================================ -->
 						<!-- STEP 3: Dry Run Validation -->
 						<!-- ================================================================ -->
 					{:else if step === 3}
-						<div class="text-center space-y-6 py-8">
+						<div
+							class="flex flex-1 flex-col items-center justify-center space-y-6 py-8 text-center"
+						>
 							<div
 								class="flex h-20 w-20 items-center justify-center rounded-full bg-warning-500/10 mx-auto"
 							>
@@ -921,7 +1066,8 @@
 									)}
 								</h3>
 								<p class="mt-2 text-sm text-surface-500 max-w-md mx-auto">
-									Dry run validates {formatNumber(estimatedCount)} entries without writing to the database.
+									Dry run validates {formatNumber(estimatedCount)} entries without writing to the
+									database.
 									{availableContentTypes.length > 0
 										? ` Checking ${selectedContentTypes.size} content type(s).`
 										: ''}
@@ -940,13 +1086,6 @@
 										</ul>
 									</div>
 								{/if}
-							</div>
-
-							<div class="flex justify-center gap-3">
-								<Button variant="outline" onclick={() => goToStep(2)}>← Back to Mapping</Button>
-								<Button variant="primary" onclick={runDryRun} disabled={isProcessing}>
-									{isProcessing ? 'Validating...' : 'Run Dry Run'}
-								</Button>
 							</div>
 
 							{#if isProcessing}
@@ -1051,17 +1190,6 @@
 									{/each}
 								</div>
 							{/if}
-
-							<div class="flex justify-center gap-3">
-								{#if !importResult}
-									<Button variant="outline" onclick={() => goToStep(3)}>← Back</Button>
-									<Button variant="primary" onclick={startImport} disabled={isProcessing}>
-										{isProcessing ? 'Importing...' : 'Start Import'}
-									</Button>
-								{:else}
-									<Button variant="primary" onclick={() => goToStep(5)}>View Results →</Button>
-								{/if}
-							</div>
 						</div>
 
 						<!-- ================================================================ -->
@@ -1135,31 +1263,19 @@
 									</p>
 								</div>
 							{/if}
-
-							<!-- Actions -->
-							<div class="flex flex-wrap justify-end gap-2">
-								<Button variant="outline" onclick={() => goToStep(2)}>← Adjust & Re-import</Button>
-								<Button
-									variant="primary"
-									onclick={() => {
-										file = null;
-										step = 1;
-										importResult = null;
-										transactionToken = '';
-									}}
-								>
-									Start New Migration
-								</Button>
-								{#if transactionToken}
-									<Button variant="error" onclick={rollbackMigration}>
-										↩ Rollback This Migration
-									</Button>
-								{/if}
-							</div>
 						</div>
 					{/if}
 				</div>
 			</AdminCard>
 		</div>
+
+		{#if hasPageActions}
+			<div
+				class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-surface-500/30 bg-(--admin-bg-page) px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 dark:border-surface-500/40 lg:hidden"
+				data-testid="migration-actions-footer"
+			>
+				{@render stepActions()}
+			</div>
+		{/if}
 	</div>
 </AdminPageShell>

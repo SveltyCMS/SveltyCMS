@@ -12,7 +12,7 @@
 
 import type { DatabaseId } from "@src/content/types";
 import type { IDBAdapter } from "@databases/db-interface";
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import { FederationError } from "../types";
 import { unifiedDataHubPlugin } from "../index";
 
@@ -31,8 +31,8 @@ export async function getTierLimitStatus(
   db: IDBAdapter,
   tenantId: DatabaseId,
 ): Promise<TierLimitStatus> {
-  const license = await checkExtensionLicense("plugin", "unified-data-hub");
-  const isPro = license.hasLicense;
+  const { status } = await checkEntitlement("plugin", "unified-data-hub");
+  const isPro = status.hasLicense;
   const publicCfg = unifiedDataHubPlugin.config?.public ?? {};
   const maxConnectors = isPro ? null : Number(publicCfg.maxConnectorsFree ?? 1);
   const maxVirtualCollections = isPro ? null : Number(publicCfg.maxVirtualCollectionsFree ?? 3);

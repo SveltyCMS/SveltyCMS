@@ -10,7 +10,6 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { generateUUID } from "@utils/native-utils";
 import {
   DEFAULT_IMPORT_RETENTION_DAYS,
   extractEntryTranslations,
@@ -23,67 +22,7 @@ import {
   type WorkflowEnrolFn,
 } from "@plugins/smart-importer/import-lifecycle";
 import type { SNCEntry, SNCEnvelope } from "@plugins/smart-importer/types";
-
-// ============================================================================
-// In-Memory Mock DB Adapter
-// ============================================================================
-
-function createMockDB() {
-  const collections: Record<string, Map<string, any>> = {};
-
-  const matches = (doc: Record<string, any>, query: Record<string, any>) =>
-    Object.entries(query ?? {}).every(([key, value]) => doc[key] === value);
-
-  const db = {
-    collections,
-    crud: {
-      insert: async (collection: string, data: any) => {
-        if (!collections[collection]) collections[collection] = new Map();
-        const id = data._id || data._externalId || `id_${Date.now()}_${generateUUID()}`;
-        const doc = { _id: id, ...data };
-        collections[collection].set(id, doc);
-        return { success: true, data: doc };
-      },
-      findOne: async (collection: string, query: any) => {
-        const col = collections[collection];
-        if (!col) return { success: true, data: null };
-        for (const doc of col.values()) {
-          if (matches(doc, query)) return { success: true, data: doc };
-        }
-        return { success: true, data: null };
-      },
-      findMany: async (collection: string, query: any) => {
-        const col = collections[collection];
-        if (!col) return { success: true, data: [] };
-        const rows = [...col.values()].filter((doc) => matches(doc, query));
-        return { success: true, data: rows };
-      },
-      update: async (collection: string, id: string, data: any) => {
-        const col = collections[collection];
-        if (!col) return { success: false };
-        const doc = col.get(id);
-        if (!doc) return { success: false };
-        col.set(id, { ...doc, ...data, _id: id });
-        return { success: true, data: col.get(id) };
-      },
-      deleteMany: async (collection: string, query: any) => {
-        const col = collections[collection];
-        if (!col) return { success: true };
-        const doomed: string[] = [];
-        for (const [id, doc] of col.entries()) {
-          if (matches(doc, query)) doomed.push(id);
-        }
-        for (const id of doomed) col.delete(id);
-        return { success: true };
-      },
-    },
-    rows(collection: string): any[] {
-      return [...(collections[collection]?.values() ?? [])];
-    },
-  };
-
-  return db;
-}
+import { createMockDB } from "./helpers/smart-importer-mock-db";
 
 // ============================================================================
 // Fixtures
@@ -150,7 +89,9 @@ describe("import lifecycle — duplicate-free re-import", () => {
     );
     expect(first.imported).toBe(12);
 
-    const idsAfterFirst = new Map(db.rows("posts").map((row) => [row._externalId, row._id]));
+    const idsAfterFirst = new Map(
+      db.rows("posts").map((row) => [row._externalId, row._id] as const),
+    );
     expect(idsAfterFirst.size).toBe(12);
 
     const second = await executeUCPIngestion(
@@ -170,21 +111,25 @@ describe("import lifecycle — duplicate-free re-import", () => {
 
   it("keeps one row per external id across three consecutive imports", async () => {
     const entry = makeEntry("wp-stable");
+    const actions: Array<"inserted" | "updated"> = [];
     for (const token of ["t1", "t2", "t3"]) {
-      await writeImportedEntry(
+      const result = await writeImportedEntry(
         db,
         "posts",
         entry,
         {
-          title: entry.title,
+          title: `Title ${token}`,
           _externalId: entry.externalId,
           _transactionToken: token,
           status: "draft",
         },
         { transactionToken: token },
       );
+      actions.push(result.action);
     }
+    expect(actions).toEqual(["inserted", "updated", "updated"]);
     expect(db.rows("posts")).toHaveLength(1);
+    expect(db.rows("posts")[0].title).toBe("Title t3");
     expect(db.rows("posts")[0]._lastImportToken).toBe("t3");
   });
 
@@ -207,7 +152,7 @@ describe("import lifecycle — duplicate-free re-import", () => {
 
     const first = await runMigrationImport(params);
     expect(first.imported).toBe(2);
-    const ids = new Map(db.rows("posts").map((row) => [row._externalId, row._id]));
+    const ids = new Map(db.rows("posts").map((row) => [row._externalId, row._id] as const));
     expect(ids.size).toBe(2);
 
     const second = await runMigrationImport(params);
@@ -497,7 +442,7 @@ describe("import lifecycle — retention sweep", () => {
     const faulty = {
       crud: {
         ...db.crud,
-        findMany: async (collection: string, query: any) => {
+        findMany: async (collection: string, query: Record<string, unknown> = {}) => {
           if (collection === "plugin_importer_ledger") throw new Error("no such table");
           return db.crud.findMany(collection, query);
         },

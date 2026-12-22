@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 vi.mock("@src/content/index.server", () => ({
   contentSystem: {
@@ -35,9 +36,12 @@ import { getAuthenticatedUser } from "@utils/page-guards.server";
 
 function makeEvent(language: string): Parameters<typeof load>[0] {
   return {
+    ...createMockRequestEvent({
+      url: `http://localhost/${language}`,
+      locals: { tenantId: "t1" },
+      bypass: false,
+    }),
     params: { language },
-    locals: { tenantId: "t1" },
-    url: new URL(`http://localhost/${language}`),
   } as unknown as Parameters<typeof load>[0];
 }
 

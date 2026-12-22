@@ -28,6 +28,7 @@ describe("Relation Widget - Validation", () => {
     expect(safeParse(schema, "user-123").success).toBe(true);
     expect(safeParse(schema, "").success).toBe(false);
     expect(safeParse(schema, null).success).toBe(false);
+    expect(safeParse(schema, 123).success).toBe(false);
   });
 
   it("should allow empty string if not required", () => {

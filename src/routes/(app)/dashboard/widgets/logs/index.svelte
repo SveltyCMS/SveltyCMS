@@ -222,7 +222,9 @@
 
 		{#if filtered.length === 0}
 			<div class="flex h-full flex-col items-center justify-center text-center">
-				<iconify-icon icon="mdi:text-box-remove-outline" class="text-4xl opacity-20 mb-3"
+				<iconify-icon
+					icon="mdi:text-box-remove-outline"
+					class="text-4xl opacity-20 mb-3"
 				></iconify-icon>
 				<div class="text-sm font-medium text-(--admin-text-muted)">
 					{#if searchTerm || filterLevel !== 'all' || startDate || endDate}
@@ -251,7 +253,9 @@
 							)} hover:opacity-80"
 							title="{log.level.toUpperCase()}: {log.message}"
 						>
-							<iconify-icon icon={levelIcon(log.level)} class="text-xs {levelCls(log.level)}"
+							<iconify-icon
+								icon={levelIcon(log.level)}
+								class="text-xs {levelCls(log.level)}"
 							></iconify-icon>
 							<span class="max-w-20 truncate text-[10px] font-medium text-(--admin-text-muted)">
 								{log.message}
@@ -294,11 +298,8 @@
 							</p>
 							{#if isOpen && log.args && log.args.length > 0}
 								<pre
-									class="mt-2 overflow-x-auto rounded bg-(--admin-bg-chip) p-2 text-xs text-(--admin-text-muted)">{JSON.stringify(
-										log.args,
-										null,
-										2
-									)}</pre>
+									class="mt-2 overflow-x-auto rounded bg-(--admin-bg-chip) p-2 text-xs text-(--admin-text-muted)"
+									>{JSON.stringify(log.args, null, 2)}</pre>
 							{/if}
 						</div>
 						<iconify-icon

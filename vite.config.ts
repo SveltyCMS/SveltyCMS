@@ -949,8 +949,14 @@ function postBuildPlugin(): Plugin {
 }
 
 // ── Config ──────────────────────────────────────────────────────────────────
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   const enableInspector = shouldEnableInspector();
+  // Live Preview may frame a separate local dev origin (e.g. a site-starter
+  // instance on another loopback port). `frame-src` otherwise allows only
+  // `'self'`/https, which makes the browser block the iframe before the
+  // handshake can run. Production builds keep the stricter list.
+  const devFrameSources: Array<"http://localhost:*" | "http://127.0.0.1:*"> =
+    command === "serve" ? ["http://localhost:*", "http://127.0.0.1:*"] : [];
 
   return {
     plugins: [
@@ -985,7 +991,7 @@ export default defineConfig(() => {
             "font-src": ["self", "data:", "https:"],
             "connect-src": ["self", "https:", "wss:"],
             "media-src": ["self", "data:", "blob:", "https:"],
-            "frame-src": ["self", "data:", "blob:", "https:"],
+            "frame-src": ["self", "data:", "blob:", "https:", ...devFrameSources],
             "worker-src": ["self", "blob:"],
             "object-src": ["none"],
             "base-uri": ["self"],

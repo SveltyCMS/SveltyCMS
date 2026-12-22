@@ -499,11 +499,13 @@
 </script>
 
 <AdminPageShell
-	title={action === 'edit'
-		? `Edit ${collections.active?.name}`
-		: collections.active?.name && collections.active.name !== 'new'
-			? `Create ${collections.active.name}`
-			: 'Create Collection'}
+	title={
+		action === 'edit'
+			? `Edit ${collections.active?.name}`
+			: collections.active?.name && collections.active.name !== 'new'
+				? `Create ${collections.active.name}`
+				: 'Create Collection'
+	}
 	icon={collections.active?.icon || 'ic:baseline-build'}
 	showBackButton={true}
 	backUrl="/config/collectionbuilder"
@@ -549,7 +551,10 @@
 				</span>
 				<span class="sm:hidden inline-flex items-center">
 					<SystemTooltip title={builder_editor_finish_hint()}>
-						<iconify-icon icon="mdi:information-outline" width="15" class="text-warning-500"
+						<iconify-icon
+							icon="mdi:information-outline"
+							width="15"
+							class="text-warning-500"
 						></iconify-icon>
 					</SystemTooltip>
 				</span>
@@ -561,7 +566,10 @@
 					<iconify-icon icon="mdi:check-circle" width="14"></iconify-icon>
 					{builder_editor_ready()}
 				</span>
-				<iconify-icon icon="mdi:check-circle" width="15" class="sm:hidden text-success-500"
+				<iconify-icon
+					icon="mdi:check-circle"
+					width="15"
+					class="sm:hidden text-success-500"
 				></iconify-icon>
 			{/if}
 		</div>
@@ -796,7 +804,10 @@
 							data-testid="collection-step-back"
 							class="h-10 w-full sm:w-auto px-3 text-xs sm:text-sm justify-center gap-1"
 						>
-							<iconify-icon icon="mdi:arrow-left" width="16" class="shrink-0 rtl:-scale-x-100"
+							<iconify-icon
+								icon="mdi:arrow-left"
+								width="16"
+								class="shrink-0 rtl:-scale-x-100"
 							></iconify-icon>
 							<span>{builder_editor_back()}</span>
 						</Button>
@@ -813,7 +824,10 @@
 						class="h-10 flex-1 sm:flex-none px-3 text-xs sm:text-sm justify-center gap-1.5 dark:bg-primary-500 dark:text-surface-950"
 					>
 						<span class="truncate">{activeTab === 'define' ? 'Continue to Widgets' : 'Next'}</span>
-						<iconify-icon icon="mdi:arrow-right" width="16" class="shrink-0 rtl:-scale-x-100"
+						<iconify-icon
+							icon="mdi:arrow-right"
+							width="16"
+							class="shrink-0 rtl:-scale-x-100"
 						></iconify-icon>
 					</Button>
 				{/if}
@@ -826,11 +840,13 @@
 				aria-label={builder_editor_save_aria()}
 				data-testid="save-collection-button"
 				class="h-10 w-full sm:w-auto px-4 text-sm justify-center gap-1.5"
-				title={!stepProgress.defineOk
-					? builder_tip_save_need_name()
-					: !stepProgress.widgetsOk
-						? builder_tip_save_need_widgets()
-						: undefined}
+				title={
+					!stepProgress.defineOk
+						? builder_tip_save_need_name()
+						: !stepProgress.widgetsOk
+							? builder_tip_save_need_widgets()
+							: undefined
+				}
 			>
 				{#if isLoading}
 					<iconify-icon icon="mdi:loading" width="18" class="animate-spin"></iconify-icon>

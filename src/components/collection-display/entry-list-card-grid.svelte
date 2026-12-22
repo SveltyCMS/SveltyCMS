@@ -216,9 +216,11 @@ Features:
 						</div>
 						<div class="shrink-0" data-prevent-row-click>
 							<Status
-								value={entry.status ||
+								value={
+									entry.status ||
 									(entry as unknown as { raw_status?: string }).raw_status ||
-									'draft'}
+									'draft'
+								}
 							/>
 						</div>
 					</div>

@@ -462,13 +462,16 @@ Advanced permission management interface with bulk actions and presets.
 						<th scope="col" class="px-4 py-3 text-start">
 							<div class="flex items-center gap-2">
 								Role
-								<span class="text-xs font-normal opacity-70"> ({filteredRoles.length}) </span>
+								<span class="text-xs font-normal opacity-70">({filteredRoles.length})</span>
 							</div>
 						</th>
 						{#each Object.values(PermissionAction) as action (action)}
 							<th scope="col" class="px-4 py-3 text-center">
 								<div class="flex flex-col items-center gap-1">
-									<iconify-icon icon={actionIcons[action]} width="20" aria-hidden="true"
+									<iconify-icon
+										icon={actionIcons[action]}
+										width="20"
+										aria-hidden="true"
 									></iconify-icon>
 									<span class="text-xs">{action}</span>
 								</div>
@@ -583,7 +586,10 @@ Advanced permission management interface with bulk actions and presets.
 				class="flex flex-col items-center gap-3 rounded bg-(--admin-bg-chip) py-12 text-center"
 				transition:fade={{ duration: prefersReducedMotion ? 0 : 200 }}
 			>
-				<iconify-icon icon="mdi:magnify-close" width="48" class="text-(--admin-text-muted)"
+				<iconify-icon
+					icon="mdi:magnify-close"
+					width="48"
+					class="text-(--admin-text-muted)"
 				></iconify-icon>
 				<p class="text-(--admin-text-muted)">
 					No roles match your search for "<span class="font-medium">{searchQuery}</span>"

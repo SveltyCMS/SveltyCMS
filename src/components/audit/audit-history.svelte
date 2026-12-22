@@ -296,8 +296,8 @@
 								Checkpoint not persisted — tail truncation may go unnoticed
 							</span>
 							<span class="opacity-80">
-								{verifyResult.checkpointPersistence.consecutiveFailures} consecutive write failure(s){verifyResult
-									.checkpointPersistence.lastFailureAt
+								{verifyResult.checkpointPersistence.consecutiveFailures} consecutive write
+								failure(s){verifyResult.checkpointPersistence.lastFailureAt
 									? `, last at ${verifyResult.checkpointPersistence.lastFailureAt}`
 									: ''}{verifyResult.checkpointPersistence.lastMessage
 									? `: ${verifyResult.checkpointPersistence.lastMessage}`
@@ -309,8 +309,8 @@
 					<div class="flex flex-col gap-1">
 						<div class="flex items-center gap-1.5 font-semibold">
 							<span>⚠️</span>
-							Chain Broken at entry #{verifyResult.brokenAt ?? '?'} — {verifyResult.tamperedEntries} of
-							{verifyResult.totalEntries} entries tampered
+							Chain Broken at entry #{verifyResult.brokenAt ?? '?'} —
+							{verifyResult.tamperedEntries} of {verifyResult.totalEntries} entries tampered
 						</div>
 						{#if verifyResult.details && verifyResult.details.length > 0}
 							<div class="mt-1 space-y-0.5 ps-4">
@@ -363,9 +363,11 @@
 						<!-- Chain indicator dots -->
 						<div class="flex shrink-0 flex-col items-center" style="width: 16px;">
 							<div
-								class={hasChain
-									? 'h-2.5 w-2.5 rounded-full border border-tertiary-500 bg-tertiary-200 dark:border-tertiary-600 dark:bg-tertiary-800'
-									: 'h-2.5 w-2.5 rounded-full border border-surface-500/30 bg-surface-500/10 dark:border-surface-600 dark:bg-surface-800'}
+								class={
+									hasChain
+										? 'h-2.5 w-2.5 rounded-full border border-tertiary-500 bg-tertiary-200 dark:border-tertiary-600 dark:bg-tertiary-800'
+										: 'h-2.5 w-2.5 rounded-full border border-surface-500/30 bg-surface-500/10 dark:border-surface-600 dark:bg-surface-800'
+								}
 								title={hasChain ? `Chain: ${chainHash!.slice(0, 16)}...` : 'No chain data'}
 							></div>
 							{#if !isLast}

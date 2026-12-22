@@ -289,7 +289,7 @@
 					<div
 						class="rounded border border-warning-500/40 bg-warning-500/10 p-3 text-xs flex items-center justify-between gap-3"
 					>
-						<span> This review step is unassigned. Claim it before you approve or reject. </span>
+						<span>This review step is unassigned. Claim it before you approve or reject.</span>
 						<Button
 							variant="secondary"
 							size="sm"
@@ -335,7 +335,11 @@
 
 				{#if availableTransitions.some((trans) => !trans.allowed && trans.reason)}
 					<ul class="space-y-1 text-[11px] opacity-60">
-						{#each availableTransitions.filter((trans) => !trans.allowed && trans.reason) as locked (locked.id)}
+						{#each
+							availableTransitions.filter(
+								(trans) => !trans.allowed && trans.reason
+							) as locked (locked.id)
+						}
 							<li>
 								<span class="font-semibold">{locked.label}:</span>
 								{locked.reason}
@@ -349,9 +353,11 @@
 						<Textarea
 							bind:value={comment}
 							label={selectedNeedsComment ? 'Reason (required)' : 'Workflow note (optional)'}
-							placeholder={selectedNeedsComment
-								? 'Explain why this entry goes back…'
-								: 'Add a comment (optional)...'}
+							placeholder={
+								selectedNeedsComment
+									? 'Explain why this entry goes back…'
+									: 'Add a comment (optional)...'
+							}
 							required={selectedNeedsComment}
 							error={commentError}
 							class="text-xs bg-surface-500/10 dark:bg-surface-500/10 border-none rounded focus:ring-primary-500"

@@ -855,6 +855,8 @@ function executeWarmCollectionRead(
   locals.roles = turbo.roles;
   locals.tenantId = resolvedTenant;
   locals.isAdmin = turbo.isAdmin;
+  locals.sessionAmr = turbo.amr;
+  locals.mfaVerifiedAt = turbo.mfaVerifiedAt;
   (locals as { __turboAuth?: boolean }).__turboAuth = true;
   locals.dbAdapter = dbAdapter as typeof locals.dbAdapter;
   (locals as { dbAdapterUnscoped?: unknown }).dbAdapterUnscoped = dbAdapter;

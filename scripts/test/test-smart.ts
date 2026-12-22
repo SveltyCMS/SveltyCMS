@@ -289,7 +289,7 @@ const SUITE_RULES: SuiteRule[] = [
       "src/routes/api/[...path]/handlers/auth.ts",
     ],
     command:
-      "bun x vitest run tests/unit/hooks/authentication.test.ts tests/unit/hooks/defense-in-depth.test.ts tests/unit/auth/auth-lockout.test.ts",
+      "bun x vitest run tests/unit/hooks/authentication.test.ts tests/unit/hooks/handle-security.test.ts tests/unit/auth/auth-lockout.test.ts",
   },
   {
     label: "Authorization & RBAC",
@@ -302,7 +302,7 @@ const SUITE_RULES: SuiteRule[] = [
       "src/routes/api/[...path]/handlers/*.ts",
     ],
     command:
-      "bun x vitest run tests/unit/hooks/authorization.test.ts tests/unit/auth/roles/role-permission-access.test.ts",
+      "bun x vitest run tests/unit/hooks/handle-authorization-deep.test.ts tests/unit/auth/roles/role-permission-access.test.ts",
   },
   {
     label: "Middleware & Setup",
@@ -347,7 +347,7 @@ const SUITE_RULES: SuiteRule[] = [
       "src/utils/collection-order.server.ts",
     ],
     command:
-      "bun x vitest run tests/unit/content/structure-persistence-db.test.ts tests/unit/content/sync-content-state.test.ts tests/unit/content/upsert-content-nodes.test.ts tests/unit/test-harness/real-db-markers.test.ts tests/unit/test-harness/negative-mock-guard.test.ts && bun test --timeout 300000 tests/integration/databases/content-nodes-contract.test.ts",
+      "bun x vitest run tests/unit/content/sync-content-state.test.ts tests/unit/content/upsert-content-nodes.test.ts tests/unit/test-harness/real-db-markers.test.ts tests/unit/test-harness/negative-mock-guard.test.ts && bun test --timeout 300000 tests/integration/databases/content-nodes-contract.test.ts tests/integration/databases/structure-persistence-db.test.ts",
   },
   {
     label: "Stores & State",

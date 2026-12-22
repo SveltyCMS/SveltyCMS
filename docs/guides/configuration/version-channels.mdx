@@ -158,7 +158,7 @@ git push origin next
 | **Version Service**        | `src/services/core/version-service.ts`        | Reads local version from `package.json`, checks GitHub Releases API for newer versions                                                         |
 | **Version Handler**        | `src/routes/api/[...path]/handlers/system.ts` | REST endpoints `/api/system/version` (authenticated: installed version) and `/api/system/version/check` (authenticated: update check)          |
 | **VersionCheck Component** | `src/components/version-check.svelte`         | Admin UI badge — displays current version; the badge background carries the status (primary / warning / surface / error)                       |
-| **Version Tests**          | `tests/unit/api/version.test.ts`              | Unit tests for `compareVersions` (SemVer incl. prerelease precedence) and `checkForUpdates` — these import the real implementation, not a copy |
+| **Version Tests**          | `tests/unit/services/version.test.ts`         | Unit tests for `compareVersions` (SemVer incl. prerelease precedence) and `checkForUpdates` — these import the real implementation, not a copy |
 | **Auto Release**           | `.github/workflows/auto-release.yaml`         | CI pass on `main` (or manual `v*` tag push / dispatch) → tag, GitHub Release, npm publish                                                      |
 
 > **Note**: media file revisions are a different feature. They live in `src/utils/media/media-storage.server.ts` (`createVersion`, `compareMediaVersions`, `getVersionStats`) and the `POST /api/media/version/{id}` routes — not related to CMS release versioning, and there is no `src/services/media/`.

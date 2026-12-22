@@ -271,9 +271,11 @@ Part of the Three Pillars Architecture for widget system.
 				id={field.db_fieldName}
 				name={field.db_fieldName}
 				required={field.required}
-				placeholder={typeof field.placeholder === 'string'
-					? field.placeholder
-					: 'e.g., https://www.youtube.com/watch?v=dQw4w9WgXcQ'}
+				placeholder={
+					typeof field.placeholder === 'string'
+						? field.placeholder
+						: 'e.g., https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+				}
 				bind:value={urlInput}
 				oninput={handleUrlInput}
 				oninvalid={(e) => e.preventDefault()}
@@ -360,7 +362,9 @@ Part of the Three Pillars Architecture for widget system.
 							onclick={toggleManualEdit}
 							title={isEditingManually ? 'Save' : 'Edit Metadata'}
 						>
-							<iconify-icon icon={isEditingManually ? 'mdi:check' : 'mdi:pencil'} width="16"
+							<iconify-icon
+								icon={isEditingManually ? 'mdi:check' : 'mdi:pencil'}
+								width="16"
 							></iconify-icon>
 						</Button>
 					{/if}

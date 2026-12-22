@@ -6,7 +6,7 @@ order: 25
 icon: "mdi:robot-mop"
 author: "SveltyCMS Team"
 created: "2026-04-11"
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags:
   - "maintenance"
   - "watchdog"
@@ -61,8 +61,26 @@ SveltyCMS uses "Soft Deletes": a delete sets `isDeleted` and keeps the row.
 - **Trash list**: `/config/trash` and `GET /api/trash` list soft-deleted rows per collection. The title falls back through `title` (plain, locale map, or the JSON `data` blob) → `name` → the first display string → `_id`, so a row without a `title` field is still identifiable. Timestamps fall back to `updatedAt` / `updatedBy` for rows trashed before `deletedAt` / `deletedBy` existed.
 - **Restore**: `POST /api/trash/restore` (with `{ collectionId, entryId }`) reverses the soft delete and restores the mangled unique fields.
 
-> [!IMPORTANT]
-> **No automatic purge is shipped.** Nothing deletes trashed rows on a timer, and there is no user-facing "empty trash" API — an operator removes a row permanently through the collection. (The E2E harness has a `purge-trash` action on the fail-closed `/api/testing` backdoor; it is not a product feature.) There is therefore no 30-day retention job to configure. Earlier revisions of this page described one that does not exist.
+> [!NOTE]
+> Soft-deleted content and media are permanently removed by the scheduled `retention-sweep` job once they exceed `SOFT_DELETE_RETENTION_DAYS` (default 30 days), and media versions beyond `MEDIA_VERSION_RETENTION` (default 10) are pruned. There is still no user-facing "empty trash" action; permanent removal happens through the sweep or by deleting through the collection. The E2E harness's `purge-trash` action on the fail-closed `/api/testing` backdoor is a test aid, not a product feature.
+
+---
+
+## 🧹 Data Retention & Cleanup
+
+### Retention sweep
+
+The `retention-sweep` background job (`src/services/background/jobs/retention-sweep.ts`) is dispatched by the job queue approximately 5 minutes after boot and then every 6 hours (`JobQueueService.startPolling()` in `src/services/background/jobs/job-queue-service.ts`). It:
+
+- **Permanently purges soft-deleted rows** whose `deletedAt` is older than `SOFT_DELETE_RETENTION_DAYS` (default `30`; `0` disables) across tenant collection tables and `media_items`.
+- **Prunes media versions** beyond `MEDIA_VERSION_RETENTION` kept versions per asset (default `10`; `0` disables) and releases unreferenced original/variant blobs via `cleanupMediaVersions()` (`src/utils/media/media-lifecycle.server.ts`).
+- Runs in bounded batches (`batchSize = 100`, up to 50 batches per table) with event-loop yields, under per-tenant scopes; it is skipped when both retention settings are `0` and during `BENCHMARK=true`.
+
+Both settings are read from the environment (`SOFT_DELETE_RETENTION_DAYS`, `MEDIA_VERSION_RETENTION`). Operators can also run a bounded cleanup on demand with `POST /api/media/cleanup` (requires `media:delete`; supports `dryRun`, `keepVersions`, and `mediaId`). `DISABLE_JOBS=true` stops the job poller; the media cleanup endpoint is not queued and still works when the queue is disabled.
+
+### Audit log retention
+
+Audit logs are **not** deleted by `retention-sweep`. Retention is opt-in via `AUDIT_RETENTION_DAYS` (default `0` = retain forever): when set to a positive number of days, `audit-retention.ts` archives entries older than the window before deleting them. Optional SIEM forwarding (`AUDIT_SIEM_WEBHOOK_URL`, `AUDIT_SIEM_WEBHOOK_SECRET`, `AUDIT_SIEM_MIN_SEVERITY`) delivers matching audit entries through the durable webhook/outbox queue (`audit-siem.ts`). See [Data processing & retention](../legal/data-processing-and-retention.mdx).
 
 ---
 
@@ -73,6 +91,7 @@ Admins can track maintenance activity in the **Enterprise Monitor** (`/config/mo
 - **Uptime**: `metricsService.getSystemMetrics().uptime` is milliseconds of process uptime and is rendered by `formatUptimeMs()` (`29m`, `1d 2h 3m`, `< 1m`, `Just started`). There is no magnitude heuristic.
 - **Service health**: per-service status, message, last check, initialisation duration, and failure count from the system state machine.
 - **Cache metrics** (hit rate, operations, per-category breakdown) are served by the dashboard cache API/widgets, not by `/config/monitor`.
+- **Prometheus metrics**: `GET /api/system/metrics` serves `metricsService.exportPrometheus()` as Prometheus text (`text/plain; version=0.0.4`) for an authenticated admin/system caller; see the probe table in [Scaling layers](../deployment/scaling-layers.mdx).
 
 ---
 
@@ -80,6 +99,8 @@ Admins can track maintenance activity in the **Enterprise Monitor** (`/config/mo
 
 - [System State Architecture](../../reference/architecture/state-management.mdx)
 - [Enterprise Monitor Dashboard](./enterprise-monitor.mdx)
+- [Background Jobs & the Job Queue](../../reference/architecture/background-jobs.mdx)
+- [Data Processing & Retention](../legal/data-processing-and-retention.mdx)
 - [Performance Benchmarks](../../project/benchmarks/index.mdx)
 
 ---

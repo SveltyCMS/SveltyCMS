@@ -2,12 +2,18 @@
  * @file src/databases/mongodb/adapter/adapter-core.ts
  * @description Core functionality shared across MongoDB adapter modules.
  *
- * @env MONGODB_IDLE_TIMEOUT_MS   Maximum idle time for pooled connections in **ms**.
+ * @env MONGODB_IDLE_TIMEOUT_MS   Maximum idle time for pooled connections in **ms** (validated non-negative integer).
  *                                Default `0` (driver-managed: no forced idle disconnect).
  *                                Set to a positive value (e.g. `300000` = 5 min) when
  *                                behind a load balancer that silently closes idle sockets.
- * @env MONGODB_HEARTBEAT_MS      Frequency of server heartbeat pings in ms. Default `10000`.
- * @env MONGO_COMPRESSORS         Wire compression: `zstd,snappy`, `none`. Default: `auto`.
+ * @env MONGODB_HEARTBEAT_MS      Frequency of server heartbeat pings in ms (validated integer >= 500). Default `10000`.
+ * @env MONGO_COMPRESSORS         Wire compression allowlist: `auto`, `none`, `zstd`, `snappy`, `zstd,snappy`. Default: `auto`.
+ * @env MONGODB_FAMILY            Optional IP family `4` or `6` (unset: driver default).
+ * @env MONGODB_READ_CONCERN      Optional connection-level read concern.
+ * @env MONGODB_WRITE_CONCERN     Optional connection-level write concern (normalized to `{ w, j, wtimeout }`).
+ * @env MONGODB_RETRY_WRITES      Optional boolean retry-writes toggle.
+ * @env MONGODB_RETRY_READS       Optional boolean retry-reads toggle.
+ * @env MONGODB_ALLOW_DISK_USE    Aggregation/stream spill toggle (default `true`).
  */
 
 // 🟢 Bun/Node compatibility: Shim `node:v8` for the `bson` package
@@ -28,6 +34,24 @@ import { getDatabaseConnectionString } from "../config-state";
 import { isLoopbackHost } from "../db-local-socket";
 import { registerSystemModels } from "./model-registration";
 import { normalizeCollectionName } from "./mongodb-utils";
+import { parseMongoConnectionEnv, type MongoCompressor } from "./connection-options";
+
+/** Probes an optional wire-compression peer without failing the connection. */
+async function probeCompressor(name: MongoCompressor): Promise<boolean> {
+  try {
+    if (name === "zstd") {
+      // @ts-expect-error - optional peer for zstd wire compression
+      await import("@mongodb-js/zstd");
+    } else {
+      // @ts-expect-error - optional peer for snappy wire compression
+      await import("snappy");
+    }
+    return true;
+  } catch (error) {
+    logger.debug(`[adapter-core] Optional MongoDB compressor "${name}" unavailable`, error);
+    return false;
+  }
+}
 
 /** Escapes special regex characters so user input can't inject patterns or ReDoS. */
 function escapeRegExp(str: string): string {
@@ -151,36 +175,25 @@ export abstract class MongoAdapterCore extends BaseAdapter {
         mongoHost = "";
       }
       const loopback = isLoopbackHost(mongoHost);
+      const isSrv = /^mongodb\+srv:/i.test(connectionString);
 
+      const envConfig = parseMongoConnectionEnv(process.env, (message) => logger.warn(message));
+
+      // Compressors: explicit selection is honored on every host; `auto` disables on
+      // loopback because compression costs CPU on small payloads (REST point reads).
       const compressors: string[] = [];
-      const compressorsEnv = ((globalThis as any).process?.env?.MONGO_COMPRESSORS || "auto")
-        .toLowerCase()
-        .trim();
-      // Loopback: compression costs CPU on small payloads (REST point reads).
-      if (
-        !loopback &&
-        compressorsEnv !== "none" &&
-        compressorsEnv !== "off" &&
-        compressorsEnv !== "false"
-      ) {
-        try {
-          // @ts-expect-error - optional peer for zstd wire compression
-          await import("@mongodb-js/zstd");
-          compressors.push("zstd");
-        } catch (error) {
-          logger.debug("[adapter-core] suppressed error", error);
-        }
-        try {
-          // @ts-expect-error - optional peer for snappy wire compression
-          await import("snappy");
-          compressors.push("snappy");
-        } catch (error) {
-          logger.debug("[adapter-core] suppressed error", error);
+      const probeCompression =
+        envConfig.compressors.mode === "explicit" ||
+        (envConfig.compressors.mode === "auto" && !loopback);
+      if (probeCompression) {
+        const requested: MongoCompressor[] =
+          envConfig.compressors.mode === "explicit"
+            ? envConfig.compressors.requested
+            : ["zstd", "snappy"];
+        for (const compressor of requested) {
+          if (await probeCompressor(compressor)) compressors.push(compressor);
         }
       }
-      // Explicit override: MONGO_COMPRESSORS=zstd,snappy | none. Wire compression
-      // is CPU-bound on small payloads (LAN/edge: disabling can nearly double
-      // write RPS; WAN: compression saves bandwidth). Default = auto-detect.
 
       const isTestMode =
         (globalThis as any).process?.env?.TEST_MODE === "true" ||
@@ -204,17 +217,19 @@ export abstract class MongoAdapterCore extends BaseAdapter {
         // maxIdleTimeMS: 0 = driver-managed (no forced idle disconnect).
         // Set MONGODB_IDLE_TIMEOUT_MS to a positive value when behind a load balancer
         // that silently closes idle sockets (avoids broken-pipe errors on next use).
-        maxIdleTimeMS:
-          process.env.MONGODB_IDLE_TIMEOUT_MS !== undefined
-            ? Number(process.env.MONGODB_IDLE_TIMEOUT_MS)
-            : 0,
+        maxIdleTimeMS: envConfig.idleTimeoutMs,
         // heartbeatFrequencyMS: how often the driver pings the server to detect topology
         // changes. Default 10s is suitable for most deployments.
-        heartbeatFrequencyMS: Number(process.env.MONGODB_HEARTBEAT_MS) || 10000,
-        family: 4,
-        ...(loopback ? { directConnection: true } : {}),
+        heartbeatFrequencyMS: envConfig.heartbeatMs,
+        ...(envConfig.family ? { family: envConfig.family } : {}),
+        // directConnection is only valid for a single-host, non-SRV URI.
+        ...(loopback && !isSrv ? { directConnection: true } : {}),
         connectTimeoutMS: 10000,
         waitQueueTimeoutMS: 10000,
+        ...(envConfig.readConcern ? { readConcern: { level: envConfig.readConcern } } : {}),
+        ...(envConfig.writeConcern ? { writeConcern: envConfig.writeConcern } : {}),
+        ...(envConfig.retryWrites !== undefined ? { retryWrites: envConfig.retryWrites } : {}),
+        ...(envConfig.retryReads !== undefined ? { retryReads: envConfig.retryReads } : {}),
         // Prefer `journal` over deprecated `j` (driver warns / may reject in newer majors)
         ...(isTestMode ? ({ w: 1, journal: false } as any) : {}),
         ...(compressors.length > 0 ? { compressors: compressors as any } : {}),
@@ -233,48 +248,43 @@ export abstract class MongoAdapterCore extends BaseAdapter {
       this._connection = await mongoose
         .createConnection(connectionString, connectOptions)
         .asPromise()
-        .catch(async (err: any) => {
+        .catch(async (err: unknown) => {
+          const connectErr = err as { name?: string; message?: string } | null;
           if (
-            err?.name === "MongoMissingDependencyError" ||
-            (err?.message || "").includes("snappy") ||
-            (err?.message || "").includes("zstd")
+            connectErr?.name === "MongoMissingDependencyError" ||
+            (connectErr?.message || "").includes("snappy") ||
+            (connectErr?.message || "").includes("zstd")
           ) {
             logger.warn(
               "Optional MongoDB wire-compressor module(s) not installed (or probe missed it) — retrying connection with no compression",
             );
             const fallbackOpts = { ...connectOptions };
-            delete (fallbackOpts as any).compressors;
+            delete (fallbackOpts as { compressors?: unknown }).compressors;
             return mongoose.createConnection(connectionString, fallbackOpts).asPromise();
           }
           throw err;
         });
 
       this.connected = true;
+      this.capabilities.supportsTransactions = false;
 
-      if (process.env.SVELTY_ALLOW_LEGACY_DB !== "1" && this._connection?.db) {
-        const buildInfo = await this._connection.db
-          .admin()
-          .command({ buildInfo: 1 })
-          .catch(() => null);
-        const versionArray = Array.isArray(buildInfo?.versionArray) ? buildInfo.versionArray : null;
-        const major = versionArray ? Number(versionArray[0]) : 0;
-        if (major > 0 && major < 8) {
-          await this._connection.close().catch(() => {});
-          this._connection = null;
-          this.connected = false;
-          throw new Error(
-            `Unsupported MongoDB server version (${String(buildInfo?.version ?? major)}): SveltyCMS requires MongoDB 8.0+ (8.0–9.0).`,
-          );
-        }
-      }
+      // FAIL-CLOSED server-version gate (8.0–9.0 window). Closes the connection and throws
+      // when buildInfo failures or an unparseable version would otherwise skip the check.
+      await this.assertSupportedServerVersion();
+      await this.detectTransactionSupport();
 
       await registerSystemModels(this._connection);
-      await this.ensureAuditChainForkGuard();
-      await this.ensureContentRelationIndexes();
+      await this.ensureModelIndexes();
 
       logger.info("Connected to MongoDB");
       return { success: true, data: undefined };
-    } catch (err: any) {
+    } catch (err) {
+      if (this._connection) {
+        await this._connection.close().catch((closeErr) => {
+          logger.debug("[MongoDB] Failed to close connection after startup failure", closeErr);
+        });
+        this._connection = null;
+      }
       this.connected = false;
       return this.handleError(err, "DB_CONNECTION_FAILED");
     }
@@ -288,10 +298,154 @@ export abstract class MongoAdapterCore extends BaseAdapter {
         this._connection = null;
       }
       this.connected = false;
+      this.capabilities.supportsTransactions = false;
       logger.info("Disconnected from MongoDB");
       return { success: true, data: undefined };
     } catch (err: any) {
       return this.handleError(err, "DB_DISCONNECT_FAILED");
+    }
+  }
+
+  /** Closes and clears the connection, then throws a startup-validation failure. */
+  private async rejectConnection(message: string): Promise<never> {
+    try {
+      await this._connection?.close();
+    } catch (error) {
+      logger.debug("[MongoDB] Failed to close connection after startup validation failure", error);
+    }
+    this._connection = null;
+    this.connected = false;
+    this.capabilities.supportsTransactions = false;
+    throw new Error(message);
+  }
+
+  /**
+   * FAIL-CLOSED MongoDB server-version gate: accepts the documented 8.0–9.0 window
+   * and refuses the connection when `buildInfo` fails, yields no parseable version,
+   * or reports a major outside 8–9.
+   */
+  private async assertSupportedServerVersion(): Promise<void> {
+    const connection = this._connection;
+    const db = connection?.db;
+    if (!connection || !db) {
+      return this.rejectConnection(
+        "Unable to verify MongoDB server version: connection has no database handle. SveltyCMS requires MongoDB 8.0+ (8.0–9.0).",
+      );
+    }
+
+    let buildInfo: { version?: unknown; versionArray?: unknown } | null = null;
+    try {
+      buildInfo = (await db.admin().command({ buildInfo: 1 })) as {
+        version?: unknown;
+        versionArray?: unknown;
+      };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return this.rejectConnection(
+        `Unable to verify MongoDB server version (${reason}): SveltyCMS requires MongoDB 8.0+ (8.0–9.0).`,
+      );
+    }
+
+    const versionArray = Array.isArray(buildInfo?.versionArray) ? buildInfo.versionArray : null;
+    const major = versionArray ? Number(versionArray[0]) : 0;
+    if (!Number.isFinite(major) || major < 8 || major > 9) {
+      const reported = buildInfo?.version ?? (major > 0 ? `${major}.x` : "unknown");
+      return this.rejectConnection(
+        `Unsupported MongoDB server version (${String(reported)}): SveltyCMS requires MongoDB 8.0+ (8.0–9.0).`,
+      );
+    }
+  }
+
+  /**
+   * Detects replica-set / sharded-cluster topology via `hello` and enables the
+   * transaction capability when the server actually supports multi-document
+   * transactions. Standalone servers keep transactions disabled.
+   */
+  private async detectTransactionSupport(): Promise<void> {
+    const db = this._connection?.db;
+    if (!db) {
+      this.capabilities.supportsTransactions = false;
+      return;
+    }
+    try {
+      const hello = (await db.admin().command({ hello: 1 })) as {
+        setName?: unknown;
+        msg?: unknown;
+      };
+      const isReplicaSet = typeof hello?.setName === "string" && hello.setName.length > 0;
+      const isSharded = hello?.msg === "isdbgrid";
+      this.capabilities.supportsTransactions = isReplicaSet || isSharded;
+      if (this.capabilities.supportsTransactions) {
+        logger.debug(
+          `[MongoDB] Transactions enabled (${isSharded ? "sharded cluster" : `replica set ${String(hello.setName)}`})`,
+        );
+      }
+    } catch (error) {
+      this.capabilities.supportsTransactions = false;
+      logger.warn(
+        "[MongoDB] Topology detection via hello failed — transactions remain disabled",
+        error,
+      );
+    }
+  }
+
+  /**
+   * Provisions every schema-declared index on the connection's registered models.
+   * With `autoIndex: false` / `autoCreate: false` this is the only place TTL,
+   * unique, compound and text indexes are created. Failures are logged per target
+   * and abort the connection with a clear summary instead of being ignored.
+   */
+  protected async ensureModelIndexes(): Promise<void> {
+    const connection = this._connection;
+    if (!connection) {
+      throw new Error("Cannot provision MongoDB indexes: no connection");
+    }
+
+    const failures: Array<{ target: string; error: unknown }> = [];
+    const registeredModels = Object.values(connection.models ?? {});
+
+    for (const model of registeredModels) {
+      const schemaIndexes =
+        typeof model.schema?.indexes === "function" ? model.schema.indexes() : [];
+      if (!Array.isArray(schemaIndexes) || schemaIndexes.length === 0) continue;
+      const target = model.modelName || model.collection?.name || "unknown";
+      try {
+        if (typeof model.createIndexes === "function") {
+          await model.createIndexes();
+        } else if (typeof model.collection?.createIndexes === "function") {
+          await model.collection.createIndexes(
+            schemaIndexes.map(([key, indexOptions]) => ({
+              key,
+              ...indexOptions,
+            })) as never,
+          );
+        } else {
+          throw new Error("model exposes neither createIndexes nor collection.createIndexes");
+        }
+      } catch (error) {
+        failures.push({ target, error });
+      }
+    }
+
+    const systemGuards: Array<[string, () => Promise<void>]> = [
+      ["audit_logs_chain_unique", () => this.ensureAuditChainForkGuard()],
+      ["content_relations_indexes", () => this.ensureContentRelationIndexes()],
+    ];
+    for (const [target, run] of systemGuards) {
+      try {
+        await run();
+      } catch (error) {
+        failures.push({ target, error });
+      }
+    }
+
+    if (failures.length > 0) {
+      const summary = failures.map(({ target, error }) => {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error(`[MongoDB] Index provisioning failed for ${target}: ${message}`, error);
+        return `${target} (${message})`;
+      });
+      throw new Error(`MongoDB index provisioning failed: ${summary.join("; ")}`);
     }
   }
 
@@ -307,29 +461,22 @@ export abstract class MongoAdapterCore extends BaseAdapter {
    * missing field as NULL, so every row written before `chainScope` existed would collide
    * with the others and the index would never build.
    *
-   * Idempotent (same key + options = no-op) and non-fatal: a pre-existing fork must surface
-   * as a warning, not as a CMS that cannot boot.
+   * Idempotent (same key + options = no-op). Failures propagate to `ensureModelIndexes`
+   * which logs the target and aborts the connection with a clear error.
    */
   private async ensureAuditChainForkGuard(): Promise<void> {
-    try {
-      // Must use the SAME name resolution the CRUD path uses (`normalizeCollectionName`),
-      // otherwise the index lands on a differently named collection that never receives
-      // a row and the guard silently does nothing.
-      const model = this._getOrCreateModel(normalizeCollectionName("auditLogs"));
-      await model.collection.createIndex(
-        { chainScope: 1, previousHash: 1 },
-        {
-          unique: true,
-          name: "audit_logs_chain_unique",
-          partialFilterExpression: { chainScope: { $exists: true } },
-        },
-      );
-    } catch (err) {
-      logger.warn(
-        "[MongoDB] Could not create the audit chain fork-guard index — concurrent writers may fork the chain",
-        err,
-      );
-    }
+    // Must use the SAME name resolution the CRUD path uses (`normalizeCollectionName`),
+    // otherwise the index lands on a differently named collection that never receives
+    // a row and the guard silently does nothing.
+    const model = this._getOrCreateModel(normalizeCollectionName("auditLogs"));
+    await model.collection.createIndex(
+      { chainScope: 1, previousHash: 1 },
+      {
+        unique: true,
+        name: "audit_logs_chain_unique",
+        partialFilterExpression: { chainScope: { $exists: true } },
+      },
+    );
   }
 
   /**
@@ -341,33 +488,26 @@ export abstract class MongoAdapterCore extends BaseAdapter {
    * NULL, so a missing tenantId still collides with other missing tenantIds —
    * acceptable for the single-tenant case.
    *
-   * Idempotent (same key + options = no-op) and non-fatal: a duplicate edge must
-   * surface as a warning, not as a CMS that cannot boot.
+   * Idempotent (same key + options = no-op). Failures propagate to `ensureModelIndexes`
+   * which logs the target and aborts the connection with a clear error.
    */
   private async ensureContentRelationIndexes(): Promise<void> {
-    try {
-      // Must use the SAME name resolution the CRUD path uses (`normalizeCollectionName`),
-      // otherwise the indexes land on a differently named collection that never receives
-      // a row and the guards silently do nothing.
-      const model = this._getOrCreateModel(normalizeCollectionName("contentRelations"));
-      await model.collection.createIndex(
-        { tenantId: 1, sourceCollection: 1, fieldName: 1, sourceId: 1, targetId: 1 },
-        { name: "content_relations_unique", unique: true },
-      );
-      await model.collection.createIndex(
-        { tenantId: 1, targetCollection: 1, targetId: 1 },
-        { name: "content_relations_target_idx" },
-      );
-      await model.collection.createIndex(
-        { tenantId: 1, sourceCollection: 1, sourceId: 1 },
-        { name: "content_relations_source_idx" },
-      );
-    } catch (err) {
-      logger.warn(
-        "[MongoDB] Could not create the content relations indexes — relation queries may scan the collection",
-        err,
-      );
-    }
+    // Must use the SAME name resolution the CRUD path uses (`normalizeCollectionName`),
+    // otherwise the indexes land on a differently named collection that never receives
+    // a row and the guards silently do nothing.
+    const model = this._getOrCreateModel(normalizeCollectionName("contentRelations"));
+    await model.collection.createIndex(
+      { tenantId: 1, sourceCollection: 1, fieldName: 1, sourceId: 1, targetId: 1 },
+      { name: "content_relations_unique", unique: true },
+    );
+    await model.collection.createIndex(
+      { tenantId: 1, targetCollection: 1, targetId: 1 },
+      { name: "content_relations_target_idx" },
+    );
+    await model.collection.createIndex(
+      { tenantId: 1, sourceCollection: 1, sourceId: 1 },
+      { name: "content_relations_source_idx" },
+    );
   }
 
   public _getOrCreateModel(collection: string, schema?: mongoose.Schema): mongoose.Model<any> {
@@ -528,7 +668,9 @@ export abstract class MongoAdapterCore extends BaseAdapter {
     }
 
     if (isSimple && count > 0) {
-      return query as Record<string, any>;
+      // Even the primitive-key fast path is sanitized (and cloned so the caller's
+      // object is never mutated or returned unsanitized to the driver).
+      return sanitizeMongoQuery({ ...query }) as Record<string, any>;
     }
 
     if (count === 0) return {};

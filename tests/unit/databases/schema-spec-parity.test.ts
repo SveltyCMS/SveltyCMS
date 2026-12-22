@@ -15,13 +15,20 @@
  * 1. every spec table must exist in the matching schema.ts with EXACTLY the
  *    same column name set (adding a column to one without the other fails);
  * 2. every spec index must be emitted by the bootstrap renderer for its
- *    engine (an index declared in the spec but dropped by the renderer fails).
+ *    engine (an index declared in the spec but dropped by the renderer fails);
+ * 3. `SYSTEM_TABLE_NAMES` derives every `kind: "table"` from `SYSTEM_SCHEMA`,
+ *    covers every Drizzle table on all three SQL dialects, and the adapters
+ *    keep no hand-maintained `SYSTEM_TABLES` copies.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
   SYSTEM_SCHEMA,
+  SYSTEM_TABLE_NAMES,
+  SYSTEM_TABLE_SQL_LIST,
   type Dialect,
   type IndexSpec,
   type TableSpec,
@@ -203,6 +210,63 @@ describe("system schema spec vs drizzle schema.ts", () => {
       });
     });
   }
+});
+
+describe("SYSTEM_TABLE_NAMES single source of truth", () => {
+  it("contains every table declared in SYSTEM_SCHEMA and precomputes safe SQL literals", () => {
+    const expected = specTables().map((t) => t.name.toLowerCase());
+    expect(expected.length).toBeGreaterThanOrEqual(25);
+    expect([...SYSTEM_TABLE_NAMES].sort()).toEqual([...new Set(expected)].sort());
+
+    for (const table of SYSTEM_TABLE_NAMES) {
+      expect(table).toMatch(/^[a-z0-9_]+$/);
+      expect(SYSTEM_TABLE_SQL_LIST).toContain(`'${table}'`);
+    }
+  });
+
+  it("covers every Drizzle system table across PostgreSQL, MariaDB, and SQLite with parity", () => {
+    const drizzleTableNames = (dialect: Dialect): Set<string> =>
+      new Set([...collectSchemaTables(SCHEMA_MODULES[dialect]).keys()].map((t) => t.toLowerCase()));
+    const pgTables = drizzleTableNames("postgresql");
+    const mariaTables = drizzleTableNames("mariadb");
+    const sqliteTables = drizzleTableNames("sqlite");
+
+    // Every Drizzle-declared table on every engine MUST be protected by
+    // SYSTEM_TABLE_NAMES so clearDatabase() truncates instead of dropping it.
+    for (const [dialect, tables] of [
+      ["postgresql", pgTables],
+      ["mariadb", mariaTables],
+      ["sqlite", sqliteTables],
+    ] as const) {
+      const missing = [...tables].filter((t) => !SYSTEM_TABLE_NAMES.has(t));
+      expect(missing, `${dialect} tables missing from SYSTEM_TABLE_NAMES`).toEqual([]);
+    }
+
+    // Core Drizzle schemas must stay structurally symmetric across all 3 SQL dialects.
+    expect([...pgTables].sort()).toEqual([...mariaTables].sort());
+    const sqliteOnly = [...sqliteTables].filter((t) => !pgTables.has(t));
+    // `404_logs` is declared in SQLite Drizzle schema and provisioned via SYSTEM_SCHEMA on PG/MariaDB.
+    expect(sqliteOnly.filter((t) => t !== "404_logs")).toEqual([]);
+    const pgOnly = [...pgTables].filter((t) => !sqliteTables.has(t));
+    expect(pgOnly).toEqual([]);
+  });
+
+  it("has no hand-maintained SYSTEM_TABLES copies left in SQL adapters", () => {
+    const root = process.cwd();
+    for (const relPath of [
+      "src/databases/postgresql/postgres-adapter.ts",
+      "src/databases/sqlite/sqlite-adapter.ts",
+      "src/databases/core/collection-module.ts",
+    ]) {
+      const source = readFileSync(join(root, relPath), "utf8");
+      expect(source, `${relPath} should import SYSTEM_TABLE_NAMES/SQL_LIST`).toMatch(
+        /SYSTEM_TABLE_(NAMES|SQL_LIST)/,
+      );
+      expect(source, `${relPath} must not re-declare a local SYSTEM_TABLES list`).not.toMatch(
+        /const\s+(SYSTEM_TABLES|systemTables)\s*=/,
+      );
+    }
+  });
 });
 
 describe("system schema bootstrap — existing tables", () => {

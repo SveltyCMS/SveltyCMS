@@ -85,7 +85,7 @@ export class SetupDatabaseError extends Error {
  */
 export function classifyDatabaseError(
   err: unknown,
-  engine: "mongodb" | "postgres" | "mysql" | "sqlite" | string,
+  engine: "mongodb" | "postgres" | "mariadb" | "sqlite" | string,
   dbConfig?: { user?: string; password?: string; host?: string; name?: string },
 ): ClassifiedError {
   const raw = err instanceof Error ? err.message : String(err);

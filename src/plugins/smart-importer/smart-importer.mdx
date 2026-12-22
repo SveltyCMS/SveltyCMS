@@ -56,7 +56,7 @@ The 5-step wizard opens via the `plugin_workspace` slot (`/config?plugin=smart-i
 | `mapping-tree.ts`                | Flat mappings ↔ `TransformationTree` nodes                                                          |
 | `schema-preview.ts`              | Dry-run schema diff vs target collection                                                            |
 | `known-mappings.ts`              | Shared default field mappings per platform (wizard + CLI)                                           |
-| `infer-collection.ts`            | Auto-detect target collection from content types / parsed entries                                   |
+| `infer-collection.ts`            | Detect target collections per content type (installed-collection aware) / from parsed entries       |
 | `collection-scaffold.ts`         | Auto-provision missing collections via Collection Builder pipeline (TS → compile → refresh → model) |
 | `delta-engine.ts`                | Highwater marks + checksum delta (`plugin_importer_delta`)                                          |
 | `job-queue.ts`                   | Background imports with SSE progress polling                                                        |
@@ -65,6 +65,8 @@ The 5-step wizard opens via the `plugin_workspace` slot (`/config?plugin=smart-i
 
 **Pro-gated wizard options:** delta/incremental import, PII scrubbing.  
 **SSE endpoint:** `POST /api/migration/import` streams `progress` → `complete` events.
+
+**Full-height workspace:** the wizard fills the plugin workspace — the mapping table grows to the remaining viewport height, step actions live in the page-title header on desktop (`lg+`), and a bottom action bar serves tablet and mobile widths.
 
 ### Auto-Scaffold (Fresh CMS)
 
@@ -78,19 +80,20 @@ Imports also call `ensureTargetCollectionProvisioned()` before ingestion when ma
 
 ### Multi-content-type imports
 
-When multiple source content types are selected (e.g. WordPress `post` + `page`), the wizard still imports into **one** SveltyCMS collection:
+When multiple source content types are selected (e.g. WordPress `post` + `page`), the wizard detects **one target collection per content type** and lets the operator override each one before the dry run:
 
-| Scenario                             | Primary type rule                                                      |
-| :----------------------------------- | :--------------------------------------------------------------------- |
-| Parsed entries available             | Highest count among selected types (e.g. 80 posts + 20 pages → `post`) |
-| Wizard detect only (no entry sample) | First type in the active selection order                               |
-| User override                        | Target Collection field always wins                                    |
+| Scenario                                            | Target collection rule                                          |
+| :-------------------------------------------------- | :-------------------------------------------------------------- |
+| Installed collection matches type id/name/path/slug | Use that collection (`page` → existing `pages`)                 |
+| WordPress `page`                                    | `pages` (or the installed collection matching `pages`)          |
+| WordPress `post`                                    | `post` (historical default; override per type as needed)        |
+| Other types                                         | Installed matching/plural collection, else the platform default |
 
-All selected types are still **filtered in** via `contentTypes` on import — only the **destination collection name** uses the primary type. Splitting into separate collections per type (e.g. `post` and `page` as distinct targets) is **planned**; see [Roadmap — Per-Content-Type Collection Split](../../../docs/project/roadmap-2026.mdx).
+Each entry is routed by its source type (`rawCustomFields.type` / `_sourceType`) during ingestion, so posts and pages land in separate collections in one transaction. Single-type exports keep the classic **Target Collection** field; multi-type exports show one **Target collection for `<type>`** field per selected type. Missing destination collections are auto-provisioned from the mappings, and the ledger records every touched collection (`targetCollections`) so rollback deletes rows from all of them. CLI and legacy callers that send no per-type map fall back to the primary `targetCollection`.
 
 **Permission:** scaffold and import-into-new-collection require admin or the registered `config:collectionbuilder` permission (see `hasCollectionBuilderPermission()` in `permissions.ts`).
 
-**Import result:** when auto-provision runs, `scaffold: { created, collectionId, fieldCount }` is included in the SSE `complete` event and wizard review step.
+**Import result:** when auto-provision runs, `scaffold: { created, collectionId, fieldCount }` (and `scaffolds[]` for multi-type runs) is included in the SSE `complete` event and wizard review step.
 
 ## Quick Start
 

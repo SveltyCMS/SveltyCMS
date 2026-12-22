@@ -11,6 +11,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import sharp from "sharp";
+import { createMediaRecord } from "@tests/unit/services/media-manipulation-fixture";
 
 // The global unit setup mocks Sharp for speed; these assertions are about real
 // pixels, so this file opts back into the native binding.
@@ -46,17 +47,13 @@ describe("MediaService — editor parity", () => {
   });
 
   function record() {
-    return {
+    return createMediaRecord(sourceBuffer.length, {
       _id: "img-parity",
       filename: "parity.png",
       path: "global/parity.png",
-      mimeType: "image/png",
-      size: sourceBuffer.length,
       hash: "parityhash",
       url: "/files/global/parity.png",
-      metadata: {},
-      access: "public",
-    };
+    });
   }
 
   /** Run a manipulation and return the encoded original written to storage. */

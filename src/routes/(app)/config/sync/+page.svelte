@@ -423,8 +423,8 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 									{#each status.unmetRequirements as req (`${req.key ?? req.name ?? ''}`)}
 										<li>
 											<strong>{req.name ?? req.key}</strong>
-											{#if req.type}({req.type}){/if}: {req.requirement ??
-												'Missing required setting'}
+											{#if req.type}({req.type}){/if}:
+											{req.requirement ?? 'Missing required setting'}
 										</li>
 									{/each}
 								</ul>
@@ -460,13 +460,15 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 											/>
 										</div>
 										<Badge
-											variant={selectedMode === 'merge'
-												? 'tertiary'
-												: selectedMode === 'add'
-													? 'surface'
-													: selectedMode === 'mirror'
-														? 'warning'
-														: 'error'}
+											variant={
+												selectedMode === 'merge'
+													? 'tertiary'
+													: selectedMode === 'add'
+														? 'surface'
+														: selectedMode === 'mirror'
+															? 'warning'
+															: 'error'
+											}
 											preset={selectedMode === 'merge' ? 'tonal' : undefined}
 											color={selectedMode === 'merge' ? 'tertiary' : undefined}
 											class="text-xs"
@@ -501,7 +503,9 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 							</div>
 						{:else if status?.status === 'in_sync'}
 							<div class="space-y-3 py-12 text-center" data-testid="sync-in-sync">
-								<iconify-icon icon="mdi:check-circle" class="mx-auto text-6xl text-success-500"
+								<iconify-icon
+									icon="mdi:check-circle"
+									class="mx-auto text-6xl text-success-500"
 								></iconify-icon>
 								<h2 class="text-xl font-semibold">{sync_in_sync()}</h2>
 								<p class="text-(--admin-text-muted)">{sync_in_sync_desc()}</p>
@@ -541,7 +545,9 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 											</tr>
 										</thead>
 										<tbody class="divide-y divide-surface-200/30 dark:divide-surface-700/30">
-											{#each Object.entries(status?.changes || {}) as [changeType, items] (changeType)}
+											{#each
+												Object.entries(status?.changes || {}) as [changeType, items] (changeType)
+											}
 												{#each items as item (item.uuid || item.name)}
 													<tr class={SMART_TABLE_ROW_HOVER}>
 														<td class="{SMART_TABLE_TD} text-start! font-medium">{item.name}</td>
@@ -685,11 +691,8 @@ Allows synchronization between compiled filesystem schemas and the database, pro
 								no secrets or entry content.
 							</p>
 							<pre
-								class="max-h-125 overflow-y-auto whitespace-pre-wrap rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-2 text-xs">{JSON.stringify(
-									status,
-									null,
-									2
-								)}</pre>
+								class="max-h-125 overflow-y-auto whitespace-pre-wrap rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-2 text-xs"
+								>{JSON.stringify(status, null, 2)}</pre>
 						</div>
 					{/if}
 				</section>

@@ -104,7 +104,9 @@ and transparent browser indicator trick for consistent cross-browser appearance.
 		<div
 			class="absolute inset-e-3 top-1/2 -translate-y-1/2 pointer-events-none opacity-40 group-focus-within:opacity-100 transition-opacity"
 		>
-			<iconify-icon icon={type === 'time' ? 'mdi:clock-outline' : 'mdi:calendar'} width="20"
+			<iconify-icon
+				icon={type === 'time' ? 'mdi:clock-outline' : 'mdi:calendar'}
+				width="20"
 			></iconify-icon>
 		</div>
 	</div>

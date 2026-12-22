@@ -84,7 +84,8 @@
 			{const childKeys = $derived(resolveChildKeys(element))}
 			<svelte:boundary
 				onerror={(err) =>
-					logger.error(`[GenerativeDashboard] Render error in <${element.type}>:`, err)}
+					logger.error(`[GenerativeDashboard] Render error in <${element.type}>:`, err)
+				}
 			>
 				{#if childKeys.length > 0}
 					<Comp {element} loading={isRegenerating}>

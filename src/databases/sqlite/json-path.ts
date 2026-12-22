@@ -15,6 +15,15 @@
 const PLAIN_JSON_KEY = /^[A-Za-z0-9_]+$/;
 
 /**
+ * Escapes one path label per SQLite's JSON path grammar: inside a quoted label a
+ * backslash escapes the next character, so both `\` and `"` must be escaped
+ * (with `\` first, otherwise the escape backslash separates a quote).
+ */
+export function escapeSqliteJsonPathLabel(label: string): string {
+  return label.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+/**
  * Builds a SQLite JSON path addressing exactly `key` as a top-level member.
  *
  * Quoted labels are part of SQLite's JSON path syntax, so no key is rejected —
@@ -23,6 +32,5 @@ const PLAIN_JSON_KEY = /^[A-Za-z0-9_]+$/;
  */
 export function buildSqliteJsonPath(key: string): string {
   if (PLAIN_JSON_KEY.test(key)) return `$.${key}`;
-  const label = key.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-  return `$."${label}"`;
+  return `$."${escapeSqliteJsonPathLabel(key)}"`;
 }

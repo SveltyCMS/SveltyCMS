@@ -7,6 +7,7 @@ import { nowISODateString } from "@utils/date";
 import { generateUUID } from "@utils/native-utils";
 import type { FieldMapping, MigrationProgress, SNCEnvelope } from "./types";
 import type { RetentionSweepReport } from "./import-lifecycle";
+import { normalizeContentTypeTargets } from "./infer-collection";
 import {
   parseWizardImportOptions,
   wizardOptionsToImportFilter,
@@ -104,6 +105,12 @@ export interface MigrationImportParams {
   licenseTier: "free" | "pro";
   tenantId?: string | null;
   contentTypesRaw?: string | null;
+  /**
+   * Per-content-type destination collections as JSON or a plain map, e.g.
+   * `{ post: "post", page: "pages" }`. Types without an entry fall back to
+   * `targetCollection`.
+   */
+  contentTypeTargetsRaw?: string | Record<string, string> | null;
   importOptionsRaw?: string | null;
   mappingsRaw?: string | null;
   importMedia?: boolean;
@@ -134,6 +141,13 @@ export interface MigrationImportResult {
     fieldCount: number;
     filePath?: string;
   };
+  /** Every destination collection provisioned for this run (multi-type imports). */
+  scaffolds?: Array<{
+    created: boolean;
+    collectionId: string;
+    fieldCount: number;
+    filePath?: string;
+  }>;
 }
 
 export interface PreparedMigrationEnvelope {
@@ -228,6 +242,7 @@ export async function runMigrationImport(
 
   const { normalizeCollectionId } = await import("./collection-scaffold");
   const targetCollection = normalizeCollectionId(params.targetCollection);
+  const contentTypeTargets = normalizeContentTypeTargets(params.contentTypeTargetsRaw);
 
   const txnToken = generateUUID();
   const prepared = await prepareMigrationEnvelope(
@@ -268,16 +283,22 @@ export async function runMigrationImport(
   }
 
   let scaffoldResult: MigrationImportResult["scaffold"];
+  let scaffoldResults: MigrationImportResult["scaffolds"];
   if (params.dbAdapter && wizardMappingRows.length > 0) {
     const { ensureTargetCollectionProvisioned } = await import("./collection-scaffold");
     const tenantId = (params as { tenantId?: string | null }).tenantId;
-    scaffoldResult = await ensureTargetCollectionProvisioned(
-      params.dbAdapter,
-      tenantId,
-      targetCollection,
-      wizardMappingRows,
-      params.format,
-    );
+    const destinationIds = [...new Set([targetCollection, ...Object.values(contentTypeTargets)])];
+    for (const destinationId of destinationIds) {
+      const provisioned = await ensureTargetCollectionProvisioned(
+        params.dbAdapter,
+        tenantId,
+        destinationId,
+        wizardMappingRows,
+        params.format,
+      );
+      if (destinationId === targetCollection) scaffoldResult = provisioned;
+      (scaffoldResults ??= []).push(provisioned);
+    }
   }
 
   let fieldMappings: FieldMapping[] = [];
@@ -302,6 +323,7 @@ export async function runMigrationImport(
     tenantId: params.tenantId ?? null,
     // Preserve the export's status unless the wizard explicitly asked for drafts.
     preserveStatus: options.preserveStatus !== false,
+    contentTypeTargets,
   };
 
   if (prepared.envelope.entries.length >= BACKGROUND_JOB_THRESHOLD) {
@@ -339,6 +361,7 @@ export async function runMigrationImport(
       background: true,
       jobId: job.id,
       scaffold: scaffoldResult,
+      scaffolds: scaffoldResults,
     };
   }
 
@@ -375,6 +398,7 @@ export async function runMigrationImport(
     timestamp: nowISODateString(),
     delta: prepared.delta,
     scaffold: scaffoldResult,
+    scaffolds: scaffoldResults,
   };
 }
 

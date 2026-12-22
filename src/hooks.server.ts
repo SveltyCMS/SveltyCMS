@@ -903,19 +903,44 @@ function attachRouteSpec(event: { url: URL; locals: App.Locals }): void {
  * miss `(app)/[language]` and land on the public 404 page.
  */
 let rerouteLanguages: readonly string[] | null = null;
+/** In-flight cold-start settings load shared by concurrent first requests. */
+let rerouteLanguagesLoad: Promise<unknown> | null = null;
+
+/**
+ * Whether the first path segment could be a content language. Skips API/static
+ * paths so a cold `/api/...` or asset request never pays for settings warm-up.
+ */
+function hasPotentialLanguageSegment(pathname: string): boolean {
+  const first = pathname.split("/")[1] ?? "";
+  if (!first || first === "api" || first.startsWith("_") || first.includes(".")) return false;
+  return /^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})?$/i.test(first);
+}
+
 export const reroute: Reroute = async ({ url }) => {
+  if (building) return url.pathname;
   try {
     // Lazy by design: the settings service stays out of the boot module graph.
-    // Throws until the settings cache is warm (first request / setup) — the
-    // matcher then keeps its fallback, exactly as before.
-    const { getPublicSettingSync } = await loadSettingsServiceModule();
-    const languages = getPublicSettingSync("AVAILABLE_CONTENT_LANGUAGES");
-    if (Array.isArray(languages) && languages !== rerouteLanguages) {
+    const settings = await loadSettingsServiceModule();
+    let languages = settings.getPublicSettingSync("AVAILABLE_CONTENT_LANGUAGES");
+    if (!Array.isArray(languages) && hasPotentialLanguageSegment(url.pathname)) {
+      // Cold start: `reroute` runs before the root layout loads settings, so a
+      // direct reload of a non-English admin URL (e.g. /de/pages) saw the
+      // matcher's ["en"] fallback, failed to match (app)/[language=language],
+      // and dropped into the public (site)/[...slug] catch-all 404. Warm the
+      // settings cache once, coalescing concurrent first requests.
+      rerouteLanguagesLoad ??= settings.loadSettingsCache().finally(() => {
+        rerouteLanguagesLoad = null;
+      });
+      await rerouteLanguagesLoad;
+      languages = settings.getPublicSettingSync("AVAILABLE_CONTENT_LANGUAGES");
+    }
+    if (Array.isArray(languages) && languages.length > 0 && languages !== rerouteLanguages) {
       rerouteLanguages = languages;
       setConfiguredLanguages(languages);
     }
-  } catch {
-    /* settings not ready */
+  } catch (err) {
+    // Settings unavailable (setup not finished, DB booting): keep the fallback.
+    logger.debug("[reroute] content languages unavailable", err);
   }
   return url.pathname;
 };

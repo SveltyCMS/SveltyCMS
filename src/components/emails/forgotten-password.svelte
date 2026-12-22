@@ -65,9 +65,9 @@
 			<!-- Header Section -->
 			<Section>
 				<Link
-					href={dev
-						? (publicEnv?.HOST_DEV ?? 'http://localhost:5173')
-						: (publicEnv?.HOST_PROD ?? '')}
+					href={
+						dev ? (publicEnv?.HOST_DEV ?? 'http://localhost:5173') : (publicEnv?.HOST_PROD ?? '')
+					}
 				>
 					<Img
 						src={logoSrc}
@@ -85,18 +85,22 @@
 
 				<Text style="font-size: 16px;">
 					You have requested to <strong>reset your password</strong> to get access to
-					<strong> Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>. </strong>
+					<strong>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>.</strong>
 				</Text>
 
 				<!-- Token Information Box -->
 				<Section>
-					<Text><strong><center>{forgottenpassword_token()}</center></strong></Text>
+					<Text>
+						<strong><center>{forgottenpassword_token()}</center></strong>
+					</Text>
 					<Text
 						style="text-align: center; font-weight: bold; background-color: #eee; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px; color: #111827; margin-bottom: 12px;"
 					>
 						{token}
 					</Text>
-					<Text><strong><center>{forgottenpassword_valid()}</center></strong></Text>
+					<Text>
+						<strong><center>{forgottenpassword_valid()}</center></strong>
+					</Text>
 					<Text
 						style="text-align: center; font-weight: bold; background-color: #eee; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px; color: #111827; margin-bottom: 12px;"
 					>

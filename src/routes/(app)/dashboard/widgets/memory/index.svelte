@@ -328,9 +328,9 @@
 						>
 							<div>
 								<div
-									class={theme === 'dark'
-										? 'text-(--admin-text-muted)'
-										: 'text-(--admin-text-muted)'}
+									class={
+										theme === 'dark' ? 'text-(--admin-text-muted)' : 'text-(--admin-text-muted)'
+									}
 								>
 									{dashboard_memory_total()}
 								</div>
@@ -338,9 +338,9 @@
 							</div>
 							<div>
 								<div
-									class={theme === 'dark'
-										? 'text-(--admin-text-muted)'
-										: 'text-(--admin-text-muted)'}
+									class={
+										theme === 'dark' ? 'text-(--admin-text-muted)' : 'text-(--admin-text-muted)'
+									}
 								>
 									{dashboard_memory_used()}
 								</div>
@@ -357,9 +357,9 @@
 							{#if size.w > 1}
 								<div>
 									<div
-										class={theme === 'dark'
-											? 'text-(--admin-text-muted)'
-											: 'text-(--admin-text-muted)'}
+										class={
+											theme === 'dark' ? 'text-(--admin-text-muted)' : 'text-(--admin-text-muted)'
+										}
 									>
 										{dashboard_memory_free()}
 									</div>

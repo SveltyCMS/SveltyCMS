@@ -7,9 +7,10 @@
  * process sitting on committed-but-unused pages until the container is killed.
  *
  * Features:
- * - Multi-signal trigger: heap ratio, live-set ratio (heap + external), and RSS
- *   against the cgroup limit — a body/buffer burst keeps `heapUsed` flat while
- *   RSS grows, which a heap-only trigger never sees
+ * - Multi-signal trigger: heap ratio, live-set ratio (heap + external, which
+ *   already includes `arrayBuffers`), and RSS against the derived target — a
+ *   body/buffer burst keeps `heapUsed` flat while RSS grows, which a heap-only
+ *   trigger never sees
  * - Adaptive pass protocol: async major GC first (concurrent, off the request
  *   path), a sync pass only when the first one did not hand pages back
  * - Idle reclaim: returns the process to its own low-water mark when the event
@@ -24,10 +25,20 @@
  * external arenas, and 3 s of idle alone releases nothing.
  */
 
+import os from "node:os";
 import { logger } from "@utils/logger";
-import { getHardwareProfile } from "@utils/hardware-profile";
+import { getHardwareProfile, isMemoryConstrained } from "@utils/hardware-profile";
 
 const MB = 1024 * 1024;
+
+/**
+ * Constrained memory that actually constrains this process. `isMemoryConstrained`
+ * drops Node's 0 and Bun's host-total report; only a cgroup limit meaningfully
+ * below the host total is returned.
+ */
+export function guardedConstrainedBytes(constrainedBytes: number, hostTotalBytes: number): number {
+  return isMemoryConstrained(constrainedBytes, hostTotalBytes) ? constrainedBytes : 0;
+}
 
 /** Memory readings the governor reasons about (bytes / cumulative ms). */
 export interface MemorySnapshot {
@@ -35,6 +46,7 @@ export interface MemorySnapshot {
   heapUsed: number;
   heapLimit: number;
   external: number;
+  /** ArrayBuffer bytes — diagnostics only; already included in `external`. */
   arrayBuffers: number;
   /** Cumulative user + system CPU time in ms — the idle/load signal. */
   cpuMs: number;
@@ -109,6 +121,8 @@ type Trigger = "heap" | "live-set" | "rss" | "idle";
 export class MemoryGovernor {
   private readonly config: MemoryGovernorConfig;
   private readonly deps: MemoryGovernorDeps;
+  /** Profile-derived target (bounded on bare metal), used when no override/cgroup wins. */
+  private readonly profileRssTargetBytes: number;
 
   private lastTickAt = 0;
   private lastCpuMs = 0;
@@ -127,34 +141,37 @@ export class MemoryGovernor {
     this.deps = deps;
     this.config = { ...DEFAULT_CONFIG, ...config };
     // SINGLE SOURCE OF TRUTH: `SVELTY_MEMORY_RSS_MB` (or a caller-supplied
-    // config) is the absolute override; otherwise the hardware profile's
-    // derived target — effective limit × `SVELTY_MEMORY_CONSTRAINED_RATIO` — is
-    // used, so the boot line and the governor can never report different
-    // numbers for the same box. Unconstrained hosts expose 0 and the
-    // snapshot-driven chain below decides instead.
-    if (this.config.rssTargetBytes <= 0) {
-      const profileTargetMb = getHardwareProfile().rssTargetMb;
-      if (profileTargetMb > 0) this.config.rssTargetBytes = profileTargetMb * MB;
-    }
+    // config) is the absolute override; the hardware profile's derived target
+    // (`effective limit × ratio`, or the bounded bare-metal fallback) is used
+    // when no override or live cgroup snapshot applies, so the boot line and
+    // the governor can never report different numbers for the same box.
+    const profileTargetMb = getHardwareProfile().rssTargetMb;
+    this.profileRssTargetBytes = profileTargetMb > 0 ? profileTargetMb * MB : 0;
     this.cooldownMs = this.config.cooldownMs;
   }
 
   /**
-   * RSS target, in precedence order: explicit env/caller override → the
-   * hardware profile's derived target (applied in the constructor) → the
-   * container limit × ratio → the V8 heap limit (unconstrained dev/CI).
+   * RSS target, in precedence order: explicit env/caller override → a real
+   * cgroup limit × ratio (Bun's host-total report is discarded) → the hardware
+   * profile's derived target → `min(1.25 × V8 heap limit, ratio × host total)`.
    */
   private rssTarget(snap: MemorySnapshot): number {
     if (this.config.rssTargetBytes > 0) return this.config.rssTargetBytes;
-    // A cgroup limit is the number that actually kills the process.
-    if (snap.constrained > 0) return snap.constrained * this.config.constrainedRatio;
-    // Unconstrained (dev/CI): RSS above the heap limit means committed-but-unused.
-    return snap.heapLimit > 0 ? snap.heapLimit * 1.25 : 0;
+    const hostTotal = typeof os.totalmem === "function" ? os.totalmem() : 0;
+    const constrained = guardedConstrainedBytes(snap.constrained, hostTotal);
+    if (constrained > 0) return constrained * this.config.constrainedRatio;
+    if (this.profileRssTargetBytes > 0) return this.profileRssTargetBytes;
+    // Unconstrained fallback: never a target near the host total; RSS above the
+    // heap limit means committed-but-unused pages.
+    const heapBound = snap.heapLimit > 0 ? snap.heapLimit * 1.25 : 0;
+    const hostBound = hostTotal > 0 ? hostTotal * this.config.constrainedRatio : 0;
+    if (heapBound > 0 && hostBound > 0) return Math.min(heapBound, hostBound);
+    return heapBound || hostBound;
   }
 
-  /** Live bytes: what a collection pass cannot free. */
+  /** Live bytes: what a collection pass cannot free (`external` includes `arrayBuffers`). */
   private liveBytes(snap: MemorySnapshot): number {
-    return snap.heapUsed + snap.external + snap.arrayBuffers;
+    return snap.heapUsed + snap.external;
   }
 
   /**
@@ -234,7 +251,7 @@ export class MemoryGovernor {
         this.deps.log(
           `🧹 [Memory] pass ${pass}/${this.config.maxPasses} (${trigger}) ` +
             `rss ${mb(before.rss)}→${mb(after.rss)}MB · heap ${mb(before.heapUsed)}→${mb(after.heapUsed)}MB ` +
-            `· ext+ab ${mb(before.external + before.arrayBuffers)}→${mb(after.external + after.arrayBuffers)}MB ` +
+            `· ext ${mb(before.external)}→${mb(after.external)}MB ` +
             `· limit ${mb(after.heapLimit)}MB · busy ${(busyRatio * 100).toFixed(0)}%`,
           logLevel,
         );

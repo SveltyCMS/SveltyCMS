@@ -12,7 +12,7 @@ tags:
   - migration
   - guide
   - step-by-step
-updated: "2026-09-22"
+updated: "2026-12-22"
 icon: "mdi:import"
 created: "2026-09-22"
 ---
@@ -23,23 +23,23 @@ This guide walks you through migrating a WordPress site to SveltyCMS. It covers 
 
 ## What Migrates
 
-| WordPress Feature     | SveltyCMS Equivalent                        | How                                                                      |
-| :-------------------- | :------------------------------------------ | :----------------------------------------------------------------------- |
-| **Posts**             | Entries in `posts` collection               | Full content, excerpt, slug, status, dates                               |
-| **Pages**             | Entries in `pages` collection               | Parent/child hierarchy preserved via `parentExternalId`                  |
-| **Custom Post Types** | Custom collections                          | Auto-detected, can scaffold new collections                              |
-| **Categories**        | Taxonomy arrays on entries                  | Hierarchical categories preserved                                        |
-| **Tags**              | Taxonomy arrays on entries                  | All tags extracted                                                       |
-| **Featured Images**   | Media library entries                       | `_thumbnail_id` → attachment URL, queued for download                    |
-| **Media Attachments** | Media library                               | URLs extracted, optional download and optimization                       |
-| **Comments**          | Comment data in `rawCustomFields._comments` | Author, email, date, content, parent thread                              |
-| **ACF / CMB2 Fields** | Custom fields in `rawCustomFields`          | Non-underscore meta keys mapped automatically                            |
-| **Post Meta**         | Custom fields                               | All meta keys preserved (underscore-prefixed keys stored without prefix) |
-| **Authors**           | Author name on entries                      | `dc:creator` → `authorName`                                              |
-| **URL Slugs**         | Entry slugs                                 | `wp:post_name` → `slug`                                                  |
-| **Post Formats**      | Stored in `rawCustomFields._postFormat`     | standard, aside, gallery, link, etc.                                     |
-| **Menu Order**        | Entry `menuOrder` field                     | `wp:menu_order` → `menuOrder`                                            |
-| **Post Status**       | Entry status                                | publish→published, draft→draft, pending→pending, trash→archived          |
+| WordPress Feature     | SveltyCMS Equivalent                              | How                                                                      |
+| :-------------------- | :------------------------------------------------ | :----------------------------------------------------------------------- |
+| **Posts**             | Entries in `post` collection (or installed match) | Full content, excerpt, slug, status, dates                               |
+| **Pages**             | Entries in `pages` collection                     | Parent/child hierarchy preserved via `parentExternalId`                  |
+| **Custom Post Types** | Custom collections                                | Auto-detected, can scaffold new collections                              |
+| **Categories**        | Taxonomy arrays on entries                        | Hierarchical categories preserved                                        |
+| **Tags**              | Taxonomy arrays on entries                        | All tags extracted                                                       |
+| **Featured Images**   | Media library entries                             | `_thumbnail_id` → attachment URL, queued for download                    |
+| **Media Attachments** | Media library                                     | URLs extracted, optional download and optimization                       |
+| **Comments**          | Comment data in `rawCustomFields._comments`       | Author, email, date, content, parent thread                              |
+| **ACF / CMB2 Fields** | Custom fields in `rawCustomFields`                | Non-underscore meta keys mapped automatically                            |
+| **Post Meta**         | Custom fields                                     | All meta keys preserved (underscore-prefixed keys stored without prefix) |
+| **Authors**           | Author name on entries                            | `dc:creator` → `authorName`                                              |
+| **URL Slugs**         | Entry slugs                                       | `wp:post_name` → `slug`                                                  |
+| **Post Formats**      | Stored in `rawCustomFields._postFormat`           | standard, aside, gallery, link, etc.                                     |
+| **Menu Order**        | Entry `menuOrder` field                           | `wp:menu_order` → `menuOrder`                                            |
+| **Post Status**       | Entry status                                      | publish→published, draft→draft, pending→pending, trash→archived          |
 
 ## What Doesn't Migrate (And Alternatives)
 
@@ -98,12 +98,12 @@ sequenceDiagram
     SI->>SI: Parse posts, pages, taxonomy, media
     SI->>SI: AI suggests field mappings
     SI-->>You: 450 posts + 12 pages detected<br/>Categories: 8, Tags: 23
-    You->>SI: Select content types to import
+    You->>SI: Select content types + target collection per type
     You->>SI: Review & adjust field mappings
     You->>SI: Click Dry Run
     SI-->>You: 462 entries ready, 0 errors
     You->>SI: Click Start Import
-    SI->>DB: Insert 462 entries (draft)
+    SI->>DB: Route post → post, page → pages (462 entries)
     SI-->>You: ✅ 462 imported, 0 failed
 ```
 
@@ -115,7 +115,9 @@ sequenceDiagram
 ☐ attachment (89 items) — Media files (imported on demand via _thumbnail_id)
 ```
 
-5. **Review AI field mappings:**
+5. **Choose target collections per content type** — for a multi-type export the wizard shows one **Target collection for `<type>`** field per selected type. Pages default to `pages` (or an installed collection matching that alias) and posts default to `post`; override any field to route a type elsewhere. Missing collections are scaffolded from the mapped fields automatically, and one import transaction can populate several collections.
+
+6. **Review AI field mappings:**
 
 | WordPress Source   | SveltyCMS Target     | Confidence |
 | :----------------- | :------------------- | :--------: |
@@ -133,9 +135,9 @@ sequenceDiagram
 | `post_tag`         | `tags`               |   🟢 85%   |
 | `_thumbnail_id`    | `featuredImage`      |   🟢 80%   |
 
-6. Click **Dry Run** to validate without writing data.
-7. Click **Start Import** to begin the migration.
-8. All imported entries are in **Draft** status — review before publishing.
+7. Click **Dry Run** to validate without writing data.
+8. Click **Start Import** to begin the migration.
+9. Imported entries keep the source status from the export (WordPress `publish` → published, `draft` → draft) — review before publishing.
 
 ### Step 3 — Post-Import Checklist
 

@@ -30,14 +30,18 @@ import { MongoCrudMethods } from "./crud-methods";
 import { createDatabaseError } from "./mongodb-utils";
 import {
   systemSettingSchema,
+  systemPreferencesSchema,
   type SystemSetting,
   systemVirtualFolderSchema,
   websiteTokenSchema,
   mediaSchema,
+  themeSchema,
+  tenantSchema,
+  jobSchema,
 } from "./schema";
 import { MongoThemeMethods } from "./theme";
 import { MongoSystemVirtualFolderMethods } from "./system-virtual-folder";
-import { MongoWidgetMethods } from "./widget";
+import { MongoWidgetMethods, widgetSchema } from "./widget";
 import { MongoWebsiteTokenMethods } from "./website-token";
 import { nowISODateString } from "@utils/date";
 
@@ -685,11 +689,14 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
       systemSettingSchema,
     );
     const SystemPreferencesModelLocal: Model<SystemPreferencesDocument> =
-      this.adapter._getOrCreateModel("SystemPreferences");
-    const ThemeModel: Model<Theme> = this.adapter._getOrCreateModel("Theme");
-    const WidgetModel: Model<Widget> = this.adapter._getOrCreateModel("Widget");
-    const TenantModel: Model<Tenant> = this.adapter._getOrCreateModel("Tenant");
-    const JobModel: Model<Job> = this.adapter._getOrCreateModel("Job");
+      this.adapter._getOrCreateModel("SystemPreferences", systemPreferencesSchema);
+    const ThemeModel: Model<Theme> = this.adapter._getOrCreateModel("system_theme", themeSchema);
+    const WidgetModel: Model<Widget> = this.adapter._getOrCreateModel(
+      "system_widgets",
+      widgetSchema,
+    );
+    const TenantModel: Model<Tenant> = this.adapter._getOrCreateModel("Tenant", tenantSchema);
+    const JobModel: Model<Job> = this.adapter._getOrCreateModel("svelty_jobs", jobSchema);
     const WebsiteTokenModel: Model<WebsiteToken> = this.adapter._getOrCreateModel(
       "WebsiteToken",
       websiteTokenSchema,

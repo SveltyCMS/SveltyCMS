@@ -41,6 +41,7 @@ import { command, query, getRequestEvent } from "$app/server";
 import { isSecureCookieContext, sessionTtlMs } from "@src/databases/auth/constants";
 import { dateToISODateString } from "@src/utils/date";
 import { resolveUserPostAuthLanding } from "@utils/auth/post-auth-landing.server";
+import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import {
   buildDeviceFingerprint,
   verifyTrustedDeviceToken,
@@ -522,21 +523,12 @@ async function signInInternal(event: RequestEvent, input: any) {
         return { success: false, message: authHookResult.message || "Access denied." };
       }
 
-      // Check if user's role mandates MFA
-      let roleMfaRequired = false;
-      try {
-        if (user.role && typeof auth.getRoleById === "function") {
-          const userRole = await auth.getRoleById(user.role as any);
-          if (userRole?.mfaRequired) {
-            roleMfaRequired = true;
-          }
-        }
-      } catch (error) {
-        logger.debug("[auth.remote] suppressed error", error);
-      }
+      // Enrolled TOTP/WebAuthn or any assigned role with mfaRequired mandates the challenge.
+      const policy = await resolveLoginMfaPolicy(user);
+      const roleMfaRequired = policy.roleMfaRequired;
 
       // Plugin can force 2FA even if user doesn't have it enabled, or role mandates it
-      const requires2FA = user.is2FAEnabled || authHookResult?.requires2FA || roleMfaRequired;
+      const requires2FA = policy.requires2FA || authHookResult?.requires2FA === true;
 
       let usedTrustedDevice = false;
       // 🛡️ TRUSTED-DEVICE OVERRIDE: Deaktivierung des hasTrustedDevice-Skips für Rollen mit mfaRequired: true
@@ -616,9 +608,20 @@ async function signInInternal(event: RequestEvent, input: any) {
   if (!(ok && user?._id)) return { success: false, message: "Invalid credentials." };
 
   if (isToken) {
+    const policy = await resolveLoginMfaPolicy(user);
+    if (policy.requires2FA) {
+      return {
+        success: false,
+        requires2FA: true,
+        userId: user._id,
+        pending2faToken: signPending2faToken(String(user._id)),
+        message: "2FA required",
+      };
+    }
     const s = await auth.createSession({
       user_id: user._id,
       expires: new Date(Date.now() + 86400000).toISOString() as ISODateString,
+      amr: ["otp"],
     });
     const sc = auth.createSessionCookie(s._id, isSecureConnection(event));
     try {
@@ -631,7 +634,7 @@ async function signInInternal(event: RequestEvent, input: any) {
     }
     bindCsrfToSession(event.cookies, isSecureConnection(event), s._id, { rebind: true });
     try {
-      primeSessionMemoryCache(s._id, user, event.locals.tenantId ?? user.tenantId ?? null);
+      primeSessionMemoryCache(s._id, user, event.locals.tenantId ?? user.tenantId ?? null, ["otp"]);
     } catch (error) {
       logger.debug("[auth.remote] suppressed error", error);
     }
@@ -1229,9 +1232,12 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
       withSystemScope("bootstrap"),
     );
 
+    const mfaVerifiedAt = nowISODateString() as ISODateString;
     const session = await auth.createSession({
       user_id: user._id as DatabaseId,
       expires: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() as ISODateString,
+      amr: ["webauthn"],
+      mfaVerifiedAt,
     });
     const sessionCookie = auth.createSessionCookie(
       session._id as DatabaseId,
@@ -1242,6 +1248,17 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
       path: "/",
     });
     bindCsrfToSession(event.cookies, isSecureConnection(event), session._id, { rebind: true });
+    try {
+      primeSessionMemoryCache(
+        session._id,
+        user,
+        event.locals.tenantId ?? user.tenantId ?? null,
+        ["webauthn"],
+        mfaVerifiedAt,
+      );
+    } catch (error) {
+      logger.debug("[auth.remote] suppressed error", error);
+    }
 
     return {
       success: true,

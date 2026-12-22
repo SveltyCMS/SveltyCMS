@@ -156,7 +156,10 @@ export interface LedgerRecord {
   _id: string;
   transactionToken: string;
   sourcePlatform: string;
+  /** Primary destination collection (also the first entry in `targetCollections`). */
   targetCollection: string;
+  /** Every destination collection touched by a multi-type import. */
+  targetCollections?: string[];
   timestamp: string;
   importedCount: number;
   mirroredAssetPaths: string[];

@@ -27,6 +27,31 @@ interface PreviewPayload {
   tenantId: string;
   exp: number; // expiry timestamp (ms)
   aud: string; // audience = host
+  /** Origin of the CMS editor that minted the token (framing + handshake trust). */
+  parentOrigin?: string;
+}
+
+export interface PreviewValidationResult {
+  valid: boolean;
+  userId: string;
+  tenantId: string;
+  entryId: string;
+  /** Present for tokens minted with a known CMS origin; empty for legacy tokens. */
+  parentOrigin?: string;
+}
+
+/** Normalize an absolute http(s) origin, or `null` when the value is malformed. */
+function normalizeHttpOrigin(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
 }
 
 class PreviewService {
@@ -118,13 +143,18 @@ class PreviewService {
       return ""; // 🛡️ FAIL-CLOSED
     }
 
-    // 1. Create structured signed payload
+    // 1. Create structured signed payload. The parent origin is the CMS editor
+    // origin that requested authorization; the preview page uses it to permit
+    // framing (CSP frame-ancestors) and to target the postMessage handshake
+    // when the preview target is cross-origin.
+    const parentOrigin = normalizeHttpOrigin(requestOrigin) ?? normalizeHttpOrigin(base);
     const payload: PreviewPayload = {
       sub: userId || "anon",
       entryId: String(entry._id),
       tenantId: tenantId || "default",
       exp: Date.now() + TOKEN_TTL_MS,
       aud: this.getAudience(base),
+      ...(parentOrigin ? { parentOrigin } : {}),
     };
 
     // 2. Sign with full HMAC-SHA256
@@ -150,14 +180,21 @@ class PreviewService {
     token: string,
     entryId?: string,
     expectedAudience?: string,
-  ): { valid: boolean; userId: string; tenantId: string; entryId: string } {
+  ): PreviewValidationResult {
+    const invalid = (): PreviewValidationResult => ({
+      valid: false,
+      userId: "",
+      tenantId: "",
+      entryId: "",
+      parentOrigin: "",
+    });
     try {
       const secret = getPrivateSettingSync("PREVIEW_SECRET") as string;
-      if (!secret) return { valid: false, userId: "", tenantId: "", entryId: "" };
+      if (!secret) return invalid();
 
       const decoded = Buffer.from(token, "base64url").toString();
       const separatorIdx = decoded.lastIndexOf(".");
-      if (separatorIdx === -1) return { valid: false, userId: "", tenantId: "", entryId: "" };
+      if (separatorIdx === -1) return invalid();
 
       const payloadJson = decoded.slice(0, separatorIdx);
       const providedSig = decoded.slice(separatorIdx + 1);
@@ -172,18 +209,18 @@ class PreviewService {
         providedBuf.length !== expectedBuf.length ||
         !crypto.timingSafeEqual(providedBuf, expectedBuf)
       ) {
-        return { valid: false, userId: "", tenantId: "", entryId: "" };
+        return invalid();
       }
 
       // Parse payload
       const payload: PreviewPayload = JSON.parse(payloadJson);
 
       // Check expiration
-      if (Date.now() > payload.exp) return { valid: false, userId: "", tenantId: "", entryId: "" };
+      if (Date.now() > payload.exp) return invalid();
 
       // Check entry ID binding (if provided)
       if (entryId && payload.entryId !== entryId) {
-        return { valid: false, userId: "", tenantId: "", entryId: "" };
+        return invalid();
       }
 
       // Check audience binding (if provided)
@@ -193,7 +230,7 @@ class PreviewService {
         payload.aud !== expectedAudience &&
         payload.aud !== this.getAudience(expectedAudience)
       ) {
-        return { valid: false, userId: "", tenantId: "", entryId: "" };
+        return invalid();
       }
 
       return {
@@ -201,9 +238,10 @@ class PreviewService {
         userId: payload.sub,
         tenantId: payload.tenantId,
         entryId: payload.entryId,
+        parentOrigin: normalizeHttpOrigin(payload.parentOrigin) ?? "",
       };
     } catch {
-      return { valid: false, userId: "", tenantId: "", entryId: "" };
+      return invalid();
     }
   }
 

@@ -143,7 +143,9 @@
 				</div>
 			{:else if !payload.available}
 				<div class="flex h-full flex-col items-center justify-center px-3 text-center">
-					<iconify-icon icon="mdi:cart-off" class="mb-2 text-3xl text-(--admin-text-muted)"
+					<iconify-icon
+						icon="mdi:cart-off"
+						class="mb-2 text-3xl text-(--admin-text-muted)"
 					></iconify-icon>
 					<p class="text-xs font-semibold text-(--admin-text-muted)">
 						{widget_commerce_orders_no_collection()}
@@ -194,9 +196,8 @@
 										{order.orderNumber}
 									</div>
 									<div class="truncate text-[10px] text-(--admin-text-muted)">
-										{order.customerEmail || widget_commerce_orders_guest()} · {order.createdAt
-											? formatRelativeDate(order.createdAt)
-											: '—'}
+										{order.customerEmail || widget_commerce_orders_guest()} ·
+										{order.createdAt ? formatRelativeDate(order.createdAt) : '—'}
 									</div>
 								</div>
 								<div class="shrink-0 text-end">

@@ -220,9 +220,8 @@ Intelligent text highlighting with character limits and expand/collapse function
 			found.
 		{/if}
 		{#if needsTruncation}
-			Text is {isExpanded ? 'fully expanded' : 'truncated'}. Press button to {isExpanded
-				? 'collapse'
-				: 'expand'}.
+			Text is {isExpanded ? 'fully expanded' : 'truncated'}. Press button to
+			{isExpanded ? 'collapse' : 'expand'}.
 		{/if}
 	</span>
 </div>

@@ -136,7 +136,9 @@ class InMemorySessionManager implements SessionStore {
     }
     // Defense-in-depth: never retain credential material (password hash, TOTP
     // secret, backup codes, reset/refresh tokens) in the session store.
-    const amr = metadata?.amr ?? (user.is2FAEnabled ? ["pwd", "mfa"] : ["pwd"]);
+    // Never infer MFA from enrollment (`is2FAEnabled`): callers pass the AMR
+    // proven by this login; the password-only default is the fail-safe.
+    const amr = metadata?.amr ?? ["pwd"];
     const permMask =
       metadata?.permMask !== undefined
         ? typeof metadata.permMask === "bigint"
@@ -347,7 +349,7 @@ class RedisSessionManager implements SessionStore {
     metadata?: SessionMetadata,
   ): Promise<void> {
     const expirationDate = isoDateStringToDate(expiration);
-    const amr = metadata?.amr ?? (user.is2FAEnabled ? ["pwd", "mfa"] : ["pwd"]);
+    const amr = metadata?.amr ?? ["pwd"];
     const permMaskStr =
       metadata?.permMask !== undefined
         ? typeof metadata.permMask === "bigint"

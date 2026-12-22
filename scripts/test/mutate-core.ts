@@ -440,7 +440,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
       "      cookies.get(SESSION_COOKIE_NAME) || cookies.get(HOST_SESSION_COOKIE_NAME);",
       "  } else if (isSecure === false) {",
     ].join("\n"),
-    tests: ["tests/unit/security/session-cookie.test.ts"],
+    tests: ["tests/unit/auth/permissions-and-constants-deep.test.ts"],
   },
   {
     id: "security-user-attr-admin-inversion",
@@ -925,6 +925,33 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     find: '      (op) => (op.action === "create" || op.action === "update") && isPublishTransition(op.entry),',
     replace: '      (op) => op.action === "create" && isPublishTransition(op.entry),',
     tests: ["tests/unit/services/content-package-workflow-gate.test.ts"],
+  },
+  // ── MFA policy predicates ────────────────────────────────────────────
+  {
+    id: "auth-mfa-interactive-amr",
+    file: "src/databases/auth/mfa-policy.ts",
+    description:
+      "hasInteractiveMfaAmr: accept any non-empty AMR array instead of requiring mfa/webauthn",
+    find: '  return Boolean(amr && (amr.includes("mfa") || amr.includes("webauthn")));',
+    replace: "  return Boolean(amr);",
+    tests: ["tests/unit/security/red-team-corpus.test.ts"],
+  },
+  {
+    id: "auth-mfa-login-role-required",
+    file: "src/databases/auth/mfa-policy.ts",
+    description:
+      "requiresSecondFactorForLogin: ignore enrollment and role-mandated MFA (never challenge)",
+    find: "  return Boolean(user.is2FAEnabled) || isMfaRequiredForUser(user as User, roles);",
+    replace: "  return false;",
+    tests: ["tests/unit/security/red-team-corpus.test.ts"],
+  },
+  {
+    id: "auth-mfa-role-rejects-amr",
+    file: "src/databases/auth/mfa-policy.ts",
+    description: "roleMfaRejectsSessionAmr: accept every session AMR for MFA-mandating roles",
+    find: "  return isMfaRequiredForUser(user as User, roles) && !hasInteractiveMfaAmr(sessionAmr);",
+    replace: "  return false;",
+    tests: ["tests/unit/security/red-team-corpus.test.ts"],
   },
 ];
 

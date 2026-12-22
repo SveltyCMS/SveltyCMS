@@ -26,16 +26,16 @@ This guide covers the **MariaDB-specific** implementation in SveltyCMS using Dri
 
 **MariaDB Version**: 11.4 LTS – 13.2 (boot-enforced 11.4+ floor; 13.2 recommended)  
 **ORM**: Drizzle ORM 0.45+  
-**Driver**: mysql2 3.24+  
+**Driver**: mysql2 3.27+  
 **Implementation Status**: **Production-ready** (shares `SqlAdapterCore` with SQLite/PostgreSQL)
 
 ### Current Status
 
 > [!NOTE]
-> The MariaDB adapter is **production-ready** and runs in the CI DB matrix (Docker `mariadb:latest`). It shares the `SqlAdapterCore` CRUD core with SQLite/PostgreSQL and adds MariaDB-specific fast paths documented below.
+> The MariaDB adapter is **production-ready** and runs in the CI DB matrix (Docker `mariadb:13.2`). It shares the `SqlAdapterCore` CRUD core with SQLite/PostgreSQL and adds MariaDB-specific fast paths documented below.
 
 > [!NOTE]
-> **Version window.** The boot floor is MariaDB **11.4**; the supported window is **11.4–13.2**. `INSERT`/`REPLACE`/`DELETE ... RETURNING` exists on 10.5+, but single-table `UPDATE ... RETURNING` only arrived in **13.0** — 11.4–12.x uses the 2-round-trip update fallback. Oracle MySQL 8 is rejected at boot (MariaDB-specific `RETURNING` and `CREATE INDEX IF NOT EXISTS` DDL).
+> **Version window.** The boot floor is MariaDB **11.4**; the supported window is **11.4–13.2**. The server banner from `SELECT VERSION()` is parsed fail-closed (the `5.5.5-` compatibility prefix is stripped, MariaDB must be named, and Oracle MySQL/garbage are rejected). `INSERT`/`REPLACE`/`DELETE ... RETURNING` is guaranteed across the supported window, but single-table `UPDATE ... RETURNING` only arrived in **13.0** — 11.4–12.x uses the 2-round-trip update fallback. Oracle MySQL 8 is rejected at boot (MariaDB-specific `RETURNING` and `CREATE INDEX IF NOT EXISTS` DDL).
 
 ✅ **Implemented Components**:
 
@@ -55,7 +55,7 @@ This guide covers the **MariaDB-specific** implementation in SveltyCMS using Dri
 - Multi-tenant CRUD (tenants: create, getById, update, delete, list)
 - TTL cleanup (cleanupExpiredData: expired sessions and consumed tokens)
 - **Atomic Versioning**: Native `getVersion` and `incrementVersion` support
-- **Raw `UPDATE…RETURNING` fast path (13.0+)**: MariaDB 10.5+ supports `INSERT`/`REPLACE`/`DELETE ... RETURNING`, but `UPDATE ... RETURNING` only arrived in **13.0**. The adapter probes two independent flags — `_insertReturningSupported` and `_updateReturningSupported` — and runs a raw prepared `UPDATE ... RETURNING *` for `update()` / `_id`-lookup `upsert()` only on 13.0+, halving round trips vs the old UPDATE + findById re-read. On 11.4–12.x the update path falls back to `INSERT ... RETURNING` + `skipReturning` or the base update, without disabling the insert fast path
+- **Version-adaptive `UPDATE…RETURNING` fast path (13.0+)**: `INSERT`/`REPLACE`/`DELETE ... RETURNING` is guaranteed across the supported window, while single-table `UPDATE ... RETURNING` arrived in **13.0**. The parsed `VERSION()` major/minor fields set the adapter's capability on connect: 13.0+ runs a raw prepared `UPDATE ... RETURNING *` for `update()` (one round trip); 11.4–12.x runs the cached `UPDATE` and reads the row back via `rawFindById`. `INSERT ... RETURNING` is wired through `insertReturnsRows`/`rawInsertReturning` for base single-row insert paths; `upsert()` uses `INSERT ... ON DUPLICATE KEY UPDATE ... RETURNING` directly. Capability flags and cached templates reset on disconnect/failure.
 - **Raw `INSERT` without read-back (`skipReturning: true`)**: For bulk and seed workflows, raw INSERT executes using a dedicated cached template without `RETURNING *`, avoiding unnecessary server read-back serialization overhead
 - **Insert coalescing (`SVELTY_WRITE_COALESCING`)**: concurrent single-row inserts for one collection join one multi-VALUES statement (default on). `SVELTY_WRITE_COALESCING=0` restores one statement per insert. A one-row wave does not block the next wave.
 - **Update flag propagation**: MariaDB `update()` calls shared `prepareUpdateValues()` (`isUpdate: true`) so `createdAt` never enters the SQL `SET` clause and empty `data={}` blobs are omitted on partial updates
@@ -108,19 +108,17 @@ The most-used tables — `src/databases/system-schema-spec.ts` is the full inven
 
 ### Prerequisites
 
-MariaDB/MySQL packages are included as `optionalDependencies`:
+The MariaDB/MySQL driver is included as an `optionalDependency` (Drizzle ORM 0.45+ is a core dependency):
 
 ```
 {
   "optionalDependencies": {
-    "mysql2": "^3.24.6",
-    "mariadb": "^3.4.5",
-    "drizzle-orm": "^0.45.4"
+    "mysql2": "^3.27.0"
   }
 }
 ```
 
-Packages are auto-installed when MariaDB is selected in the setup wizard.
+The driver is auto-installed when MariaDB is selected in the setup wizard.
 
 ### Setup Wizard Configuration
 
@@ -164,18 +162,18 @@ export const authUsers = mysqlTable(
       .notNull()
       .default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`),
   },
-  (table) => ({
-    emailIdx: index("email_idx").on(table.email),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    emailTenantUnique: unique("email_tenant_unique").on(table.email, table.tenantId),
-  }),
+  (table) => [
+    index("email_idx").on(table.email),
+    index("tenant_idx").on(table.tenantId),
+    unique("email_tenant_unique").on(table.email, table.tenantId),
+  ],
 );
 ```
 
 ### Key Design Principles
 
 1. **UUID Primary Keys**: `VARCHAR(36)` for compatibility with `DatabaseId` type
-2. **Automatic Timestamps**: `createdAt` and `updatedAt` with triggers
+2. **Automatic Timestamps**: `createdAt` and `updatedAt` via column defaults (`CURRENT_TIMESTAMP(3)` and `ON UPDATE CURRENT_TIMESTAMP(3)`), not triggers
 3. **Multi-Tenant**: Nullable `tenantId` columns with indexes
 4. **JSON Columns**: For complex/nested data structures
 5. **Proper Indexes**: Email, tenant, status, dates, foreign keys
@@ -198,22 +196,29 @@ export const authUsers = mysqlTable(
   database: config.database,
   waitForConnections: true,
   connectionLimit: hw.dbPoolSize, // 2 per budget core; DATABASE_MAX_CONNECTIONS overrides
+  connectTimeout: 30000,         // ms to wait for a TCP connection
   maxIdle: Math.max(hw.dbPoolMin, 2), // hardware profile (DB_POOL_MIN)
   idleTimeout: 60000,            // ms before an idle pooled connection is closed
   queueLimit: 0,                 // Unlimited queue
+  charset: "utf8mb4_unicode_ci", // Unicode collation (plain "utf8mb4" maps to general_ci)
+  timezone: "Z",                 // Parse/bind JS Dates as UTC (paired with session time_zone '+00:00')
   enableKeepAlive: true,         // TCP keepalive — prevents silent NAT/firewall drops
   keepAliveInitialDelay: 0,      // 0 = immediate
   maxPreparedStatements: 2000,   // MARIADB_MAX_PREPARED (Drizzle dynamic collections)
 }
 ```
 
-| Setting                 | Default | Env Var                    | Purpose                                                                                                                                             |
-| ----------------------- | ------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connectionLimit`       | hw pool | `DATABASE_MAX_CONNECTIONS` | Max concurrent connections — 2 per budget core (`DB_POOL_SIZE`); raise for large servers, keep low on shared hosts.                                 |
-| `idleTimeout`           | 60 000  | —                          | Milliseconds an idle pooled connection is kept before it is closed (mysql2 `idleTimeout`); shorten it behind ProxySQL/MaxScale in transaction mode. |
-| `maxIdle`               | hw tier | —                          | Max idle connections kept warm in the pool (hardware profile, `DB_POOL_MIN`).                                                                       |
-| `keepAliveInitialDelay` | 0       | —                          | Delay in ms before first TCP keepalive ping. 0 = immediate (default).                                                                               |
-| `maxPreparedStatements` | 2 000   | `MARIADB_MAX_PREPARED`     | Drizzle’s dynamic collection tables exceed mysql2’s 100-statement default without this.                                                             |
+| Setting                 | Default              | Env Var                    | Purpose                                                                                                                                             |
+| ----------------------- | -------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connectionLimit`       | hw pool              | `DATABASE_MAX_CONNECTIONS` | Max concurrent connections — 2 per budget core (`DB_POOL_SIZE`); raise for large servers, keep low on shared hosts.                                 |
+| `connectTimeout`        | 30 000               | —                          | Milliseconds to wait for a new TCP connection before failing the connect attempt.                                                                   |
+| `idleTimeout`           | 60 000               | —                          | Milliseconds an idle pooled connection is kept before it is closed (mysql2 `idleTimeout`); shorten it behind ProxySQL/MaxScale in transaction mode. |
+| `maxIdle`               | hw tier              | —                          | Max idle connections kept warm in the pool (hardware profile, `DB_POOL_MIN`).                                                                       |
+| `queueLimit`            | 0                    | —                          | Maximum waiting connection requests (`0` = unlimited).                                                                                              |
+| `charset`               | `utf8mb4_unicode_ci` | —                          | Connection collation; a plain `utf8mb4` charset maps to `utf8mb4_general_ci` instead.                                                               |
+| `timezone`              | `"Z"`                | —                          | mysql2 parses/binds JS `Date` values as UTC; every pooled session is also pinned to `time_zone = '+00:00'`.                                         |
+| `keepAliveInitialDelay` | 0                    | —                          | Delay in ms before first TCP keepalive ping. 0 = immediate (default).                                                                               |
+| `maxPreparedStatements` | 2 000                | `MARIADB_MAX_PREPARED`     | Drizzle’s dynamic collection tables exceed mysql2’s 16 000-statement default only on very large schemas; this sets a tighter per-connection budget. |
 
 ### Health Monitoring
 
@@ -430,7 +435,7 @@ INDEX created_at_idx (createdAt)
 
 ### Raw Fast Paths (shipped)
 
-- **Raw single INSERT** (no RETURNING — Drizzle's mysql2 dialect has no `.returning()`): INSERT 219–271 → **~310 RPS** (+15–40%). The returned row is synthesized from prepared values + column defaults with MariaDB int-boolean parity (`isDeleted` → 0/1) — identical to a subsequent read.
+- **Raw single INSERT**: the main `insert()` path synthesizes the returned row from prepared values + column defaults (no read-back, MariaDB int-boolean parity `isDeleted` → 0/1). The base single-row path (`rawInsertReturning`, used by coalesced/transaction-aware single-row inserts) runs a cached prepared `INSERT ... RETURNING *`; `skipReturning: true` omits `RETURNING` and reconstructs from bound values.
 - **Raw multi-VALUES `insertMany`**: prepared multi-row statement per chunk; rows synthesized from prepared values (multi-row `RETURNING` is materialized slowly by MariaDB — measured 62 vs 190 RPS). `skipReturning` (outbox/seeds) returns values untouched. Bulk is engine-bound (~4.6ms/100 rows ≈ 217 RPS ceiling on the benchmark host) so it holds parity with Drizzle while removing the AST cost.
 - **Timestamp defaults fixed**: `createModel` DDL now declares `DEFAULT CURRENT_TIMESTAMP` on `createdAt`/`updatedAt` (previously NULL — the Drizzle def had defaults but the physical DDL did not); inserts also fill both timestamps explicitly so pre-existing tables are covered.
 - **Physical column name resolution**: every raw write path (`insert`, `update`, `upsert`, `insertMany`, `rawInsertReturning`) resolves Drizzle property names to physical column names via `getColumn` — e.g. `plugin_storage.collectionName` → `` `collection` `` — so Drizzle defs whose property names differ from the DDL column never hit a `Unknown column` error.

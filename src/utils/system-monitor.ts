@@ -9,6 +9,9 @@
  * ### Features:
  * - Zero-blocking CPU via process.cpuUsage() delta
  * - 100% native node:os metrics (no child processes, zero external dependencies)
+ * - Platform-aware memory: macOS reports process RSS share because `os.freemem()`
+ *   excludes reclaimable (inactive/speculative/purgeable/compressed) pages and
+ *   would otherwise read ~95 % used even on an idle Mac
  * - Reusable snapshot objects, low GC pressure
  * - Rolling historical buffer (60 samples, 5s intervals)
  * - getPressureMultiplier() — adaptive 0.8x–2.0x for rate limit cost adjustment
@@ -101,9 +104,17 @@ function calculateCpuUsagePercentage(): number {
 function getMemoryUsedPercent(): number {
   try {
     const total = os.totalmem();
-    const free = os.freemem();
     if (total <= 0) return 0;
-    return Math.round(((total - free) / total) * 100);
+    // macOS `freemem()` counts only truly free pages (no reclaimable cache), so
+    // `total - free` reads ~95 % on an idle Mac and falsely trips the critical
+    // pressure band. Use this process's RSS share as a conservative lower bound
+    // instead; Linux/Windows keep the historical system-wide formula.
+    if (os.platform() === "darwin") {
+      const rss = process.memoryUsage().rss;
+      return Math.min(100, Math.max(0, Math.round((rss / total) * 100)));
+    }
+    const free = os.freemem();
+    return Math.min(100, Math.max(0, Math.round(((total - free) / total) * 100)));
   } catch {
     return 0;
   }

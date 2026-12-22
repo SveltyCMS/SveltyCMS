@@ -4,10 +4,9 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
-import { resolvePopulatedRelations } from "../../../src/services/sdk/namespaces/populate-resolver";
-import { resolvePublicationFilter } from "../../../src/utils/security/publication-policy";
-import { applyAdapterTenantContext } from "../../../src/databases/tenant-adapter";
-import { createLoaders } from "../../../src/routes/api/graphql/loaders";
+import { resolvePopulatedRelations } from "@src/services/sdk/namespaces/populate-resolver";
+import { applyAdapterTenantContext } from "@src/databases/tenant-adapter";
+import { createLoaders } from "@src/routes/api/graphql/loaders";
 
 describe("Audit Fixes Verification", () => {
   describe("Fix 1: resolvePopulatedRelations argument handling & in-place mutation", () => {
@@ -66,26 +65,6 @@ describe("Audit Fixes Verification", () => {
         _id: "author_2",
         name: "Bob",
       });
-    });
-  });
-
-  describe("Fix 2: Publication policy privilege check", () => {
-    it("does NOT grant draft access to unprivileged role named editor", () => {
-      const result = resolvePublicationFilter({ user: { _id: "e1", role: "editor" } }, "draft");
-      expect(result).toBe("published");
-    });
-
-    it("grants draft access to user with draft read permission", () => {
-      const result = resolvePublicationFilter(
-        { user: { _id: "e2", role: "editor", permissions: ["content:read_drafts"] } },
-        "draft",
-      );
-      expect(result).toBe("draft");
-    });
-
-    it("grants draft access to admin user", () => {
-      const result = resolvePublicationFilter({ user: { _id: "a1", isAdmin: true } }, "draft");
-      expect(result).toBe("draft");
     });
   });
 

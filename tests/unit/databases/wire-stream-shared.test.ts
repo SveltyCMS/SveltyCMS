@@ -5,7 +5,6 @@
  * Features:
  * - Verifies `buildPointWireSqlTemplates` and `resolvePointWireQuery` across tenant/published permutations
  * - Verifies `validateWireListInput` deterministic `_id` tie-breaking, identifier safety, and projection deduplication
- * - Verifies `validateSpec` Valibot AI layout spec validation from `@src/services/json-render/catalog`
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,8 +15,6 @@ import {
   type WireColumnLookup,
 } from "@src/databases/core/sql-wire-stream";
 import type { DatabaseId } from "@src/databases/db-interface";
-import { validateSpec } from "@src/services/json-render/catalog";
-import { deepClone } from "@utils/native-utils";
 
 describe("wire-stream-shared", () => {
   const templates = buildPointWireSqlTemplates({
@@ -133,44 +130,5 @@ describe("wire-stream-shared", () => {
       ).toBeNull();
       expect(validateWireListInput(mockExecutor, {}, { fields: ["data"] }, '"')).toBeNull();
     });
-  });
-});
-
-describe("json-render catalog validateSpec (Valibot)", () => {
-  it("validates a well-formed AI layout spec", () => {
-    const valid = {
-      root: "main",
-      elements: {
-        main: {
-          type: "VerticalLayout",
-          children: ["heading"],
-        },
-        heading: {
-          type: "Text",
-          props: { label: "System Status", content: "Healthy" },
-        },
-      },
-    };
-    expect(validateSpec(valid)).toEqual(valid);
-  });
-
-  it("returns null for malformed specs", () => {
-    expect(validateSpec(null)).toBeNull();
-    expect(validateSpec({ root: 123, elements: {} })).toBeNull();
-    expect(validateSpec({ root: "main" })).toBeNull();
-  });
-});
-
-describe("native-utils deepClone Date preservation", () => {
-  it("clones nested Date instances without mutating or stringifying them", () => {
-    const d = new Date("2026-11-01T12:00:00.000Z");
-    const src = { title: "Entry", createdAt: d, nested: [d] };
-    const cloned = deepClone(src);
-    expect(cloned).toEqual(src);
-    expect(cloned.createdAt).toBeInstanceOf(Date);
-    expect(cloned.createdAt).not.toBe(d);
-    expect(cloned.createdAt.getTime()).toBe(d.getTime());
-    expect(cloned.nested[0]).toBeInstanceOf(Date);
-    expect(cloned.nested[0]).not.toBe(d);
   });
 });

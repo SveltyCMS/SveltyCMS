@@ -36,11 +36,8 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 		setup_database_user_placeholder,
 		setup_db_already_exists_desc,
 		setup_db_already_exists_title,
-		setup_db_coming_soon,
 		setup_db_not_found_desc,
 		setup_db_not_found_title,
-		setup_db_postgres_mysql_note,
-		setup_db_postgres_mysql_timeline,
 		setup_db_test_details_hide,
 		setup_db_test_details_show,
 		setup_db_test_engine,
@@ -420,9 +417,9 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 				</Button>
 			</div>
 			<p class="mt-1 text-sm leading-relaxed italic">
-				A local <span class="font-bold">Redis server</span> was detected on this system. Enabling Redis
-				caching can reduce database load under concurrent traffic and share cached query results across
-				instances.
+				A local <span class="font-bold">Redis server</span> was detected on this system. Enabling
+				Redis caching can reduce database load under concurrent traffic and share cached query
+				results across instances.
 			</p>
 		</Alert>
 	{/if}
@@ -441,7 +438,11 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 				class="flex w-full! items-center justify-between! p-4! h-auto! text-start text-tertiary-600! dark:text-tertiary-400 font-normal!"
 			>
 				<div class="flex items-center gap-3">
-					<iconify-icon icon="mdi:information" width="20" class="shrink-0" aria-hidden="true"
+					<iconify-icon
+						icon="mdi:information"
+						width="20"
+						class="shrink-0"
+						aria-hidden="true"
 					></iconify-icon>
 					<span class="font-semibold">MongoDB Atlas Quick Setup</span>
 				</div>
@@ -458,7 +459,8 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 					class="border-t border-tertiary-500/30 p-4 pt-3 text-tertiary-600 dark:border-tertiary-500/40 dark:text-tertiary-400"
 				>
 					<p class="text-sm">
-						To connect to MongoDB Atlas, paste your connection string into the <strong>Host</strong> field:
+						To connect to MongoDB Atlas, paste your connection string into the
+						<strong>Host</strong> field:
 					</p>
 					<ul class="mt-2 space-y-1 text-sm">
 						<li class="flex items-start gap-2">
@@ -471,7 +473,8 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						<li class="flex items-start gap-2">
 							<span class="text-tertiary-500 dark:text-primary-500">2.</span>
 							<span>
-								Copy the connection string: <code class="break-all text-xs">
+								Copy the connection string:
+								<code class="break-all text-xs">
 									mongodb+srv://username:password@cluster0.abcde.mongodb.net/
 								</code>
 							</span>
@@ -482,24 +485,14 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						</li>
 					</ul>
 					<p class="mt-2 text-xs italic">
-						💡 The Host field will show only the cluster hostname (e.g., <code>
-							cluster0.abcde.mongodb.net
-						</code>) after parsing.
+						💡 The Host field will show only the cluster hostname (e.g.,
+						<code>cluster0.abcde.mongodb.net</code>) after parsing.
 					</p>
 				</div>
 			{/if}
 		</div>
 	{/if}
 
-	{#if dbConfig.type === 'mysql'}
-		<div
-			class="mb-6 rounded border border-tertiary-500/30 bg-tertiary-500/10 p-4 text-tertiary-600 dark:border-tertiary-500/40 dark:bg-tertiary-500/10 dark:text-tertiary-400"
-		>
-			<p class="font-semibold">{setup_db_coming_soon()}</p>
-			<p class="mt-1">{setup_db_postgres_mysql_note()}</p>
-			<p class="mt-2">{setup_db_postgres_mysql_timeline()}</p>
-		</div>
-	{/if}
 	<form
 		onsubmit={(e) => {
 			e.preventDefault();
@@ -541,9 +534,13 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 					></iconify-icon>
 					<!-- SQLite stores a directory, not a network host (SV-014). -->
 					<span class="text-(--admin-text-body)">
-						{#if dbConfig.type === 'sqlite'}{setup_review_label_path()}
-						{:else if isAtlas}Atlas Cluster Host
-						{:else}{setup_database_host()}{/if}
+						{#if dbConfig.type === 'sqlite'}
+							{setup_review_label_path()}
+						{:else if isAtlas}
+							Atlas Cluster Host
+						{:else}
+							{setup_database_host()}
+						{/if}
 					</span>
 					<SystemTooltip title={setup_help_database_host()}>
 						<HelpIcon ariaLabel="Help: Host" />
@@ -563,11 +560,13 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						handleBlur('host');
 					}}
 					onpaste={handleHostPaste}
-					placeholder={isAtlas
-						? 'cluster0.abcde.mongodb.net'
-						: dbConfig.type === 'sqlite'
-							? setup_system_media_path_placeholder()
-							: setup_database_host_placeholder?.() || 'localhost'}
+					placeholder={
+						isAtlas
+							? 'cluster0.abcde.mongodb.net'
+							: dbConfig.type === 'sqlite'
+								? setup_system_media_path_placeholder()
+								: setup_database_host_placeholder?.() || 'localhost'
+					}
 					error={displayErrors.host}
 					required
 				/>
@@ -743,7 +742,11 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						class="flex items-center gap-2 text-sm text-tertiary-500 dark:text-primary-500"
 						role="status"
 					>
-						<iconify-icon icon="mdi:loading" class="animate-spin" width="16" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:loading"
+							class="animate-spin"
+							width="16"
+							aria-hidden="true"
 						></iconify-icon>
 						<span>Installing database driver...</span>
 					</div>
@@ -780,7 +783,9 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 					aria-expanded={showAdvanced}
 					class="flex items-center gap-2 text-sm font-semibold! text-(--admin-text-muted) dark:text-primary-500 hover:text-tertiary-500 transition-colors p-0! h-auto! justify-start! min-w-0!"
 				>
-					<iconify-icon icon={showAdvanced ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="18"
+					<iconify-icon
+						icon={showAdvanced ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+						width="18"
 					></iconify-icon>
 					Advanced Database Options (Clustering & Scaling)
 				</Button>
@@ -791,8 +796,8 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 					{#snippet content()}
 						Offload reads to regional read-only replicas (PostgreSQL/MongoDB). Writes always go to
 						the primary. Add one connection string per replica; append
-						<code class="whitespace-nowrap">?region=code</code> for geo routing. Optional — leave empty
-						to use the primary only.
+						<code class="whitespace-nowrap">?region=code</code> for geo routing. Optional — leave
+						empty to use the primary only.
 					{/snippet}
 				</SystemTooltip>
 			</div>
@@ -823,9 +828,11 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 									type="text"
 									bind:value={dbConfig.replicaUrls[index]}
 									oninput={markDbConfigEdited}
-									placeholder={dbConfig.type === 'mongodb'
-										? 'mongodb://user:pass@replica-host:27017/db?region=us-east'
-										: 'postgresql://user:pass@replica-host:5432/db?region=us-east'}
+									placeholder={
+										dbConfig.type === 'mongodb'
+											? 'mongodb://user:pass@replica-host:27017/db?region=us-east'
+											: 'postgresql://user:pass@replica-host:5432/db?region=us-east'
+									}
 									class="flex-1"
 								/>
 								{#if dbConfig.replicaUrls.length > 1}
@@ -870,9 +877,9 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 				variant="primary"
 				type="submit"
 				disabled={isLoading}
-				aria-label={isLoading
-					? 'Testing database connection, please wait'
-					: 'Test database connection'}
+				aria-label={
+					isLoading ? 'Testing database connection, please wait' : 'Test database connection'
+				}
 				class="flex w-full items-center justify-center gap-2"
 			>
 				{#if isLoading}
@@ -901,7 +908,11 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 
 	<!-- DB test result — each banner is tied to the gate it describes, so the UI can
 	     never show "connection OK" while Next is disabled (SV-018). -->
-	{#if wizard.lastDbTestResult && !setupStore.dbConfigChangedSinceTest && (wizard.dbTestPassed ? Boolean(wizard.successMessage) : Boolean(wizard.errorMessage))}
+	{#if
+		wizard.lastDbTestResult &&
+		!setupStore.dbConfigChangedSinceTest &&
+		(wizard.dbTestPassed ? Boolean(wizard.successMessage) : Boolean(wizard.errorMessage))
+	}
 		<div
 			class={[
 				'mt-6 flex flex-col rounded border-s-4 p-0 text-sm overflow-hidden',
@@ -968,7 +979,10 @@ Provides DB type, host, port, name, user, password inputs, validation display, t
 						size="sm"
 						class="p-0! min-w-0 h-7 w-7"
 					>
-						<iconify-icon icon="mdi:close" size="16" class="dark:text-(--admin-text-body)"
+						<iconify-icon
+							icon="mdi:close"
+							size="16"
+							class="dark:text-(--admin-text-body)"
 						></iconify-icon>
 					</Button>
 				</div>

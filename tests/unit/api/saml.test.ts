@@ -38,34 +38,26 @@ function encodeSAMLResponse(inResponseTo?: string): string {
   ).toString("base64");
 }
 
+const ANON_ROLES = [{ _id: "admin", name: "Admin", isAdmin: true, permissions: [] }];
+
+function samlDbStub() {
+  const dbStub = createDbAdapterStub();
+  dbStub.auth.getUserById = vi.fn();
+  dbStub.collection.getModel = vi.fn().mockResolvedValue({});
+  return dbStub;
+}
+
 describe("SAML API Unit Tests", () => {
-  const createMockEvent = (
-    method: string,
-    path: string,
-    body: any = {},
-    user: any = null,
-    tenantId?: string,
-  ) => {
-    const dbStub = createDbAdapterStub();
-    dbStub.auth.getUserById = vi.fn();
-    dbStub.collection.getModel = vi.fn().mockResolvedValue({});
-
-    return {
-      ...createMockRequestEvent({
-        method,
-        url: `http://localhost/api/${path}`,
-        body,
-        user,
-        tenantId,
-        dbAdapter: dbStub,
-        roles: user ? [] : [{ _id: "admin", name: "Admin", isAdmin: true, permissions: [] }],
-      }),
-      params: { path },
-    };
-  };
-
   const createAcsEvent = (relayState: string, samlResponse: string) => {
-    const event = createMockEvent("POST", "auth/saml/acs");
+    const event = createMockRequestEvent({
+      method: "POST",
+      url: "http://localhost/api/auth/saml/acs",
+      body: {},
+      user: null,
+      tenantId: undefined,
+      dbAdapter: samlDbStub(),
+      roles: ANON_ROLES,
+    });
     const formData = new Map<string, string>();
     formData.set("SAMLResponse", samlResponse);
     formData.set("RelayState", relayState);
@@ -80,7 +72,15 @@ describe("SAML API Unit Tests", () => {
 
   it("should return SAML config", async () => {
     const admin = createMockSuperAdmin({ _id: "admin1" });
-    const event = createMockEvent("GET", "auth/saml/config", {}, admin, "t1");
+    const event = createMockRequestEvent({
+      method: "GET",
+      url: "http://localhost/api/auth/saml/config",
+      body: {},
+      user: admin,
+      tenantId: "t1",
+      dbAdapter: samlDbStub(),
+      roles: [],
+    });
     (event as any).request = { method: "GET", headers: new Headers() };
     (event as any).cookies = { get: vi.fn(), set: vi.fn() };
 
@@ -90,7 +90,15 @@ describe("SAML API Unit Tests", () => {
   });
 
   it("should require an authenticated admin for SAML config", async () => {
-    const anonymous = createMockEvent("GET", "auth/saml/config", {}, null, "t1");
+    const anonymous = createMockRequestEvent({
+      method: "GET",
+      url: "http://localhost/api/auth/saml/config",
+      body: {},
+      user: null,
+      tenantId: "t1",
+      dbAdapter: samlDbStub(),
+      roles: ANON_ROLES,
+    });
     (anonymous as any).request = { method: "GET", headers: new Headers() };
     (anonymous as any).cookies = { get: vi.fn(), set: vi.fn() };
 
@@ -98,7 +106,15 @@ describe("SAML API Unit Tests", () => {
     expect(anonymousResponse!.status).toBe(401);
 
     const editor = { _id: "editor1", email: "editor@test.com", role: "editor", isAdmin: false };
-    const nonAdmin = createMockEvent("GET", "auth/saml/config", {}, editor, "t1");
+    const nonAdmin = createMockRequestEvent({
+      method: "GET",
+      url: "http://localhost/api/auth/saml/config",
+      body: {},
+      user: editor,
+      tenantId: "t1",
+      dbAdapter: samlDbStub(),
+      roles: [],
+    });
     (nonAdmin as any).request = { method: "GET", headers: new Headers() };
     (nonAdmin as any).cookies = { get: vi.fn(), set: vi.fn() };
 
@@ -113,7 +129,15 @@ describe("SAML API Unit Tests", () => {
       cert: "-----BEGIN CERTIFICATE-----\nMOCK\n-----END CERTIFICATE-----",
       issuer: "cms-entity",
     };
-    const event = createMockEvent("POST", "auth/saml/config", payload, admin, "t1");
+    const event = createMockRequestEvent({
+      method: "POST",
+      url: "http://localhost/api/auth/saml/config",
+      body: payload,
+      user: admin,
+      tenantId: "t1",
+      dbAdapter: samlDbStub(),
+      roles: [],
+    });
     (event as any).request = {
       method: "POST",
       headers: new Headers([["content-type", "application/json"]]),
@@ -129,7 +153,15 @@ describe("SAML API Unit Tests", () => {
 
   it("should reject an incomplete SAML connection payload", async () => {
     const admin = createMockSuperAdmin({ _id: "admin1" });
-    const event = createMockEvent("POST", "auth/saml/config", {}, admin, "t1");
+    const event = createMockRequestEvent({
+      method: "POST",
+      url: "http://localhost/api/auth/saml/config",
+      body: {},
+      user: admin,
+      tenantId: "t1",
+      dbAdapter: samlDbStub(),
+      roles: [],
+    });
     (event as any).request = {
       method: "POST",
       headers: new Headers([["content-type", "application/json"]]),
@@ -144,7 +176,15 @@ describe("SAML API Unit Tests", () => {
   it("should reject malformed raw metadata with 400", async () => {
     const admin = createMockSuperAdmin({ _id: "admin1" });
     const payload = { rawMetadata: "<md:EntityDescriptor" };
-    const event = createMockEvent("POST", "auth/saml/config", payload, admin, "t1");
+    const event = createMockRequestEvent({
+      method: "POST",
+      url: "http://localhost/api/auth/saml/config",
+      body: payload,
+      user: admin,
+      tenantId: "t1",
+      dbAdapter: samlDbStub(),
+      roles: [],
+    });
     (event as any).request = {
       method: "POST",
       headers: new Headers([["content-type", "application/json"]]),
@@ -157,13 +197,15 @@ describe("SAML API Unit Tests", () => {
   });
 
   it("should initialize SAML login", async () => {
-    const event = createMockEvent(
-      "POST",
-      "auth/saml/login",
-      { email: "test@example.com" },
-      null,
-      "t1",
-    );
+    const event = createMockRequestEvent({
+      method: "POST",
+      url: "http://localhost/api/auth/saml/login",
+      body: { email: "test@example.com" },
+      user: null,
+      tenantId: "t1",
+      dbAdapter: samlDbStub(),
+      roles: ANON_ROLES,
+    });
     (event as any).request = {
       method: "POST",
       headers: new Headers(),

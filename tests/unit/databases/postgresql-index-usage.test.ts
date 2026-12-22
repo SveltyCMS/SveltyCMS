@@ -4,7 +4,7 @@
  *
  * Features:
  * - Provenance rules for every IndexProvenance value
- * - `pgSafeIndexName` (NAMEDATALEN=63) truncation-form classification
+ * - `pgSafeIndexName` (NAMEDATALEN=63) truncation contract + classification
  * - Report SQL shape, schema validation, observation-window SQL
  * - Summarizer counts, top-N ordering, bigint/string coercion, empty input
  *
@@ -121,6 +121,23 @@ describe("classifyProvenance", () => {
 
     expect(hashed).toHaveLength(63);
     expect(classifyProvenance(hashed, table)).toBe("unknown");
+  });
+});
+
+describe("pgSafeIndexName", () => {
+  it("truncates index names over 63 characters safely with a deterministic hash", () => {
+    const shortName = "collection_posts_tenant_status_updated_id";
+    expect(shortName.length).toBeLessThanOrEqual(63);
+    expect(pgSafeIndexName(shortName)).toBe(shortName);
+
+    const longName =
+      "collection_very_long_custom_collection_name_tenant_status_custom_published_date_id";
+    expect(longName.length).toBeGreaterThan(63);
+    const safe = pgSafeIndexName(longName);
+    expect(safe.length).toBeLessThanOrEqual(63);
+    expect(safe).toContain("_");
+    // Guarantee idempotency
+    expect(pgSafeIndexName(longName)).toBe(safe);
   });
 });
 

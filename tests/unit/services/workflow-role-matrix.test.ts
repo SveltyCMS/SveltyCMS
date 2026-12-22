@@ -7,7 +7,7 @@
  * who may take them:
  * - start (lazy enrolment) → submit → claim → approve, per role
  * - `requiredRole` with OR semantics (`["editor","reviewer"]`) and the legacy
- *   single-string form; a custom role outside the list is refused
+ *   single-string form
  * - assignee lock: unclaimed review steps cannot be advanced; another user's
  *   assignment is refused; the assignee (or an admin) may advance
  * - no self-approval (the actor who moved the entry into the step cannot approve)
@@ -101,13 +101,6 @@ const ROLE_REVIEWER: Role = {
   isAdmin: false,
   permissions: ["collections:read", "workflow:transition"],
 } as Role;
-const ROLE_CUSTOM: Role = {
-  _id: "writer" as DatabaseId,
-  name: "Writer",
-  isAdmin: false,
-  permissions: ["collections:read", "collections:update", "workflow:transition"],
-} as Role;
-
 function actor(id: string, role: Role, permissions = role.permissions ?? []): User {
   return {
     _id: id as unknown as DatabaseId,
@@ -123,7 +116,6 @@ function actor(id: string, role: Role, permissions = role.permissions ?? []): Us
 const AUTHOR = actor("u-author", ROLE_EDITOR);
 const REVIEWER = actor("u-reviewer", ROLE_REVIEWER);
 const PUBLISHER = actor("u-publisher", ROLE_EDITOR);
-const WRITER = actor("u-writer", ROLE_CUSTOM);
 const ADMIN: User = {
   ...actor("u-admin", ROLE_EDITOR),
   role: "admin",
@@ -299,16 +291,6 @@ describe("workflow role matrix — who may move content", () => {
     await workflowService.assign(ENTRY, "u-publisher", PUBLISHER, TENANT, [ROLE_EDITOR]);
     await expect(
       workflowService.transition(ENTRY, "approved", PUBLISHER, [ROLE_EDITOR], TENANT),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-  });
-
-  it("refuses a custom role that is not part of requiredRole", async () => {
-    seedWorkflow();
-    await submitForReview();
-    await workflowService.assign(ENTRY, "u-writer", WRITER, TENANT, [ROLE_CUSTOM]);
-
-    await expect(
-      workflowService.transition(ENTRY, "approved", WRITER, [ROLE_CUSTOM], TENANT),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 

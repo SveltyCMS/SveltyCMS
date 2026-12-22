@@ -187,11 +187,13 @@ Part of the Three Pillars Architecture for widget system.
 					? 'bg-error-500-10!'
 					: ''}"
 				aria-invalid={!!error}
-				aria-describedby={error
-					? `${field.db_fieldName}-error`
-					: field.helper
-						? `${field.db_fieldName}-helper`
-						: undefined}
+				aria-describedby={
+					error
+						? `${field.db_fieldName}-error`
+						: field.helper
+							? `${field.db_fieldName}-helper`
+							: undefined
+				}
 				aria-required={field.required}
 				data-testid="date-input"
 			/>

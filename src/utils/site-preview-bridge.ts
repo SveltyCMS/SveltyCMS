@@ -16,7 +16,11 @@ import type {
   CmsPreviewUpdateMessage,
   CmsSaveMessage,
 } from "@src/plugins/editable-website/types";
-import { createLivePreviewListener, type LivePreviewOptions } from "@utils/preview";
+import {
+  createLivePreviewListener,
+  resolvePreviewParentOrigin,
+  type LivePreviewOptions,
+} from "@utils/preview";
 
 export interface SitePreviewBridgeOptions extends LivePreviewOptions {
   /** Called when visual edits should sync back to the CMS form. */
@@ -108,6 +112,11 @@ export function createSitePreviewBridge(options: SitePreviewBridgeOptions): {
   };
 }
 
+/** Target the actual CMS embedder, never blindly the frame's own origin. */
+function resolveOutboundOrigin(targetOrigin?: string): string {
+  return targetOrigin || resolvePreviewParentOrigin() || window.location.origin;
+}
+
 /** Posts a Svedit document update to the CMS parent frame. */
 export function postDocumentUpdate(
   fieldName: string,
@@ -122,14 +131,14 @@ export function postDocumentUpdate(
     fieldName,
     document,
   };
-  window.parent.postMessage(msg, targetOrigin || window.location.origin);
+  window.parent.postMessage(msg, resolveOutboundOrigin(targetOrigin));
 }
 
 /** Posts a field click message to the CMS parent frame. */
 export function postFieldClick(fieldName: string, targetOrigin?: string) {
   if (!isInPreviewFrame()) return;
   const msg: CmsFieldClickMessage = { type: "svelty:field:click", fieldName };
-  window.parent.postMessage(msg, targetOrigin || window.location.origin);
+  window.parent.postMessage(msg, resolveOutboundOrigin(targetOrigin));
 }
 
 /** Posts a save payload to the CMS parent frame. */
@@ -145,5 +154,5 @@ export function postPreviewSave(
     data,
     source: "visual",
   };
-  window.parent.postMessage(msg, targetOrigin || window.location.origin);
+  window.parent.postMessage(msg, resolveOutboundOrigin(targetOrigin));
 }

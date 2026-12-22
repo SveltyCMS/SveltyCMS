@@ -73,7 +73,7 @@ const DOCKER_ADAPTER_HINTS: Record<string, { containerNames: string[]; imagePref
     },
     mariadb: {
       containerNames: ["sveltycms-mariadb"],
-      imagePrefixes: ["mariadb:", "mysql:"],
+      imagePrefixes: ["mariadb:"],
     },
   };
 
@@ -315,7 +315,7 @@ export function createIntegrationContext(
     rawDbType = "postgresql";
   }
   if (rawDbType === "mongo") rawDbType = "mongodb";
-  if (rawDbType === "maria" || rawDbType === "mysql") rawDbType = "mariadb";
+  if (rawDbType === "maria") rawDbType = "mariadb";
   const dbType = rawDbType;
   const dbName = overrides.dbName ?? process.env.DB_NAME ?? getIntegrationDbName(dbType);
   return {

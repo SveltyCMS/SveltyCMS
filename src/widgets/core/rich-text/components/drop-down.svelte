@@ -185,9 +185,11 @@
 					icon={resolveIconName(getButtonIcon())}
 					width={18}
 					aria-hidden="true"
-					class={getActiveItem()
-						? 'text-tertiary-50 dark:text-tertiary-400'
-						: 'text-surface-800 dark:text-surface-200'}
+					class={
+						getActiveItem()
+							? 'text-tertiary-50 dark:text-tertiary-400'
+							: 'text-surface-800 dark:text-surface-200'
+					}
 				></iconify-icon>
 			{/if}
 			<span
@@ -255,7 +257,10 @@
 						{#if item.active && item.active()}
 							<iconify-icon icon="mdi:check" width={16}></iconify-icon>
 						{:else if item.icon}
-							<iconify-icon icon={resolveIconName(item.icon)} width={18} aria-hidden="true"
+							<iconify-icon
+								icon={resolveIconName(item.icon)}
+								width={18}
+								aria-hidden="true"
 							></iconify-icon>
 						{/if}
 						<span class="whitespace-nowrap text-sm">{item.name || item.title || ''}</span>
@@ -266,5 +271,4 @@
 	{/if}
 </div>
 
-<style>
-</style>
+<style></style>

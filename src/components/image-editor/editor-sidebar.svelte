@@ -174,7 +174,10 @@ Active tool uses a soft rounded square highlight only.
 				class="no-image-hint flex flex-col items-center gap-1 p-2 text-center"
 				aria-hidden="true"
 			>
-				<iconify-icon icon="mdi:information-outline" width="16" class="text-surface-400"
+				<iconify-icon
+					icon="mdi:information-outline"
+					width="16"
+					class="text-surface-400"
 				></iconify-icon>
 				<span class="text-xs text-surface-500 dark:text-surface-50">
 					Upload an image to enable tools

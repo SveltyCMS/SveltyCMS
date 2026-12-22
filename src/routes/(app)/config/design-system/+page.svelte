@@ -1018,7 +1018,11 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 							data-testid={`appearance-tab-${tab.id}`}
 							class={tabTrigger(activeTab === tab.id)}
 						>
-							<iconify-icon icon={tab.icon} width="18" height="18" aria-hidden="true"
+							<iconify-icon
+								icon={tab.icon}
+								width="18"
+								height="18"
+								aria-hidden="true"
 							></iconify-icon>
 							<span>{tab.label}</span>
 						</Button>
@@ -1223,17 +1227,21 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 												<div class="flex-1 min-w-0">
 													<div class="font-bold text-sm flex items-center gap-2">
 														{t.name}
-														{#if t.isActive}<Badge
+														{#if t.isActive}
+															<Badge
 																preset="tonal"
 																color="success"
 																size="sm"
 																data-testid="appearance-theme-active-badge"
 															>
 																{theme_active()}
-															</Badge>{/if}
-														{#if t.isDefault}<Badge preset="tonal" color="surface" size="sm">
+															</Badge>
+														{/if}
+														{#if t.isDefault}
+															<Badge preset="tonal" color="surface" size="sm">
 																{theme_default()}
-															</Badge>{/if}
+															</Badge>
+														{/if}
 													</div>
 													<div class="text-xs text-(--admin-text-muted)">
 														{t.density || 'cozy'} · {t.variant || 'bordered'}
@@ -1456,7 +1464,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 								<!-- ═══ LAYOUT & STYLE — one control per setting ═══ -->
 								<section class="space-y-4">
 									<h3 class="text-lg font-bold mb-2 flex items-center gap-2">
-										<iconify-icon icon="mdi:resize" class="text-tertiary-500 dark:text-primary-500"
+										<iconify-icon
+											icon="mdi:resize"
+											class="text-tertiary-500 dark:text-primary-500"
 										></iconify-icon>
 										{theme_layout_density()}
 									</h3>
@@ -1561,7 +1571,8 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 										</Select>
 										<p class="text-xs text-(--admin-text-muted)">
 											{theme_sidebar()}
-											{density === 'compact' ? '200px' : density === 'spacious' ? '300px' : '240px'} ·
+											{density === 'compact' ? '200px' : density === 'spacious' ? '300px' : '240px'}
+											·
 											{theme_header()}
 											{density === 'compact' ? '48px' : density === 'spacious' ? '72px' : '64px'}
 										</p>
@@ -1761,7 +1772,9 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 												id="admin-custom-css"
 												bind:value={customCss}
 												textareaClass="min-h-50 font-mono text-xs"
-												placeholder={'/* Custom admin styles */\n.admin-special-header { border-color: oklch(65% 0.2 260deg); }'}
+												placeholder={
+													'/* Custom admin styles */\n.admin-special-header { border-color: oklch(65% 0.2 260deg); }'
+												}
 												rows={10}
 											>
 												{#snippet labelSnippet()}

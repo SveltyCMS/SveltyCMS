@@ -18,7 +18,9 @@
 </script>
 
 <div class="flex items-center gap-2 text-sm text-(--admin-text-muted)">
-	<iconify-icon icon="mdi:map-marker" class="text-tertiary-500 dark:text-primary-500"
+	<iconify-icon
+		icon="mdi:map-marker"
+		class="text-tertiary-500 dark:text-primary-500"
 	></iconify-icon>
 	{#if value && value.coordinates}
 		<span class="font-mono">

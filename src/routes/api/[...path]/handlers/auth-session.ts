@@ -18,6 +18,7 @@ import { sanitizeUserForClient } from "@src/databases/auth/session-user";
 import { logger } from "@utils/logger";
 import { verifyReauthToken } from "@utils/server/session-reauth.server";
 import { signPending2faToken } from "@src/utils/server/pending-2fa-token.server";
+import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import { RateLimiter } from "@src/hooks/handle-rate-limit";
 import { successResponse, rawResponse } from "./base";
 import {
@@ -103,31 +104,35 @@ export async function handleLogin(
 
   // 🛡️ HARDENING (2FA parity with the form path): the API login previously
   // minted a session for any valid password — 2FA was never enforced here. A
-  // stolen password via the API thus bypassed 2FA. When the user has 2FA
-  // enabled, do NOT set the session cookie; return a requires2FA response with
-  // a short-lived signed token that the /api/user/2fa/verify path requires.
-  if (result.user && result.user.is2FAEnabled && !event.locals.__testBypass) {
-    // AuthNamespace.login returns session: null for 2FA accounts (no session is
-    // minted from the password step), so the cleanup below is defensive only.
-    if (result.session?._id) {
-      try {
-        await cms.auth.logout(result.session._id).catch(() => {});
-        invalidateSessionCache(result.session._id, tenantId);
-      } catch (error) {
-        logger.debug("[auth] suppressed error", error);
+  // stolen password via the API thus bypassed 2FA. When the user must complete
+  // a second factor (TOTP/WebAuthn enrolled OR role-mandated MFA), do NOT set
+  // the session cookie; return a requires2FA response with a short-lived signed
+  // token that the /api/user/2fa/verify path requires.
+  if (result.user && !event.locals.__testBypass) {
+    const mfaPolicy = await resolveLoginMfaPolicy(result.user, { tenantId });
+    if (mfaPolicy.requires2FA) {
+      // AuthNamespace.login returns session: null for MFA accounts (no session
+      // is minted from the password step), so the cleanup below is defensive only.
+      if (result.session?._id) {
+        try {
+          await cms.auth.logout(result.session._id).catch(() => {});
+          invalidateSessionCache(result.session._id, tenantId);
+        } catch (error) {
+          logger.debug("[auth] suppressed error", error);
+        }
       }
+      return rawResponse(
+        event,
+        {
+          success: false,
+          requires2FA: true,
+          userId: result.user._id || result.user.id,
+          pending2faToken: signPending2faToken(String(result.user._id || result.user.id)),
+          message: "2FA required",
+        },
+        401,
+      );
     }
-    return rawResponse(
-      event,
-      {
-        success: false,
-        requires2FA: true,
-        userId: result.user._id || result.user.id,
-        pending2faToken: signPending2faToken(String(result.user._id || result.user.id)),
-        message: "2FA required",
-      },
-      401,
-    );
   }
 
   if (result.user.blocked) {
@@ -135,7 +140,9 @@ export async function handleLogin(
   }
   establishSessionCookies(event, result.session._id, cookies);
   // Warm turbo-auth at login so the first collection write hits the write lane.
-  primeSessionMemoryCache(result.session._id, result.user, tenantId);
+  // Password-only login carries the truthful AMR — enrollment alone is not an
+  // interactive second-factor proof.
+  primeSessionMemoryCache(result.session._id, result.user, tenantId, ["pwd"]);
 
   return successResponse(event, {
     user: sanitizeUserForClient(result.user),
@@ -174,6 +181,7 @@ async function handleTestLoginBypass(cms: LocalCMS, requestedEmail: string, tena
       user_id: user._id as DatabaseId,
       expires: new Date(Date.now() + 86400000).toISOString() as ISODateString,
       tenantId: tenantId as DatabaseId,
+      amr: ["pwd"],
     });
     logger.debug(`[TestLoginBypass] session created for user_id=${user._id}`);
     return { user, session };

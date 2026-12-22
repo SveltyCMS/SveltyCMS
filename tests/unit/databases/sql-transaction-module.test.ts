@@ -1,13 +1,14 @@
 /**
  * @file tests/unit/databases/sql-transaction-module.test.ts
- * @description Unit tests for SqlTransactionModule and PostgreSQL TransactionModule retry policy.
+ * @description Unit tests for SqlTransactionModule rollback envelopes, state guards,
+ * and proxied domain routing. PostgreSQL retry/backoff policy is pinned in
+ * `postgres-deadlock-retry.test.ts` (single owner for retry assertions).
  *
  * Features:
  * - RollbackSignal triggers clean TRANSACTION_ROLLED_BACK envelopes on rollback() and failed envelopes
  * - rollback: false preserves non-rollback failure envelopes; "return" mode calls onRollback
  * - Post-commit and post-rollback state guards on CRUD, findById, and extendTransaction helpers
  * - Deep-proxied domain routing injects { transaction } across nested namespaces and arg shapes
- * - Deterministic exponential backoff retries on PostgreSQL 40P01 / 40001 aborts
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,8 +18,6 @@ import {
   type SqlTransactionExecutionContext,
   type SqlTxnHandle,
 } from "@src/databases/core/sql-transaction-module";
-import { TransactionModule as PostgresTransactionModule } from "@src/databases/postgresql/transaction-module";
-import type { PostgresAdapterCore } from "@src/databases/postgresql/adapter-core";
 import type { BaseEntity, DatabaseId, DatabaseResult } from "@src/databases/db-interface";
 
 interface MockCoreState {
@@ -99,7 +98,6 @@ function createMockCore(connected = true): MockCoreState {
 
 describe("SqlTransactionModule", () => {
   afterEach(() => {
-    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -315,88 +313,5 @@ describe("SqlTransactionModule", () => {
       new Date("2026-12-20T00:00:00.000Z"),
       { transaction: txnHandle },
     );
-  });
-
-  it("retries PostgreSQL 40P01 and 40001 aborts with deterministic exponential backoff", async () => {
-    vi.useFakeTimers();
-    const { core, handleError } = createMockCore();
-    const delays: number[] = [];
-    const realSetTimeout = globalThis.setTimeout;
-    vi.spyOn(globalThis, "setTimeout").mockImplementation(((cb: TimerHandler, ms?: number) => {
-      if (typeof ms === "number") delays.push(ms);
-      return realSetTimeout(cb, ms);
-    }) as typeof setTimeout);
-
-    const txSql = vi.fn(async () => []);
-    let attempt = 0;
-    const pgCore = {
-      ...core,
-      sql: txSql,
-      currentTenantId: "tenant-1",
-      setTenantContext: vi.fn(async () => undefined),
-      db: {
-        transaction: vi.fn(async (cb: (tx: unknown) => Promise<DatabaseResult<string>>) => {
-          attempt += 1;
-          if (attempt === 1) {
-            throw Object.assign(new Error("deadlock"), { code: "40P01" });
-          }
-          if (attempt === 2) {
-            throw new Error("wrapped", {
-              cause: Object.assign(new Error("serialization"), { code: "40001" }),
-            });
-          }
-          return cb({ session: { client: txSql } });
-        }),
-      },
-    } as unknown as PostgresAdapterCore;
-
-    const mod = new PostgresTransactionModule(pgCore);
-    const pending = mod.execute(async () => ({ success: true, data: "recovered" }), {
-      maxAttempts: 3,
-    });
-    await vi.runAllTimersAsync();
-    const result = await pending;
-
-    expect(result).toEqual({ success: true, data: "recovered" });
-    expect(attempt).toBe(3);
-    expect(delays).toEqual([8, 16]);
-    expect(handleError).not.toHaveBeenCalled();
-  });
-
-  it("caps retries at 5 attempts and records exponential delays up to 64ms before failing", async () => {
-    vi.useFakeTimers();
-    const { core, handleError } = createMockCore();
-    const delays: number[] = [];
-    const realSetTimeout = globalThis.setTimeout;
-    vi.spyOn(globalThis, "setTimeout").mockImplementation(((cb: TimerHandler, ms?: number) => {
-      if (typeof ms === "number") delays.push(ms);
-      return realSetTimeout(cb, ms);
-    }) as typeof setTimeout);
-
-    let attempts = 0;
-    const pgCore = {
-      ...core,
-      sql: vi.fn(),
-      currentTenantId: undefined,
-      setTenantContext: vi.fn(),
-      db: {
-        transaction: vi.fn(async () => {
-          attempts += 1;
-          throw Object.assign(new Error("still deadlocked"), { code: "40P01" });
-        }),
-      },
-    } as unknown as PostgresAdapterCore;
-
-    const mod = new PostgresTransactionModule(pgCore);
-    const pending = mod.execute(async () => ({ success: true, data: "never" }), {
-      maxAttempts: 99,
-    });
-    await vi.runAllTimersAsync();
-    const result = await pending;
-
-    expect(attempts).toBe(5);
-    expect(delays).toEqual([8, 16, 32, 64]);
-    expect(result.success).toBe(false);
-    expect(handleError).toHaveBeenCalledWith(expect.any(Error), "TRANSACTION_FAILED");
   });
 });

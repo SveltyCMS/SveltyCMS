@@ -450,9 +450,9 @@ Route-driven sidebar content (no dual collapsible section headers):
 									<a
 										href={item.path}
 										data-sveltekit-preload-data="hover"
-										data-preload={normalizeHref(item.path) === predictedNextPath
-											? 'smart'
-											: undefined}
+										data-preload={
+											normalizeHref(item.path) === predictedNextPath ? 'smart' : undefined
+										}
 										class="flex flex-1 items-center gap-2 px-2 py-2 text-sm no-underline!"
 										style="color: var(--admin-text-body)"
 										onclick={() => {
@@ -477,7 +477,10 @@ Route-driven sidebar content (no dual collapsible section headers):
 												aria-label="Unpin"
 												class="text-xs rounded-full p-0.5 min-h-6 min-w-6 max-sm:min-h-10 max-sm:min-w-10 opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-(--admin-border-subtle)"
 											>
-												<iconify-icon icon="bi:x" width="16" style="color: var(--admin-text-muted)"
+												<iconify-icon
+													icon="bi:x"
+													width="16"
+													style="color: var(--admin-text-muted)"
 												></iconify-icon>
 											</Button>
 										</SystemTooltip>
@@ -659,12 +662,15 @@ Route-driven sidebar content (no dual collapsible section headers):
 						data-sveltekit-preload-data="hover"
 						data-testid="nav-user-profile"
 						onclick={handleUserClick}
-						aria-label={(user?.username
-							? `${applayout_userprofile()}: ${user.username}`
-							: 'User Profile') + (inboxUnread > 0 ? ` (${inboxUnread} unread)` : '')}
-						class={isSidebarFull
-							? 'flex w-full flex-col items-center justify-center p-1 text-center'
-							: 'flex h-12 w-12 items-center justify-center rounded-full hover:bg-surface-500/20'}
+						aria-label={
+							(user?.username ? `${applayout_userprofile()}: ${user.username}` : 'User Profile') +
+							(inboxUnread > 0 ? ` (${inboxUnread} unread)` : '')
+						}
+						class={
+							isSidebarFull
+								? 'flex w-full flex-col items-center justify-center p-1 text-center'
+								: 'flex h-12 w-12 items-center justify-center rounded-full hover:bg-surface-500/20'
+						}
 					>
 						<span class="relative mx-auto inline-flex">
 							<Avatar

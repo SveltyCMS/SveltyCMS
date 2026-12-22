@@ -27,7 +27,7 @@ import {
 import { auth, dbAdapter } from "@src/databases/db";
 import { error, redirect, type RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
-import { AppError, getErrorMessage, handleApiError } from "@utils/error-handling";
+import { AppError, getErrorMessage, handleApiError, raise } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
@@ -36,6 +36,7 @@ import { rememberTurboSessionSurface, setTurboAuthContext } from "./handle-turbo
 import { seedRoleTiers } from "@utils/rate-limit/role-tiers";
 import { invalidateRoleBitsetsGlobally } from "@src/databases/auth/permission-bitmask";
 import { getCallerRoles } from "@src/databases/auth/permissions";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
 import { FastLRU } from "@utils/native-utils";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -90,6 +91,9 @@ function findMatchingRole(roles: Role[], targetRole: unknown): Role | undefined 
  * Enforces per-role MFA requirement. If the user's assigned role requires MFA
  * and the user has not completed 2FA setup, gates access to protected resources.
  */
+const REMOTE_AUTH_BOOTSTRAP_PATH_RE =
+  /\/(signIn|verify2FA|signUp|forgotPW|resetPW|requestMagicLink|verifyPasskeyAuth|getPasskeyAuthOptions|prefetchFirstCollection)$/;
+
 export function checkMfaRequirement(
   user: unknown,
   userRole: Role | undefined,
@@ -98,55 +102,65 @@ export function checkMfaRequirement(
   sessionAmr?: string[],
 ): void {
   const mfaUser = user as { is2FAEnabled?: boolean; email?: string } | null | undefined;
-  if (userRole?.mfaRequired) {
-    const isMfaExemptPath =
-      pathname.startsWith("/user") ||
-      pathname.startsWith("/api/auth/2fa") ||
-      pathname === "/logout" ||
-      pathname.startsWith("/api/auth/logout") ||
-      pathname.startsWith("/api/auth/session");
+  if (!userRole?.mfaRequired) return;
 
-    if (isMfaExemptPath) return;
+  const isMfaExemptPath =
+    pathname.startsWith("/user") ||
+    pathname.startsWith("/api/auth/2fa") ||
+    pathname === "/logout" ||
+    pathname.startsWith("/api/auth/logout") ||
+    pathname.startsWith("/api/auth/session") ||
+    (pathname.startsWith("/_app/remote/") && REMOTE_AUTH_BOOTSTRAP_PATH_RE.test(pathname));
 
-    if (!mfaUser?.is2FAEnabled) {
+  if (isMfaExemptPath) return;
+
+  if (!mfaUser?.is2FAEnabled) {
+    logger.warn(
+      `[Authz] MFA required for role "${userRole.name || userRole._id}". User ${mfaUser?.email} not enrolled.`,
+    );
+    if (isApi) {
+      throw new AppError(
+        "Multi-Factor Authentication enrollment is required for your role.",
+        403,
+        "MFA_REQUIRED",
+      );
+    }
+    throw redirect(302, "/user?tab=security&mfa=required");
+  }
+
+  // 🛡️ ENFORCEMENT (CWE-288): role-mandated MFA requires an INTERACTIVE second
+  // factor in this session. Enrollment alone, a password (`pwd`), a one-time
+  // email link (`otp`), a federated login marker, or `trusted_device` is not
+  // proof that a factor was performed for this session.
+  if (!hasInteractiveMfaAmr(sessionAmr)) {
+    const isHighPrivilegeOperation =
+      pathname.startsWith("/api/system") ||
+      pathname.startsWith("/api/user/roles") ||
+      pathname.startsWith("/api/collections/delete") ||
+      pathname.startsWith("/api/audit");
+
+    if (sessionAmr?.includes("trusted_device") && isHighPrivilegeOperation) {
       logger.warn(
-        `[Authz] MFA required for role "${userRole.name || userRole._id}". User ${mfaUser?.email} not enrolled.`,
+        `[Authz] Step-up MFA required for high-privilege path "${pathname}". Session AMR is trusted_device-only.`,
       );
       if (isApi) {
         throw new AppError(
-          "Multi-Factor Authentication enrollment is required for your role.",
+          "Step-up Multi-Factor Authentication is required for this operation.",
           403,
-          "MFA_REQUIRED",
+          "STEP_UP_MFA_REQUIRED",
         );
       }
-      throw redirect(302, "/user?tab=security&mfa=required");
+      throw redirect(302, "/user?tab=security&stepup=required");
     }
 
-    // 🛡️ TRUSTED-DEVICE SESSION ELEVATION (2026):
-    // If the role strictly mandates MFA and the session used a trusted-device bypass (amr: ["pwd", "trusted_device"])
-    // without entering an interactive second factor (missing "mfa"), lift device trust to session MFA level
-    // by requiring a step-up challenge on high-privilege administrative / mutation paths.
-    if (sessionAmr && sessionAmr.includes("trusted_device") && !sessionAmr.includes("mfa")) {
-      const isHighPrivilegeOperation =
-        pathname.startsWith("/api/system") ||
-        pathname.startsWith("/api/user/roles") ||
-        pathname.startsWith("/api/collections/delete") ||
-        pathname.startsWith("/api/audit");
-
-      if (isHighPrivilegeOperation) {
-        logger.warn(
-          `[Authz] Step-up MFA required for high-privilege path "${pathname}". Session AMR is trusted_device-only.`,
-        );
-        if (isApi) {
-          throw new AppError(
-            "Step-up Multi-Factor Authentication is required for this operation.",
-            403,
-            "STEP_UP_MFA_REQUIRED",
-          );
-        }
-        throw redirect(302, "/user?tab=security&stepup=required");
-      }
+    logger.warn(
+      `[Authz] MFA required for role "${userRole.name || userRole._id}". Session AMR lacks an interactive factor.`,
+      { amr: sessionAmr ?? null, pathname },
+    );
+    if (isApi) {
+      raise(403, "Multi-Factor Authentication is required for your role.", "MFA_REQUIRED");
     }
+    throw redirect(302, "/user?tab=security&mfa=required");
   }
 }
 
@@ -302,6 +316,9 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
   const { url, locals } = event;
   const { user } = locals;
   const pathname = url.pathname;
+  const isApi = pathname.startsWith("/api/");
+  const isRemote = pathname.startsWith("/_app/remote/");
+  const isApiLike = isApi || isRemote;
 
   // A live session presented by a different browser must sign in again before
   // it can mutate. Reads stay available so the sign-in page can load. The
@@ -381,6 +398,19 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     if (user && !Array.isArray(event.locals.callerRoles)) {
       event.locals.callerRoles = getCallerRoles(user, event.locals.roles || []);
     }
+    // 🛡️ The warm path used to return before the MFA gate ran, handing remote
+    // functions full admin context for a role-mandated session that never
+    // completed its second factor. Enforce the same rule here.
+    if (user) {
+      const userRole = findMatchingRole(event.locals.roles || [], user.role);
+      try {
+        checkMfaRequirement(user, userRole, pathname, isApiLike, event.locals.sessionAmr);
+      } catch (err) {
+        if (isApiLike) return handleApiError(err, event);
+        if (err instanceof AppError) throw error(err.status, err.message);
+        throw err;
+      }
+    }
     return resolve(event);
   }
 
@@ -396,7 +426,6 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     return await resolve(event);
   }
 
-  const isApi = pathname.startsWith("/api/");
   if (isTestBypassRequest(event) && (pathname.startsWith("/api/testing") || isApi)) {
     locals.isAdmin = isAdmin(user);
     // The dispatcher still runs `_checkEndpointPermission` for non-testing API
@@ -431,6 +460,23 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
       throw redirect(302, "/");
     }
 
+    // Remote-function transport is classified public so unauthenticated login /
+    // setup transports work, but an authenticated role-mandated session must
+    // still carry an interactive factor before invoking privileged remotes.
+    if (isRemote && user) {
+      try {
+        if (!Array.isArray(locals.roles) || locals.roles.length === 0) {
+          const roles = await getCachedRoles(event.locals.tenantId as DatabaseId);
+          if (roles.length > 0) locals.roles = roles;
+        }
+        locals.callerRoles = getCallerRoles(user, locals.roles || []);
+        const userRole = findMatchingRole(locals.roles || [], user.role);
+        checkMfaRequirement(user, userRole, pathname, true, locals.sessionAmr);
+      } catch (err) {
+        return handleApiError(err, event);
+      }
+    }
+
     if (pathname === "/" && !locals.isFirstUser && !user) {
       const { isSiteStarterEnabled } = await import("@src/services/site/site-config.server");
       if (!isSiteStarterEnabled()) {
@@ -448,7 +494,10 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     locals.hasAdminPermission = true;
     locals.hasManageUsersPermission = true;
     // Page loaders (media, dashboard, access-management) inspect locals.roles.
-    // For API requests, skip the async role fetch on the hot write path.
+    // For API requests, skip the async role fetch on the hot write path — but
+    // fetch the cached catalog when the caller's role row is missing, because
+    // the role-mandated MFA gate needs it even for admins.
+    let activeRoles: Role[];
     if (!isApi) {
       try {
         const roles = await getCachedRoles(event.locals.tenantId as DatabaseId);
@@ -456,13 +505,28 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
       } catch {
         event.locals.roles = event.locals.roles || [];
       }
+      activeRoles = event.locals.roles || [];
     } else {
-      event.locals.roles = (user as User & { roles?: Role[] }).roles || event.locals.roles || [];
+      activeRoles = (user as User & { roles?: Role[] }).roles || event.locals.roles || [];
+      if (!findMatchingRole(activeRoles, user.role)) {
+        try {
+          const roles = await getCachedRoles(event.locals.tenantId as DatabaseId);
+          if (roles.length > 0) activeRoles = roles;
+        } catch {
+          /* keep the known roles */
+        }
+      }
+      event.locals.roles = activeRoles;
     }
-    const activeRoles = event.locals.roles || [];
     event.locals.callerRoles = getCallerRoles(user, activeRoles);
     const adminRole = findMatchingRole(activeRoles, user.role);
-    checkMfaRequirement(user, adminRole, pathname, isApi, event.locals.sessionAmr);
+    try {
+      checkMfaRequirement(user, adminRole, pathname, isApiLike, event.locals.sessionAmr);
+    } catch (err) {
+      if (isApiLike) return handleApiError(err, event);
+      if (err instanceof AppError) throw error(err.status, err.message);
+      throw err;
+    }
     _populateTurboAuth(event, user, activeRoles);
     return await resolve(event);
   }
@@ -490,7 +554,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     if (user) {
       event.locals.callerRoles = getCallerRoles(user, activeRoles);
       const userRole = findMatchingRole(activeRoles, user.role);
-      checkMfaRequirement(user, userRole, pathname, isApi, event.locals.sessionAmr);
+      checkMfaRequirement(user, userRole, pathname, isApiLike, event.locals.sessionAmr);
       const isAdminUser = !!userRole?.isAdmin || isAdmin(user);
       user.isAdmin = isAdminUser;
       locals.isAdmin = isAdminUser;
@@ -506,7 +570,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
     _populateTurboAuth(event, user!, activeRoles);
     return await resolve(event);
   } catch (err) {
-    if (isApi) return handleApiError(err, event);
+    if (isApiLike) return handleApiError(err, event);
     if (err instanceof AppError) throw error(err.status, err.message);
     throw err;
   }
@@ -543,9 +607,9 @@ function _populateTurboAuth(event: RequestEvent, user: User, roles: Role[]): voi
       {
         amr: event.locals.sessionAmr,
         mfaVerifiedAt: event.locals.mfaVerifiedAt,
-        // handleAuthorization has just loaded the full role set; consumers may
-        // now evaluate mfaRequired instead of treating an empty list as "none".
-        mfaPolicyKnown: true,
+        // Only claim the MFA policy is known when the role catalog is actually
+        // loaded; an empty list would silently skip role-mandated MFA.
+        mfaPolicyKnown: roles.length > 0,
       },
       // Reuse the narrowed roles already derived for this request. Without it,
       // every warm read re-filters the tenant catalog inside setTurboAuthContext.

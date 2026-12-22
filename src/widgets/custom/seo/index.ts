@@ -29,8 +29,8 @@ import {
 } from "valibot";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 // SECURITY: Escape HTML entities to prevent meta tag injection
@@ -173,14 +173,14 @@ const SeoWidget = createWidget({
     // SECURITY: Enforce Premium Licensing via Cloud API on Save
     if (type === "POST" || type === "PATCH") {
       if (import.meta.env.SSR) {
-        const { checkExtensionLicense } = await loadLicenseManagerModule();
-        const status = await checkExtensionLicense("widget", "seo");
+        const { checkEntitlement } = await loadEntitlementModule();
+        const { entitled } = await checkEntitlement("widget", "seo");
 
         try {
           // MOCK CLOUD API: Simulate passing the license key to the SveltyCMS Cloud API for generation
           // If this were the real implementation, the local code would NOT contain the generation logic.
           // It would simply pass the basic data + license key to the API, and the API would return the enriched data.
-          if (!status.active && !status.hasLicense) {
+          if (!entitled) {
             throw new Error("403 Forbidden: Invalid License Key");
           }
 

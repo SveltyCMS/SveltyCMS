@@ -1,0 +1,131 @@
+---
+path: "docs/guides/legal/data-processing-and-retention.mdx"
+title: "Data Processing, Retention & Subprocessors"
+description: "Operator-completable DPA/subprocessor template and data-retention matrix for SveltyCMS deployments, covering accounts, sessions, content, media, audit logs, operational logs, consent records, and backups."
+order: 20
+icon: "mdi:file-document-outline"
+author: "SveltyCMS Team"
+created: "2026-12-22"
+updated: "2026-12-22"
+tags:
+  - "gdpr"
+  - "compliance"
+  - "legal"
+  - "retention"
+  - "dpa"
+  - "subprocessors"
+---
+
+# Data Processing, Retention & Subprocessors
+
+> [!IMPORTANT]
+> **Template, not legal advice.** This page is a starting point for operators to complete with counsel. Replace every `[Operator to complete]` placeholder with your deployment facts before using it as a Data Processing Agreement (DPA) annex or privacy notice.
+
+## Roles and scope
+
+- **Controller:** `[Operator to complete]` — the entity that determines the purposes and means of processing (typically the organisation running the SveltyCMS installation).
+- **Processor:** `[Operator to complete]` — any provider processing personal data on the controller's behalf (hosting, managed database, Redis, object storage, email, monitoring). SveltyCMS is self-hosted software; the SveltyCMS project does not process your deployment's data by default. Complete this section for your hosting and operations providers.
+- **Deployment and data location:** `[Operator to complete]` — hosting regions, backup locations, and tenant structure.
+
+## Categories of personal data and processing purposes
+
+| Data category           | Examples / where it lives                                                                                                                           | Processing purposes                                                           |
+| :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------- |
+| Users & accounts        | Name, email, role, preferences, password hash (Argon2id), 2FA secrets and recovery codes, SSO subject identifiers (`auth_users` and related tables) | Authentication, authorization/RBAC, account administration, audit attribution |
+| Sessions, tokens & keys | Session IDs and metadata (`auth_sessions`), password-reset / magic-link / verification tokens (`auth_tokens`), API keys                             | Session management, password reset, invitations, machine access               |
+| Content & versions      | Entries, drafts, revisions, workflow state, comments and reviewer metadata; soft-deleted rows in trash                                              | Publishing, collaboration, version history, recovery                          |
+| Media                   | Uploaded files, derivatives/versions, metadata (including EXIF/IPTC when present in the file)                                                       | Media library, delivery, resizing/transcoding, sharing                        |
+| Audit logs              | Actor id/email/role, IP address, target object, details (secrets redacted), tamper-evident hash chain                                               | Security monitoring, accountability, forensic evidence, compliance reporting  |
+| Operational logs        | Application/server logs, security incidents, hook-level HTTP mutation log                                                                           | Troubleshooting, security monitoring, capacity planning                       |
+| Consent records         | Cookie-consent decisions stored by the optional cookie-consent plugin (`persistConsentLog`)                                                         | ePrivacy / GDPR consent proof and preference enforcement                      |
+| Backups                 | Database and media backups created by operator tooling                                                                                              | Disaster recovery and business continuity                                     |
+
+## Processing purposes
+
+- Provide the CMS: authenticate users, apply RBAC, serve and publish content, store and deliver media.
+- Secure the installation: rate limiting, account lockout, session revocation, audit logging, incident response.
+- Operate the service: background jobs, retention sweeps, backups, email notifications, monitoring.
+- Optional integrations: SSO/SCIM identity providers, SMTP, S3/R2/Cloudinary, Redis, marketplace/plugin services, telemetry/monitoring — only if enabled by the operator.
+
+## Subprocessors (template)
+
+The operator must list every provider that can access personal data. The rows below are the categories to fill in (`[Operator to complete]`).
+
+| Subprocessor                              | Service / purpose                                                            | Personal data categories                              | Location / region | Safeguards / transfer mechanism           | Contract / DPA reference |
+| :---------------------------------------- | :--------------------------------------------------------------------------- | :---------------------------------------------------- | :---------------- | :---------------------------------------- | :----------------------- |
+| `[Hosting / IaaS provider]`               | Application hosting, compute, load balancer                                  | Users, content, media, logs, backups                  | `[Region]`        | `[DPA, SCCs, ISO 27001]`                  | `[Link / reference]`     |
+| `[Database service]`                      | PostgreSQL / MariaDB / MongoDB (managed or self-managed)                     | All tenant data, audit logs                           | `[Region]`        | `[Encryption at rest, TLS, backups, DPA]` | `[Link / reference]`     |
+| `[Redis service]`                         | L2 cache, session store, rate-limit buckets, invalidation/revocation markers | Session metadata, cached content/permissions          | `[Region]`        | `[TLS, auth, network isolation, DPA]`     | `[Link / reference]`     |
+| `[SMTP / email provider]`                 | Transactional email (invites, password reset, notifications)                 | Email address, message content                        | `[Region]`        | `[DPA, TLS]`                              | `[Link / reference]`     |
+| `[S3 / R2 / Cloudinary or other storage]` | Media originals, derivatives, upload spool                                   | Media, metadata                                       | `[Region]`        | `[Encryption, access policy, DPA]`        | `[Link / reference]`     |
+| `[IdP / SCIM provider]`                   | SAML/OIDC login, SCIM provisioning                                           | Identity attributes, group membership                 | `[Region]`        | `[DPA, federation metadata]`              | `[Link / reference]`     |
+| `[CDN / reverse proxy / WAF]`             | TLS termination, caching, traffic filtering                                  | IP addresses, request metadata, cached public content | `[Region]`        | `[DPA, logging policy]`                   | `[Link / reference]`     |
+| `[Monitoring / telemetry / marketplace]`  | Optional metrics, logs, plugin/marketplace network calls                     | Operator-configured diagnostics; avoid PII            | `[Region]`        | `[DPA]`                                   | `[Link / reference]`     |
+
+`[Operator to complete]`: add or remove rows to match the deployment. A provider is a subprocessor only when it processes personal data.
+
+## Security measures
+
+- Password hashing with **Argon2id** (OWASP floor enforced for production; `src/utils/security/crypto.ts`); credentials are stripped from session stores.
+- Encryption in transit (TLS at the reverse proxy) and **AES-256-GCM** for encrypted field/envelope values. Keep `JWT_SECRET_KEY` and `ENCRYPTION_KEY` in `config/private.ts`; `[Operator to complete: secret manager / HSM / rotation]`.
+- RBAC and tenant isolation (`tenantId` scoping, `MULTI_TENANT`); deny-by-default API permission map; admin/system gates for audit and metrics.
+- MFA (TOTP, passkeys/WebAuthn), account lockout (5 failed attempts → 15 min), and session revocation epochs.
+- Audit integrity: SHA-256 hash-chained `audit_logs` with unique `(chainScope, previousHash)` fork guard and an out-of-database anchor (`AUDIT_ANCHOR_PATH`); `AUDIT_CHAIN_SYNC=true` awaits persistence per entry.
+- Rate limiting, CSRF protection, security headers, and request body limits — see the [Security Overview](../../reference/security/index.mdx).
+- `[Operator to complete]`: network isolation, backup encryption, access reviews, vulnerability management, monitoring retention.
+
+## Data-subject requests
+
+- Use `POST /api/gdpr` — see [GDPR compliance](./gdpr-compliance.mdx). The endpoint is authenticated, self-or-admin, and tenant-scoped, with `action: "export" | "anonymize" | "erase"`.
+- Verify identity before acting on a request and log the request/decision in your own register (the CMS writes `DATA_EXPORT` / `DATA_DELETION` audit entries).
+- GDPR response deadlines (normally one month, extendable) are the operator's responsibility: `[Operator to complete: process and contact]`.
+- **Erasure limits:** `erase` removes/anonymizes account, session, and token PII but does not delete `audit_logs` rows; audit entries are retained for the tamper-evident chain and legal-obligation grounds (GDPR Art 17(3)(b)). Apply `AUDIT_RETENTION_DAYS` and your documented retention policy to the remainder.
+
+## Deletion and return of data at the end of service
+
+- Export data with `POST /api/gdpr` (`action: "export"`) per user and/or database/media backups per your contract.
+- Return or securely delete `[Operator to complete: database, media storage, backups, Redis, logs, subprocessor copies]` within `[X]` days.
+- Document backup rotation. Backups are operator-defined and are not removed by the CMS retention sweep.
+
+## Breach notification
+
+- The operator must notify the competent supervisory authority within 72 hours of becoming aware (GDPR Art 33) and affected data subjects where required (Art 34): `[Operator to complete: contact and decision log]`.
+- Detection sources: audit log (`/config/audit-logs`, chain verification), Enterprise Monitor, security incidents, and server logs.
+- Containment: revoke sessions (session revocation markers / `invalidateAllUserSessions`), rotate secrets (`JWT_SECRET_KEY`, `ENCRYPTION_KEY`, API keys, database credentials), and preserve evidence/backups.
+- `[Operator to complete]`: escalation contact and notification template.
+
+## Audit rights
+
+- The controller may inspect audit records in the admin UI (`/config/audit-logs`; admin or `config:audit` permission) and verify the hash chain. Exports are available as CSV and signed JSON.
+- SIEM forwarding can stream matching entries to the operator's SIEM through the durable webhook/outbox queue (`AUDIT_SIEM_WEBHOOK_URL`, `AUDIT_SIEM_WEBHOOK_SECRET`, `AUDIT_SIEM_MIN_SEVERITY`).
+- `[Operator to complete]`: audit frequency, access list, evidence retention.
+
+## Data retention matrix
+
+| Data category                            | Storage / scope                   | Retention mechanism                                                                                                                                                    | Default                                                                                    | Notes                                                                                                                                                                                                                       |
+| :--------------------------------------- | :-------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User accounts                            | `auth_users`                      | Operator policy; `POST /api/gdpr` with `anonymize` or `erase`                                                                                                          | Until deleted/erased                                                                       | No automatic expiry. `erase` removes account plus sessions/tokens PII and writes a pseudonymous `DATA_DELETION` audit entry; `anonymize` keeps the row for content relations.                                               |
+| Sessions, tokens & API keys              | `auth_sessions`, `auth_tokens`    | Expiry plus the `session-cleanup` job (every 5 min); erasure/revocation purges rows and session store entries                                                          | Session/token expiry configured by policy                                                  | `session-cleanup` purges expired DB session/token rows and sweeps the in-memory session store.                                                                                                                              |
+| Content, revisions & trash               | Collection tables                 | Soft delete (`isDeleted`, `deletedAt`); `retention-sweep` permanently deletes expired soft-deleted rows                                                                | `SOFT_DELETE_RETENTION_DAYS` = `30` days; `0` disables                                     | Sweep runs ~5 min after boot, then every ~6 h (`src/services/background/jobs/retention-sweep.ts`). Restore stays available via `/api/trash/restore`.                                                                        |
+| Media originals, versions & deleted rows | `media_items` and storage backend | `retention-sweep`: `cleanupMediaVersions()` prunes versions beyond the keep count and releases unreferenced blobs; soft-deleted media purged by the soft-delete window | `MEDIA_VERSION_RETENTION` = `10` kept versions (`0` disables); soft-delete default 30 days | Manual on-demand prune: `POST /api/media/cleanup` (permission `media:delete`). The sweep is skipped when both retention settings are `0` and during `BENCHMARK=true`.                                                       |
+| Audit logs                               | `audit_logs`                      | Opt-in archival and deletion in `audit-retention.ts`; entries older than the window are archived before deletion                                                       | `AUDIT_RETENTION_DAYS` = `0` (retain forever)                                              | Hash-chained; `erase` does not delete audit rows. Optional SIEM forwarding (`AUDIT_SIEM_WEBHOOK_URL`, `AUDIT_SIEM_WEBHOOK_SECRET`, `AUDIT_SIEM_MIN_SEVERITY`) through `audit-siem.ts` and the durable webhook/outbox queue. |
+| Operational / server logs                | Process stdout/stderr, `logs/`    | Operator log rotation (logrotate or container runtime)                                                                                                                 | Operator-defined                                                                           | Not governed by CMS retention settings. The hook-level HTTP mutation log is debug/in-memory (see the audit inventory).                                                                                                      |
+| Consent records                          | Cookie-consent plugin storage     | Operator-defined; the plugin persists decisions server-side when `persistConsentLog` is enabled                                                                        | While plugin enabled / operator policy                                                     | Needed to evidence consent; delete or retain per operator policy.                                                                                                                                                           |
+| Backups                                  | Operator backup targets           | Operator-defined schedule and rotation                                                                                                                                 | Operator-defined                                                                           | Not covered by the retention sweep; ensure backups honour erasure timelines as required.                                                                                                                                    |
+
+## GDPR Art 17(3)(b): retaining audit records
+
+GDPR Art 17(3)(b) permits refusing or limiting erasure where processing is necessary for compliance with a legal obligation. Security audit trails evidencing privileged actions, access, and erasure requests are commonly retained on that ground (and to defend against claims). To make retention defensible:
+
+- Enforce a documented retention window (`AUDIT_RETENTION_DAYS` greater than `0`, archive-before-delete) rather than keeping everything indefinitely; `0` retains forever and should be a deliberate choice.
+- Minimise PII in audit details (secrets are redacted automatically), restrict read access to `config:audit` or admin, and keep the hash chain and anchor intact.
+- Propagate erasures by removing or anonymizing account PII and recording a pseudonymous `DATA_DELETION` entry; do not delete audit rows to satisfy an erasure request unless counsel approves.
+- `[Operator to complete: legal basis, retention period, DPO/contact]`.
+
+## Related
+
+- [GDPR compliance suite](./gdpr-compliance.mdx)
+- [Maintenance](../configuration/maintenance.mdx)
+- [Enterprise Identity & Audit-Logging Inventory](../../reference/enterprise-identity-audit-inventory.mdx)
+- [Security Overview](../../reference/security/index.mdx)
+- [Guides](../index.mdx)

@@ -1,12 +1,12 @@
 ---
 path: "docs/guides/legal/gdpr-compliance.mdx"
 title: "GDPR Compliance Suite — Privacy, Data Portability, & Erasure in SveltyCMS"
-description: "Native GDPR compliance for headless CMS: automated Right to Erasure (Art 17), Data Portability (Art 20), crypto-chained audit logs, and self-service export."
+description: "Native GDPR tooling for headless CMS: Right to Erasure (Art 17), Data Portability (Art 20), tamper-evident audit logs, export/anonymize/erase via POST /api/gdpr, and audit retention/SIEM controls."
 order: 10
 icon: "mdi:shield-lock"
 author: "SveltyCMS Team"
 created: "2026-02-10"
-updated: "2026-10-29"
+updated: "2026-12-22"
 tags:
   - "gdpr"
   - "compliance"
@@ -27,54 +27,61 @@ tags:
 
 SveltyCMS includes a native **GDPR Compliance Suite** that automates the most complex requirements of privacy regulation: **Right to Erasure (Article 17)** and **Data Portability (Article 20)**.
 
-Unlike plugins in other CMSs, this is a core service integrated directly with the **Audit Log** system, ensuring that even when a user is deleted, the _integrity_ of the content history is preserved (crypto-chained logs) while the _identity_ is anonymized.
+This is a core service integrated directly with the **Audit Log** system. When a user is erased, the _integrity_ of the content history is preserved (hash-chained logs) while the _identity_ is removed or anonymized.
+
+> [!NOTE]
+> This page documents the software controls. The operator remains responsible for lawful basis, notices, DPAs, and retention policy — see the [Data Processing & Retention](./data-processing-and-retention.mdx) template and retention matrix.
 
 ### User Self-Service
 
-Users can manage their data directly from their **Profile Page** (`/user`).
+Users can manage their data from their **Profile Page** (`/user`) via the privacy dialog, which calls `POST /api/gdpr`.
 
-- **Download My Data**: Triggers an immediate JSON export of profile and logs.
-- **Delete Account**: Triggers a self-service anonymization request.
+- **Download My Data**: triggers an immediate JSON export of profile and audit history (`action: "export"`).
+- **Delete / Anonymize Account**: triggers a self-service anonymization request (`action: "anonymize"`).
 
 ### Administrator Control
 
-Navigate to **Config** -> **System Settings** -> **Privacy & GDPR** for system-wide controls.
+Navigate to **Config** → **System Settings** → **Privacy & GDPR** for system-wide controls. The settings component exposes export and anonymize; the same endpoint also supports the deeper `erase` action (see below).
 
 ### 1. Data Portability (Export)
 
-System Administrators can generate a full JSON export of all data associated with a specific User ID.
+Authorized callers (self or admin) can generate a JSON export of the data associated with a user.
 
-- **Input:** User ID
-- **Output:** JSON file containing:
-  - User Profile (Email, Role, Preferences)
-  - Audit Log History (All actions performed by this user)
-  - Metadata (Export timestamp)
+- **Input:** user ID or email (email lookup is supported; see the self-service caveat below).
+- **Output:** JSON object containing:
+  - `profile` — the user profile (email, role, preferences)
+  - `history` — audit log rows for this actor in the tenant (up to 1000)
+  - `metadata` — `{ exportedAt, version: "1.0", tenantId }`
+- **Audit:** the export writes a `DATA_EXPORT` audit entry.
+- **Tenant scope:** the query is scoped to the effective tenant (`tenantId` resolved from the request/user/locals, falling back to `"global"`).
+
+Server-side usage:
 
 ```typescript
 import { gdprService } from "@src/services/security/gdpr-service";
 
-// Generates a JSON export of all user data
+// Generates a JSON export of all user data (service layer; tenant-scoped)
 const userData = await gdprService.exportUserData(userId, tenantId);
 ```
 
-### 2. Right to Erasure (Anonymization)
+### 2. Right to Erasure — Anonymize or Erase
 
-Permanently remove a user's Personal Identifiable Information (PII) without breaking content relationships.
+`POST /api/gdpr` exposes two erasure strategies:
 
-- **Action:** `soft-delete`
-- **Process:**
-  1.  User email is replaced with `deleted-HASH@anonymized.sveltycms.com`.
-  2.  Username is replaced with `ghost-HASH`.
-  3.  Auth credentials are revoked.
-  4.  **Audit Trail:** A final log entry records the erasure request.
-  5.  **Content:** Posts/Entries remain remaining but authorship is transferred to a system "Ghost User" or anonymized, preserving content integrity while removing PII.
-  6.  **Logs:** Audit logs are cryptographically immutable but the actor's mapping is anonymized.
+- **`anonymize`** — keeps the user row so authored content and relations remain valid. PII is replaced: email becomes `deleted-<id8>@anonymized.sveltycms.com` and username becomes `ghost-<id8>` (the first 8 characters of the user ID). A high-severity `DATA_DELETION` audit entry records the reason and new identity.
+- **`erase`** (alias `wipe`) — removes the account row and purges sessions and tokens, then writes a pseudonymous `DATA_DELETION` audit entry (system actor, reason, target reference). The call fails with `GDPR_ERASURE_FAILED` if no deletion strategy actually removed the user.
 
-```
+> [!IMPORTANT]
+> **`erase` does not delete `audit_logs` rows.** Audit entries are retained because the tamper-evident hash chain and legal-obligation retention (GDPR Art 17(3)(b)) require preserving the audit trail. Erasure removes/anonymizes PII in the account, sessions, and tokens and records a pseudonymous `DATA_DELETION` entry. See [Audit retention & SIEM](#audit-retention--siem) below.
+
+```typescript
 import { gdprService } from "@src/services/security/gdpr-service";
 
-// Anonymizes user and logs the erasure request
+// Anonymize: preserves the row and content relations
 await gdprService.anonymizeUser(userId, tenantId, "User initiated deletion");
+
+// Erase: removes account/sessions/tokens, retains audit rows
+await gdprService.eraseUser(userId, tenantId, "User self-request (Right to Erasure)");
 ```
 
 ## Privacy & Cookies
@@ -85,49 +92,89 @@ SveltyCMS includes a native **Cookie Consent Plugin** (`src/plugins/cookie-conse
 - **Analytics**: Optional (Performance tracking).
 - **Marketing**: Optional (Personalization).
 
-## Audit Trail
+## Audit Trail, Retention & SIEM {#audit-retention--siem}
 
-All GDPR requests (Export, Erasure) are strictly logged in the **Audit Log** to prove compliance to regulators if requested.
+All GDPR requests are logged in the **Audit Log** to prove compliance to regulators if requested:
+
+- `export` writes a `DATA_EXPORT` entry.
+- `anonymize` and `erase` write a `DATA_DELETION` entry.
+- Entries are hash-chained (`src/services/audit-chain.ts`) with an out-of-database anchor when `AUDIT_ANCHOR_PATH` is configured.
+
+**Erasure does not delete audit rows.** `eraseUser` removes/anonymizes PII in the account, sessions, and tokens and writes a pseudonymous `DATA_DELETION` entry; prior audit entries remain so the hash chain and legal-obligation evidence (GDPR Art 17(3)(b)) stay intact.
+
+**Retention and archival.** Audit retention is opt-in via `AUDIT_RETENTION_DAYS` (default `0` = retain forever). When set to a positive number of days, the audit retention job (`audit-retention.ts`) archives entries older than the window before deleting them.
+
+**SIEM forwarding.** Optional `AUDIT_SIEM_WEBHOOK_URL` (destination), `AUDIT_SIEM_WEBHOOK_SECRET` (signing secret), and `AUDIT_SIEM_MIN_SEVERITY` (`low`, `medium`, `high`, or `critical`) forward matching audit entries through the durable webhook/outbox delivery queue (`audit-siem.ts`). Like all outbox deliveries, enqueue is buffered, so a crash between the mutation and flush can drop a delivery intent.
+
+See the [Data Processing & Retention](./data-processing-and-retention.mdx) page for the full retention matrix and the Article 17(3)(b) note.
 
 ## Headless CMS Integration for GDPR Compliance
 
-When integrating decoupled web frontends (SvelteKit, Next.js, Nuxt, Astro) or mobile applications with SveltyCMS:
+When integrating decoupled web frontends (SvelteKit, Next.js, Nuxt, Astro) or mobile applications with SveltyCMS, call the single GDPR endpoint:
 
-1. **Self-Service Data Export Endpoint**:
-   Frontend user profile portals can allow users to request an archive of their account, activity, and preferences via `POST /api/user/export`. The server returns an RFC-compliant JSON payload.
-2. **Anonymized Erasure Endpoint**:
-   When a user requests account termination, calling `POST /api/user/anonymize` soft-deletes the identity, clears all personal attributes (email, names, phone numbers), replaces author references with an anonymized ghost actor, and records a cryptographically signed entry in the immutable audit trail.
-3. **Decoupled Cookie Consent Coordination**:
-   Decoupled frontends can query the Cookie Consent configuration or mirror user privacy preferences to block analytics or third-party marketing tags until explicit consent is obtained.
+```http
+POST /api/gdpr
+Content-Type: application/json
+
+{
+  "action": "export",
+  "userId": "<user-id>",
+  "reason": "Optional reason recorded in the audit entry"
+}
+```
+
+`action` is one of `export`, `anonymize`, or `erase` (alias `wipe`); `userId` is required.
+
+**Authentication and scope**
+
+- Requires an authenticated caller (`401 UNAUTHORIZED` otherwise). The dispatcher allows the `gdpr` namespace to any authenticated user; the handler enforces **self-or-admin**.
+- A non-admin caller may target only their own user ID — `targetUserId !== actorId` returns `403 FORBIDDEN`. For self-service, pass the user's `_id` (the handler compares the raw `userId` before email resolution). Admins may target any user and may pass an email for `export`.
+- Tenant-scoped: the effective tenant is resolved from the request/user/locals and falls back to `"global"`.
+- `POST` only; other methods return `405 METHOD_NOT_ALLOWED`.
+
+**Actions and response**
+
+| Action              | Effect                                                                                                     | `data` in the `{ success: true, data }` envelope                    |
+| :------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `export`            | Returns profile, tenant-scoped audit history (up to 1000 rows), and metadata; logs `DATA_EXPORT`.          | `{ profile, history, metadata: { exportedAt, version, tenantId } }` |
+| `anonymize`         | Replaces email and username; keeps the row and content relations; logs `DATA_DELETION`.                    | `{ anonymized: true }`                                              |
+| `erase` (or `wipe`) | Removes the account row and purges sessions/tokens; keeps `audit_logs`; logs pseudonymous `DATA_DELETION`. | `{ erased: true, message: "GDPR wipe completed" }`                  |
+
+Error codes: `INVALID_USER_ID` (400, missing `userId`), `INVALID_GDPR_ACTION` (400), `GDPR_ANONYMIZE_FAILED` (400), `GDPR_ERASURE_FAILED` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `METHOD_NOT_ALLOWED` (405). The handler also accepts a legacy `user_id` alias for `userId`.
+
+```bash
+curl -X POST https://cms.example.com/api/gdpr \
+  -H "Content-Type: application/json" \
+  -H "Cookie: <session-cookie>" \
+  -d '{"action":"export","userId":"<user-id>"}'
+```
+
+**Decoupled cookie consent coordination.** Decoupled frontends can query the Cookie Consent configuration or mirror user privacy preferences to block analytics or third-party marketing tags until explicit consent is obtained.
 
 ## Industry Comparison
 
 > [!NOTE]
-> Competitive comparisons based on publicly available documentation as of June 2026 in compliance with EU Directive 2006/114/EC and German UWG §6.
+> Self-assessment based on publicly available documentation as of June 2026, provided for informational purposes in compliance with EU Directive 2006/114/EC and German UWG §6. Capabilities change; verify each provider's current documentation before relying on this table.
 
-How SveltyCMS compares to other platforms for GDPR implementation:
+| Platform       | Right to Erasure                                                         | Data Portability                                     | Audit trail                                                           |
+| :------------- | :----------------------------------------------------------------------- | :--------------------------------------------------- | :-------------------------------------------------------------------- |
+| **SveltyCMS**  | Automated anonymize/erase service via `POST /api/gdpr` (self-assessment) | Native JSON export (`action: "export"`)              | SHA-256 hash-chained audit logs with out-of-DB anchor when configured |
+| **WordPress**  | Native tools documented publicly (admin email confirmation flow)         | Native export documented publicly (email-based)      | No tamper-evident audit chain documented publicly as of June 2026     |
+| **Payload**    | Custom hook/integration per public documentation                         | No native export documented publicly as of June 2026 | No tamper-evident audit chain documented publicly as of June 2026     |
+| **Drupal**     | Modules available in public documentation (GDPR module)                  | Modules available in public documentation            | Database logging available; tamper-evident chain not documented       |
+| **Strapi**     | Manual/plugin workflows per public documentation                         | Manual API documented publicly                       | Enterprise-tier audit offering per public documentation               |
+| **Contentful** | Manual API workflows per public documentation                            | Manual API documented publicly                       | Enterprise-tier audit offering per public documentation               |
 
-| CMS            | Right to Erasure                                     | Data Portability                   | Audit Proof                |
-| :------------- | :--------------------------------------------------- | :--------------------------------- | :------------------------- |
-| **SveltyCMS**  | **✅ Automated Service** <br>(Cascading Soft-Delete) | **✅ Native JSON Export**          | **✅ Crypto-Chained Logs** |
-| **WordPress**  | ✅ Native Tools <br>(Requires Admin Email Flow)      | ✅ Native Export <br>(Email-based) | ❌ No Native Audit Log     |
-| **Payload**    | ⚠️ Custom Hook <br>(Requires Dev Implementation)     | ❌ No Native Export                | ❌ No Native Audit Log     |
-| **Drupal**     | ✅ Modules Available <br>(GDPR Module)               | ✅ Modules Available               | ⚠️ Database Logging Only   |
-| **Strapi**     | ⚠️ Manual / Plugin <br>(Community Plugins)           | ⚠️ Manual API                      | 💲 Enterprise Only         |
-| **Contentful** | ⚠️ Manual API <br>(Scripting required)               | ⚠️ Manual API                      | 💲 Enterprise Only         |
+**Why it matters (self-assessment):**
 
-**Why it matters:**
-
-- **WordPress** relies on email confirmation loops which can be slow.
-- **Payload** is "code-first" which means _you_ have to write the GDPR logic (handlers, endpoints) yourself.
-- **Drupal** has strong module support but requires heavy configuration and maintenance.
-- **Strapi/Contentful** force developers to write custom scripts to find and delete user data across relations.
-- **SveltyCMS** handles this via a single service call (`gdprService.anonymizeUser`) that automatically handles the "Referential Integrity" of keeping content while removing the user.
+- Erasure and export workflows vary between built-in features, plugins, and custom integrations; evaluate the total implementation effort against your own obligations.
+- In SveltyCMS these actions live in the core `gdprService` and are integrated with the audit log; the operator still owns lawful basis, DPA completion, and retention policy.
 
 ---
 
 ## Related
 
+- [Data Processing, Retention & Subprocessors](./data-processing-and-retention.mdx)
 - [Development Guides](../index.mdx)
-- [Widget System](../../../reference/architecture/index.mdx)
-- [Security Overview](../../../reference/security/index.mdx)
+- [Architecture Overview](../../reference/architecture/index.mdx)
+- [Security Overview](../../reference/security/index.mdx)

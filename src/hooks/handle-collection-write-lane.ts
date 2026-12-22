@@ -395,6 +395,8 @@ function openWarmMutation(
           turbo.tenantId ?? (turbo.user?.tenantId as DatabaseId | undefined) ?? null,
         );
   locals.isAdmin = turbo.isAdmin;
+  locals.sessionAmr = turbo.amr;
+  locals.mfaVerifiedAt = turbo.mfaVerifiedAt;
   (locals as { __turboAuth?: boolean }).__turboAuth = true;
   locals.dbAdapter = dbAdapter as typeof locals.dbAdapter;
   (locals as { dbAdapterUnscoped?: unknown }).dbAdapterUnscoped = dbAdapter;
@@ -659,6 +661,8 @@ export async function serveWarmCollectionWrite(
     // Seed user on locals early so resolveAdaptiveUserTier avoids cookie peeking
     event.locals.user = turbo.user;
     event.locals.isAdmin = turbo.isAdmin;
+    event.locals.sessionAmr = turbo.amr;
+    event.locals.mfaVerifiedAt = turbo.mfaVerifiedAt;
     // 🚀 LANE-LEAN RATE LIMIT: consume the in-memory bucket synchronously and
     // let the Redis ledger receive the spend after the response (measured
     // ~0.6 ms per warm mutation with Redis up — the in-memory bucket already
@@ -766,6 +770,8 @@ export const tryGraphqlWriteLane: Handle = async ({ event, resolve }) => {
   try {
     event.locals.user = turbo.user;
     event.locals.isAdmin = turbo.isAdmin;
+    event.locals.sessionAmr = turbo.amr;
+    event.locals.mfaVerifiedAt = turbo.mfaVerifiedAt;
     (event.locals as { __rateLimitAsyncRemote?: boolean }).__rateLimitAsyncRemote = true;
     const res = await handleRateLimit({
       event,

@@ -383,7 +383,10 @@
 								rounded={true}
 								class="w-10 h-10 p-0 flex items-center justify-center text-white border-surface-600! hover:bg-surface-800"
 							>
-								<iconify-icon icon="ri:arrow-left-line" width={24} class="rtl:scale-x-[-1]"
+								<iconify-icon
+									icon="ri:arrow-left-line"
+									width={24}
+									class="rtl:scale-x-[-1]"
 								></iconify-icon>
 							</Button>
 						</SystemTooltip>

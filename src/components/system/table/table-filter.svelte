@@ -305,9 +305,11 @@ It includes search, filter toggles, column visibility, and density controls, opt
 			class={btnChrome}
 		>
 			<iconify-icon
-				icon={viewMode === 'table'
-					? 'material-symbols:grid-view-rounded'
-					: 'material-symbols:table-rows-rounded'}
+				icon={
+					viewMode === 'table'
+						? 'material-symbols:grid-view-rounded'
+						: 'material-symbols:table-rows-rounded'
+				}
 				width={24}
 			></iconify-icon>
 		</Button>

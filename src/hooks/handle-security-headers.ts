@@ -144,16 +144,78 @@ function getCorsHeaderPairs(origin: string | null): readonly [string, string][] 
   return pairs;
 }
 
+/**
+ * Normalize a cross-origin preview ancestor to a bare http(s) origin. Returns
+ * `null` for malformed values so the header helper fails closed.
+ */
+function normalizeFrameAncestorOrigin(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function resolveFramePolicy(
+  allowPreviewFrame: boolean | string,
+): { source: string; crossOrigin: boolean } | null {
+  if (allowPreviewFrame === true) {
+    return { source: "'self'", crossOrigin: false };
+  }
+  if (typeof allowPreviewFrame !== "string") return null;
+  const ancestor = normalizeFrameAncestorOrigin(allowPreviewFrame);
+  return ancestor ? { source: ancestor, crossOrigin: true } : null;
+}
+
+function withFrameAncestorsDirective(csp: string | null, source: string): string {
+  const directive = `frame-ancestors ${source}`;
+  if (!csp) return directive;
+  if (/frame-ancestors\s+[^;]+/i.test(csp)) {
+    return csp.replace(/frame-ancestors\s+[^;]+/i, directive);
+  }
+  return `${csp}; ${directive}`;
+}
+
+/**
+ * Apply a signed Live Preview framing policy to an existing response.
+ *
+ * `true` allows the same origin (X-Frame-Options: SAMEORIGIN); a bare http(s)
+ * origin string allows that exact CMS editor origin via CSP frame-ancestors —
+ * X-Frame-Options cannot express a cross-origin allowlist and is removed so it
+ * does not block the signed parent.
+ */
+export function applyPreviewFrameHeaders(
+  headers: Headers,
+  allowPreviewFrame: boolean | string = false,
+): void {
+  const policy = resolveFramePolicy(allowPreviewFrame);
+  if (!policy) return;
+  if (policy.crossOrigin) {
+    headers.delete("X-Frame-Options");
+  } else {
+    headers.set("X-Frame-Options", "SAMEORIGIN");
+  }
+  headers.set(
+    "Content-Security-Policy",
+    withFrameAncestorsDirective(headers.get("Content-Security-Policy"), policy.source),
+  );
+}
+
 export function applyAllSecurityHeaders(
   headers: Headers,
   isHttps: boolean,
   origin: string | null,
   pathname: string,
-  allowSameOriginFrame = false,
+  allowPreviewFrame: boolean | string = false,
 ) {
   const isApi = pathname.startsWith("/api/");
   const isPageRoute = !isApi;
   const svelteKitCsp = isPageRoute ? headers.get("Content-Security-Policy") : null;
+  const framePolicy = isPageRoute ? resolveFramePolicy(allowPreviewFrame) : null;
 
   // Stack fingerprinting: drop framework/runtime banners inherited from an
   // upstream proxy or adapter. The nginx/Passenger layer is handled in docs
@@ -167,9 +229,14 @@ export function applyAllSecurityHeaders(
     headers.set(pair[0], pair[1]);
   }
 
-  // Signed same-origin Live Preview requests may be framed by the CMS editor itself.
-  if (isPageRoute && allowSameOriginFrame) {
-    headers.set("X-Frame-Options", "SAMEORIGIN");
+  // Signed Live Preview requests may be framed by the CMS editor origin that
+  // minted the token (same-origin or an explicit cross-origin ancestor).
+  if (framePolicy) {
+    if (framePolicy.crossOrigin) {
+      headers.delete("X-Frame-Options");
+    } else {
+      headers.set("X-Frame-Options", "SAMEORIGIN");
+    }
   }
 
   // Email previews embed arbitrary template assets in a sandboxed iframe — see
@@ -216,10 +283,12 @@ export function applyAllSecurityHeaders(
     if (!(existingCsp && contentType.includes("text/html"))) {
       headers.set("Content-Security-Policy", API_CONTENT_SECURITY_POLICY);
     }
+  } else if (isPageRoute && framePolicy) {
+    headers.set(
+      "Content-Security-Policy",
+      withFrameAncestorsDirective(svelteKitCsp, framePolicy.source),
+    );
   } else if (svelteKitCsp) {
-    const finalCsp = allowSameOriginFrame
-      ? svelteKitCsp.replace(/frame-ancestors\s+'none'/i, "frame-ancestors 'self'")
-      : svelteKitCsp;
-    headers.set("Content-Security-Policy", finalCsp);
+    headers.set("Content-Security-Policy", svelteKitCsp);
   }
 }

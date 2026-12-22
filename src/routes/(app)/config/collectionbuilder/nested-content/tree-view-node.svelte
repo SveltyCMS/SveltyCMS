@@ -148,9 +148,11 @@ Features:
 	onkeydown={handleKeyDown}
 	role={isCategory ? 'button' : 'link'}
 	{tabindex}
-	aria-label={isCategory
-		? `${name}, category. Press Enter to ${isSelectedCategory ? 'deselect' : 'select'} as target for new collection. Alt plus arrow keys to move.`
-		: `${name}, collection. Press Enter to edit. Alt plus arrow keys to move.`}
+	aria-label={
+		isCategory
+			? `${name}, category. Press Enter to ${isSelectedCategory ? 'deselect' : 'select'} as target for new collection. Alt plus arrow keys to move.`
+			: `${name}, collection. Press Enter to edit. Alt plus arrow keys to move.`
+	}
 >
 	<!-- Expand/Collapse Toggle -->
 	{#if item.hasChildren || isCategory}
@@ -176,7 +178,11 @@ Features:
 
 	<!-- Icon -->
 	<div class="relative flex items-center shrink-0">
-		<iconify-icon {icon} width="20" class="{iconClass} sm:text-[24px]" aria-hidden="true"
+		<iconify-icon
+			{icon}
+			width="20"
+			class="{iconClass} sm:text-[24px]"
+			aria-hidden="true"
 		></iconify-icon>
 	</div>
 
@@ -271,9 +277,9 @@ Features:
 				<iconify-icon
 					icon={isFav ? 'bi:star-fill' : 'bi:star'}
 					width="15"
-					class={isFav
-						? 'text-warning-500'
-						: 'text-(--admin-text-muted) opacity-40 hover:opacity-100'}
+					class={
+						isFav ? 'text-warning-500' : 'text-(--admin-text-muted) opacity-40 hover:opacity-100'
+					}
 				></iconify-icon>
 			</Button>
 		</SystemTooltip>
@@ -365,7 +371,11 @@ Features:
 				aria-label={`${button_delete()} ${name}`}
 				class="flex min-h-9 min-w-9 items-center justify-center p-0! transition-opacity hover:opacity-80"
 			>
-				<iconify-icon icon="mdi:delete" width={18} aria-hidden="true" class="text-error-500"
+				<iconify-icon
+					icon="mdi:delete"
+					width={18}
+					aria-hidden="true"
+					class="text-error-500"
 				></iconify-icon>
 			</Button>
 		</SystemTooltip>

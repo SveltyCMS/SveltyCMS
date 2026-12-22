@@ -217,7 +217,15 @@
 			<div
 				class="flex flex-wrap items-center rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-0.5"
 			>
-				{#each [{ id: 'all', label: 'All' }, { id: 'monitoring', label: 'Monitoring' }, { id: 'logs', label: 'Logs' }, { id: 'content', label: 'Content' }, { id: 'static', label: 'Static' }] as cat (cat.id)}
+				{#each
+					[
+						{ id: 'all', label: 'All' },
+						{ id: 'monitoring', label: 'Monitoring' },
+						{ id: 'logs', label: 'Logs' },
+						{ id: 'content', label: 'Content' },
+						{ id: 'static', label: 'Static' }
+					] as cat (cat.id)
+				}
 					<button
 						type="button"
 						onclick={() => (categoryFilter = cat.id as any)}
@@ -236,7 +244,13 @@
 			<div
 				class="flex flex-wrap items-center rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-0.5"
 			>
-				{#each [{ id: 'all', label: 'All Tiers' }, { id: 'free', label: 'Free' }, { id: 'freemium', label: 'Freemium' }] as lic (lic.id)}
+				{#each
+					[
+						{ id: 'all', label: 'All Tiers' },
+						{ id: 'free', label: 'Free' },
+						{ id: 'freemium', label: 'Freemium' }
+					] as lic (lic.id)
+				}
 					<button
 						type="button"
 						onclick={() => (licenseFilter = lic.id as any)}
@@ -259,7 +273,11 @@
 			class="flex flex-col items-center justify-center py-16 text-center text-(--admin-text-muted)"
 			data-testid="dashboard-widgets-empty"
 		>
-			<iconify-icon icon="mdi:view-dashboard-outline" width="48" class="mb-2" aria-hidden="true"
+			<iconify-icon
+				icon="mdi:view-dashboard-outline"
+				width="48"
+				class="mb-2"
+				aria-hidden="true"
 			></iconify-icon>
 			<p class="text-base font-medium text-(--admin-text-body)">{dwv_empty()}</p>
 			<p class="text-xs text-(--admin-text-muted)">
@@ -299,11 +317,13 @@
 							</div>
 
 							<Badge
-								variant={widget.license === 'free'
-									? 'success'
-									: widget.license === 'freemium'
-										? 'tertiary'
-										: 'warning'}
+								variant={
+									widget.license === 'free'
+										? 'success'
+										: widget.license === 'freemium'
+											? 'tertiary'
+											: 'warning'
+								}
 								preset={widget.license === 'freemium' ? 'tonal' : undefined}
 								color={widget.license === 'freemium' ? 'tertiary' : undefined}
 								size="sm"
@@ -332,7 +352,10 @@
 							</Badge>
 							{#if widget.requiresPlugin}
 								<Badge variant="warning" size="sm" class="flex items-center gap-1">
-									<iconify-icon icon="mdi:puzzle-outline" width="12" aria-hidden="true"
+									<iconify-icon
+										icon="mdi:puzzle-outline"
+										width="12"
+										aria-hidden="true"
 									></iconify-icon>
 									{dwv_plugin_label()}
 									{widget.requiresPlugin}

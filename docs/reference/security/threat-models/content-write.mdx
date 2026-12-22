@@ -43,6 +43,13 @@ write }`) is now enforced server-side as a restrictive layer on top of RBAC:
 > label map (never user records), so the editor chrome shows names instead of
 > `User <id8>…`; lookup failures fall back to the shortened id.
 
+> **Review 2026-12-22 (signed preview parent origin)** — `previewService` signs
+> the CMS editor origin (`parentOrigin`) into `preview_token` and returns it from
+> `validateToken()`; `(site)/+layout.server.ts` awaits the shared settings cache
+> before validating so a cold cache cannot reject a fresh token, then exposes
+> `previewParentOrigin`/framing only for a valid signed token. Legacy tokens
+> without `parentOrigin` keep same-origin framing; malformed values fail closed.
+
 > **Review 2026-12-21 (collection REST locale selector)** —
 > `handlers/collections.ts` accepts a validated optional `?locale=` on collection
 > list reads (underscore/case normalized, malformed input → 400

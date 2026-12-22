@@ -38,27 +38,32 @@ function catchError(fn: () => unknown): unknown {
 describe("SqlQueryBuilder.distinct", () => {
   const dialects: SqlDialect[] = [SQLITE_DIALECT, MARIADB_DIALECT, POSTGRES_DIALECT];
 
-  for (const dialect of dialects) {
-    it(`throws UNSUPPORTED_OPERATION naming the ${dialect.id} adapter`, () => {
+  it("throws UNSUPPORTED_OPERATION naming each adapter for a fielded distinct()", () => {
+    for (const dialect of dialects) {
       const builder = new SqlQueryBuilder<Article>(core, "articles", dialect);
 
       const error = catchError(() => builder.distinct("status"));
 
-      expect(error).toBeInstanceOf(AppError);
+      expect(error, dialect.id).toBeInstanceOf(AppError);
       const appError = error as AppError;
-      expect(appError.code).toBe("UNSUPPORTED_OPERATION");
-      expect(appError.status).toBe(501);
-      expect(appError.message).toContain(dialect.id);
-      expect(appError.message).toContain("distinct");
-    });
+      expect(appError.code, dialect.id).toBe("UNSUPPORTED_OPERATION");
+      expect(appError.status, dialect.id).toBe(501);
+      expect(appError.message, dialect.id).toContain(dialect.id);
+      expect(appError.message, dialect.id).toContain("distinct");
+    }
+  });
 
-    it(`rejects a field-less distinct() on ${dialect.id} too`, () => {
+  it("rejects a field-less distinct() on every adapter too", () => {
+    for (const dialect of dialects) {
       const builder = new SqlQueryBuilder<Article>(core, "articles", dialect);
 
       const error = catchError(() => builder.distinct());
 
-      expect(error).toBeInstanceOf(AppError);
-      expect((error as AppError).code).toBe("UNSUPPORTED_OPERATION");
-    });
-  }
+      expect(error, dialect.id).toBeInstanceOf(AppError);
+      const appError = error as AppError;
+      expect(appError.code, dialect.id).toBe("UNSUPPORTED_OPERATION");
+      expect(appError.status, dialect.id).toBe(501);
+      expect(appError.message, dialect.id).toContain(dialect.id);
+    }
+  });
 });

@@ -158,9 +158,11 @@ aspect-preview plugin and Drupal's focal point preview.
 					aria-valuemin={interactive ? 0 : undefined}
 					aria-valuemax={interactive ? 100 : undefined}
 					aria-valuenow={interactive ? Math.round(focalPoint.x) : undefined}
-					aria-valuetext={interactive
-						? `Focal point at ${Math.round(focalPoint.x)}%, ${Math.round(focalPoint.y)}%`
-						: undefined}
+					aria-valuetext={
+						interactive
+							? `Focal point at ${Math.round(focalPoint.x)}%, ${Math.round(focalPoint.y)}%`
+							: undefined
+					}
 					tabindex={interactive ? 0 : undefined}
 					onkeydown={handleKeyDown}
 				>

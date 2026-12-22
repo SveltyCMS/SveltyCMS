@@ -702,8 +702,8 @@ These are current behaviors, not recommended patterns:
 Relevant suites:
 
 - `tests/unit/api/graphql-apq.test.ts`
-- `tests/unit/api/graphql-security.test.ts`
-- `tests/unit/graphql/`
+- `tests/unit/graphql/graphql-server.test.ts` — security rules, dispatcher auth/CSRF, schema caching
+- `tests/unit/graphql/` — tenant isolation, fast path, loaders, cost analyzer
 - `tests/integration/api/graphql.test.ts`
 - `tests/benchmarks/graphql-*.test.ts`
 

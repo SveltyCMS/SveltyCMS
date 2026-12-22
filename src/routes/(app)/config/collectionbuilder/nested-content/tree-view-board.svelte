@@ -1061,7 +1061,10 @@ offset within the row on the native `dragover` event — that event carries
 				aria-label={builder_expand_all_aria()}
 				class="size-10 min-w-0! p-0! sm:h-10 sm:w-auto sm:px-3 shadow-sm"
 			>
-				<iconify-icon icon="mdi:unfold-more-horizontal" width={20} aria-hidden="true"
+				<iconify-icon
+					icon="mdi:unfold-more-horizontal"
+					width={20}
+					aria-hidden="true"
 				></iconify-icon>
 				<span class="hidden sm:inline ms-1 uppercase text-xs font-bold">
 					{builder_expand_all()}
@@ -1076,7 +1079,10 @@ offset within the row on the native `dragover` event — that event carries
 				aria-label={builder_collapse_all_aria()}
 				class="size-10 min-w-0! p-0! sm:h-10 sm:w-auto sm:px-3 shadow-sm"
 			>
-				<iconify-icon icon="mdi:unfold-less-horizontal" width={20} aria-hidden="true"
+				<iconify-icon
+					icon="mdi:unfold-less-horizontal"
+					width={20}
+					aria-hidden="true"
 				></iconify-icon>
 				<span class="hidden sm:inline ms-1 uppercase text-xs font-bold">
 					{builder_collapse_all()}
@@ -1210,9 +1216,11 @@ offset within the row on the native `dragover` event — that event carries
 				onEditTags={() => handleEditTags(item)}
 				onDelete={() => handleDeleteNode(toPartialContentNode(item))}
 				onDuplicate={() => onDuplicateNode?.(toPartialContentNode(item))}
-				onSelectCategory={item.nodeType === 'category' && onSelectCategory
-					? () => onSelectCategory(item)
-					: undefined}
+				onSelectCategory={
+					item.nodeType === 'category' && onSelectCategory
+						? () => onSelectCategory(item)
+						: undefined
+				}
 				tabindex={rovingTabIndex === item.id ? 0 : -1}
 			/>
 		</div>

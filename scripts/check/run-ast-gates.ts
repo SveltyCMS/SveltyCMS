@@ -50,6 +50,26 @@ export function runAstGates(root = process.cwd()): AstGateReport {
   const evaluation = evaluateAgainstBaseline(root, linkmap);
 
   const violations: string[] = [];
+  // Keep the repo-level regression pins that used to live in the unit linkmap test
+  // next to the real workspace scan so `bun run check` fails without paying a second
+  // full-tree analysis inside `test:unit`.
+  const forbiddenOrphans = new Set(["src/routes/api/[...path]/handlers/forms.ts"]);
+  for (const orphan of linkmap.orphanFiles) {
+    if (forbiddenOrphans.has(orphan.relPath)) {
+      violations.push(`linkmap orphan regression: ${orphan.relPath} must stay reachable`);
+    }
+  }
+  const forbiddenBoundaryCandidates = new Set([
+    "src/utils/command-palette.ts",
+    "src/utils/modal.svelte.ts",
+  ]);
+  for (const candidate of linkmap.clientBoundaryReviewCandidates) {
+    if (forbiddenBoundaryCandidates.has(candidate.relPath)) {
+      violations.push(
+        `linkmap client-boundary regression: ${candidate.relPath} must not be a review candidate`,
+      );
+    }
+  }
   for (const offense of tenantScopeOffenses) {
     violations.push(`tenant-scope ${offense.file}:${offense.line} — ${offense.detail}`);
   }

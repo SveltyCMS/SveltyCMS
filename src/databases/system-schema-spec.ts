@@ -204,13 +204,13 @@ function dStr(s: string): Partial<Record<Dialect, string>> {
 /** NOT NULL on postgresql + mariadb only (SQLite historically omits it). */
 const pgMaria = { postgresql: true, mariadb: true };
 
-/** UUID primary key: `_id VARCHAR(36) PRIMARY KEY` (+ gen_random_uuid() default on postgresql). */
+/** UUID primary key: `_id VARCHAR(36) PRIMARY KEY` (+ compact UUIDv7 default on postgresql). */
 function pkId(): ColumnSpec {
   return {
     name: "_id",
     type: varchar(36),
     primaryKey: true,
-    default: { postgresql: "gen_random_uuid()::text" },
+    default: { postgresql: "replace(uuidv7()::text, '-', '')" },
   };
 }
 
@@ -232,15 +232,10 @@ export const SYSTEM_SCHEMA: SchemaItem[] = [
   {
     kind: "raw",
     comment: {
-      postgresql: [
-        "Ensure pgcrypto extension for gen_random_uuid() and pg_trgm for media filename trigram search",
-      ],
+      postgresql: ["Ensure pg_trgm for media filename trigram search"],
     },
     sql: {
-      postgresql: [
-        `CREATE EXTENSION IF NOT EXISTS "pgcrypto"`,
-        `CREATE EXTENSION IF NOT EXISTS "pg_trgm"`,
-      ],
+      postgresql: [`CREATE EXTENSION IF NOT EXISTS "pg_trgm"`],
     },
   },
 

@@ -13,7 +13,8 @@
  * - Tier classification (single → huge) for dashboards and logs
  * - Memory-aware: every budget derives from the EFFECTIVE limit
  *   (`process.constrainedMemory()` / cgroup, else host total) — heap, RSS
- *   target, L1 caches, body limit and per-subsystem worker/pool caps
+ *   target (bounded by `min(1.25 × heap limit, 0.75 × host total)` on bare metal),
+ *   L1 caches, body limit and per-subsystem worker/pool caps
  * - Every knob is env-overridable — explicit deployment config always wins
  * - Physical-core aware (HT: logical ≥ 2× physical on typical hosts)
  * - GPU: libvips/sharp has NO GPU backend (verified empirically) — media
@@ -128,10 +129,11 @@ export interface HardwareProfile {
   nodeHeapMb: number;
   /**
    * RSS target for the memory governor: `effectiveMemoryBytes ×
-   * SVELTY_MEMORY_CONSTRAINED_RATIO` (the SAME ratio knob the governor uses),
-   * so the boot line and the governor can never disagree. `0` when the process
-   * is unconstrained — the governor then derives from the V8 heap limit, and
-   * `SVELTY_MEMORY_RSS_MB` remains the absolute operator override.
+   * SVELTY_MEMORY_CONSTRAINED_RATIO` on constrained hosts (the SAME ratio knob
+   * the governor uses), and a bounded fallback on unconstrained hosts:
+   * `min(1.25 × heap limit, ratio × host total)`. `0` only when no effective
+   * memory can be derived. `SVELTY_MEMORY_RSS_MB` remains the absolute operator
+   * override.
    */
   rssTargetMb: number;
   /** L1 response-cache budget for the LIST tier (`SVELTY_L1_MAX_MB` overrides). */
@@ -148,9 +150,16 @@ export interface HardwareProfile {
   sqliteCacheSizeKb: number;
   /**
    * Hardware-adaptive SQLite PRAGMA mmap_size in bytes.
-   * Dynamically scales from 64MB on small boxes up to 512MB on large hosts.
+   * Dynamically scales from 64MB on small boxes, capped at 128MB below 8GB
+   * (old laptops/Macs) and 512MB on ≥8GB hosts.
    */
   sqliteMmapSizeBytes: number;
+  /**
+   * Hardware-adaptive SQLite PRAGMA temp_store: `FILE` below 8GB so temp
+   * b-trees do not compete with the heap, `MEMORY` on larger hosts
+   * (`SQLITE_TEMP_STORE` overrides).
+   */
+  sqliteTempStore: "FILE" | "MEMORY";
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────
@@ -197,9 +206,12 @@ function envFloat(name: string): number | null {
  * physical only makes the profile slightly more conservative — safe).
  */
 function estimatePhysicalCores(logical: number): number {
+  const override = envInt("HARDWARE_PHYSICAL_CORES");
+  if (override !== null && override > 0) return Math.min(override, logical);
   if (logical <= 2) return logical;
-  const htFactor = envInt("HARDWARE_PHYSICAL_CORES");
-  if (htFactor) return htFactor;
+  // Apple Silicon (darwin/arm64) has no SMT: every logical core is a physical
+  // P-core or E-core. Halving it would under-report the media/DB budgets.
+  if (os.platform() === "darwin" && os.arch() === "arm64") return logical;
   // Common HT ratio is exactly 2× on consumer/desktop; servers often expose
   // logical=physical. Only halve when the count is even AND > 4 — small boxes
   // rarely disable HT and over-reporting physical hurts nothing there.
@@ -476,17 +488,24 @@ export function isHeapAligned(heapLimitBytes: number, effectiveMemBytes: number)
 
 /**
  * The single RSS-target derivation, shared with the memory governor:
- * `round(effective limit × ratio)` when the process is constrained, `0`
- * otherwise (the governor then derives from the V8 heap limit). Exported so the
- * governor / boot-log contract is unit-testable without a container.
+ * `round(effective limit × ratio)` when the process is constrained. On bare
+ * metal (no cgroup — macOS/Windows) the fallback is bounded by
+ * `min(1.25 × heap limit, ratio × host total)` so a large host never gets a
+ * target near its total RAM; an explicit `NODE_HEAP_MB` bounds it further.
+ * Exported so the governor / boot-log contract is unit-testable without a
+ * container.
  */
 export function deriveRssTargetMb(
   effectiveMemBytes: number,
   constrained: boolean,
   ratio = 0.75,
+  heapLimitMb?: number,
 ): number {
-  if (!constrained) return 0;
-  return Math.round((effectiveMemBytes / MB) * clamp(ratio, 0.25, 1.0));
+  const safeRatio = clamp(ratio, 0.25, 1.0);
+  const effectiveMb = effectiveMemBytes / MB;
+  if (constrained) return Math.round(effectiveMb * safeRatio);
+  const heapMb = heapLimitMb ?? deriveNodeHeapMb(effectiveMemBytes);
+  return Math.round(Math.min(heapMb * 1.25, effectiveMb * safeRatio));
 }
 
 /**
@@ -551,14 +570,15 @@ function buildProfile(): HardwareProfile {
   const memBudgets = deriveMemoryBudgets(effectiveMem);
 
   // 🧠 RSS TARGET — ONE derivation, shared with the memory governor: the
-  // effective limit × `SVELTY_MEMORY_CONSTRAINED_RATIO` (the ratio is the knob,
-  // the MB is derived). `SVELTY_MEMORY_RSS_MB` stays the absolute operator
-  // override. Unconstrained hosts get 0 — the governor derives from the V8
-  // heap limit there, and a machine-blind absolute never ships as a default.
+  // effective limit × `SVELTY_MEMORY_CONSTRAINED_RATIO` on constrained hosts
+  // (the ratio is the knob, the MB is derived), and a heap/host-bounded
+  // fallback on bare metal. `SVELTY_MEMORY_RSS_MB` stays the absolute operator
+  // override.
   const constrainedRatio = clamp(envFloat("SVELTY_MEMORY_CONSTRAINED_RATIO") ?? 0.75, 0.25, 1.0);
+  const nodeHeapMb = envInt("NODE_HEAP_MB") ?? deriveNodeHeapMb(effectiveMem);
   const rssTargetMb =
     envInt("SVELTY_MEMORY_RSS_MB") ??
-    deriveRssTargetMb(effectiveMem, effective.constrained, constrainedRatio);
+    deriveRssTargetMb(effectiveMem, effective.constrained, constrainedRatio, nodeHeapMb);
 
   // 🧠 DYNAMIC SQLITE CACHE SIZE: scales with the EFFECTIVE memory limit.
   // SQLite negative cache_size means KiB (e.g. -64000 = 64MB).
@@ -577,14 +597,26 @@ function buildProfile(): HardwareProfile {
   const rawEnvCache = envSignedInt("SQLITE_CACHE_SIZE");
   const sqliteCacheSizeKb = rawEnvCache !== null ? Math.abs(rawEnvCache) : defaultSqliteCacheKb;
 
-  // 🧠 DYNAMIC SQLITE MMAP SIZE: scales with the effective memory limit.
-  let defaultMmapBytes = 268435456;
+  // 🧠 DYNAMIC SQLITE MMAP SIZE: scales with the effective memory limit. Hosts
+  // below 8GB (old laptops/Macs with SQLite mmap + sharp buffers) cap the
+  // window at 128MB; larger hosts keep the historical 512MB default.
+  let defaultMmapBytes = 536870912; // 512MB
   if (effectiveMemMb < 1500) defaultMmapBytes = 67108864; // 64MB
-  else if (effectiveMemMb < 3500) defaultMmapBytes = 134217728; // 128MB
-  else if (effectiveMemMb < 7500) defaultMmapBytes = 268435456; // 256MB
-  else defaultMmapBytes = 536870912; // 512MB
+  else if (effectiveMemMb < 8192) defaultMmapBytes = 134217728; // 128MB
 
   const sqliteMmapSizeBytes = envInt("SQLITE_MMAP_SIZE") ?? defaultMmapBytes;
+
+  // 🧠 SQLITE TEMP STORE: below ~8GB, temp b-trees in MEMORY compete with the
+  // JS heap and native buffers; use FILE there and keep MEMORY on larger hosts.
+  const rawTempStore = process.env.SQLITE_TEMP_STORE?.trim().toUpperCase();
+  const sqliteTempStore: "FILE" | "MEMORY" =
+    rawTempStore === "MEMORY" || rawTempStore === "2"
+      ? "MEMORY"
+      : rawTempStore === "FILE" || rawTempStore === "0"
+        ? "FILE"
+        : effectiveMemMb < 8192
+          ? "FILE"
+          : "MEMORY";
 
   // 🧠 CPU BUDGET: the CMS reserves headroom for co-hosted services (DB server,
   // Redis, nginx) on all-in-one deployments. Default 75% — a dedicated app
@@ -682,13 +714,14 @@ function buildProfile(): HardwareProfile {
     // Memory-derived budgets — every one of them env-overridable. Wired by the
     // consumers in the same changeset series (governor / L1 cache / body limit
     // / launcher); exposed here so there is ONE source of truth.
-    nodeHeapMb: envInt("NODE_HEAP_MB") ?? deriveNodeHeapMb(effectiveMem),
+    nodeHeapMb,
     rssTargetMb,
     l1CacheMb: envInt("SVELTY_L1_MAX_MB") ?? memBudgets.l1CacheMb,
     l1PointCacheMb: envInt("SVELTY_L1_POINT_MAX_MB") ?? memBudgets.l1PointCacheMb,
     bodySizeLimitMb: envInt("BODY_SIZE_LIMIT_MB") ?? deriveBodyLimitMb(effectiveMem),
     sqliteCacheSizeKb,
     sqliteMmapSizeBytes,
+    sqliteTempStore,
   };
 
   // Publish to the shared global registry — the single detection every module
@@ -738,7 +771,7 @@ export function describeHardware(profile: HardwareProfile = getHardwareProfile()
     `cpu=${profile.tier} mem=${profile.memTier}`,
     `budget=${Math.round(profile.cpuBudget * 100)}% (${profile.budgetCores}T)`,
     `heap=${profile.nodeHeapMb}MB`,
-    // 0 = unconstrained: the governor derives from the V8 heap limit instead.
+    // 0 only when no effective memory could be derived.
     profile.rssTargetMb > 0 ? `rssTarget=${profile.rssTargetMb}MB` : "rssTarget=none",
     `l1=${profile.l1CacheMb}MB`,
     `body=${profile.bodySizeLimitMb}MB`,
@@ -747,6 +780,8 @@ export function describeHardware(profile: HardwareProfile = getHardwareProfile()
     `dbPool=${profile.dbPoolSize}`,
     `workers=${profile.workerPoolSize}`,
     `sqliteCache=${Math.round(profile.sqliteCacheSizeKb / 1000)}MB`,
+    `sqliteMmap=${Math.round(profile.sqliteMmapSizeBytes / 1048576)}MB`,
+    `sqliteTemp=${profile.sqliteTempStore}`,
     `compile=${profile.compileConcurrency}`,
     `jobs=${profile.jobConcurrency}`,
   ].join(" · ");

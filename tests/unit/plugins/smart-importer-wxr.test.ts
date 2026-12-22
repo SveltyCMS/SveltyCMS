@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { createMockDB } from "./helpers/smart-importer-mock-db";
 
 // ============================================================================
 // Fixtures
@@ -54,65 +55,7 @@ const UNCLOSED_ITEM_WXR = `<?xml version="1.0" encoding="UTF-8"?>
 </channel>
 </rss>`;
 
-// ============================================================================
-// In-memory CRUD adapter
-// ============================================================================
-
 type StoredRecord = Record<string, unknown>;
-
-interface CrudResult {
-  success: boolean;
-  data: StoredRecord | StoredRecord[] | null;
-}
-
-function createMockDB() {
-  const collections = new Map<string, Map<string, StoredRecord>>();
-  let nextId = 0;
-
-  const table = (name: string): Map<string, StoredRecord> => {
-    let existing = collections.get(name);
-    if (!existing) {
-      existing = new Map<string, StoredRecord>();
-      collections.set(name, existing);
-    }
-    return existing;
-  };
-
-  const matches = (doc: StoredRecord, query: Record<string, unknown>): boolean =>
-    Object.entries(query).every(([key, value]) => doc[key] === value);
-
-  return {
-    crud: {
-      findOne: async (collection: string, query: Record<string, unknown>): Promise<CrudResult> => {
-        for (const doc of table(collection).values()) {
-          if (matches(doc, query)) return { success: true, data: doc };
-        }
-        return { success: true, data: null };
-      },
-      findMany: async (collection: string, query: Record<string, unknown>): Promise<CrudResult> => {
-        const rows: StoredRecord[] = [];
-        for (const doc of table(collection).values()) {
-          if (matches(doc, query)) rows.push(doc);
-        }
-        return { success: true, data: rows };
-      },
-      insert: async (collection: string, data: StoredRecord): Promise<CrudResult> => {
-        const id = String(data._id ?? data._externalId ?? `mock_${++nextId}`);
-        const doc: StoredRecord = { _id: id, ...data };
-        table(collection).set(id, doc);
-        return { success: true, data: doc };
-      },
-      update: async (collection: string, id: string, data: StoredRecord): Promise<CrudResult> => {
-        const existing = table(collection).get(id);
-        if (!existing) return { success: false, data: null };
-        const next: StoredRecord = { ...existing, ...data, _id: id };
-        table(collection).set(id, next);
-        return { success: true, data: next };
-      },
-      deleteMany: async (): Promise<CrudResult> => ({ success: true, data: [] }),
-    },
-  };
-}
 
 const INVALID_WXR_PATTERN = /Invalid or incomplete WXR file/;
 

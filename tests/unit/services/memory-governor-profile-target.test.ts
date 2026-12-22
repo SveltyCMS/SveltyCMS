@@ -11,6 +11,7 @@
  * - An explicit `SVELTY_MEMORY_RSS_MB` still wins over the profile
  */
 
+import os from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MemoryGovernorDeps, MemorySnapshot } from "@src/services/system/memory-governor";
 
@@ -45,8 +46,10 @@ function busyDeps(snap: MemorySnapshot): MemoryGovernorDeps & { log: ReturnType<
 
 afterEach(() => {
   delete process.env.HARDWARE_MEM_LIMIT_MB;
+  delete process.env.NODE_HEAP_MB;
   delete process.env.SVELTY_MEMORY_RSS_MB;
   delete process.env.SVELTY_MEMORY_CONSTRAINED_RATIO;
+  vi.restoreAllMocks();
 });
 
 describe("governor ↔ hardware profile RSS target", () => {
@@ -91,5 +94,33 @@ describe("governor ↔ hardware profile RSS target", () => {
     const { hw } = await loadFresh();
 
     expect(hw.getHardwareProfile().rssTargetMb).toBe(2000);
+  });
+
+  it("does not treat Bun's host-total constrainedMemory as a cgroup target", async () => {
+    // Bun reports the host total (8192 MB) from constrainedMemory(); with a
+    // 1024 MB heap cap the old constrained branch targeted 6144 MB (75% of RAM).
+    vi.spyOn(os, "totalmem").mockReturnValue(8192 * MB);
+    vi.spyOn(process, "constrainedMemory").mockReturnValue(8192 * MB);
+    process.env.NODE_HEAP_MB = "1024";
+    const { hw, gov } = await loadFresh();
+
+    expect(hw.getHardwareProfile().rssTargetMb).toBe(1280);
+
+    const snap: MemorySnapshot = {
+      rss: 2000 * MB,
+      heapUsed: 20 * MB,
+      heapLimit: 1024 * MB,
+      external: 2 * MB,
+      arrayBuffers: 1 * MB,
+      cpuMs: 0,
+      constrained: 8192 * MB,
+    };
+    const deps = busyDeps(snap);
+    const governor = new gov.MemoryGovernor(deps, {});
+
+    await governor.tick();
+
+    // The guard drops the host-total value and the 1280 MB profile target fires.
+    expect(deps.gc).toHaveBeenCalled();
   });
 });

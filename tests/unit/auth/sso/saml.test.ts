@@ -251,6 +251,49 @@ describe("SAML Authentication Service", () => {
     expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ tenantId: "tenant-x" }));
   });
 
+  it("creates a SAML session with amr: [saml]", async () => {
+    const createSession = vi.mocked(dbModule.dbAdapter.auth.createSession);
+    createSession.mockClear();
+
+    await samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state");
+
+    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ amr: ["saml"] }));
+  });
+
+  it("refuses a role-mandated MFA user before creating a session", async () => {
+    const getUserByEmail = vi.mocked(dbModule.dbAdapter.auth.getUserByEmail);
+    const getAllRoles = vi.mocked(dbModule.dbAdapter.auth.getAllRoles);
+    const createSession = vi.mocked(dbModule.dbAdapter.auth.createSession);
+    getUserByEmail.mockResolvedValueOnce({
+      success: true,
+      data: { _id: "user-mfa", email: "user@test.com", role: "admin" },
+    } as never);
+    getAllRoles.mockResolvedValueOnce([
+      { _id: "admin", name: "Administrator", isAdmin: true, mfaRequired: true, permissions: [] },
+    ] as never);
+    createSession.mockClear();
+
+    await expect(
+      samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state"),
+    ).rejects.toMatchObject({ status: 403, code: "MFA_REQUIRED" });
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("refuses an enrolled 2FA user before creating a session", async () => {
+    const getUserByEmail = vi.mocked(dbModule.dbAdapter.auth.getUserByEmail);
+    const createSession = vi.mocked(dbModule.dbAdapter.auth.createSession);
+    getUserByEmail.mockResolvedValueOnce({
+      success: true,
+      data: { _id: "user-2fa", email: "user@test.com", role: "editor", is2FAEnabled: true },
+    } as never);
+    createSession.mockClear();
+
+    await expect(
+      samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state"),
+    ).rejects.toMatchObject({ status: 403, code: "MFA_REQUIRED" });
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
   it("should accept a response whose InResponseTo matches the request ID", async () => {
     const samlResponse = encodeSAMLResponse("request-123");
 

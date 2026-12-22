@@ -18,7 +18,12 @@ interface MediaRecord {
   path?: string;
   url?: string;
   hash?: string;
-  metadata?: { focalPoint?: { x: number; y: number }; width?: number; height?: number };
+  metadata?: {
+    focalPoint?: { x: number; y: number };
+    width?: number;
+    height?: number;
+    versions?: unknown[];
+  };
 }
 
 async function makeJpeg(width: number, height: number, tag: string): Promise<Buffer> {
@@ -131,6 +136,7 @@ describe("POST /api/media/manipulate — baked image", () => {
       focalPoint: { x: 0.25, y: 0.5 },
     });
     expect(saved.metadata?.focalPoint).toEqual({ x: 25, y: 50 });
+    expect(saved.metadata?.versions ?? []).toHaveLength(0);
 
     const loaded = await safeFetch(`${API_BASE_URL}/api/media/${source._id}`, {
       headers: { Cookie: authCookie, Origin: API_BASE_URL },
@@ -138,6 +144,7 @@ describe("POST /api/media/manipulate — baked image", () => {
     expect(loaded.status).toBe(200);
     const body = (await loaded.json()) as { data?: MediaRecord };
     expect(body.data?.metadata?.focalPoint).toEqual({ x: 25, y: 50 });
+    expect(body.data?.metadata?.versions ?? []).toHaveLength(0);
     expect(await readPixels(authCookie, saved)).toEqual({ width: 40, height: 80 });
   });
 
@@ -155,6 +162,7 @@ describe("POST /api/media/manipulate — baked image", () => {
       focalPoint: { x: 1, y: 1 },
     });
     expect(saved.metadata?.focalPoint).toEqual({ x: 1, y: 1 });
+    expect(saved.metadata?.versions ?? []).toHaveLength(0);
     expect(await readPixels(authCookie, saved)).toEqual({ width: 32, height: 16 });
   });
 });

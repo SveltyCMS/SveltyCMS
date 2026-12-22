@@ -501,7 +501,10 @@ Comprehensive image editing interface with svelte-canvas integration.
 								aria-live="polite"
 							>
 								{#if canvasLoadError}
-									<iconify-icon icon="mdi:alert-circle" width="32" class="text-error-500"
+									<iconify-icon
+										icon="mdi:alert-circle"
+										width="32"
+										class="text-error-500"
 									></iconify-icon>
 									<p class="text-sm text-error-500">{canvasLoadError}</p>
 								{:else}

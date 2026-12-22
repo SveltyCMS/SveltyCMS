@@ -28,7 +28,7 @@ describe("package gate scripts", () => {
   it("exposes test:doctor and test:security", () => {
     const scripts = readPkgScripts();
     expect(scripts["test:doctor"]).toContain("test-doctor.ts");
-    expect(scripts["test:security"]).toMatch(/defense-in-depth|vitest run/);
+    expect(scripts["test:security"]).toMatch(/vitest(?:\.mjs)? run/);
     expect(existsSync(join(ROOT, "scripts/test/test-doctor.ts"))).toBe(true);
   });
 
@@ -181,6 +181,25 @@ describe("pre-push hook", () => {
     expect(prePush).toContain("scripts/test/mutate-diff.ts");
     expect(prePush).toContain("MUTATION_BEFORE");
     expect(prePush).toContain("git checkout -- src");
+  });
+});
+
+describe("hook parity with CI gates", () => {
+  it("wires frozen-lockfile, workflow-yaml, docs lint, and risk-audit parity into .githooks", () => {
+    const preCommit = readFileSync(join(ROOT, ".githooks", "pre-commit"), "utf8");
+    const prePush = readFileSync(join(ROOT, ".githooks", "pre-push"), "utf8");
+
+    expect(existsSync(join(ROOT, ".githooks", "pre-commit"))).toBe(true);
+    expect(preCommit).toContain("bun install --frozen-lockfile --dry-run");
+    expect(preCommit).toContain("lint:docs");
+    expect(preCommit).toContain("paraglide");
+
+    expect(prePush).toContain("bun install --frozen-lockfile --dry-run");
+    expect(prePush).toContain("scripts/check/check-workflow-yaml.ts");
+    expect(prePush).toContain("lint:docs");
+    expect(prePush).toContain("gate_cached risk");
+    expect(prePush).toContain("pm_run risk:audit");
+    expect(prePush).toContain("tests/e2e/routes/system/permission-enforcement.spec.ts");
   });
 });
 

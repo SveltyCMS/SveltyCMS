@@ -42,36 +42,14 @@ function quoteMariaIdentifier(identifier: string): string {
 
 export class MariaDBAdapter extends AdapterCore implements IDBAdapter {
   public readonly type = "mariadb";
-  private _monitoring: any = null;
+  private _monitoring: IMonitoringAdapter | null = null;
 
   public get monitoring(): IMonitoringAdapter {
-    if (!this._monitoring) {
-      this._monitoring = {
-        performance: new PerformanceModule(this as any),
-        cache: new CacheModule(this as any),
-        getConnectionPoolStats: async () =>
-          this.wrap(async () => {
-            if (!this.pool)
-              return {
-                total: 0,
-                active: 0,
-                idle: 0,
-                waiting: 0,
-                avgConnectionTime: 0,
-              };
-            return {
-              total: (this.pool as any)._allConnections?.length || 10,
-              active:
-                (this.pool as any)._allConnections?.length -
-                  (this.pool as any)._freeConnections?.length || 0,
-              idle: (this.pool as any)._freeConnections?.length || 0,
-              waiting: (this.pool as any)._connectionQueue?.length || 0,
-              avgConnectionTime: 0,
-            };
-          }, "POOL_STATS_FAILED"),
-      };
-    }
-    return this._monitoring;
+    return (this._monitoring ??= {
+      performance: new PerformanceModule(this as any),
+      cache: new CacheModule(this as any),
+      getConnectionPoolStats: () => this.getConnectionPoolStats(),
+    });
   }
 
   private _fts?: IFtsAdapter;
@@ -130,52 +108,69 @@ export class MariaDBAdapter extends AdapterCore implements IDBAdapter {
 
   public async disconnect(): Promise<DatabaseResult<void>> {
     this._versionCache = null;
-    this.resetRuntimeCaches();
-
     return super.disconnect();
   }
 
   public async clearDatabase(): Promise<DatabaseResult<void>> {
     return this.wrap(async () => {
-      if (!this.pool) {
+      const pool = this.pool;
+      if (!pool) {
         throw new Error("Not connected");
       }
 
-      const [rows] = await this.pool.query("SHOW TABLES");
-      const tables = (rows as Record<string, string>[]).map((row) => Object.values(row)[0]);
+      // Checkout ONE pooled connection for the whole reset: FOREIGN_KEY_CHECKS is
+      // session-scoped, so SET 0 / DDL / SET 1 must run on the same connection
+      // and the restore must happen in finally before the connection is released.
+      const conn = await pool.getConnection();
+      let tables: string[] = [];
+      try {
+        const [rows] = await conn.query("SHOW TABLES");
+        tables = (rows as Record<string, string>[]).map((row) => String(Object.values(row)[0]));
+
+        if (tables.length > 0) {
+          await conn.query("SET FOREIGN_KEY_CHECKS = 0");
+          try {
+            for (const name of tables) {
+              const normalized = name.toLowerCase();
+              const quoted = quoteMariaIdentifier(name);
+
+              const isDynamicCollection = normalized.startsWith("collection_");
+              const isBenchmarkTable =
+                normalized.startsWith("bench_") || normalized.startsWith("benchmark_");
+              const isMockTable = normalized.includes("mock") || normalized.includes("test_");
+
+              if (isDynamicCollection || isBenchmarkTable || isMockTable) {
+                await conn.query(`DROP TABLE IF EXISTS ${quoted}`);
+              } else {
+                await conn.query(`TRUNCATE TABLE ${quoted}`);
+              }
+            }
+          } finally {
+            try {
+              await conn.query("SET FOREIGN_KEY_CHECKS = 1");
+            } catch (restoreError) {
+              logger.warn(
+                `[MariaDB Adapter] Failed to restore FOREIGN_KEY_CHECKS: ${
+                  restoreError instanceof Error ? restoreError.message : String(restoreError)
+                }`,
+              );
+            }
+          }
+        }
+      } finally {
+        conn.release();
+      }
 
       if (tables.length === 0) {
         this.resetRuntimeCaches();
         const { bootstrapSystemSchema } = await import("../core/system-schema-bootstrap");
-        const migrationResult = await bootstrapSystemSchema("mariadb", this.pool);
+        const migrationResult = await bootstrapSystemSchema("mariadb", pool);
         if (!migrationResult.success) {
           throw new Error(
             migrationResult.error || "Schema bootstrap failed after empty database reset",
           );
         }
         return;
-      }
-
-      await this.pool.query("SET FOREIGN_KEY_CHECKS = 0");
-      try {
-        for (const table of tables) {
-          const name = String(table);
-          const normalized = name.toLowerCase();
-          const quoted = quoteMariaIdentifier(name);
-
-          const isDynamicCollection = normalized.startsWith("collection_");
-          const isBenchmarkTable =
-            normalized.startsWith("bench_") || normalized.startsWith("benchmark_");
-          const isMockTable = normalized.includes("mock") || normalized.includes("test_");
-
-          if (isDynamicCollection || isBenchmarkTable || isMockTable) {
-            await this.pool.query(`DROP TABLE IF EXISTS ${quoted}`);
-          } else {
-            await this.pool.query(`TRUNCATE TABLE ${quoted}`);
-          }
-        }
-      } finally {
-        await this.pool.query("SET FOREIGN_KEY_CHECKS = 1");
       }
 
       this.resetRuntimeCaches();

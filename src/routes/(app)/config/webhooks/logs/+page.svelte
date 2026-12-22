@@ -257,9 +257,9 @@
 						<SmartTableShell
 							empty={sortedLogs.length === 0}
 							emptyTitle={hasActiveFilters ? settings_no_results() : webhooks_logs_no_logs()}
-							emptyDescription={hasActiveFilters
-								? settings_no_matches()
-								: webhooks_logs_no_logs_hint()}
+							emptyDescription={
+								hasActiveFilters ? settings_no_matches() : webhooks_logs_no_logs_hint()
+							}
 							emptyIcon={hasActiveFilters ? 'mdi:filter-off-outline' : 'mdi:webhook'}
 							showPagination={sortedLogs.length > 0}
 							bind:currentPage
@@ -344,11 +344,13 @@
 									>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'webhook'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'webhook'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"
@@ -367,11 +369,13 @@
 										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'status'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'status'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"
@@ -390,11 +394,13 @@
 										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'attempts'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'attempts'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"
@@ -413,11 +419,13 @@
 										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'updatedAt'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'updatedAt'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"
@@ -436,11 +444,13 @@
 										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'lastError'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'lastError'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"

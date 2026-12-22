@@ -3,7 +3,7 @@
  * @description Shared server data for the optional SvelteKit site starter.
  */
 
-import { getPublicSettingSync } from "@src/services/core/settings-service";
+import { getPublicSettingSync, loadSettingsCache } from "@src/services/core/settings-service";
 import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
 import { previewService } from "@src/services/content/preview-service";
 import { pluginRegistry } from "@src/plugins/registry";
@@ -13,6 +13,17 @@ import { logger } from "@utils/logger";
 import type { LayoutServerLoad } from "./$types";
 
 export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
+  // Settings loads (root layout, this layout, the page loader) run concurrently
+  // in SvelteKit. Preview token validation reads PREVIEW_SECRET synchronously,
+  // so make sure the shared settings cache has been populated first — otherwise
+  // a cold cache rejects a freshly minted token and the preview page renders
+  // without the bridge or the framing allowance.
+  try {
+    await loadSettingsCache(locals.tenantId ? String(locals.tenantId) : undefined);
+  } catch (err) {
+    logger.debug("[site] settings cache unavailable for preview validation", err);
+  }
+
   if (!isSiteStarterEnabled()) {
     return { siteStarterEnabled: false };
   }
@@ -26,8 +37,19 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
     ? previewService.validateToken(candidateToken, undefined, url.hostname)
     : null;
   const isDraft = Boolean(validated?.valid);
+  const previewParentOrigin = isDraft ? validated?.parentOrigin || url.origin : undefined;
   if (isDraft) {
-    (locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame = true;
+    const previewLocals = locals as {
+      allowSameOriginPreviewFrame?: boolean;
+      previewFrameAncestor?: string;
+    };
+    if (previewParentOrigin && previewParentOrigin !== url.origin) {
+      // Cross-origin preview target: the signed CMS origin is the only
+      // ancestor allowed to frame this page (CSP frame-ancestors).
+      previewLocals.previewFrameAncestor = previewParentOrigin;
+    } else {
+      previewLocals.allowSameOriginPreviewFrame = true;
+    }
   }
   const previewEntryId: string | undefined = validated?.valid ? validated.entryId : undefined;
 
@@ -82,6 +104,7 @@ export const load: LayoutServerLoad = async ({ url, cookies, locals }) => {
     isDraft,
     contentLanguage,
     previewEntryId,
+    previewParentOrigin,
     analytics,
     activeTheme,
     signedIn: Boolean(locals.user && !(locals.user as { isAnonymous?: boolean }).isAnonymous),

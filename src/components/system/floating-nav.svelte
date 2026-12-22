@@ -632,7 +632,7 @@ Home button and Settings available.
 				contentClass="z-[99999999]"
 				positioning={{ placement: 'top' }}
 				triggerClass="fixed z-99999999 flex h-[50px] w-[50px] -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full {endpoint.color ||
-					'bg-tertiary-500'} animate-[showEndPoints_0.2s_0.4s_forwards] hover:scale-150 active:scale-100"
+				'bg-tertiary-500'} animate-[showEndPoints_0.2s_0.4s_forwards] hover:scale-150 active:scale-100"
 				triggerStyle="top:{endpoint.y}px; left:{endpoint.x}px"
 			>
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->

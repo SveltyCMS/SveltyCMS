@@ -88,10 +88,10 @@ describe("prepareCollectionFields — maxLength constraints", () => {
   });
 
   it("returns data unchanged when the schema has no fields", () => {
-    const data = { title: "Hello", count: 42 };
-    const result = prepareCollectionFields(data, {}, constraints);
-    expect(result).toEqual(data);
-    expect(result).toBe(data);
+    const textData = { title: "Hello", count: 42 };
+    expect(prepareCollectionFields(textData, {}, constraints)).toBe(textData);
+    const arrayData = { items: [1, null, 2] };
+    expect(prepareCollectionFields(arrayData, {}, constraints)).toBe(arrayData);
   });
 
   it("preserves null values in data", () => {
@@ -125,12 +125,20 @@ describe("prepareCollectionFields — maxLength constraints", () => {
 
   it("does not mutate the original data object", () => {
     const longString = "a".repeat(300);
-    const schema = { fields: [{ db_fieldName: "title", type: "string" }] };
-    const data = { title: longString };
+    const schema = {
+      fields: [
+        { db_fieldName: "title", type: "string" },
+        { db_fieldName: "items", type: "array" },
+      ],
+    };
+    const data = { title: longString, items: [1, null, 2] };
     const result = prepareCollectionFields(data, schema, constraints);
     expect(result.title).toHaveLength(255);
+    expect(result.title).toBe(longString.slice(0, 255));
+    expect(result.items).toEqual([1, 2]);
     expect(data.title).toBe(longString);
     expect(data.title).toHaveLength(300);
+    expect(data.items).toEqual([1, null, 2]);
   });
 
   it("uses default 255 when maxLength is explicitly undefined", () => {
@@ -225,21 +233,6 @@ describe("prepareCollectionFields — null-row stripping", () => {
     const data = { items: [] };
     const result = prepareCollectionFields(data, schema, constraints);
     expect(result.items).toEqual([]);
-  });
-
-  it("returns data unchanged when the schema has no fields", () => {
-    const data = { items: [1, null, 2] };
-    const result = prepareCollectionFields(data, {}, constraints);
-    expect(result).toEqual(data);
-    expect(result).toBe(data);
-  });
-
-  it("does not mutate the original data object", () => {
-    const schema = { fields: [{ db_fieldName: "items", type: "array" }] };
-    const data = { items: [1, null, 2] };
-    const result = prepareCollectionFields(data, schema, constraints);
-    expect(result.items).toEqual([1, 2]);
-    expect(data.items).toEqual([1, null, 2]);
   });
 
   it("handles multiple array fields independently", () => {

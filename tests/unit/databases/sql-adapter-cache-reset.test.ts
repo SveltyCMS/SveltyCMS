@@ -138,8 +138,10 @@ describe("SqlAdapterCore.resetRuntimeCaches parity", () => {
       }
       return [[]];
     });
+    const release = vi.fn();
+    const conn = { query, release };
     const end = vi.fn().mockResolvedValue(undefined);
-    const mockPool = { query, end };
+    const mockPool = { getConnection: vi.fn().mockResolvedValue(conn), query, end };
 
     const adapter = new MariaDBAdapter();
     (adapter as unknown as { pool: unknown; connected: boolean }).pool = mockPool;

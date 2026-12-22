@@ -4,7 +4,7 @@ path: "docs/guides/deployment/scaling-layers.mdx"
 description: "Optional, composable scaling strategy for SveltyCMS: external DB connection poolers (PgBouncer/ProxySQL), Redis as distributed cache/pub-sub (optional), and reverse proxies (Nginx/Caddy/Traefik). Zero-config defaults work great for single-node; layers unlock high-concurrency, multi-instance, and managed-DB production."
 author: "SveltyCMS Team"
 created: "2026-06-14"
-updated: "2026-06-14"
+updated: "2026-12-22"
 order: 90
 icon: "mdi:server"
 tags:
@@ -19,7 +19,7 @@ For **enterprise scale** (many concurrent users/tenants, multiple CMS instances 
 
 - **External DB Connection Poolers** (PgBouncer for Postgres, ProxySQL for MariaDB/MySQL, driver-level + mongos awareness for MongoDB).
 - **Redis** (optional) — distributed L2 cache, session store, pub/sub invalidation for multi-node coherence, and edge sync.
-- **Smart Entropy Compression** (always-on foundation with optional trained dictionary) — pre-compressed variants on cache MISS, zero-CPU serving on HITs, domain-specific dictionary for CMS payloads.
+- **Smart Pre-Compression** (always-on foundation) — compressed variants generated on cache MISS, zero-CPU serving on HITs (Brotli/gzip; zstd when the optional binding is present).
 - **Reverse Proxy** (Nginx, Caddy, Traefik, etc.) — TLS termination, WebSocket support, trusted headers, optional rate limiting, static asset offload.
 
 All layers are **optional**. The CMS detects and gracefully falls back (L1-only cache, direct DB connections, direct exposure).
@@ -132,7 +132,7 @@ Redis is **already fully optional**.
 - Shared cache across multiple CMS instances (sessions, permissions, content, API responses).
 - Sub-millisecond global invalidation on publish/edit (edge sync).
 - Distributed stampede protection (locks).
-- Session stickiness not required (stateless instances behind LB).
+- Session stickiness not required **when `USE_REDIS=true`** (shared session store + L2 cache + cross-node invalidation). Without Redis, each process falls back to its own in-memory session store and L1 cache — see [Multi-node HA requirements](#multi-node-ha-requirements).
 
 **Best practices for this CMS** (multi-tenant, high read cache-hit ratio):
 
@@ -147,7 +147,19 @@ See `src/databases/cache/cache-service.ts` (L1 always, L2 lazy, tag support via 
 
 In `reconfigure()` / startup we cleanly skip or cleanup if `!USE_REDIS`.
 
-## 4. Reverse Proxy (Nginx / Caddy / Traefik) — Optional but Recommended for Prod
+### Multi-node HA requirements
+
+More than one SveltyCMS instance (or `SVELTY_CLUSTER_WORKERS > 1` on one host) is a shared-state deployment. The preconditions below are required for coherent behaviour; the zero-config fallback is single-node.
+
+- **Shared cache and coordination — `USE_REDIS=true` is the precondition.** Redis provides the L2 cache, the cross-node invalidation channel (`svelty:cache:invalidation`), the shared session store (`RedisSessionManager`, with an in-memory fallback), and the distributed markers for session revocation and permission epochs (`revocation-publish.server.ts`, `permission-epoch.server.ts`). With `USE_REDIS=false` (or unset), each process keeps its own in-memory session store and L1 cache; database session rows remain authoritative, but warm caches and invalidation are per process. **"Session stickiness is not required" holds only when Redis is enabled** — without it, use sticky routing (or accept a cold re-validation on each node). Peers without L2 publish no invalidation, so their L1 entries survive until TTL (the capability matrix in `docs/reference/enterprise-workflow-db-inventory.mdx` records this).
+- **Redis persistence and HA.** Treat Redis as cache/coordination storage: enable AOF (and/or RDB) for restart resilience, and deploy Redis Sentinel (automatic failover) or Redis Cluster (sharding) for HA. Losing cache data is survivable (L1/L2 re-warm from the database), but losing the distributed revocation markers means cross-node revocation is not observed until sessions are re-validated. Set a password and TLS on the connection; namespace keys per tenant/installation rather than sharing one Redis between unrelated installs.
+- **Revocation markers.** `publishUserRevocation()`, `publishTenantRevocation()`, and `publishGlobalRevocation()` write shared-cache epochs that every node compares against the session's issue time. In-process epochs still apply on the node that made the change; if Redis is unreachable, the distributed read is fail-open (the database session row and local epoch remain authoritative), so a logout-everywhere may not reach a peer's warm session cache until the memo window or session re-validation.
+- **Shared media storage.** `LocalStorageAdapter` writes to the node's `mediaFolder`; with multiple nodes, configure shared object storage (S3/R2/Cloudinary) or a shared filesystem mount so an upload on node A is readable on node B.
+- **Shared TUS spool.** Resumable uploads (`/api/media/tus`) spool chunks and session JSON under `TUS_SPOOL_DIR` (defaults to `os.tmpdir()/sveltycms-tus` on local disk). Multi-node resumable uploads need `TUS_SPOOL_DIR` on shared storage or sticky routing of a TUS session to the node that created it.
+- **Job queue and outbox caveats.** The job queue and outbox are database tables and are safe for multiple writers, but there is no leader election: every instance whose background services are active polls the queue and dispatches scheduled ticks (including `retention-sweep` every ~6 h). Use `SVELTY_BACKGROUND_MODE=child` (supervised background worker) or `disabled` on web nodes to centralise pollers — `DISABLE_JOBS=true` disables the job poller only. The webhook outbox is **not** a transactional outbox: buffered enqueue is an in-memory push with a 25 ms debounce, so a crash between the content commit and the flush can drop the delivery intent (see `docs/reference/architecture/transactional-outbox.mdx`).
+- **Cluster worker pub/sub bridge — roadmap, not shipped.** `SVELTY_CLUSTER_WORKERS` forks the built server onto one shared port on a single host, but in-process pub/sub (GraphQL `entryUpdated`, `yjs:*` collaboration, SSE) does not cross workers. The Redis-backed worker pub/sub bridge remains an open roadmap/backlog item (`docs/project/roadmap-2026.mdx`); until it ships, pin realtime/collaboration traffic with sticky routing or run a single worker for those features.
+
+## 3. Reverse Proxy (Nginx / Caddy / Traefik) — Optional but Recommended for Prod
 
 The CMS can run directly exposed, but a reverse proxy adds:
 
@@ -161,7 +173,7 @@ The CMS can run directly exposed, but a reverse proxy adds:
 **Our internal stack already does a lot**:
 
 - Strong security headers (handle-security-headers).
-- Smart pre-compression (see section 3) for turbo/API cache hits (br/gzip/zstd) + on-the-fly. Known-tiny bodies (<4 KiB) use gzip; zstd is reserved for ≥32 KiB or unknown size; compressed variants that are not smaller than the original are not served.
+- Smart pre-compression for turbo/API cache hits (Brotli/gzip; zstd when the optional binding is present) + on-the-fly. Known-tiny bodies (<4 KiB) use gzip; zstd is reserved for ≥32 KiB or unknown size; compressed variants that are not smaller than the original are not served.
 - ETag, Vary, cache-control via our layers.
 - Proxy header hardening (see `index.cjs` and `setup-proxy.test.ts`).
 
@@ -171,7 +183,7 @@ The CMS can run directly exposed, but a reverse proxy adds:
 - For dynamic CMS responses (especially turbo pre-compressed paths and API), **disable gzip/brotli in Nginx** or use `gzip off;` for those locations — we already ship compressed bytes with correct `Content-Encoding` and `X-Compression-*` observability headers.
 - Always set `proxy_set_header Host $host;`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`.
 - WebSocket: `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";` for `/ws`.
-- Health: proxy `/api/system/health`.
+- Health: proxy `/health` (or `/api/system/health`); see [Health probes & metrics](#4-health-probes-metrics).
 
 **TRUSTED_PROXIES** (enforced):
 `TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` (or your LB IPs) is stored in `config/private.ts` and read through `getTrustedProxies()` (`src/databases/config-state.ts`). `isTrustedProxyIp()` (`src/utils/hook-utils.ts`) matches **exact addresses and IPv4/IPv6 CIDR blocks**, normalises IPv4-mapped IPv6 (`::ffff:10.0.0.5`), and treats malformed entries (bad prefix, invalid compression, more than one `::`) as non-matching — it never throws and never widens the allowlist. Forwarded headers (`CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-For`) are only read when the direct peer matches that list; otherwise the socket address is used.
@@ -252,6 +264,22 @@ server {
 }
 ```
 
+## 4. Health Probes & Metrics
+
+SveltyCMS exposes fast public probe aliases and two richer system endpoints. Use the table below to pick the right probe for your orchestrator and scraper.
+
+| Path                      | Purpose / response                                                                                                                                                                                                                                                                                                         | Auth & visibility                                                                                                                                                                                                                                                                                                                  |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`             | Fast liveness/readiness responder handled by the hooks early-exit path (skips policy, load shedding, and the full pipeline). Returns minimal JSON `{ status, overallStatus, ready }`.                                                                                                                                      | Public, unauthenticated. Excluded from rate limiting.                                                                                                                                                                                                                                                                              |
+| `GET /healthz`            | Alias of `/health` (same fast responder).                                                                                                                                                                                                                                                                                  | Public, unauthenticated.                                                                                                                                                                                                                                                                                                           |
+| `GET /livez`              | Liveness alias of `/health`; same minimal JSON, with readiness reflected by `ready`.                                                                                                                                                                                                                                       | Public, unauthenticated.                                                                                                                                                                                                                                                                                                           |
+| `GET /readyz`             | Readiness alias of `/health`.                                                                                                                                                                                                                                                                                              | Public, unauthenticated.                                                                                                                                                                                                                                                                                                           |
+| `GET /_healthz`           | Platform-probe alias of `/health`.                                                                                                                                                                                                                                                                                         | Public, unauthenticated.                                                                                                                                                                                                                                                                                                           |
+| `GET /api/system/health`  | Readiness/status JSON from the same fast health responder: `{ status, overallStatus, ready }` by default. Verbose diagnostics (`?verbose=true`, `?hooks`, or `?gc` plus an internal opt-in) add database state, timestamp, uptime, dbType, memory, hook timings, content/GraphQL health, hardware, and fast-lane liveness. | Public (`api:system/health` allows `*`) and rate-limit exempt. Diagnostics are gated to `IS_TEST_MODE`, `BENCHMARK`, `BENCHMARK_PROFILE`, `HEALTH_DIAGNOSTICS`, or the timing-safe test secret — `NODE_ENV` alone never enables them. Restrict at the proxy if machine details are sensitive.                                      |
+| `GET /api/system/metrics` | Prometheus text exposition from `metricsService.exportPrometheus()`, `Content-Type: text/plain; version=0.0.4; charset=utf-8`, `Cache-Control: no-store`.                                                                                                                                                                  | **Not public.** The dispatcher requires an authenticated caller with `system:read`; the handler additionally requires an admin session/credential (`requireAdminUser`) — `401` unauthenticated, `403` non-admin. `GET` only (`405` otherwise). Prometheus needs credentials, reverse-proxy auth, or an authorized API key/session. |
+
+All of `/health`, `/healthz`, `/livez`, `/readyz`, `/_healthz`, and `/api/system/health` are handled by the hooks health early-exit and return readiness/status JSON; the five short aliases are interchangeable probe paths, and `/api/system/health` is the conventional path for reverse proxies. `GET /api/system/metrics` is authenticated (admin/system permission) — configure Prometheus with credentials, reverse-proxy auth, or an authorized API key/session. The legacy `GET /api/metrics` namespace returns telemetry update-status JSON; it is not a Prometheus endpoint.
+
 ## Composition Diagrams
 
 ### Minimal Deployment (Single Node, SQLite)
@@ -284,7 +312,7 @@ graph TD
     A[CDN / Edge] -->|"cache purge"| B[Cloudflare]
     A -->|"HTTPS :443"| C[Nginx / Traefik LB]
 
-    C -->|"sticky sessions"| D1[SveltyCMS Instance 1]
+    C -->|"round-robin (no sticky with Redis)"| D1[SveltyCMS Instance 1]
     C -->|"round-robin"| D2[SveltyCMS Instance 2]
     C -->|"health checks"| D3[SveltyCMS Instance N]
 
@@ -356,7 +384,7 @@ All layers are optional — start simple and add as you grow.
 ## When (Not) to Enable Layers
 
 - **Single node / low traffic / SQLite dev**: Nothing. Best performance, zero ops.
-- **Multi-node or HA on managed DB with conn limits**: Add PgBouncer (or equivalent) + Redis + reverse proxy.
+- **Multi-node or HA on managed DB with conn limits**: Add PgBouncer (or equivalent) + Redis (`USE_REDIS=true`, the shared session/cache/invalidation precondition) + reverse proxy.
 - **Edge / global**: Redis pub/sub + our existing edge invalidation + CDN purge (Cloudflare config already supported).
 - Monitor via built-in metrics + `database-resilience` pool diagnostics (it now recommends external poolers when pressure is high).
 
@@ -364,6 +392,9 @@ All layers are optional — start simple and add as you grow.
 
 - [Database Adapters Architecture](../../reference/database/performance-architecture.mdx)
 - [Cache Service](../../reference/database/performance-architecture.mdx) (L1/L2 details)
+- [Multi-Core Cluster Design](../../reference/architecture/cluster-multi-core.mdx)
+- [Background Jobs & the Job Queue](../../reference/architecture/background-jobs.mdx)
+- [Enterprise Workflow, Proxy/Session & Database Support Inventory](../../reference/enterprise-workflow-db-inventory.mdx)
 - [Security Headers & Proxy Handling](../../reference/security/index.mdx)
 - Benchmark reports (hooks, relational, cache) for before/after numbers after the hot-path + scaling work.
 

@@ -37,7 +37,7 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import { withSystemScope, type ApiKey, type IDBAdapter } from "@databases/db-interface";
 import { hashApiKey, isValidApiKeyFormat } from "@src/databases/auth/api-keys";
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import { logger } from "@utils/logger";
 import { webmcpPlugin } from "./index";
 import { WEBMCP_PLUGIN_ID } from "./oauth-clients.server";
@@ -391,8 +391,8 @@ function notificationAccepted(): Response {
  * scopes execution to the tenant recorded on the token.
  */
 export async function handleWebMcpMcpRequest(event: RequestEvent): Promise<Response> {
-  const license = await checkExtensionLicense("plugin", WEBMCP_PLUGIN_ID);
-  if (!license.active) {
+  const { entitled } = await checkEntitlement("plugin", WEBMCP_PLUGIN_ID);
+  if (!entitled) {
     return jsonRpcError(
       null,
       JSON_RPC_LICENSE_REQUIRED,

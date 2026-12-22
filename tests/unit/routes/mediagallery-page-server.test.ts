@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 const saveRemoteMedia = vi.fn();
 
@@ -60,10 +61,11 @@ import { dbAdapter } from "@src/databases/db";
 import { cacheService } from "@src/databases/cache/cache-service";
 
 function makeEvent(locals: Record<string, unknown>, search = "") {
-  return {
+  return createMockRequestEvent({
+    url: `http://localhost/mediagallery${search}`,
     locals,
-    url: new URL(`http://localhost/mediagallery${search}`),
-  } as any;
+    bypass: false,
+  }) as unknown as Parameters<typeof load>[0];
 }
 
 function makeRemoteUploadEvent(locals: Record<string, unknown>, urls: string[]) {

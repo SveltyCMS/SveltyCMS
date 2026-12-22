@@ -8,7 +8,7 @@ import { REAL_DB_TEST_MARKERS, argvIncludesRealDbTest } from "@tests/helpers/rea
 
 /** Integration files that must never run against mockDbAdapter. */
 const REQUIRED_REAL_DB_FILES = [
-  "tests/unit/content/structure-persistence-db.test.ts",
+  "tests/integration/databases/structure-persistence-db.test.ts",
   "tests/integration/collectionbuilder/structure-persistence.test.ts",
   "tests/integration/collectionbuilder/structure-persistence-matrix.test.ts",
   "tests/integration/databases/content-nodes-contract.test.ts",

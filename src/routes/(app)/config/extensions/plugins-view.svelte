@@ -131,7 +131,13 @@
 		role="group"
 		aria-label={extensions_categories_aria()}
 	>
-		{#each [{ value: 'all' as const, label: 'All', count: stats.total }, { value: 'active' as const, label: 'Active', count: stats.active }, { value: 'disabled' as const, label: 'Disabled', count: stats.disabled }] as filter (filter.value)}
+		{#each
+			[
+				{ value: 'all' as const, label: 'All', count: stats.total },
+				{ value: 'active' as const, label: 'Active', count: stats.active },
+				{ value: 'disabled' as const, label: 'Disabled', count: stats.disabled }
+			] as filter (filter.value)
+		}
 			<Button
 				variant={statusFilter === filter.value ? 'primary' : 'surface'}
 				size="sm"
@@ -221,7 +227,11 @@
 							size="sm"
 							data-testid={`plugin-configure-${plugin.name}`}
 						>
-							<iconify-icon icon="mdi:cog" width="16" class="me-1" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:cog"
+								width="16"
+								class="me-1"
+								aria-hidden="true"
 							></iconify-icon>
 							{plugins_configure()}
 						</Button>
@@ -232,7 +242,11 @@
 							size="sm"
 							data-testid={`plugin-configure-${plugin.name}`}
 						>
-							<iconify-icon icon="mdi:cog" width="16" class="me-1" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:cog"
+								width="16"
+								class="me-1"
+								aria-hidden="true"
 							></iconify-icon>
 							{plugins_configure()}
 						</Button>

@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectAdminGate } from "../utils/page-server-gate";
 
 vi.mock("@utils/logger", () => ({
   logger: {
@@ -47,14 +48,19 @@ describe("redirects +page.server load", () => {
     collectionFindMock.mockResolvedValue({ success: true, data: [] });
   });
 
-  it("returns redirects for admin from redirectsMV", async () => {
-    const data: any = await load({
-      locals: {
+  it("returns redirects for admin from redirectsMV and throws 403 for non-admin", async () => {
+    const data = (await expectAdminGate(load, {
+      adminLocals: {
         user: { _id: { toString: () => "u1" }, email: "a@b.co", role: "admin" },
-        isAdmin: true,
-        tenantId: "t1",
       },
-    } as any);
+      nonAdminLocals: {
+        user: { _id: { toString: () => "u2" }, email: "e@b.co", role: "editor" },
+      },
+      afterDenied: () => expect(findManyMock).toHaveBeenCalledTimes(1),
+    })) as {
+      isAdmin: boolean;
+      redirects: Array<{ from: string; to: string }>;
+    };
 
     expect(data.isAdmin).toBe(true);
     expect(findManyMock).toHaveBeenCalledWith(
@@ -65,18 +71,5 @@ describe("redirects +page.server load", () => {
     expect(data.redirects).toHaveLength(1);
     expect(data.redirects[0].from).toBe("/a");
     expect(data.redirects[0].to).toBe("/b");
-  });
-
-  it("throws 403 for non-admin", async () => {
-    await expect(
-      load({
-        locals: {
-          user: { _id: { toString: () => "u2" }, email: "e@b.co", role: "editor" },
-          isAdmin: false,
-          tenantId: "t1",
-        },
-      } as any),
-    ).rejects.toMatchObject({ status: 403 });
-    expect(findManyMock).not.toHaveBeenCalled();
   });
 });

@@ -6,7 +6,7 @@ order: 4
 icon: "mdi:leaf"
 author: "SveltyCMS Team"
 created: "2024-01-15"
-updated: "2026-11-21"
+updated: "2026-12-22"
 tags:
   - database
   - mongodb
@@ -28,12 +28,16 @@ This guide covers the **MongoDB-specific** implementation in SveltyCMS, includin
 
 ## 🎯 Production Architecture
 
-**MongoDB Version**: 8.0 – 9.0 (boot-enforced 8.0+ floor; 9.0 recommended)  
+**MongoDB Version**: 8.0 – 9.0 (boot-enforced 8.0–9.0 window, fail-closed; no legacy bypass; 9.0.10+ recommended)  
 **Performance Grade**: **A+ (99/100)**  
 **Architecture**: **Best-practice patterns from day one**
 
 > [!NOTE]
-> The boot floor is MongoDB **8.0** and the supported window is **8.0–9.0**. Multi-document transactions remain disabled by default (`supportsTransactions: false`, `TRANSACTIONS_DISABLED`); the 8.0 floor makes them available on replica sets, but the default write path does not use them.
+> The boot gate enforces the documented **8.0–9.0** window: `buildInfo` failures, an unparseable/non-zero missing version, versions below 8.0 and versions above 9.0 are refused at connect (the connection is closed first) and there is no legacy escape hatch. Multi-document transaction capability is detected at connect via `hello`: replica sets (`setName`) and sharded clusters (`msg: "isdbgrid"`) set `supportsTransactions: true`; standalone servers keep it `false` and `db.transaction()` returns `TRANSACTIONS_DISABLED`. The default write path does not require transactions.
+>
+> **MongoDB 9.0 (current stable, 9.0.10+).** Per the [official MongoDB 9.0 release notes](https://www.mongodb.com/docs/manual/release-notes/9.0/): server-side JavaScript (`$where`, `$function`, `$accumulator`) is re-enabled on a WASM-based sandbox — the CMS query scanner still rejects those operators as a security policy. MongoDB 9.0 adds a per-operation memory limit (default max(1 GiB, 20% of server RAM); `ExceededMemoryLimit` 146 / `QueryExceededMemoryLimitNoDiskUseAllowed` 292); aggregations therefore default `allowDiskUse: true` (configurable via `MONGODB_ALLOW_DISK_USE` or per-call `allowDiskUse`). MongoDB 9.0 also adds a concurrent multi-document transaction limit (`maxConcurrentMultiDocumentTransactions`, default 10,000; `TooManyOpenTransactions`), validation level `constraint`, always-on BSON validation, and `$queryStats` sampling (1% default). Upgrade paths accept only the immediately previous major/minor (FCV 8.0 before 8.0→9.0; FCV 8.3 before 8.3→9.0). Mongoose 9.13.6 includes the `listIndexes` simple-collation fix for 9.0.0–9.0.2.
+>
+> **Driver split (2026-12-22).** This adapter is **Mongoose-only** — no file under `src/databases/mongodb/` imports the `mongodb` package directly. Mongoose `9.13.6` resolves its own nested `mongodb ~7.9` driver (`7.9.1`), which is the driver actually used by the CMS runtime. The top-level optional `mongodb@^8.0.0` dependency (Node `>=22.24.0`) is used by raw `MongoClient` tooling such as `scripts/benchmark-matrix/raw-db-ceiling.ts`. Driver 8 is a breaking-removal release (`allowUnknownIndexOptions` removed from `createIndex`/`createIndexes`, rename `new_collection` removed, `SelectServerOptions` made internal) and none of those APIs appear in this codebase. Wire-compressor peers (`@mongodb-js/zstd`, `snappy`) are optional dynamic imports with an uncompressed retry fallback. Revisit this adapter when Mongoose publishes driver-8 support.
 
 ### Performance Benchmarks
 
@@ -59,17 +63,20 @@ This guide covers the **MongoDB-specific** implementation in SveltyCMS, includin
 - **85-95% cache hit rate** with dual-layer Redis + MongoDB.
 - **79% smaller payloads** via smart field selection.
 - **O(log n) queries** through comprehensive indexing.
-- **Automatic Indexing**: Index provisioning is schema-driven inside `createModel` — every collection table gets its compound, tenant-scoped and (MongoDB) text indexes at model-creation time, so an `indexed`/`unique` field change lands its index in the same call.
+- **Automatic Indexing**: connect-time index provisioning registers every system/auth/media model on the adapter connection (`registerSystemModels`) and awaits `Model.createIndexes()` for every schema-declared index (TTL, unique, compound and text) because `autoIndex`/`autoCreate` are disabled. Dynamic `createModel` also awaits `createIndexes` and surfaces failures instead of fire-and-forget.
 
 ### Count estimate + `findPage` (shared contract)
 
 Mongo implements the same product APIs as SQL adapters:
 
-| API                                          | Mongo path                                                         | Notes                                                   |
-| -------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------- |
-| `count(..., { mode: "estimate" \| "auto" })` | `estimatedDocumentCount()` when filter empty **and** no `tenantId` | WiredTiger metadata — avoids full `countDocuments` scan |
-| `count` filtered / tenant-scoped             | `countDocuments(secureQuery)`                                      | Exact; short-lived L1 cache still applies               |
-| `findPage`                                   | `findMany` with `limit + 1` via `MongoCrudMethods.findPage`        | Prefer over `findMany` + `count` for lists              |
+| API                                          | Mongo path                                                         | Notes                                                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `count(..., { mode: "estimate" \| "auto" })` | `estimatedDocumentCount()` when filter empty **and** no `tenantId` | WiredTiger metadata — avoids full `countDocuments` scan                                                                                                             |
+| `count` filtered / tenant-scoped             | `countDocuments(secureQuery)`                                      | Exact; short-lived L1 cache still applies                                                                                                                           |
+| `findPage`                                   | `findMany` with `limit + 1` via `MongoCrudMethods.findPage`        | Prefer over `findMany` + `count` for lists; `$facet` single round trip when total is requested (sort lives inside the data branch so the total count is not sorted) |
+
+> [!NOTE]
+> There is no standalone `findManyWithCount` helper/export on this adapter — `findPage` owns the `$facet` data+total single-round-trip path. Documentation referencing a `findManyWithCount` function is stale.
 
 **Measured (2026-08-04, local Docker Mongo, no Redis):**
 
@@ -84,7 +91,7 @@ Full cross-engine table: [Performance Architecture](./performance-architecture.m
 
 - **O(1) pagination** with cursor-based navigation.
 - **O(1) memory** with streaming for large datasets.
-- **Configurable Write Concern (`MONGO_WRITE_CONCERN`)**: Dynamic write durability resolution per query (`options.hints.mongo.writeConcern`) or globally via `MONGO_WRITE_CONCERN` / `MONGODB_WRITE_CONCERN` (e.g., `1`, `"majority"`, `0`), matching SQL engine durability tuning.
+- **Configurable Write Concern (`MONGO_WRITE_CONCERN`)**: Dynamic write durability resolution per query (`options.hints.mongo.writeConcern`) or globally via `MONGO_WRITE_CONCERN` / `MONGODB_WRITE_CONCERN` (e.g., `1`, `"majority"`, `0`), matching SQL engine durability tuning. Scalar and object hints are normalized once into `{ writeConcern: { w, j, wtimeout } }` for bulk operations (`insertMany`, `upsertMany`, `bulkUpdate`) and raw driver paths; the legacy top-level `w` bulk option is never emitted.
 - **`skipReturning: true` Fast Path**: Avoids read-back queries during bulk imports and database seeding by returning the prepared document immediately.
 - **Atomic Versioning**: Native `$inc` support for `system:content_version` tracking.
 
@@ -146,20 +153,21 @@ SveltyCMS MongoDB implementation is built with **enterprise-scale performance as
 
 - **L2 Schema Persistence**: The full `Schema` object is stored in the database. Cold starts skip the filesystem scan entirely if the DB version matches.
 - **Typed Collection Proxy**: Generated types provide full IntelliSense for database operations, reducing developer error and improving speed.
-- **Automatic Indexing**: Index provisioning is schema-driven inside `MongoCollectionMethods.createModel` → `createIndexes` — compound, tenant-scoped and text indexes land in the same call that creates the model.
+- **Automatic Indexing**: `registerSystemModels` registers every content/system/auth/media model (including `system_theme`, `system_widgets`, `Tenant` → `tenants`, `svelty_jobs`, `media_folders`, `media` → `system_media`) at connect and `ensureModelIndexes()` awaits `model.createIndexes()` for all schema indexes. `MongoCollectionMethods.createModel` awaits `createIndexes` — compound, tenant-scoped and text indexes land before model creation returns and failures propagate.
 
 - **Native Bulk Operations (NEW)**: Replaced iterative batching with native `bulkWrite`, yielding a ~50% improvement in high-throughput data ingestion and updates.
 
 ### Batch Operation Ordering
 
-MongoDB batch updates now use `{ ordered: true }` in `bulkWrite` operations to preserve input order. This ensures that when revision ordering depends on write sequence (e.g., counter-based version fields), the final state in the database matches the order in which updates were submitted.
+MongoDB bulk writes default to `{ ordered: false }` (parallel/unordered execution). Callers that depend on write sequence (e.g. counter-based version fields) opt in with `options.ordered: true` or `options.hints.mongo.ordered: true`.
 
 ```typescript
 // In batch-module.ts:
-const result = await model.bulkWrite(bulkOps, { ordered: true });
+const isOrdered = options?.ordered ?? options?.hints?.mongo?.ordered ?? false;
+const result = await model.bulkWrite(bulkOps, { ordered: isOrdered });
 ```
 
-Without ordered writes, MongoDB's `bulkWrite` may process operations in any order, causing a read-order ≠ write-order mismatch for dependent updates.
+With the default unordered mode, MongoDB may process operations in any order; set `ordered: true` when revision ordering depends on write sequence.
 
 **Phase 8: Platinum Performance & Zero-Allocation**
 
@@ -186,7 +194,7 @@ To maintain strict parity with SQL engines, the MongoDB adapter no longer intera
 1. **Raw Query**: `{ status: 'active', tags: { $in: ['news'] } }`
 2. **IR Map**: Decouples MongoDB-specific operators into a standard `LogicalGroup`.
 3. **Security Injection**: Automatically injects `tenantId` and `isDeleted: { $ne: true }` filters (matches legacy documents missing the field).
-4. **NoSQL Injection Protection**: `sanitizeMongoQuery()` recursively blocks dangerous operators (`$where`, `$function`, `$expr`, `$accumulator`) and validates `$regex` patterns against ReDoS attacks before the query reaches the database.
+4. **NoSQL Injection Protection**: `sanitizeMongoQuery()` recursively blocks dangerous operators (`$where`, `$function`, `$expr`, `$accumulator`) and rejects catastrophic-backtracking `$regex` patterns (nested quantifiers / quantified alternations, 500-char cap) before the query reaches the database. The sanitizer runs on the fast-path clone, `MongoQueryBuilder` queries, native paths and aggregation pipelines (`sanitizeAggregationPipeline` blocks `$where`/`$function`/`$accumulator` while allowing `$expr` inside aggregation expressions).
 5. **Native Compilation**: The `mapQuery` utility compiles the IR back into an optimized MongoDB filter, with sanitization applied as the final security layer.
 
 This ensures that security audits only need to verify the `mapQuery` utility rather than every individual CRUD module.
@@ -228,18 +236,9 @@ export async function registerSystemModels(connection: Connection): Promise<void
 
 ## Transactions
 
-**MongoDB transactions are not enabled in this release.** `db.transaction()` on the
-Mongo adapter returns `TRANSACTIONS_DISABLED` (`src/databases/mongodb/mongo-db-adapter.ts:222-235`)
-and multi-document writes are not atomic across collections. The unified transaction API
-is provided by the SQL adapters (SQLite, PostgreSQL, MariaDB).
+## Transactions
 
-Code that needs all-or-nothing writes must check
-`adapter.capabilities.supportsTransactions` (false for the default standalone Mongo
-connection) and fall back to ordered writes plus compensating cleanup.
-`MongoTransactionModule` is instantiated lazily via `transactionModule` in
-`src/databases/mongodb/mongo-db-adapter.ts`, but `db.transaction()` returns
-`TRANSACTIONS_DISABLED` before calling it on standalone MongoDB (where
-`capabilities.supportsTransactions` is false).
+Transaction capability is detected at connect via `hello`: replica sets (`setName`) and sharded clusters (`msg: "isdbgrid"`) set `capabilities.supportsTransactions = true`; standalone MongoDB keeps it `false`, and `db.transaction()` returns `TRANSACTIONS_DISABLED` before calling `MongoTransactionModule`. On a supported topology, `MongoTransactionModule.execute()` uses the adapter's own connection (`this.adapter.connection.startSession()`) and session-binds domain namespace calls. Session rotation (`auth-session.ts`) also uses the adapter-owned connection (`SessionModel.db.startSession()`), degrading to sequential writes when the capability is false. Transient transaction retry is not implemented yet — callers handle retry/compensating cleanup.
 
 ---
 
@@ -247,7 +246,7 @@ connection) and fall back to ordered writes plus compensating cleanup.
 
 ### TTL Indexes (Auto-Cleanup)
 
-TTL (Time-To-Live) indexes automatically delete expired documents, eliminating manual cleanup jobs.
+TTL (Time-To-Live) indexes automatically delete expired documents, eliminating manual cleanup jobs. Because the adapter connects with `autoIndex: false` / `autoCreate: false`, these indexes are provisioned at connect by `registerSystemModels` + `ensureModelIndexes()` (`Model.createIndexes()`), including the `auth_tokens.expires` and `auth_sessions.expires` TTL indexes. `cleanupExpiredData()` therefore remains a no-op returning `{ sessions: 0, tokens: 0 }` — MongoDB's TTL monitor owns expiry.
 
 #### auth_tokens Collection
 
@@ -295,6 +294,10 @@ UserSchema.index({ tenantId: 1, username: 1 }, { sparse: true });
 
 Password-reset tokens are removed by the reset flow when they are consumed or replaced;
 there is no MongoDB TTL monitor for `resetToken.expires` or `expiresAt` in this release.
+
+### Full-Text Search Adapter
+
+`MongoFtsAdapter.search()` uses a collection `$text` index when present (`$text: { $search, $language? }`). If MongoDB reports a missing text index (`text index required`), it falls back to a case-insensitive `$regex` with `escapeRegExp()`-escaped user input across the requested `columns`; any other driver/connection error is propagated as a failed `DatabaseResult` instead of an empty success. Limitations: field weights are index-time in MongoDB (declared on the schema text index, not at query time); `language` is forwarded to `$text.$language`; the regex fallback searches all requested columns and ignores weights.
 
 ---
 
@@ -807,7 +810,12 @@ The MongoDB adapter scales pool size with the detected host hardware (`@utils/ha
 
 ```ts
 // src/databases/mongodb/adapter-core.ts
+const envConfig = parseMongoConnectionEnv(process.env);
 const connectOptions: mongoose.ConnectOptions = {
+  autoIndex: false,
+  autoCreate: false,
+  bufferCommands: false,
+
   // Hardware-adaptive pool (scales with CPU/RAM profile: weak VPS → few, large box → 100-ceiling)
   maxPoolSize: poolOptions.maxConnections || getHardwareProfile().dbPoolSize,
   minPoolSize: poolOptions.minConnections || getHardwareProfile().mongoMinPool,
@@ -818,23 +826,36 @@ const connectOptions: mongoose.ConnectOptions = {
   socketTimeoutMS: 45_000, // Prevent zombie connections
   waitQueueTimeoutMS: 10_000, // Max wait for pool slot
 
-  // Idle & heartbeat (2026-09: both env-configurable)
-  maxIdleTimeMS: 0, // MONGODB_IDLE_TIMEOUT_MS (0 = driver-managed, no forced disconnect)
-  heartbeatFrequencyMS: 10_000, // MONGODB_HEARTBEAT_MS (topology detection cadence)
+  // Idle & heartbeat (validated integer env vars)
+  maxIdleTimeMS: envConfig.idleTimeoutMs, // MONGODB_IDLE_TIMEOUT_MS (0 = driver-managed)
+  heartbeatFrequencyMS: envConfig.heartbeatMs, // MONGODB_HEARTBEAT_MS (validated >= 500, default 10_000)
 
-  // Wire compression (auto-detected: zstd → snappy → none; MONGO_COMPRESSORS=none to disable)
+  // Optional connection-level env overrides
+  ...(envConfig.family ? { family: envConfig.family } : {}), // MONGODB_FAMILY=4|6 (unset: driver default)
+  ...(envConfig.readConcern ? { readConcern: { level: envConfig.readConcern } } : {}),
+  ...(envConfig.writeConcern ? { writeConcern: envConfig.writeConcern } : {}),
+  ...(envConfig.retryWrites !== undefined ? { retryWrites: envConfig.retryWrites } : {}),
+  ...(envConfig.retryReads !== undefined ? { retryReads: envConfig.retryReads } : {}),
+  // directConnection is only set for a loopback, non-SRV URI
+
+  // Wire compression (allowlist: auto | none | zstd | snappy | zstd,snappy)
   // compressors: ["zstd", "snappy"],  // only if optional peer packages are installed
 };
 ```
 
-| Setting                | Default     | Env Var                   | Purpose                                                                                                                                          |
-| ---------------------- | ----------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `maxPoolSize`          | HW-adaptive | `DB_POOL_SIZE`            | Scales with detected CPU budget. Override via env for fixed sizing.                                                                              |
-| `minPoolSize`          | HW-adaptive | `MONGO_MIN_POOL_SIZE`     | Pre-spawned sockets scaled down on weak hosts.                                                                                                   |
-| `maxIdleTimeMS`        | **0**       | `MONGODB_IDLE_TIMEOUT_MS` | **0 = driver-managed (no forced disconnect)**. Set to positive ms (e.g. `300000`) when behind a load balancer that silently closes idle sockets. |
-| `heartbeatFrequencyMS` | 10 000      | `MONGODB_HEARTBEAT_MS`    | How often the driver pings the server. Lower values detect failovers faster at the cost of extra traffic.                                        |
-| `socketTimeoutMS`      | 45 000      | —                         | Prevents zombie connections on hanging queries.                                                                                                  |
-| `MONGO_COMPRESSORS`    | `auto`      | `MONGO_COMPRESSORS`       | `zstd,snappy` for WAN deployments; `none`/`off`/`false` for LAN/loopback (saves CPU on small payloads).                                          |
+| Setting                    | Default     | Env Var                                        | Purpose                                                                                                                                                                                             |
+| -------------------------- | ----------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxPoolSize`              | HW-adaptive | `DB_POOL_SIZE`                                 | Scales with detected CPU budget. Override via env for fixed sizing.                                                                                                                                 |
+| `minPoolSize`              | HW-adaptive | `MONGO_MIN_POOL_SIZE`                          | Pre-spawned sockets scaled down on weak hosts.                                                                                                                                                      |
+| `maxIdleTimeMS`            | **0**       | `MONGODB_IDLE_TIMEOUT_MS`                      | **0 = driver-managed (no forced disconnect)**. Must be a non-negative integer; invalid values warn and fall back to 0.                                                                              |
+| `heartbeatFrequencyMS`     | 10 000      | `MONGODB_HEARTBEAT_MS`                         | Integer >= 500ms; invalid values warn and fall back to 10 000. Lower values detect failovers faster at the cost of extra traffic.                                                                   |
+| `socketTimeoutMS`          | 45 000      | —                                              | Prevents zombie connections on hanging queries.                                                                                                                                                     |
+| `MONGO_COMPRESSORS`        | `auto`      | `MONGO_COMPRESSORS`                            | Strict allowlist: `auto`, `none`, `zstd`, `snappy`, `zstd,snappy`. Unknown values warn and fall back to `auto`; `auto` disables compression on loopback, explicit values are honored on every host. |
+| `family`                   | driver      | `MONGODB_FAMILY`                               | `4` or `6`; unset lets the driver choose. Never hardcoded.                                                                                                                                          |
+| `readConcern`              | driver      | `MONGODB_READ_CONCERN`                         | `local`/`majority`/`snapshot`/`linearizable`/`available`; invalid values are ignored with a warning.                                                                                                |
+| `writeConcern`             | driver      | `MONGODB_WRITE_CONCERN`                        | Connection-level write concern (e.g. `1`, `majority`); normalized to `{ w, j, wtimeout }`. Per-query hints still override.                                                                          |
+| `retryWrites`/`retryReads` | driver      | `MONGODB_RETRY_WRITES` / `MONGODB_RETRY_READS` | Strict boolean (`true/false` or `1/0`); invalid values are ignored with a warning.                                                                                                                  |
+| `allowDiskUse`             | `true`      | `MONGODB_ALLOW_DISK_USE`                       | Aggregation + stream spill setting (`true/false`, `1/0`, `on/off`); default `true` for MongoDB 9 memory-cap safety.                                                                                 |
 
 > [!NOTE]
 > Pool size is hardware-adaptive by default. On a 1-core VPS the default `dbPoolSize` may be as low as 5;
@@ -1159,7 +1180,7 @@ const content = await db
 
 ### .lean() Queries
 
-All MongoDB queries use `.lean()` for optimal performance.
+Mongoose read paths use `.lean()` where Mongoose is used (list/findOne/lookup chains), while native fast paths bypass Mongoose hydration entirely via raw `collection.find`/`findOne` with projections. Internal authentication pipeline lookups and aggregation results are plain objects from the driver — they are not hydrated Mongoose documents.
 
 #### What is .lean()?
 
@@ -1183,7 +1204,7 @@ const user = await User.findOne({ email: "user@example.com" }).lean();
 
 Hot writes (`update` / `updateMany` / `upsert`) use atomic `{ $set }` with `lean: true`, `runValidators: false`, `cloneUpdate: false` and `strict: false` — Valibot already ran in core. `createdAt` is stripped from `$set` (insert / `$setOnInsert` still sets it).
 
-All CRUD methods in `crud-methods.ts` use `.lean()`:
+Mongoose-backed CRUD read paths in `crud-methods.ts` use `.lean()` (or the raw driver fast path):
 
 ```
 // File: src/databases/mongodb/crud-methods.ts
@@ -1191,7 +1212,7 @@ All CRUD methods in `crud-methods.ts` use `.lean()`:
 async findOne(query: FilterQuery<T>): Promise<T | null> {
   const result = await this.model
     .findOne(query)
-    .lean()  // ✅ Always lean
+    .lean()  // ✅ lean on the Mongoose path
     .exec();
   return processDates(result) as T;
 }
@@ -1199,7 +1220,7 @@ async findOne(query: FilterQuery<T>): Promise<T | null> {
 async find(query: FilterQuery<T>): Promise<T[]> {
   const results = await this.model
     .find(query)
-    .lean()  // ✅ Always lean
+    .lean()  // ✅ lean on the Mongoose path
     .exec();
   return results.map(r => processDates(r) as T);
 }
@@ -1547,14 +1568,14 @@ console.log("Cached:", result.meta?.cached);
 The MongoDB implementation provides:
 
 - ✅ **Dual-Layer Caching** (Redis + MongoDB, 85-95% hit rate, 56x-160x faster)
-- ✅ **29 System Indexes** (4 TTL + 25 compound for auth/content/media)
+- ✅ **29 System Indexes** (provisioned at connect via `Model.createIndexes()`: TTL + compound + unique + text)
 - ✅ **Dynamic Collection Indexing** (9+ indexes per collection, auto-applied)
 - ✅ **Field Selection Optimization** (50-80% payload reduction for list views)
 - ✅ **Enterprise Connection Pool** (50 max, 10 min, compression)
 - ✅ **Cursor Pagination** (O(1) time, 99.9% faster for deep pages)
 - ✅ **Streaming API** (O(1) memory, 97% memory savings)
 - ✅ **Query Hints** (Force indexes, set timeouts)
-- ✅ **.lean() Queries** (40% memory reduction, 40% faster)
+- ✅ **.lean() / raw driver read paths** (40% memory reduction on Mongoose paths, 40% faster)
 - ✅ **Cache Integration** (Redis primary, MongoDB fallback)
 - ✅ **Performance Monitoring** (QueryMeta tracking)
 
@@ -1570,8 +1591,8 @@ The MongoDB implementation provides:
 
 ### Security Hardening
 
-1. **NoSQL Injection Protection**: `sanitizeMongoQuery()` in `src/utils/security/mongo-sanitize.ts` recursively blocks dangerous MongoDB operators (`$where`, `$function`, `$expr`, `$accumulator`) at the `mapQuery` level — every query, including fast-path ID lookups, is sanitized before reaching the database.
-2. **ReDoS Prevention**: `$regex` patterns validated to maximum 500 characters, preventing catastrophic backtracking attacks.
+1. **NoSQL Injection Protection**: `sanitizeMongoQuery()` in `src/utils/security/mongo-sanitize.ts` recursively blocks dangerous MongoDB operators (`$where`, `$function`, `$expr`, `$accumulator`) across the `mapQuery` fast path (sanitized clone), `MongoQueryBuilder`, native driver paths and aggregation pipelines (`sanitizeAggregationPipeline` blocks `$where`/`$function`/`$accumulator`, allows `$expr`). `MongoQueryBuilder.buildQuery()` merges repeated field conditions under `$and` and function `where()` predicates throw instead of silently doing nothing.
+2. **ReDoS Prevention**: `$regex` patterns are length-capped at 500 characters and scanned for nested quantifiers / quantified alternations (`REGEX_UNSAFE`); trusted internal escaped patterns from `$contains`/`$ieq`/`$like` pass the guard.
 
 3. **Soft-Delete Filter Enforcement**: `safeQuery()` now always applies the `isDeleted: { $ne: true }` filter unless explicitly opted out — closing a gap where callers could bypass soft-deletion by setting `isDeleted` in their query.
 4. **Website Token Parity**: `website-token-methods.ts` declares `tenantId` and `isDeleted` on the Mongoose schema (`strict: true`), routes all CRUD through `safeQuery` (no `bypassSafeQuery`), and aligns with the SQL `ISystemAdapter.websiteTokens` contract. See [Credential Storage](./database-methods.mdx#-credential-storage-website-tokens--api-keys).
@@ -1593,7 +1614,7 @@ For detailed implementation information, see:
 - [Cache System Architecture](/docs/reference/architecture/cache-system.mdx)
 - [Performance Architecture](/docs/reference/database/performance-architecture.mdx)
 - ✅ **Query Hints** (Force indexes, set timeouts)
-- ✅ **.lean() Queries** (40% memory reduction, 40% faster)
+- ✅ **.lean() / raw driver read paths** (40% memory reduction on Mongoose paths, 40% faster)
 - ✅ **Cache Integration** (92% hit rate)
 - ✅ **Performance Monitoring** (QueryMeta tracking)
 

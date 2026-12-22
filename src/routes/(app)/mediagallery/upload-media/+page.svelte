@@ -94,7 +94,11 @@ this page is the staged queue for larger batches. Both read the same
 			<Tabs bind:value={tabSet}>
 				<Tabs.List {...{ 'data-testid': 'upload-media-tabs' }}>
 					<Tabs.Trigger value="0" class="flex-1" data-testid="upload-tab-local">
-						<iconify-icon icon="mdi:database" width="18" height="18" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:database"
+							width="18"
+							height="18"
+							aria-hidden="true"
 						></iconify-icon>
 						{uploadMedia_local_upload()}
 					</Tabs.Trigger>

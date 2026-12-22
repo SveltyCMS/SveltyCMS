@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   rememberTurboSessionSurface: vi.fn(),
   invalidateRoleBitsetsGlobally: vi.fn(),
   authHasGetAllRoles: true,
+  adapterHasGetAllRoles: true,
   authHasGetUserCount: true,
 }));
 
@@ -51,7 +52,9 @@ vi.mock("@src/databases/db", () => ({
   },
   dbAdapter: {
     auth: {
-      getAllRoles: mocks.adapterGetAllRoles,
+      get getAllRoles() {
+        return mocks.adapterHasGetAllRoles ? mocks.adapterGetAllRoles : undefined;
+      },
     },
   },
 }));
@@ -201,6 +204,7 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
     savedEnv = snapshotEnv();
     vi.clearAllMocks();
     mocks.authHasGetAllRoles = true;
+    mocks.adapterHasGetAllRoles = true;
     mocks.authHasGetUserCount = true;
     mocks.authGetUserCount.mockResolvedValue(2);
     mocks.authGetAllRoles.mockResolvedValue(ROLES_FIXTURE);
@@ -395,6 +399,17 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
           location: "/",
         });
       }
+    });
+
+    it("allows unauthenticated access to public routes like /login", async () => {
+      const { handleAuthorization } = await loadAuthzModule({ testMode: false });
+      const ev = createAuthzEvent("/login");
+      const resolve = vi.fn().mockResolvedValue(new Response("login"));
+
+      const res = await handleAuthorization({ event: ev, resolve });
+
+      expect(res.status).toBe(200);
+      expect(ev.locals.isAdmin).toBe(false);
     });
 
     it("redirects unauthenticated / to /login when site-starter is disabled, but allows when enabled or isFirstUser", async () => {
@@ -600,6 +615,30 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
       expect(mocks.invalidateRoleBitsetsGlobally).toHaveBeenCalledTimes(1);
     });
 
+    it("returns empty roles silently when auth and adapter lack getAllRoles (boot race)", async () => {
+      const { handleAuthorization } = await loadAuthzModule({ testMode: false });
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+      const { logger } = await import("@utils/logger");
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+      try {
+        mocks.authHasGetAllRoles = false;
+        mocks.adapterHasGetAllRoles = false;
+        const ev = createAuthzEvent("/api/system/probe", {
+          user: { _id: "u-boot", role: "editor" },
+          tenantId: "t-boot",
+        });
+
+        const res = await handleAuthorization({ event: ev, resolve });
+
+        expect(res.status).toBe(200);
+        expect(ev.locals.roles).toEqual([]);
+        expect(errorSpy).not.toHaveBeenCalledWith(expect.stringContaining("Roles fetch failed"));
+      } finally {
+        errorSpy.mockRestore();
+        mocks.adapterHasGetAllRoles = true;
+      }
+    });
+
     it("redirects unauthenticated page requests to /login, returns 401 for APIs, and converts page AppErrors via kit error()", async () => {
       const { handleAuthorization } = await loadAuthzModule({ testMode: false });
       const resolve = vi.fn();
@@ -715,19 +754,31 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
         expect.objectContaining({ status: 302, location: "/user?tab=security&stepup=required" }),
       );
 
-      // Normal path or session with interactive "mfa" in AMR succeeds
+      // Non-interactive AMR on a normal path is also rejected (enrollment alone
+      // and trusted_device are not proof of a performed second factor).
       expect(() =>
         checkMfaRequirement(enrolledUser, mfaRole, "/api/collections/posts", true, [
           "pwd",
           "trusted_device",
         ]),
-      ).not.toThrow();
+      ).toThrowError(expect.objectContaining({ status: 403, code: "MFA_REQUIRED" }));
+      expect(() =>
+        checkMfaRequirement(enrolledUser, mfaRole, "/api/collections/posts", true, ["pwd"]),
+      ).toThrowError(expect.objectContaining({ status: 403, code: "MFA_REQUIRED" }));
+      expect(() =>
+        checkMfaRequirement(enrolledUser, mfaRole, "/dashboard", false, ["pwd", "trusted_device"]),
+      ).toThrowError(
+        expect.objectContaining({ status: 302, location: "/user?tab=security&mfa=required" }),
+      );
       expect(() =>
         checkMfaRequirement(enrolledUser, mfaRole, "/api/system/settings", true, [
           "pwd",
           "trusted_device",
           "mfa",
         ]),
+      ).not.toThrow();
+      expect(() =>
+        checkMfaRequirement(enrolledUser, mfaRole, "/api/collections/posts", true, ["webauthn"]),
       ).not.toThrow();
     });
   });
@@ -751,6 +802,162 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
       });
       await handleAuthorization({ event: testingEv, resolve });
       expect(mocks.authGetAllRoles).not.toHaveBeenCalled();
+
+      // Unauthenticated API access is admitted in test mode without an admin claim.
+      const anonEv = createAuthzEvent("/api/admin", { tenantId: "t-testmode-anon" });
+      const anonRes = await handleAuthorization({ event: anonEv, resolve });
+      expect(anonRes.status).toBe(200);
+      expect(anonEv.locals.isAdmin).toBe(false);
+    });
+  });
+
+  describe("Role-mandated MFA — turbo, remote transport, and admin fast paths", () => {
+    it("blocks a role-mandated __turboAuth session without interactive AMR", async () => {
+      const { handleAuthorization } = await loadAuthzModule({ testMode: false });
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+      const makeUser = () => ({
+        _id: "u-turbo-mfa",
+        email: "sec@test.com",
+        role: "role_sec_admin",
+        is2FAEnabled: true,
+      });
+
+      // API path: password-only AMR is not interactive MFA → 403 MFA_REQUIRED
+      const apiEv = createAuthzEvent("/api/collections/posts", {
+        user: makeUser(),
+        tenantId: "t-turbo-mfa-api",
+        localsExtra: { __turboAuth: true, roles: ROLES_FIXTURE, sessionAmr: ["pwd"] },
+      });
+      const apiRes = await handleAuthorization({ event: apiEv, resolve });
+      expect(apiRes.status).toBe(403);
+      expect(await apiRes.json()).toMatchObject({ success: false, code: "MFA_REQUIRED" });
+      expect(resolve).not.toHaveBeenCalled();
+
+      // trusted_device alone is not an interactive factor on normal paths
+      const trustedEv = createAuthzEvent("/api/collections/posts", {
+        user: makeUser(),
+        tenantId: "t-turbo-mfa-trusted",
+        localsExtra: {
+          __turboAuth: true,
+          roles: ROLES_FIXTURE,
+          sessionAmr: ["pwd", "trusted_device"],
+        },
+      });
+      const trustedRes = await handleAuthorization({ event: trustedEv, resolve });
+      expect(trustedRes.status).toBe(403);
+      expect(await trustedRes.json()).toMatchObject({ code: "MFA_REQUIRED" });
+      expect(resolve).not.toHaveBeenCalled();
+
+      // High-privilege paths return the step-up code for trusted_device
+      const stepUpEv = createAuthzEvent("/api/system/settings", {
+        user: makeUser(),
+        tenantId: "t-turbo-mfa-stepup",
+        localsExtra: {
+          __turboAuth: true,
+          roles: ROLES_FIXTURE,
+          sessionAmr: ["pwd", "trusted_device"],
+        },
+      });
+      const stepUpRes = await handleAuthorization({ event: stepUpEv, resolve });
+      expect(stepUpRes.status).toBe(403);
+      expect(await stepUpRes.json()).toMatchObject({ code: "STEP_UP_MFA_REQUIRED" });
+      expect(resolve).not.toHaveBeenCalled();
+
+      // Page path redirects to the MFA setup screen
+      const pageEv = createAuthzEvent("/dashboard", {
+        user: makeUser(),
+        tenantId: "t-turbo-mfa-page",
+        localsExtra: { __turboAuth: true, roles: ROLES_FIXTURE, sessionAmr: ["pwd"] },
+      });
+      await expect(handleAuthorization({ event: pageEv, resolve })).rejects.toMatchObject({
+        status: 302,
+        location: "/user?tab=security&mfa=required",
+      });
+      expect(resolve).not.toHaveBeenCalled();
+
+      // Interactive MFA proof resolves the turbo request
+      const okEv = createAuthzEvent("/api/collections/posts", {
+        user: makeUser(),
+        tenantId: "t-turbo-mfa-ok",
+        localsExtra: {
+          __turboAuth: true,
+          roles: ROLES_FIXTURE,
+          sessionAmr: ["pwd", "mfa"],
+        },
+      });
+      const okRes = await handleAuthorization({ event: okEv, resolve });
+      expect(okRes.status).toBe(200);
+      expect(resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it("gates public remote-function transports by role MFA but exempts auth bootstrap", async () => {
+      const { handleAuthorization } = await loadAuthzModule({ testMode: false });
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+      const flags = {
+        isStatic: false,
+        isApi: false,
+        isBootstrap: false,
+        isPublic: true,
+        isTestMode: false,
+      };
+      const makeUser = () => ({
+        _id: "u-remote-mfa",
+        email: "mfa-editor@test.com",
+        role: "role_mfa_editor",
+        is2FAEnabled: true,
+      });
+
+      const blockedEv = createAuthzEvent("/_app/remote/cty84p/repairContentCache", {
+        user: makeUser(),
+        tenantId: "t-remote-mfa-blocked",
+        localsExtra: { __flags: flags, sessionAmr: ["pwd"] },
+      });
+      const blockedRes = await handleAuthorization({ event: blockedEv, resolve });
+      expect(blockedRes.status).toBe(403);
+      expect(await blockedRes.json()).toMatchObject({ success: false, code: "MFA_REQUIRED" });
+      expect(resolve).not.toHaveBeenCalled();
+
+      const allowedEv = createAuthzEvent("/_app/remote/cty84p/repairContentCache", {
+        user: makeUser(),
+        tenantId: "t-remote-mfa-allowed",
+        localsExtra: { __flags: flags, sessionAmr: ["pwd", "mfa"] },
+      });
+      const allowedRes = await handleAuthorization({ event: allowedEv, resolve });
+      expect(allowedRes.status).toBe(200);
+      expect(resolve).toHaveBeenCalledTimes(1);
+
+      resolve.mockClear();
+      const bootstrapEv = createAuthzEvent("/_app/remote/cty84p/verify2FA", {
+        user: makeUser(),
+        tenantId: "t-remote-mfa-bootstrap",
+        localsExtra: { __flags: flags, sessionAmr: ["pwd"] },
+      });
+      const bootstrapRes = await handleAuthorization({ event: bootstrapEv, resolve });
+      expect(bootstrapRes.status).toBe(200);
+      expect(resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it("hydrates the role catalog on the admin API fast path to enforce role-mandated MFA", async () => {
+      const { handleAuthorization } = await loadAuthzModule({ testMode: false });
+      const resolve = vi.fn().mockResolvedValue(new Response("ok"));
+      const ev = createAuthzEvent("/api/collections/posts", {
+        user: {
+          _id: "admin-mfa-1",
+          email: "admin-mfa@test.com",
+          role: "role_sec_admin",
+          isAdmin: true,
+          is2FAEnabled: true,
+        },
+        tenantId: "t-admin-api-mfa-catalog",
+        localsExtra: { sessionAmr: ["pwd"] },
+      });
+
+      const res = await handleAuthorization({ event: ev, resolve });
+
+      expect(mocks.authGetAllRoles).toHaveBeenCalled();
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ success: false, code: "MFA_REQUIRED" });
+      expect(resolve).not.toHaveBeenCalled();
     });
   });
 });

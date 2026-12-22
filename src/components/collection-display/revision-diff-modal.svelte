@@ -75,7 +75,9 @@
 	>
 		<div>
 			<h2 id="diff-modal-title" class="text-xl font-bold flex items-center gap-2">
-				<iconify-icon icon="mdi:compare" class="text-tertiary-500 dark:text-primary-500"
+				<iconify-icon
+					icon="mdi:compare"
+					class="text-tertiary-500 dark:text-primary-500"
 				></iconify-icon>
 				Smart Diff Analysis
 			</h2>
@@ -118,7 +120,10 @@
 	<div class="flex-1 overflow-y-auto p-6 space-y-4">
 		{#if filteredDiffs.length === 0}
 			<div class="h-full flex flex-col items-center justify-center opacity-40 italic">
-				<iconify-icon icon="mdi:check-circle-outline" width="48" class="mb-2 text-success-500"
+				<iconify-icon
+					icon="mdi:check-circle-outline"
+					width="48"
+					class="mb-2 text-success-500"
 				></iconify-icon>
 				<p>No differences detected between these versions.</p>
 			</div>
@@ -143,13 +148,15 @@
 							</div>
 							<Badge
 								size="sm"
-								variant={diff.type === 'added'
-									? 'success'
-									: diff.type === 'removed'
-										? 'error'
-										: diff.type === 'modified'
-											? 'warning'
-											: 'surface'}
+								variant={
+									diff.type === 'added'
+										? 'success'
+										: diff.type === 'removed'
+											? 'error'
+											: diff.type === 'modified'
+												? 'warning'
+												: 'surface'
+								}
 								preset={diff.type === 'unchanged' ? 'tonal' : undefined}
 								color={diff.type === 'unchanged' ? 'surface' : undefined}
 								class="uppercase font-bold"
@@ -169,7 +176,8 @@
 									class="text-xs font-mono whitespace-pre-wrap break-all
                                     {diff.type === 'removed' || diff.type === 'modified'
 										? 'text-error-600 dark:text-error-500'
-										: 'opacity-40'}">
+										: 'opacity-40'}"
+								>
                                     {formatValue(diff.oldValue)}
                                 </pre>
 							</div>
@@ -180,7 +188,8 @@
 									class="text-xs font-mono whitespace-pre-wrap break-all
                                     {diff.type === 'added' || diff.type === 'modified'
 										? 'text-success-600 dark:text-success-400'
-										: 'opacity-40'}">
+										: 'opacity-40'}"
+								>
                                     {formatValue(diff.newValue)}
                                 </pre>
 							</div>

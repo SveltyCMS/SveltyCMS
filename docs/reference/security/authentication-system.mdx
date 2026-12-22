@@ -6,7 +6,7 @@ order: 6
 icon: "mdi:shield-lock"
 author: "SveltyCMS Team"
 created: "2025-10-05"
-updated: "2026-12-05"
+updated: "2026-12-22"
 tags:
   - "security"
   - "auth"
@@ -311,15 +311,17 @@ API keys use the same hash-keyed credential cache as website tokens (see [Cache 
 
 ## 9. Magic Links (Passwordless Auth)
 
-Magic Links allow users to authenticate without a password — an email is sent with a single-use, time-limited URL that creates a session on click.
+Magic Links allow users to authenticate without a password — an email is sent with a single-use, time-limited URL that creates a session on click after any required second factor.
 
 ### Flow
 
 1. User enters email on the login form (Magic Link tab)
 2. `auth.remote.ts` → `requestMagicLink(email)` → `sendMagicLinkForEmail()` in `src/databases/auth/magic-link.ts`
 3. A `type: "magic_link"` token is created with a short TTL and emailed to the user
-4. User clicks the link → `verifyMagicLink(token)` consumes the token and creates a session
-5. User is redirected to the dashboard, authenticated
+4. User clicks the link → `verifyMagicLink(token)` consumes the token and resolves the login MFA policy (enrollment **or** role `mfaRequired`)
+   - When a second factor is required, no session or cookie is created: it returns `{ success: false, requires2FA: true, userId, pending2faToken }` (signed, short-lived pending-2FA token) and the existing login 2FA panel calls `verify2FA` to mint the session with `amr: ["pwd", "mfa"]`
+   - Otherwise it creates a session with explicit non-MFA AMR `["otp"]` (never `mfa`)
+5. User is redirected to the dashboard, or completes the TOTP challenge first
 
 ### Security Properties
 
@@ -330,7 +332,8 @@ Magic Links allow users to authenticate without a password — an email is sent 
 
 ### Security Considerations {#security-considerations-2}
 
-- **Email Channel Security**: Magic links are only as secure as the user's email account. If the email is compromised, the link can be intercepted. Consider enforcing 2FA for admin accounts even with magic link auth.
+- **Email Channel Security**: Magic links are only as secure as the user's email account. If the email is compromised, the link can be intercepted. Enrolled users and users assigned a role with `mfaRequired: true` are therefore challenged for an interactive second factor after the link is consumed; no session or cookie is issued until `verify2FA` succeeds. Magic-link sessions that do not require a second factor carry explicit non-MFA AMR `["otp"]` (never `mfa`), so they cannot satisfy role-mandated MFA.
+- **Sibling login flows**: Passkey sessions record explicit `amr: ["webauthn"]` plus `mfaVerifiedAt` (satisfying role MFA); OIDC/SAML/OAuth/token-login record truthful non-MFA AMR (`oidc`/`saml`/`oauth`/`otp`) and fail closed (`403 MFA_REQUIRED`) for role-mandated MFA users who cannot satisfy the local second factor; API/SDK password login enforces role-mandated MFA alongside enrollment. `Auth.createSession` defaults to `["pwd"]` and never infers `mfa` from `is2FAEnabled`.
 - **Token Expiry**: Tokens expire after 15 minutes — short enough to limit window of opportunity, long enough for email delivery latency.
 - **Account Lockout**: The system checks lockout state before sending a magic link. Locked accounts cannot bypass controls via magic links.
 - **No Account Enumeration**: The API returns a uniform response regardless of whether the email exists, preventing user enumeration attacks.
@@ -411,7 +414,7 @@ interface Authenticator {
 - ✅ Challenge/response ceremony (login + registration via remote functions)
 - ✅ CBOR parsing + COSE → JWK attestation verification
 - ✅ Passkey button on sign-in form
-- ✅ Unit tests: `webauthn-cbor` (7 pass), `webauthn-attestation` (4 pass)
+- ✅ Unit tests: `tests/unit/auth/webauthn/webauthn-full-coverage.test.ts` (CBOR, attestation/signature, ceremonies)
 - 🏗️ Settings-page UI for managing registered passkeys (pending)
 - ✅ The `authenticators` column is reconciled by the boot schema pass on SQL deployments (missing spec columns are added once — see [Upgrading](../../guides/configuration/upgrading.mdx))
 

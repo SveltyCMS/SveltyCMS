@@ -6,7 +6,7 @@ order: 4
 icon: "mdi:shield-check"
 author: "SveltyCMS Team"
 created: "2026-05-24"
-updated: "2026-11-01"
+updated: "2026-12-22"
 tags:
   - "security"
   - "authentication"
@@ -174,7 +174,7 @@ Lifecycle semantics:
 The SveltyCMS auth surface has been expanded with 4 additional authentication methods. See the [Authentication System Architecture](./authentication-system.mdx) for full details and security considerations:
 
 - **API Keys** (`sck_*`): Machine-to-machine bearer tokens with SHA-256 hashed storage, scoped permissions, admin REST API, and instant cache invalidation on revoke.
-- **Magic Links**: Passwordless email login via single-use tokens with 15-min TTL, TOCTOU-safe consumption, and anti-enumeration responses.
+- **Magic Links**: Passwordless email login via single-use tokens with 15-min TTL, TOCTOU-safe consumption, and anti-enumeration responses. After the token is consumed, `verifyMagicLink` resolves enrollment or role-mandated MFA (`mfaRequired`); a required second factor returns a signed short-lived pending-2FA challenge (`requires2FA: true`, `pending2faToken`) with no session or cookie until `verify2FA` mints one with `amr: ["pwd", "mfa"]`. Non-MFA magic-link sessions carry explicit `amr: ["otp"]`, never `mfa`.
 - **Guest Auth**: Ephemeral `ANONYMOUS_USER` on public routes with read-only `guest` role — stateless, no session created.
 - **WebAuthn/Passkeys** (~75%): Biometric login via platform authenticators — challenge/response ceremony complete, COSE→JWK attestation, CBOR parsing. Settings-page UI pending.
 - **Enterprise SSO (SAML 2.0 & OIDC)**: Enterprise federation supporting Okta, Microsoft Entra ID (Azure AD), Google Workspace, Auth0, and Keycloak:
@@ -184,6 +184,8 @@ The SveltyCMS auth surface has been expanded with 4 additional authentication me
   - **JIT Provisioning & Role Mapping**: Dynamic group/claim mapping rules auto-provision users into local RBAC roles on initial login.
   - **RP-Initiated Logout**: OIDC RP-Initiated logout (`/api/auth/oidc-logout`) with strict redirect URI allowlists.
   - **Zero-Latency Decoupling**: Post-login requests authenticate via the standard `__Host-` session cookie and in-register 64-bit bitmask (<0.5 ns), ensuring zero IdP network overhead during content CRUD.
+
+**Truthful AMR & role-MFA gate (2026-12-22):** `Auth.createSession` defaults to `amr: ["pwd"]` and no longer infers `mfa` from `is2FAEnabled`; explicit AMR and `mfaVerifiedAt` are persisted on all four engines and reloaded on session revalidation, and rotation preserves them. Role-mandated MFA requires an interactive AMR (`mfa` or `webauthn`) on pages, API, turbo and remote paths — `pwd`, `trusted_device` and `otp` alone are refused (`403 MFA_REQUIRED`). Passkey sessions record `["webauthn"]`; OIDC/SAML/OAuth/token-login record truthful non-MFA AMR (`oidc`/`saml`/`oauth`/`otp`) and fail closed for role-mandated users who cannot satisfy the local second factor.
 
 ---
 

@@ -5,7 +5,9 @@
  * Tests:
  * - Simple token replacement
  * - Context handling
- * - Modifier application
+ * - Modifier application (including conditional logic)
+ * - Restricted user field blocking
+ * - Token escaping
  * - Recursive processing
  * - Error handling
  */
@@ -13,6 +15,7 @@
 import { replaceTokens, TokenRegistry } from "@src/services/token/engine";
 import { processTokensInResponse } from "@src/services/token/helper";
 import { modifierRegistry } from "@src/services/token/modifiers";
+import type { TokenContext } from "@src/services/token/types";
 
 describe("Token System", () => {
   beforeEach(() => {
@@ -86,5 +89,29 @@ describe("Token System", () => {
   it("should handle unknown tokens gracefully", async () => {
     const result = await replaceTokens("Unknown: {{test.unknown}}", {} as any);
     expect(result).toBe("Unknown: {{test.unknown}}");
+  });
+
+  it("supports conditional logic modifiers", async () => {
+    const context: TokenContext = { entry: { title: "Hello", price: 50 } };
+    expect(await replaceTokens('{{entry.price | gt(10) | if("Big", "Small")}}', context)).toBe(
+      "Big",
+    );
+  });
+
+  it("blocks restricted user fields", async () => {
+    const context: TokenContext = {
+      user: {
+        _id: "1",
+        email: "test@test.com",
+        password: "123",
+        role: "admin",
+        permissions: [],
+      } as unknown as TokenContext["user"],
+    };
+    expect(await replaceTokens("{{user.password}}", context)).toBe("");
+  });
+
+  it("supports escaping", async () => {
+    expect(await replaceTokens("Use \\{{token}}", {})).toBe("Use {{token}}");
   });
 });

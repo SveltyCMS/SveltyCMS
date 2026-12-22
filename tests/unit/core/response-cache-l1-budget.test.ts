@@ -94,6 +94,61 @@ describe("ResponseCache L1 byte budget", () => {
     expect(stats.pointBytes).toBe(stats.recountPointBytes);
   });
 
+  it("drops oversized entries without leaving orphan index references", () => {
+    // Tiny budgets (~1 KB) so every 16 KB body is inserted then evicted by
+    // `enforceL1Capacity` (the entry alone exceeds the tier ceiling).
+    process.env.SVELTY_L1_MAX_MB = "0.001";
+    process.env.SVELTY_L1_POINT_MAX_MB = "0.001";
+    responseCache.trimLocal();
+
+    const internals = responseCache as unknown as {
+      l1Meta: Map<string, unknown>;
+      listIndex: Map<string, Set<string>>;
+      graphqlIndex: Map<string, Set<string>>;
+      entryIndex: Map<string, Set<string>>;
+      collectionEntriesIndex: Map<string, Set<string>>;
+    };
+
+    // List + GraphQL paths through `set()`.
+    responseCache.set(LIST_KEY, entry("o"), 300_000, "global");
+    responseCache.set("/api/graphql?query=oversized", entry("g"), 300_000, "global");
+
+    // Point path: admission is two-touch, so the key must be seen twice.
+    const oversizedPoint = pointKey("oversized-doc");
+    const pointMeta = { collection: "posts", entryId: "oversized-doc" };
+    responseCache.setPoint(oversizedPoint, entry("p"), 300_000, "global", pointMeta);
+    responseCache.setPoint(oversizedPoint, entry("p"), 300_000, "global", pointMeta);
+
+    const stats = responseCache.getL1ByteStats();
+    expect(stats.listEntries).toBe(0);
+    expect(stats.pointEntries).toBe(0);
+    expect(stats.listBytes).toBe(0);
+    expect(stats.pointBytes).toBe(0);
+    expect(internals.l1Meta.size).toBe(0);
+    expect(internals.listIndex.size).toBe(0);
+    expect(internals.graphqlIndex.size).toBe(0);
+    expect(internals.entryIndex.size).toBe(0);
+    expect(internals.collectionEntriesIndex.size).toBe(0);
+  });
+
+  it("does not index an L2-refilled entry that is immediately evicted by the budget", () => {
+    process.env.SVELTY_L1_MAX_MB = "0.001";
+    responseCache.trimLocal();
+    const refilled = entry("r");
+    mockCache.getSync.mockReturnValue(refilled);
+
+    const hit = responseCache.get(`${LIST_KEY}?limit=77`, "global");
+    expect(hit?.body).toBe(refilled.body);
+
+    const internals = responseCache as unknown as {
+      l1Meta: Map<string, unknown>;
+      listIndex: Map<string, Set<string>>;
+    };
+    expect(responseCache.getL1ByteStats().listEntries).toBe(0);
+    expect(internals.l1Meta.size).toBe(0);
+    expect(internals.listIndex.size).toBe(0);
+  });
+
   it("charges the L2-refill path (the drift that disabled the budget)", () => {
     const refilled = entry("c");
     mockCache.getSync.mockReturnValue(refilled);

@@ -8,7 +8,7 @@
  * - Once another mutation is in flight, later updates are coalesced.
  * - Inserts/deletes keep their pre-existing scheduling: direct when only the
  *   UPDATE flag is set, coalesced under `SVELTY_WRITE_COALESCING=1`.
- * - With the flag off, scheduling is unchanged.
+ * - With the UPDATE flag off, scheduling is unchanged.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -40,36 +40,27 @@ describe("NetworkDbQueueGate — adaptive UPDATE coalescing", () => {
     vi.restoreAllMocks();
   });
 
-  it("runs an idle update without the scheduler hop when SVELTY_WRITE_COALESCE_UPDATE=1", async () => {
+  it("runs an idle update immediately and coalesces once an update is in flight", async () => {
     process.env.SVELTY_WRITE_COALESCE_UPDATE = "1";
     const gate = await freshGate();
 
-    let ran = false;
-    const pending = gate.coalesceWrite(async () => {
-      ran = true;
-      return 42;
+    const order: number[] = [];
+    let firstStarted = false;
+    const first = gate.coalesceWrite(async () => {
+      firstStarted = true;
+      order.push(1);
+      return 1;
     }, "update");
 
     // `acquire` starts the operation synchronously; a coalesced submission would
     // still be waiting for setImmediate here.
-    expect(ran).toBe(true);
-    await expect(pending).resolves.toBe(42);
+    expect(firstStarted).toBe(true);
     expect(gate.getMetrics().adaptiveUpdates).toMatchObject({
       enabled: true,
       immediate: 1,
       coalesced: 0,
     });
-  });
 
-  it("coalesces a second same-tick update once the first is in flight", async () => {
-    process.env.SVELTY_WRITE_COALESCE_UPDATE = "1";
-    const gate = await freshGate();
-
-    const order: number[] = [];
-    const first = gate.coalesceWrite(async () => {
-      order.push(1);
-      return 1;
-    }, "update");
     const second = gate.coalesceWrite(async () => {
       order.push(2);
       return 2;
@@ -84,40 +75,44 @@ describe("NetworkDbQueueGate — adaptive UPDATE coalescing", () => {
     });
   });
 
-  it("leaves insert scheduling untouched when only the UPDATE flag is set", async () => {
-    process.env.SVELTY_WRITE_COALESCE_UPDATE = "1";
-    const gate = await freshGate();
+  it("routes inserts by env flag: direct under UPDATE-only, coalesced under SVELTY_WRITE_COALESCING=1", async () => {
+    const cases: Array<{
+      env: Record<string, string>;
+      runsImmediately: boolean;
+      adaptive?: Record<string, unknown>;
+    }> = [
+      {
+        env: { SVELTY_WRITE_COALESCE_UPDATE: "1" },
+        runsImmediately: true,
+        adaptive: { enabled: true, immediate: 0, coalesced: 0 },
+      },
+      {
+        env: { SVELTY_WRITE_COALESCING: "1" },
+        runsImmediately: false,
+      },
+    ];
 
-    let ran = false;
-    const pending = gate.coalesceWrite(async () => {
-      ran = true;
-      return "inserted";
-    }, "insert");
+    for (const testCase of cases) {
+      delete process.env.SVELTY_WRITE_COALESCING;
+      delete process.env.SVELTY_WRITE_COALESCE_UPDATE;
+      for (const [key, value] of Object.entries(testCase.env)) process.env[key] = value;
 
-    expect(ran).toBe(true);
-    await expect(pending).resolves.toBe("inserted");
-    expect(gate.getMetrics().adaptiveUpdates).toMatchObject({
-      enabled: true,
-      immediate: 0,
-      coalesced: 0,
-    });
+      const gate = await freshGate();
+      let ran = false;
+      const pending = gate.coalesceWrite(async () => {
+        ran = true;
+        return "inserted";
+      }, "insert");
+
+      expect(ran, JSON.stringify(testCase.env)).toBe(testCase.runsImmediately);
+      await expect(pending).resolves.toBe("inserted");
+      if (testCase.adaptive) {
+        expect(gate.getMetrics().adaptiveUpdates).toMatchObject(testCase.adaptive);
+      }
+    }
   });
 
-  it("coalesces inserts when SVELTY_WRITE_COALESCING=1", async () => {
-    process.env.SVELTY_WRITE_COALESCING = "1";
-    const gate = await freshGate();
-
-    let ran = false;
-    const pending = gate.coalesceWrite(async () => {
-      ran = true;
-      return "inserted";
-    }, "insert");
-
-    expect(ran).toBe(false);
-    await expect(pending).resolves.toBe("inserted");
-  });
-
-  it("keeps the deferred path when the flag is off", async () => {
+  it("keeps the deferred path and disables adaptive updates when only SVELTY_WRITE_COALESCING=1 is set", async () => {
     process.env.SVELTY_WRITE_COALESCING = "1";
     const gate = await freshGate();
 

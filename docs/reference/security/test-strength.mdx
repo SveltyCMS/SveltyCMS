@@ -6,7 +6,7 @@ order: 57
 icon: "mdi:test-tube"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-11-06"
+updated: "2026-12-22"
 tags:
   - "security"
   - "testing"
@@ -32,12 +32,14 @@ surface:
 
 > [!IMPORTANT]
 > **The floors are targets, not a published baseline.** They were chosen from the
-> threat model. The seam inventory is current as of 2026-11-06: **31 mutations**
-> (24 security + 7 write-path), up from 19. The new security seams pin permission
+> threat model. The seam inventory is current as of 2026-12-22: **62 mutations**
+> (55 security + 7 write-path), up from 19 at the first snapshot. The security seams pin permission
 > evaluation, TOTP replay rejection, API fail-closed routing, session-cookie
-> precedence, attribute-policy stripping, NoSQL operator/ReDoS guards, and the
-> sanitizer's zero-copy prototype-key gate. Run `--security-only` to measure them;
-> the nightly job records the score against these floors.
+> precedence, attribute-policy stripping, NoSQL operator/ReDoS guards, the
+> sanitizer's zero-copy prototype-key gate and the MFA policy predicates
+> (`hasInteractiveMfaAmr`, `requiresSecondFactorForLogin`,
+> `roleMfaRejectsSessionAmr`). Run `--security-only` to measure them; the nightly
+> job records the score against these floors.
 
 ## Why mutation score instead of coverage
 
@@ -91,10 +93,10 @@ Rules the checker applies:
 ## How to run it
 
 ```sh
-# 1. Mutate the write-path + security surface (31 seams today). Writes .mutation/report.json.
+# 1. Mutate the write-path + security surface (62 seams today). Writes .mutation/report.json.
 bun run test:mutation
 
-# Security-only subset (24 seams), for a focused re-run.
+# Security-only subset (55 seams), for a focused re-run.
 bun run test:mutation:security
 
 # Explicit seam selection (same dirty-target guard and exit codes).
@@ -126,26 +128,36 @@ The mutator keeps its original exit contract (`0` all killed, `1` survivor, `2` 
 error, `3` aborted). Its report is additive: `--no-report` restores the previous
 behaviour exactly, and `--report=<path>` selects another location. The default run
 writes both corpora to `.mutation/report.json`, so every configured floor area has
-data; `--security-only` writes just the 24 security seams. `--only=<id[,id]>`
+data; `--security-only` writes just the 55 security seams. `--only=<id[,id]>`
 runs an explicit subset without relaxing the per-target dirty check. Files outside
 a configured area are scored against the `default` floor.
 
-### Security seams (24, 2026-11-06)
+### Security seams (55, 2026-12-22)
 
-| Area                  | Seams | Guarantee the mutation removes                                               |
-| :-------------------- | ----: | :--------------------------------------------------------------------------- |
-| Revocation epochs     |     3 | Global, tenant, and user epochs reject sessions issued before revocation.    |
-| Permission evaluation |     2 | Catalog-only ids stay acceptable; the 64-bit mask decides the grant.         |
-| API routing           |     1 | An endpoint absent from the map/trie denies instead of failing open.         |
-| TOTP                  |     3 | Secret format, replay rejection, and fail-closed registry errors.            |
-| Dashboard access      |     1 | Either dashboard permission opens the page for seeded roles.                 |
-| Session cookies       |     1 | Secure connections read `__Host-` before the plain cookie.                   |
-| User-attribute policy |     2 | Non-admin patches are stripped; `permissions` stays an escalation field.     |
-| Redirects             |     2 | `//` and `/\` are both rejected as internal paths.                           |
-| Input sanitizer       |     3 | Script stripping, prototype keys in the rebuild pass and the zero-copy gate. |
-| MongoDB sanitizer     |     2 | `$where` is blocked and the `$regex` ReDoS length cap is enforced.           |
-| Egress guard          |     2 | Protocol-relative URLs and the `fd00::/8` ULA half are rejected.             |
-| Write pipeline        |     2 | `updatedBy` is schema-gated; system creates keep `createdBy: system`.        |
+| Area                  | Seams | Guarantee the mutation removes                                                                                    |
+| :-------------------- | ----: | :---------------------------------------------------------------------------------------------------------------- |
+| Revocation epochs     |     3 | Global, tenant, and user epochs reject sessions issued before revocation.                                         |
+| Permission evaluation |     2 | Catalog-only ids stay acceptable; the 64-bit mask decides the grant.                                              |
+| API routing           |     1 | An endpoint absent from the map/trie denies instead of failing open.                                              |
+| TOTP                  |     3 | Secret format, replay rejection, and fail-closed registry errors.                                                 |
+| Dashboard access      |     1 | Either dashboard permission opens the page for seeded roles.                                                      |
+| Session cookies       |     1 | Secure connections read `__Host-` before the plain cookie.                                                        |
+| User-attribute policy |     4 | Non-admin patches are stripped; `permissions` stays an escalation field; deep and server-owned keys stay guarded. |
+| Redirects             |     2 | `//` and `/\` are both rejected as internal paths.                                                                |
+| Input sanitizer       |     3 | Script stripping, prototype keys in the rebuild pass and the zero-copy gate.                                      |
+| MongoDB sanitizer     |     2 | `$where` is blocked and the `$regex` ReDoS length cap is enforced.                                                |
+| Egress guard          |     2 | Protocol-relative URLs and the `fd00::/8` ULA half are rejected.                                                  |
+| Write pipeline        |     2 | `updatedBy` is schema-gated; system creates keep `createdBy: system`.                                             |
+| Extension install     |     6 | Checksums, static scan, reserved paths, extension allowlist and SVG sanitization reject hostile bundles.          |
+| Marketplace           |     3 | Untrusted download origins and license/header leaks are refused; license failure stays closed.                    |
+| Plugin sandbox        |     4 | Protected collections, DB-proxy escape, write-prefix and filesystem traversal stay blocked.                       |
+| Preview tokens        |     2 | Preview tokens are bound to the host audience and require a valid signature.                                      |
+| Security headers      |     3 | Page X-Frame-Options, HSTS HTTPS guard and production GraphQL CSP stay strict.                                    |
+| Tenant guard          |     3 | Missing tenant context fails closed; payload mismatches reject; ambient tenant is injected.                       |
+| Content package       |     3 | Import publication gates and the actor requirement stay enforced.                                                 |
+| Files attachment MIME |     1 | Attachment serving refuses disallowed MIME types.                                                                 |
+| Test-mode gate        |     1 | Production rejects test-mode flags without an explicit harness opt-in.                                            |
+| MFA policy            |     3 | Interactive AMR gates role-mandated sessions; login challenge and AMR rejection stay strict.                      |
 
 ## Red-team corpus
 
@@ -159,22 +171,26 @@ and every target exists, then runs every payload against the real guard.
 `TARGETS` uses one convention: the predicate returns `true` when the input was
 **rejected** (unsafe). Long-established guards are wrapped, never reimplemented:
 
-| Target id            | Guard                                               | Why it is a security boundary                           |
-| :------------------- | :-------------------------------------------------- | :------------------------------------------------------ |
-| `dashboard-endpoint` | `isValidDashboardEndpoint` (`widget-sandbox.ts`)    | Widget fetch targets: schemes, traversal, credentials.  |
-| `xss-vector`         | `containsXssVector` (`security/input-sanitizer.ts`) | Stored-XSS triage before the database write.            |
-| `svg-markup`         | `sanitizeSvg` (`media/media-service.server.ts`)     | SVG uploads are HTML-like documents (script, handlers). |
-| `prototype-keys`     | `sanitizeObject` (`security/input-sanitizer.ts`)    | `__proto__`/`constructor`/`prototype` at any depth.     |
+| Target id             | Guard                                                 | Why it is a security boundary                                        |
+| :-------------------- | ----------------------------------------------------- | :------------------------------------------------------------------- |
+| `dashboard-endpoint`  | `isValidDashboardEndpoint` (`widget-sandbox.ts`)      | Widget fetch targets: schemes, traversal, credentials.               |
+| `xss-vector`          | `containsXssVector` (`security/input-sanitizer.ts`)   | Stored-XSS triage before the database write.                         |
+| `svg-markup`          | `sanitizeSvg` (`media/media-service.server.ts`)       | SVG uploads are HTML-like documents (script, handlers).              |
+| `prototype-keys`      | `sanitizeObject` (`security/input-sanitizer.ts`)      | `__proto__`/`constructor`/`prototype` at any depth.                  |
+| `role-mfa-session`    | `roleMfaRejectsSessionAmr` (`auth/mfa-policy.ts`)     | Role-mandated MFA needs an interactive AMR (`mfa`/`webauthn`).       |
+| `login-second-factor` | `requiresSecondFactorForLogin` (`auth/mfa-policy.ts`) | Enrollment or role mandate triggers a login second-factor challenge. |
 
-Current corpus (2026-11-05): **35 cases** across the four targets.
+Current corpus (2026-12-22): **54 cases** across the six targets.
 
-| Target id            |  Cases | Reject | Accept |
-| :------------------- | -----: | -----: | -----: |
-| `dashboard-endpoint` |     15 |     13 |      2 |
-| `xss-vector`         |      8 |      6 |      2 |
-| `svg-markup`         |      6 |      5 |      1 |
-| `prototype-keys`     |      6 |      5 |      1 |
-| **Total**            | **35** | **29** |  **6** |
+| Target id             |  Cases | Reject | Accept |
+| :-------------------- | -----: | -----: | -----: |
+| `dashboard-endpoint`  |     15 |     13 |      2 |
+| `xss-vector`          |     12 |     10 |      2 |
+| `svg-markup`          |     10 |      8 |      2 |
+| `prototype-keys`      |      6 |      5 |      1 |
+| `role-mfa-session`    |      8 |      5 |      3 |
+| `login-second-factor` |      3 |      2 |      1 |
+| **Total**             | **54** | **43** | **11** |
 
 Accept cases are deliberate positive controls: a guard that rejects everything
 is not a guard, and the corpus should fail if a fix over-blocks legitimate input.
@@ -215,7 +231,7 @@ network calls.
   floor check exits 0 with a notice; the corpus runs in the unit suite and in
   `test:security`.
 - **Full-tier CI runs** (whitebox `04-unit`) execute `bun run test:mutation`
-  (all 31 seams) followed by
+  (all 62 seams) followed by
   `security:assurance --only=test-strength --require-mutation`, so a surviving
   mutation fails the job even when the area floor still passes. The local
   pre-push hook runs the same harness over the changed seams.

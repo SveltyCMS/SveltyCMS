@@ -122,31 +122,9 @@ const POST_DISABLE = (event: any) => dispatcher(event);
 const GET_BACKUP_CODES = (event: any) => dispatcher(event);
 const POST_BACKUP_CODES = (event: any) => dispatcher(event);
 
-// Thin wrapper around shared createMockRequestEvent
-const createMockEvent = (
-  body: any = {},
-  user: any = null,
-  tenantId: string | null | undefined = "t1",
-  action: string = "verify",
-  options: {
-    headers?: Record<string, string>;
-    cookies?: Record<string, string>;
-    method?: string;
-  } = {},
-) => {
-  const method =
-    options.method ||
-    (action === "backup-codes" && Object.keys(body).length === 0 ? "GET" : "POST");
-  return createMockRequestEvent({
-    method,
-    path: `auth/2fa/${action}`,
-    body,
-    user,
-    tenantId: tenantId === undefined ? "t1" : tenantId,
-    dbAdapter: mockDbAdapter,
-    headers: options.headers,
-    cookies: options.cookies,
-  });
+const CSRF = {
+  headers: { "X-CSRF-Token": "mock-csrf-token" },
+  cookies: { csrf_token: "mock-csrf-token" },
 };
 
 describe("2FA API Unit Tests", () => {
@@ -172,31 +150,33 @@ describe("2FA API Unit Tests", () => {
     // 🛡️ HARDENING: verify is the login-completion step — it must require a
     // signed pending-2FA token bound to the claimed userId (pen-test High #2).
     it("should reject a verify attempt without a pending-2FA token", async () => {
-      const event = createMockEvent(
-        { userId: "user-1", code: "123456" },
-        createMockUser({ _id: "user-1", is2FAEnabled: true } as any),
-        undefined,
-        "verify",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
-        },
-      );
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify",
+        body: { userId: "user-1", code: "123456" },
+        user: createMockUser({ _id: "user-1", is2FAEnabled: true }),
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
       await expect(POST_VERIFY(event)).rejects.toThrow("Session expired. Please sign in again.");
       expect(mockTwoFactorService.verify2FA).not.toHaveBeenCalled();
     });
 
     it("should reject a token bound to a different user", async () => {
-      const event = createMockEvent(
-        { userId: "user-1", code: "123456", pending2faToken: "test-pending2fa:attacker" },
-        createMockUser({ _id: "user-1", is2FAEnabled: true } as any),
-        undefined,
-        "verify",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify",
+        body: {
+          userId: "user-1",
+          code: "123456",
+          pending2faToken: "test-pending2fa:attacker",
         },
-      );
+        user: createMockUser({ _id: "user-1", is2FAEnabled: true }),
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
       await expect(POST_VERIFY(event)).rejects.toThrow("Session expired. Please sign in again.");
       expect(mockTwoFactorService.verify2FA).not.toHaveBeenCalled();
     });
@@ -206,25 +186,28 @@ describe("2FA API Unit Tests", () => {
         success: true,
         data: { user: { _id: "user-1" } },
       });
-      (mockDbAdapter.auth as any).getUserById = vi.fn().mockResolvedValue({
+      mockDbAdapter.auth.getUserById = vi.fn().mockResolvedValue({
         success: true,
-        data: createMockUser({ _id: "user-1", is2FAEnabled: true } as any),
+        data: createMockUser({ _id: "user-1", is2FAEnabled: true }),
       });
-      (mockDbAdapter.auth as any).createSession = vi.fn().mockResolvedValue({
+      mockDbAdapter.auth.createSession = vi.fn().mockResolvedValue({
         success: true,
         data: { _id: "sess-1", user_id: "user-1" },
       });
 
-      const event = createMockEvent(
-        { userId: "user-1", code: "123456", pending2faToken: "test-pending2fa:user-1" },
-        createMockUser({ _id: "user-1", is2FAEnabled: true } as any),
-        undefined,
-        "verify",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify",
+        body: {
+          userId: "user-1",
+          code: "123456",
+          pending2faToken: "test-pending2fa:user-1",
         },
-      );
+        user: createMockUser({ _id: "user-1", is2FAEnabled: true }),
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
       const response = await POST_VERIFY(event);
       const result = await response!.json();
 
@@ -242,25 +225,28 @@ describe("2FA API Unit Tests", () => {
         success: true,
         data: { user: { _id: "user-1" } },
       });
-      (mockDbAdapter.auth as any).getUserById = vi.fn().mockResolvedValue({
+      mockDbAdapter.auth.getUserById = vi.fn().mockResolvedValue({
         success: true,
-        data: createMockUser({ _id: "user-1", is2FAEnabled: true } as any),
+        data: createMockUser({ _id: "user-1", is2FAEnabled: true }),
       });
-      (mockDbAdapter.auth as any).createSession = vi.fn().mockResolvedValue({
+      mockDbAdapter.auth.createSession = vi.fn().mockResolvedValue({
         success: true,
         data: { _id: "sess-1", user_id: "user-1" },
       });
 
-      const event = createMockEvent(
-        { userId: "user-1", code: "backup-123", pending2faToken: "test-pending2fa:user-1" },
-        createMockUser({ _id: "user-1", is2FAEnabled: true } as any),
-        undefined,
-        "verify",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify",
+        body: {
+          userId: "user-1",
+          code: "backup-123",
+          pending2faToken: "test-pending2fa:user-1",
         },
-      );
+        user: createMockUser({ _id: "user-1", is2FAEnabled: true }),
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
       const response = await POST_VERIFY(event);
       const result = await response!.json();
 
@@ -273,35 +259,41 @@ describe("2FA API Unit Tests", () => {
         message: "Invalid code",
       });
 
-      const event = createMockEvent(
-        { userId: "user-1", code: "000000", pending2faToken: "test-pending2fa:user-1" },
-        createMockUser({ _id: "user-1", is2FAEnabled: true } as any),
-        undefined,
-        "verify",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify",
+        body: {
+          userId: "user-1",
+          code: "000000",
+          pending2faToken: "test-pending2fa:user-1",
         },
-      );
+        user: createMockUser({ _id: "user-1", is2FAEnabled: true }),
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
       await expect(POST_VERIFY(event)).rejects.toThrow("Invalid code");
     });
 
     it("should throw TENANT_REQUIRED in multi-tenant mode without tenant context", async () => {
       mockIsMultiTenantEnabled.mockReturnValue(true);
 
-      const event = createMockEvent(
-        { userId: "user-1", code: "123456", pending2faToken: "test-pending2fa:user-1" },
-        createMockUser({ _id: "user-1" }),
-        undefined,
-        "verify",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify",
+        body: {
+          userId: "user-1",
+          code: "123456",
+          pending2faToken: "test-pending2fa:user-1",
         },
-      );
+        user: createMockUser({ _id: "user-1" }),
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
 
       // Override tenantId for this specific test to be undefined
-      (event.locals as any).tenantId = undefined;
+      (event.locals as { tenantId?: string }).tenantId = undefined;
 
       await expect(POST_VERIFY(event)).rejects.toThrow("Tenant ID required");
     });
@@ -309,25 +301,28 @@ describe("2FA API Unit Tests", () => {
     it("should use locals.tenantId in multi-tenant mode", async () => {
       mockIsMultiTenantEnabled.mockReturnValue(true);
       mockTwoFactorService.verify2FA.mockResolvedValue({ success: true });
-      (mockDbAdapter.auth as any).getUserById = vi.fn().mockResolvedValue({
+      mockDbAdapter.auth.getUserById = vi.fn().mockResolvedValue({
         success: true,
         data: createMockUser({ _id: "user-1" }),
       });
-      (mockDbAdapter.auth as any).createSession = vi.fn().mockResolvedValue({
+      mockDbAdapter.auth.createSession = vi.fn().mockResolvedValue({
         success: true,
         data: { _id: "sess-1", user_id: "user-1" },
       });
 
-      const event = createMockEvent(
-        { userId: "user-1", code: "123456", pending2faToken: "test-pending2fa:user-1" },
-        createMockUser({ _id: "user-1" }),
-        "tenant-1",
-        "verify",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify",
+        body: {
+          userId: "user-1",
+          code: "123456",
+          pending2faToken: "test-pending2fa:user-1",
         },
-      );
+        user: createMockUser({ _id: "user-1" }),
+        tenantId: "tenant-1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
       await POST_VERIFY(event);
 
       expect(mockTwoFactorService.verify2FA).toHaveBeenCalledWith(
@@ -350,9 +345,14 @@ describe("2FA API Unit Tests", () => {
         },
       });
 
-      const event = createMockEvent({}, user, undefined, "setup", {
-        headers: { "X-CSRF-Token": "mock-csrf-token" },
-        cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/setup",
+        body: {},
+        user,
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
       });
       const response = await POST_SETUP(event);
       const result = await response!.json();
@@ -362,20 +362,32 @@ describe("2FA API Unit Tests", () => {
     });
 
     it("should throw UNAUTHORIZED for unauthenticated user", async () => {
-      const event = createMockEvent({}, null, "t1", "setup");
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/setup",
+        body: {},
+        user: null,
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+      });
       await expect(POST_SETUP(event)).rejects.toThrow("Authentication required");
     });
 
     it("should return success: false if user already has 2FA enabled during setup", async () => {
-      const user = createMockUser({ _id: "user-1", is2FAEnabled: true } as any);
+      const user = createMockUser({ _id: "user-1", is2FAEnabled: true });
       mockTwoFactorService.initiate2FASetup.mockResolvedValue({
         success: false,
         message: "2FA is already enabled",
         error: { code: "ALREADY_ENABLED", message: "2FA is already enabled" },
-      } as any);
-      const event = createMockEvent({}, user, undefined, "setup", {
-        headers: { "X-CSRF-Token": "mock-csrf-token" },
-        cookies: { csrf_token: "mock-csrf-token" },
+      });
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/setup",
+        body: {},
+        user,
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
       });
       const response = await POST_SETUP(event);
       const result = await response!.json();
@@ -389,16 +401,15 @@ describe("2FA API Unit Tests", () => {
       const user = createMockUser({ _id: "user-1" });
       mockTwoFactorService.complete2FASetup.mockResolvedValue(true);
 
-      const event = createMockEvent(
-        { code: "123456", secret: "JBSWY3DPEHPK3PXP" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify-setup",
+        body: { code: "123456", secret: "JBSWY3DPEHPK3PXP" },
         user,
-        undefined,
-        "verify-setup",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
-        },
-      );
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
       const response = await POST_VERIFY_SETUP(event);
       const result = await response!.json();
 
@@ -409,16 +420,15 @@ describe("2FA API Unit Tests", () => {
       const user = createMockUser({ _id: "user-1" });
       mockTwoFactorService.complete2FASetup.mockResolvedValue(false);
 
-      const event = createMockEvent(
-        { code: "000000", secret: "JBSWY3DPEHPK3PXP" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/verify-setup",
+        body: { code: "000000", secret: "JBSWY3DPEHPK3PXP" },
         user,
-        undefined,
-        "verify-setup",
-        {
-          headers: { "X-CSRF-Token": "mock-csrf-token" },
-          cookies: { csrf_token: "mock-csrf-token" },
-        },
-      );
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
+      });
       await expect(POST_VERIFY_SETUP(event)).rejects.toThrow("Invalid verification code");
     });
   });
@@ -429,19 +439,24 @@ describe("2FA API Unit Tests", () => {
         _id: "user-1",
         is2FAEnabled: true,
         password: "hashed_password",
-      } as any);
+      });
       // Session snapshots are credential-free — the handler verifies against a
       // fresh DB read, so the adapter must return the user with its hash.
-      (mockDbAdapter.auth as any).getUserById = vi.fn().mockResolvedValue({
+      mockDbAdapter.auth.getUserById = vi.fn().mockResolvedValue({
         success: true,
         data: { _id: "user-1", password: "hashed_password" },
       });
       mockVerifyPassword.mockResolvedValue(true);
       mockTwoFactorService.disable2FA.mockResolvedValue(true);
 
-      const event = createMockEvent({ password: "correct_password" }, user, undefined, "disable", {
-        headers: { "X-CSRF-Token": "mock-csrf-token" },
-        cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/disable",
+        body: { password: "correct_password" },
+        user,
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
       });
       const response = await POST_DISABLE(event);
       const result = await response!.json();
@@ -453,17 +468,22 @@ describe("2FA API Unit Tests", () => {
       const user = createMockUser({
         _id: "user-1",
         password: "hashed_password",
-      } as any);
-      (mockDbAdapter.auth as any).getUserById = vi.fn().mockResolvedValue({
+      });
+      mockDbAdapter.auth.getUserById = vi.fn().mockResolvedValue({
         success: true,
         data: { _id: "user-1", password: "hashed_password" },
       });
       mockVerifyPassword.mockResolvedValue(true);
       mockTwoFactorService.disable2FA.mockResolvedValue(false);
 
-      const event = createMockEvent({ password: "correct_password" }, user, undefined, "disable", {
-        headers: { "X-CSRF-Token": "mock-csrf-token" },
-        cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "auth/2fa/disable",
+        body: { password: "correct_password" },
+        user,
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
       });
       await expect(POST_DISABLE(event)).rejects.toThrow("Failed to disable 2FA");
     });
@@ -477,9 +497,14 @@ describe("2FA API Unit Tests", () => {
         backupCodesRemaining: 5,
       });
 
-      const event = createMockEvent({}, user, undefined, "backup-codes", {
-        headers: { "X-CSRF-Token": "mock-csrf-token" },
-        cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
+        method: "GET",
+        path: "auth/2fa/backup-codes",
+        body: {},
+        user,
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
       });
       const response = await GET_BACKUP_CODES(event);
       const result = await response!.json();
@@ -492,10 +517,14 @@ describe("2FA API Unit Tests", () => {
       const user = createMockUser({ _id: "user-1" });
       mockTwoFactorService.regenerateBackupCodes.mockResolvedValue(["n1", "n2"]);
 
-      const event = createMockEvent({}, user, undefined, "backup-codes", {
-        headers: { "X-CSRF-Token": "mock-csrf-token" },
-        cookies: { csrf_token: "mock-csrf-token" },
+      const event = createMockRequestEvent({
         method: "POST",
+        path: "auth/2fa/backup-codes",
+        body: {},
+        user,
+        tenantId: "t1",
+        dbAdapter: mockDbAdapter,
+        ...CSRF,
       });
       const response = await POST_BACKUP_CODES(event);
       const result = await response!.json();

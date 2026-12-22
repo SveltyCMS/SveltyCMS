@@ -6,7 +6,7 @@ order: 12
 icon: "mdi:license"
 author: "SveltyCMS Team"
 created: "2026-07-20"
-updated: "2026-08-19"
+updated: "2026-12-22"
 tags:
   - "security"
   - "license"
@@ -16,7 +16,9 @@ tags:
 
 # License Gate Inventory
 
-SveltyCMS marketplace extensions are gated by `checkExtensionLicense()` in `src/utils/license-manager.ts`. This document is the inventory of **where** licenses are enforced so previews and premium APIs cannot be used without entitlement.
+SveltyCMS marketplace extensions are gated by `checkExtensionLicense()` in `src/utils/license-manager.ts`, wrapped by the central entitlement registry in `src/utils/entitlement-registry.ts`. The registry declares every gated plugin/widget/theme/dashboard id in `EXTENSION_ENTITLEMENTS` and exposes `isEntitled()`, `checkEntitlement()`, and `requireEntitlement()`. This document is the human-readable inventory of **where** licenses are enforced so previews and premium APIs cannot be used without entitlement.
+
+> **Drift guard (2026-12):** `tests/unit/security/entitlement-registry.test.ts` fails when a literal `checkExtensionLicense("type", "id")` (or `checkEntitlement`/`requireEntitlement`) call under `src/**/*.ts` is missing from `EXTENSION_ENTITLEMENTS`, or when a `DASHBOARD_ENDPOINT_LICENSE` widget id is not registered as a `dashboard` entitlement.
 
 > **Fail mode (2026-07):** Marketplace outage with a **configured license key** → fail-open (paid installs stay up). Outage **without** a key → **fail-closed** (`active: false`).
 
@@ -24,51 +26,57 @@ SveltyCMS marketplace extensions are gated by `checkExtensionLicense()` in `src/
 
 ## Central utility
 
-| Item               | Location                                                            |
-| :----------------- | :------------------------------------------------------------------ |
-| License check      | `src/utils/license-manager.ts` → `checkExtensionLicense(type, id)`  |
-| Marketplace verify | `POST https://marketplace.sveltycms.com/api/v1/license/verify`      |
-| Settings keys      | `LICENSE_KEY` (master), `LICENSE_KEY_{TYPE}_{ID}` (per extension)   |
-| Cache              | In-memory TTL; cache key includes key values (purchase invalidates) |
+| Item                 | Location                                                                                                 |
+| :------------------- | :------------------------------------------------------------------------------------------------------- |
+| Entitlement registry | `src/utils/entitlement-registry.ts` → `EXTENSION_ENTITLEMENTS`, `checkEntitlement`, `requireEntitlement` |
+| License check        | `src/utils/license-manager.ts` → `checkExtensionLicense(type, id)`                                       |
+| Drift test           | `tests/unit/security/entitlement-registry.test.ts`                                                       |
+| Marketplace verify   | `POST https://marketplace.sveltycms.com/api/v1/license/verify`                                           |
+| Settings keys        | `LICENSE_KEY` (master), `LICENSE_KEY_{TYPE}_{ID}` (per extension)                                        |
+| Cache                | In-memory TTL; cache key includes key values (purchase invalidates)                                      |
 
 ```typescript
-const status = await checkExtensionLicense("plugin", "pagespeed");
-if (!status.active && !status.hasLicense) {
-  // block premium path
-}
+import { requireEntitlement } from "@src/utils/entitlement-registry";
+
+// Raises 403 LICENSE_REQUIRED when neither an active trial nor a license is present.
+await requireEntitlement("plugin", "pagespeed");
 ```
 
 ---
 
 ## Gated extensions (inventory)
 
-| Extension               | Type      | Gate location                                         | What is blocked without license                                |
-| :---------------------- | :-------- | :---------------------------------------------------- | :------------------------------------------------------------- |
-| **PageSpeed**           | plugin    | `src/plugins/pagespeed/index.server.ts`               | Bulk, scheduled, historical analytics (single-page free)       |
-| **WebMCP**              | plugin    | `src/plugins/webmcp/index.ts`                         | All gateway operations (403)                                   |
-| **Stripe**              | plugin    | `src/plugins/stripe/index.ts`                         | Premium field payloads stripped                                |
-| **Commerce**            | plugin    | `src/plugins/commerce/pro.ts` + `/api/commerce/*`     | Pro: gift cards, bundles, custom panes, subscriptions          |
-| **Live Shipping**       | plugin    | `src/plugins/shipping-live/providers.ts`              | Live UPS/FedEx/DHL quotes; unlicensed → table `shipping_zones` |
-| **TaxJar**              | plugin    | `src/plugins/taxjar/provider.ts`                      | Live tax quotes; unlicensed → table `tax_rates`                |
-| **Unified Data Hub**    | plugin    | `src/plugins/unified-data-hub/index.server.ts`        | Federation / connector premium paths (`LICENSE_REQUIRED`)      |
-| **Editable Website**    | plugin    | `src/plugins/editable-website/license-gate.server.ts` | Premium visual editing features                                |
-| **SEO widget**          | widget    | `src/widgets/custom/seo/index.ts`                     | Premium SEO analysis                                           |
-| **Smart Importer**      | plugin    | `src/plugins/smart-importer/ai-co-pilot.ts`           | AI co-pilot when `hasLicense` false                            |
-| **Remote Video**        | widget    | `src/widgets/custom/remote-video/`                    | Premium remote sources (if gated)                              |
-| **Audit Log**           | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/audit` (403)                               |
-| **System Logs**         | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/logs` (403)                                |
-| **Security Monitor**    | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/security` (403)                            |
-| **SCIM Status**         | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/scim` (403)                                |
-| **Cache Performance**   | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/cache-metrics` (403)                       |
-| **Online Users**        | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/online-user` (403)                         |
-| **Unified Metrics**     | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/metrics` (403)                             |
-| **Commerce Orders**     | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/commerce-orders` (403)                     |
-| **Commerce Inventory**  | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`      | `GET /api/dashboard/commerce-inventory` (403)                  |
-| **DB Pool Diagnostics** | dashboard | `src/routes/api/[...path]/handlers/system.ts`         | `GET /api/database/pool-diagnostics` (403)                     |
+| Extension               | Type      | Gate location                                                                     | What is blocked without license                                                                                                                |
+| :---------------------- | :-------- | :-------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
+| **PageSpeed**           | plugin    | `src/plugins/pagespeed/index.server.ts`                                           | Bulk, scheduled, historical analytics (single-page free)                                                                                       |
+| **WebMCP**              | plugin    | `src/plugins/webmcp/index.ts`, `mcp-routes.server.ts`, `oauth-routes.server.ts`   | All gateway, MCP, and OAuth operations (403)                                                                                                   |
+| **Stripe**              | plugin    | `src/plugins/stripe/index.ts`                                                     | Premium field payloads stripped                                                                                                                |
+| **Commerce**            | plugin    | `src/plugins/commerce/pro.ts` + `/api/commerce/*`                                 | Pro: gift cards, bundles, custom panes, subscriptions                                                                                          |
+| **Live Shipping**       | plugin    | `src/plugins/shipping-live/providers.ts` + `src/plugins/commerce/fulfillment.ts`  | Live UPS/FedEx/DHL quotes; unlicensed → table `shipping_zones`                                                                                 |
+| **TaxJar**              | plugin    | `src/plugins/taxjar/provider.ts` + `src/plugins/commerce/fulfillment.ts`          | Live tax quotes; unlicensed → table `tax_rates`                                                                                                |
+| **Unified Data Hub**    | plugin    | `src/plugins/unified-data-hub/{index.server.ts,hub-page.server.ts,server/*.ts}`   | Federation / connector premium paths and saves (`LICENSE_REQUIRED`); community tier caps without license                                       |
+| **Editable Website**    | plugin    | `src/plugins/editable-website/license-gate.server.ts`                             | Live Preview bridge APIs (CMS form editing stays free)                                                                                         |
+| **Smart Importer**      | plugin    | `src/plugins/smart-importer/index.ts` (`beforeSave`)                              | Pro platform flags stripped when no active license/trial; free import continues (`ai-co-pilot.ts` is PII scrubbing, not a gate)                |
+| **SEO widget**          | widget    | `src/widgets/custom/seo/index.ts` + `src/services/content/seo/indexnow.server.ts` | Premium SEO fields stripped; IndexNow publish pings skipped                                                                                    |
+| **AI Enrichment**       | widget    | `src/widgets/custom/ai-enrichment/index.ts`                                       | Widget saves blocked without license/trial                                                                                                     |
+| **Geolocation**         | widget    | `src/widgets/custom/geolocation/index.ts`                                         | Widget saves blocked without license/trial                                                                                                     |
+| **JSON Editor**         | widget    | `src/widgets/custom/json-editor/index.ts`                                         | Widget saves blocked without license/trial                                                                                                     |
+| **Remote Video**        | widget    | `src/widgets/custom/remote-video/index.ts`                                        | Twitch/TikTok blocked; premium metadata stripped (YouTube/Vimeo stay free)                                                                     |
+| **Audit Log**           | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/audit` (403)                                                                                                               |
+| **System Logs**         | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/logs` (403)                                                                                                                |
+| **Security Monitor**    | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/security` (403)                                                                                                            |
+| **SCIM Status**         | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/scim` (403)                                                                                                                |
+| **Cache Performance**   | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/cache-metrics` (403)                                                                                                       |
+| **Online Users**        | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/online-user` (403)                                                                                                         |
+| **Unified Metrics**     | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/metrics` (403)                                                                                                             |
+| **Commerce Orders**     | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/commerce-orders` (403)                                                                                                     |
+| **Commerce Inventory**  | dashboard | `src/routes/api/[...path]/handlers/dashboard.ts`                                  | `GET /api/dashboard/commerce-inventory` (403)                                                                                                  |
+| **DB Pool Diagnostics** | dashboard | `src/routes/(app)/dashboard/widgets/database-pool-diagnostics/index.svelte`       | Premium UI gated client-side via `/api/system/license-status`; endpoint `/api/database/pool-diagnostics` is admin-only (no license gate there) |
+| **Performance Monitor** | dashboard | `src/routes/(app)/dashboard/widgets/performance/index.svelte`                     | Widget consults `/api/system/license-status?type=dashboard&id=performance` for its license state                                               |
 
-> Dashboard widgets use the same `checkExtensionLicense("dashboard", id)` manager as plugins/widgets. The endpoint → widget-id map is `DASHBOARD_ENDPOINT_LICENSE` in `src/routes/api/[...path]/handlers/dashboard.ts`, consumed by `checkDashboardEndpointLicense` / `requireDashboardWidgetLicense`; `/api/database/pool-diagnostics` is gated directly inside `handleDatabaseRoutes` in `handlers/system.ts`. The license-status endpoint (`/api/system/license-status`) exposes the same result to the client-side gates. Free dashboard widgets are not gated.
+> Dashboard widgets use the same `checkExtensionLicense("dashboard", id)` manager as plugins/widgets, wrapped by `requireEntitlement("dashboard", id)` in the handler. The endpoint → widget-id map is `DASHBOARD_ENDPOINT_LICENSE` in `src/routes/api/[...path]/handlers/dashboard.ts`, consumed by `checkDashboardEndpointLicense` / `requireDashboardWidgetLicense`; every mapped widget id is registered as a `dashboard` entry in `EXTENSION_ENTITLEMENTS`. `/api/database/pool-diagnostics` is admin-gated inside `handleDatabaseRoutes` in `handlers/system/system-database.ts`; its widget reads license status client-side. The license-status endpoint (`/api/system/license-status`) exposes the same result to the client-side gates. Free dashboard widgets are not gated.
 
-> When adding a marketplace extension, **register it in this table** and call `checkExtensionLicense` on every mutating / premium route.
+> When adding a marketplace extension, **register its `type:id` in `EXTENSION_ENTITLEMENTS` in `src/utils/entitlement-registry.ts`**, update this table, and gate every mutating / premium route through the central helpers (`checkEntitlement`, `requireEntitlement`, or `checkExtensionLicense`). The drift test fails if registration is skipped.
 
 ---
 
@@ -82,13 +90,16 @@ if (!status.active && !status.hasLicense) {
 
 ## Testing
 
-| Check                         | Command / approach                                           |
-| :---------------------------- | :----------------------------------------------------------- |
-| Unit: fail-closed without key | Mock marketplace throw + empty LICENSE_KEY → `active: false` |
-| Unit: fail-open with key      | Mock throw + LICENSE_KEY set → `active: true`                |
-| Integration                   | Enable plugin without key → premium API returns 403          |
+| Check                              | Command / approach                                                    |
+| :--------------------------------- | :-------------------------------------------------------------------- |
+| Unit: entitlement registry + drift | `bun x vitest run tests/unit/security/entitlement-registry.test.ts`   |
+| Unit: license manager fail modes   | `bun x vitest run tests/unit/utils/license-manager-fail-mode.test.ts` |
+| Unit: dashboard gate               | `bun x vitest run tests/unit/api/dashboard-license-gate.test.ts`      |
+| Unit: fail-closed without key      | Mock marketplace throw + empty LICENSE_KEY → `active: false`          |
+| Unit: fail-open with key           | Mock throw + LICENSE_KEY set → `active: true`                         |
+| Integration                        | Enable plugin without key → premium API returns 403                   |
 
-Manual: `bun run test:unit -- tests/unit` (search `license-manager` if suite exists).
+Manual: `bun run test:unit -- tests/unit` (search `entitlement-registry` / `license-manager` for the suites).
 
 ---
 

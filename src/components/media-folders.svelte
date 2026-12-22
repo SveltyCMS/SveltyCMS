@@ -515,11 +515,9 @@ Uses the same shared TreeView as collections:
 	{:else}
 		<div class="relative flex flex-col items-center gap-2" bind:this={compactSearchRef}>
 			<SystemTooltip
-				title={isCompactSearchOpen
-					? 'Close search'
-					: search
-						? `Filter: "${search}"`
-						: 'Search Folders'}
+				title={
+					isCompactSearchOpen ? 'Close search' : search ? `Filter: "${search}"` : 'Search Folders'
+				}
 				positioning={{ placement: 'right' }}
 			>
 				<Button
@@ -547,7 +545,10 @@ Uses the same shared TreeView as collections:
 				<div
 					class="absolute inset-s-11 top-0 z-50 flex w-64 items-center gap-1.5 rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) p-2 shadow-xl"
 				>
-					<iconify-icon icon="ic:outline-search" width="18" class="text-surface-400 shrink-0"
+					<iconify-icon
+						icon="ic:outline-search"
+						width="18"
+						class="text-surface-400 shrink-0"
 					></iconify-icon>
 					<input
 						type="search"
@@ -590,8 +591,8 @@ Uses the same shared TreeView as collections:
 		>
 			<iconify-icon icon="bi:info-circle" width={24}></iconify-icon>
 			<p>
-				Drag folders to reorder. Drop onto the <strong>middle</strong> of a folder to nest (same as collections).
-				Use pin actions for quick access.
+				Drag folders to reorder. Drop onto the <strong>middle</strong> of a folder to nest (same as
+				collections). Use pin actions for quick access.
 			</p>
 		</div>
 	{/if}

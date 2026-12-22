@@ -591,8 +591,8 @@ Features:
 	class="widget-base-container group relative flex h-full flex-col border-solid border-(--admin-border-default) transition-all duration-150 focus-within:ring-2 focus-within:ring-primary-500/40"
 	aria-labelledby="widget-title-{widgetId || customLabel}"
 	style="overflow: visible; border-radius: var(--admin-radius-card, 0.75rem); border-width: {themeCtx?.cardBorder ??
-		'var(--admin-border-width, 1px)'}; box-shadow: {themeCtx?.cardShadow ??
-		'var(--admin-shadow-elevation, 0 1px 3px 0 rgb(0 0 0 / 0.1))'}; background-color: var(--admin-bg-card, var(--color-surface-50)); color: var(--admin-text-body, var(--color-surface-900));"
+	'var(--admin-border-width, 1px)'}; box-shadow: {themeCtx?.cardShadow ??
+	'var(--admin-shadow-elevation, 0 1px 3px 0 rgb(0 0 0 / 0.1))'}; background-color: var(--admin-bg-card, var(--color-surface-50)); color: var(--admin-text-body, var(--color-surface-900));"
 >
 	<header
 		bind:this={headerEl}
@@ -607,9 +607,11 @@ Features:
 				<iconify-icon
 					icon={icon || 'mdi:view-grid'}
 					width={20}
-					class={theme === 'light'
-						? 'text-tertiary-500 shrink-0'
-						: 'text-tertiary-500 dark:text-primary-500 shrink-0'}
+					class={
+						theme === 'light'
+							? 'text-tertiary-500 shrink-0'
+							: 'text-tertiary-500 dark:text-primary-500 shrink-0'
+					}
 				></iconify-icon>
 				<span class="min-w-0 truncate" title={customLabel}>{customLabel}</span>
 				{#if license === 'freemium'}
@@ -657,7 +659,10 @@ Features:
 					disabled={loading}
 					class="p-0! min-w-0 h-7 w-7 text-(--admin-text-muted) hover:text-(--admin-text-body)"
 				>
-					<iconify-icon icon="mdi:refresh" width={15} class={loading ? 'animate-spin' : ''}
+					<iconify-icon
+						icon="mdi:refresh"
+						width={15}
+						class={loading ? 'animate-spin' : ''}
 					></iconify-icon>
 				</Button>
 			</Tooltip>
@@ -796,7 +801,8 @@ Features:
 			{:else if internalData}
 				<pre
 					class="text-(--admin-text-body) whitespace-pre-wrap break-all text-xs"
-					style="width: 100%; height: 100%;">{JSON.stringify(internalData, null, 2)}</pre>
+					style="width: 100%; height: 100%;"
+					>{JSON.stringify(internalData, null, 2)}</pre>
 			{:else}
 				<div
 					class="text-(--admin-text-muted) absolute inset-0 flex items-center justify-center text-sm"
@@ -810,7 +816,62 @@ Features:
 	<!-- Resize Handles (pointer-only; keyboard resize is handled on the widget article via Shift+Arrow) -->
 	{#if resizable}
 		<div class="resize-handles pointer-events-none absolute inset-0" aria-hidden="true">
-			{#each [{ dir: 'nw', classes: 'top-0 inset-s-0 cursor-nw-resize', icon: 'clarity:drag-handle-corner-line', rotation: 'rotate-180' }, { dir: 'n', classes: 'top-0 inset-x-0 mx-auto cursor-n-resize', icon: 'mdi:drag-vertical', style: 'transform: rotate(90deg);', rotation: '' }, { dir: 'ne', classes: 'top-0 end-0 cursor-ne-resize', icon: 'clarity:drag-handle-corner-line', rotation: '-rotate-90' }, { dir: 'e', classes: 'top-1/2 end-0 cursor-e-resize', icon: 'mdi:drag-vertical', style: 'transform: translateY(-50%) rotate(180deg);', rotation: '' }, { dir: 'se', classes: 'bottom-0 end-0 cursor-se-resize', icon: 'clarity:drag-handle-corner-line', rotation: '' }, { dir: 's', classes: 'bottom-0 inset-x-0 mx-auto cursor-s-resize', icon: 'mdi:drag-vertical', style: 'transform: rotate(90deg);', rotation: '' }, { dir: 'sw', classes: 'bottom-0 inset-s-0 cursor-sw-resize', icon: 'clarity:drag-handle-corner-line', rotation: 'rotate-90' }, { dir: 'w', classes: 'top-1/2 inset-s-0 cursor-w-resize', icon: 'mdi:drag-vertical', style: 'transform: translateY(-50%) rotate(180deg);', rotation: '' }] as handle (handle.dir)}
+			{#each
+				[
+					{
+						dir: 'nw',
+						classes: 'top-0 inset-s-0 cursor-nw-resize',
+						icon: 'clarity:drag-handle-corner-line',
+						rotation: 'rotate-180'
+					},
+					{
+						dir: 'n',
+						classes: 'top-0 inset-x-0 mx-auto cursor-n-resize',
+						icon: 'mdi:drag-vertical',
+						style: 'transform: rotate(90deg);',
+						rotation: ''
+					},
+					{
+						dir: 'ne',
+						classes: 'top-0 end-0 cursor-ne-resize',
+						icon: 'clarity:drag-handle-corner-line',
+						rotation: '-rotate-90'
+					},
+					{
+						dir: 'e',
+						classes: 'top-1/2 end-0 cursor-e-resize',
+						icon: 'mdi:drag-vertical',
+						style: 'transform: translateY(-50%) rotate(180deg);',
+						rotation: ''
+					},
+					{
+						dir: 'se',
+						classes: 'bottom-0 end-0 cursor-se-resize',
+						icon: 'clarity:drag-handle-corner-line',
+						rotation: ''
+					},
+					{
+						dir: 's',
+						classes: 'bottom-0 inset-x-0 mx-auto cursor-s-resize',
+						icon: 'mdi:drag-vertical',
+						style: 'transform: rotate(90deg);',
+						rotation: ''
+					},
+					{
+						dir: 'sw',
+						classes: 'bottom-0 inset-s-0 cursor-sw-resize',
+						icon: 'clarity:drag-handle-corner-line',
+						rotation: 'rotate-90'
+					},
+					{
+						dir: 'w',
+						classes: 'top-1/2 inset-s-0 cursor-w-resize',
+						icon: 'mdi:drag-vertical',
+						style: 'transform: translateY(-50%) rotate(180deg);',
+						rotation: ''
+					}
+				] as handle (handle.dir)
+			}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
 					class="pointer-events-auto absolute z-20 flex items-center justify-center opacity-0 transition-all duration-200 hover:scale-125 hover:opacity-100 group-hover:opacity-60 {handle.classes} {handle.rotation}"
@@ -819,7 +880,10 @@ Features:
 					title={widget_base_resize_title({ dir: handle.dir })}
 					onpointerdown={handleResizePointerDown}
 				>
-					<iconify-icon icon="mdi:drag-vertical" width={12} class="text-(--admin-text-muted)"
+					<iconify-icon
+						icon="mdi:drag-vertical"
+						width={12}
+						class="text-(--admin-text-muted)"
 					></iconify-icon>
 				</div>
 			{/each}
@@ -864,11 +928,9 @@ Features:
 					sandbox: sandboxContext
 				})}
 			{:else if internalData}
-				<pre class="whitespace-pre-wrap break-all text-xs font-mono">{JSON.stringify(
-						internalData,
-						null,
-						2
-					)}</pre>
+				<pre class="whitespace-pre-wrap break-all text-xs font-mono">{
+					JSON.stringify(internalData, null, 2)
+				}</pre>
 			{:else}
 				<p class="text-sm text-(--admin-text-muted)">{widget_base_no_content()}</p>
 			{/if}

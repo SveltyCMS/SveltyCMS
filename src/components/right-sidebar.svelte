@@ -98,11 +98,16 @@
 
 	let canWrite = $derived(currentCollection?.permissions?.[user?.role]?.write !== false);
 	let canCreate = $derived(currentCollection?.permissions?.[user?.role]?.create !== false);
-	let canDelete = $derived(currentCollection?.permissions?.[user?.role]?.delete !== false);
+	let canDelete = $derived(
+		currentCollection?.permissions?.[user?.role]?.delete !== false &&
+			(page.data as { canDeleteContent?: boolean }).canDeleteContent !== false
+	);
 	let canPublish = $derived(
 		isAdmin ||
-			(Array.isArray(user?.permissions) &&
-				(user.permissions as string[]).includes('content:publish'))
+			(typeof (page.data as { canPublish?: boolean }).canPublish === 'boolean'
+				? (page.data as { canPublish?: boolean }).canPublish === true
+				: Array.isArray(user?.permissions) &&
+					(user.permissions as string[]).includes('content:publish'))
 	);
 
 	let scheduleTimestamp = $derived(
@@ -462,9 +467,9 @@
 								type="button"
 								onclick={save}
 								disabled={!isFormValid || !canWrite}
-								aria-describedby={!isFormValid && validationStore.surfaced
-									? saveBlockedId
-									: undefined}
+								aria-describedby={
+									!isFormValid && validationStore.surfaced ? saveBlockedId : undefined
+								}
 								title={!isFormValid ? 'Fix validation errors before saving' : 'Save changes'}
 								class="w-full gap-2"
 							>
@@ -478,7 +483,10 @@
 									class="mt-2 flex items-start gap-1.5 text-xs text-error-500 dark:text-error-400"
 									role="status"
 								>
-									<iconify-icon icon="mdi:alert-circle-outline" width="14" aria-hidden="true"
+									<iconify-icon
+										icon="mdi:alert-circle-outline"
+										width="14"
+										aria-hidden="true"
 									></iconify-icon>
 									<span>{validation_fix_before_save()}</span>
 								</p>
@@ -486,9 +494,9 @@
 
 							<div
 								class="mt-3 rounded border border-(--admin-border-default) bg-(--admin-bg-chip) px-2 py-1.5"
-								title={!canPublish
-									? 'Publishing requires the content:publish permission'
-									: undefined}
+								title={
+									!canPublish ? 'Publishing requires the content:publish permission' : undefined
+								}
 							>
 								<!-- The label names the field, not the current state: a toggle that flips
 								     between "Publish" and a red "Unpublish" reads as an action and paints an

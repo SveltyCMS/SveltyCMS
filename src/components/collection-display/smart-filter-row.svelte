@@ -223,7 +223,8 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 							class="h-8 w-1/2 min-w-0 rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-1.5 text-xs text-(--admin-text-body)"
 							value={range.min}
 							oninput={(e) =>
-								handleNumberPart(header, 'min', (e.currentTarget as HTMLInputElement).value)}
+								handleNumberPart(header, 'min', (e.currentTarget as HTMLInputElement).value)
+							}
 						/>
 						<span class="text-surface-400" aria-hidden="true">–</span>
 						<input
@@ -234,7 +235,8 @@ from `createSmartFilter`. Supports text, select, date, number-range, and boolean
 							class="h-8 w-1/2 min-w-0 rounded border border-(--admin-border-default) bg-(--admin-bg-input) px-1.5 text-xs text-(--admin-text-body)"
 							value={range.max}
 							oninput={(e) =>
-								handleNumberPart(header, 'max', (e.currentTarget as HTMLInputElement).value)}
+								handleNumberPart(header, 'max', (e.currentTarget as HTMLInputElement).value)
+							}
 						/>
 					</div>
 				{:else}

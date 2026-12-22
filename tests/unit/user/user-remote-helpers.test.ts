@@ -5,14 +5,16 @@
  *
  * ### Features:
  * - buildUpdateProfileBody
- * - remoteJsonHeaders
  * - mapActiveSessions
  * - sanitizeUserTableRow
  * - maskTokenCell
  * - convertLegacyExpiresFormat / convertExpiresToHours / convertDateToExpiresFormat
+ *
+ * remoteJsonHeaders is exercised by the parameterized contract in
+ * tests/unit/config/settings-utils.test.ts (both implementations).
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   buildUpdateProfileBody,
   convertDateToExpiresFormat,
@@ -20,11 +22,9 @@ import {
   convertLegacyExpiresFormat,
   mapActiveSessions,
   maskTokenCell,
-  remoteJsonHeaders,
   sanitizeUserTableRow,
   TOKEN_CELL_MASK,
 } from "../../../src/routes/(app)/user/user-remote-utils";
-import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
 
 describe("buildUpdateProfileBody", () => {
   it("uses explicit user_id and keeps other fields in newUserData", () => {
@@ -57,41 +57,6 @@ describe("buildUpdateProfileBody", () => {
       password: "NewPass1!",
       currentPassword: "OldPass1!",
     });
-  });
-});
-
-describe("remoteJsonHeaders", () => {
-  function mockCookies(cookies: Record<string, string | undefined>) {
-    return {
-      get: vi.fn((name: string) => cookies[name]),
-    };
-  }
-
-  it("always sets Content-Type application/json", () => {
-    const headers = remoteJsonHeaders(mockCookies({}));
-    expect(headers["Content-Type"]).toBe("application/json");
-  });
-
-  it("includes X-CSRF-Token from plain csrf_token cookie", () => {
-    const headers = remoteJsonHeaders(
-      mockCookies({ [CSRF_TOKEN_COOKIE_NAME]: "plain-token-value" }),
-    );
-    expect(headers[CSRF_TOKEN_HEADER]).toBe("plain-token-value");
-  });
-
-  it("prefers __Host-csrf_token over plain cookie", () => {
-    const headers = remoteJsonHeaders(
-      mockCookies({
-        [`__Host-${CSRF_TOKEN_COOKIE_NAME}`]: "host-token",
-        [CSRF_TOKEN_COOKIE_NAME]: "plain-token",
-      }),
-    );
-    expect(headers[CSRF_TOKEN_HEADER]).toBe("host-token");
-  });
-
-  it("omits CSRF header when no cookie is present", () => {
-    const headers = remoteJsonHeaders(mockCookies({}));
-    expect(headers[CSRF_TOKEN_HEADER]).toBeUndefined();
   });
 });
 

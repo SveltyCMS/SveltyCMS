@@ -1,11 +1,12 @@
 /**
  * @file tests/unit/graphql/graphql-server.test.ts
- * @description Unit tests for the GraphQL endpoint module (+server.ts).
+ * @description Unit tests for the GraphQL endpoint module (+server.ts) and its security gates.
  *
  * Covers schema caching & tenant resolution, security validation rules,
- * and resolver context construction. Real `graphql-yoga` / `graphql` /
- * `./rules` are exercised; only boundaries (content system, response cache,
- * pub-sub, resolvers, DB adapter) are mocked.
+ * resolver context construction, dispatcher auth/CSRF gates, and subscription
+ * auth guards. Real `graphql-yoga` / `graphql` / `./rules` are exercised; only
+ * boundaries (content system, response cache, pub-sub, resolvers, DB adapter)
+ * are mocked.
  *
  * ### Features:
  * - adapter unscoping → stable schema cache keys across per-request wrappers
@@ -13,10 +14,23 @@
  * - promise purge on schema build failure (self-healing)
  * - parse-time query cost, depth (8), alias (15), introspection rules
  * - pubSub + loaders injected into resolver context
+ * - dispatcher rejects unauthenticated GraphQL POST (401)
+ * - CSRF cross-origin 403, same-origin fast path, double-submit token, API-key exemption
+ * - subscription resolvers require context.user (source guard)
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getIntrospectionQuery } from "graphql";
+import {
+  buildSchema,
+  getIntrospectionQuery,
+  NoSchemaIntrospectionCustomRule,
+  parse,
+  validate,
+} from "graphql";
+import { createDepthLimitRule, createMaxAliasesRule } from "@src/routes/api/graphql/rules";
+import { isGraphqlReadOperation } from "@src/utils/hook-utils";
+import { createMockUser } from "../utils/mock-factories";
+import { invokeGraphql } from "../utils/mock-event";
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks (vi.mock factories are invoked before module body execution)
@@ -105,7 +119,12 @@ vi.mock("@src/services/background/pub-sub", () => ({
 }));
 
 vi.mock("@src/services/sdk", () => ({
-  LocalCMS: vi.fn().mockImplementation((db: any) => ({ db })),
+  LocalCMS: class LocalCMS {
+    db: unknown;
+    constructor(db: unknown) {
+      this.db = db;
+    }
+  },
 }));
 
 vi.mock("@src/routes/api/graphql/resolvers/collections", () => ({
@@ -172,6 +191,48 @@ vi.mock("@src/databases/auth/permissions", () => ({
 // runtime issue. These tests cover caching/security/context, not JIT execution.
 vi.mock("@envelop/graphql-jit", () => ({
   useGraphQlJit: () => ({}),
+}));
+
+// Dispatcher-level GraphQL security tests (auth/CSRF gate) need a stubbed DB
+// and config boundary so the catch-all route never touches live state.
+vi.mock("@src/databases/config-state", () => ({
+  getPrivateEnv: () => null,
+  loadPrivateConfig: vi.fn().mockResolvedValue(null),
+  setPrivateEnv: vi.fn(),
+  clearPrivateConfigCache: vi.fn(),
+  getTrustedProxies: () => [],
+  getConfigStamp: () => 0,
+}));
+
+vi.mock("@src/databases/db", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/db")>();
+  const dbAdapter = {
+    crud: {},
+    auth: {},
+    media: {},
+    system: {},
+    collection: {},
+  };
+  return {
+    ...actual,
+    dbAdapter,
+    getDbInitPromise: vi.fn().mockResolvedValue(undefined),
+    getDb: vi.fn().mockReturnValue({
+      ...dbAdapter,
+      isConnected: () => true,
+    }),
+    isDbConnected: vi.fn().mockReturnValue(true),
+    getAuth: vi.fn().mockReturnValue({}),
+  };
+});
+
+vi.mock("@utils/tenant", () => ({
+  getTenantIdFromHostname: vi.fn().mockReturnValue(null),
+}));
+
+vi.mock("@utils/tenant-isolation.server", () => ({
+  isMultiTenantEnabled: vi.fn().mockReturnValue(false),
+  resetMultiTenantCache: vi.fn(),
 }));
 
 // ---------------------------------------------------------------------------
@@ -592,5 +653,302 @@ describe("GraphQL Server Endpoint", () => {
       expect(cache.get("query1")).toBeUndefined();
       expect(cache.get("query3")).toBeUndefined();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Whitebox security rules + dispatcher auth / CSRF gates
+// ---------------------------------------------------------------------------
+const ruleTestSchema = buildSchema(`
+  type User {
+    _id: String
+    email: String
+    friends: [User]
+  }
+  type Query {
+    users: [User]
+    me: User
+  }
+`);
+
+describe("GraphQL Whitebox Native Security Rules", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("should allow a normal admin query (depth < limit)", () => {
+    const query = `
+          query {
+            users {
+              _id
+              email
+            }
+          }
+        `;
+    const ast = parse(query);
+    const errors = validate(ruleTestSchema, ast, [createDepthLimitRule(8)]);
+    expect(errors).toHaveLength(0);
+  });
+
+  it("should reject a deep recursive query (depth > maxDepth)", () => {
+    const query = `
+          query {
+            users {
+              friends {
+                friends {
+                  friends {
+                    friends {
+                      friends {
+                        friends {
+                          friends {
+                            friends {
+                              _id
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        `;
+    const ast = parse(query);
+    const errors = validate(ruleTestSchema, ast, [createDepthLimitRule(8)]);
+
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some((e) => e.message.includes("Query exceeds maximum allowed depth"))).toBe(
+      true,
+    );
+  });
+
+  it("should allow a query with acceptable aliases", () => {
+    const query = `
+          query {
+            u1: users { _id }
+            u2: users { _id }
+          }
+        `;
+    const ast = parse(query);
+    const errors = validate(ruleTestSchema, ast, [createMaxAliasesRule(15)]);
+    expect(errors).toHaveLength(0);
+  });
+
+  it("should reject a query with too many aliases", () => {
+    // Build a query with 16 aliases
+    let queryFields = "";
+    for (let i = 0; i < 16; i++) {
+      queryFields += `a${i}: users { _id }\n`;
+    }
+    const query = `query { ${queryFields} }`;
+
+    const ast = parse(query);
+    const errors = validate(ruleTestSchema, ast, [createMaxAliasesRule(15)]);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toContain("Query uses too many aliases");
+  });
+
+  it("should reject an introspection query when the introspection block rule is applied", () => {
+    const query = `
+          query {
+            __schema {
+              types {
+                name
+              }
+            }
+          }
+        `;
+    const ast = parse(query);
+    // The NoSchemaIntrospectionCustomRule is used in prod
+    const errors = validate(ruleTestSchema, ast, [NoSchemaIntrospectionCustomRule]);
+
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some((e) => e.message.toLowerCase().includes("introspection"))).toBe(true);
+  });
+
+  it("rejects GraphiQL's introspection query under the plain depth limit", () => {
+    const query = `
+          query IntrospectionQuery {
+            __schema {
+              queryType { name }
+              types {
+                name
+                fields {
+                  name
+                  args { name }
+                  type { kind name ofType { kind name ofType { kind name ofType { kind name ofType { name } } } } }
+                }
+              }
+            }
+          }
+        `;
+    const ast = parse(query);
+
+    const strict = validate(ruleTestSchema, ast, [createDepthLimitRule(8)]);
+    expect(strict.some((e) => e.message.includes("Query exceeds maximum allowed depth"))).toBe(
+      true,
+    );
+  });
+
+  it("exempts the introspection subtree when the playground rule is used", () => {
+    const query = `
+          query IntrospectionQuery {
+            __schema {
+              queryType { name }
+              types {
+                name
+                fields {
+                  name
+                  args { name }
+                  type { kind name ofType { kind name ofType { kind name ofType { kind name ofType { name } } } } }
+                }
+              }
+            }
+          }
+        `;
+    const ast = parse(query);
+
+    const errors = validate(ruleTestSchema, ast, [
+      createDepthLimitRule(8, { exemptIntrospection: true }),
+    ]);
+    expect(errors).toHaveLength(0);
+  });
+
+  it("still rejects deep non-introspection queries with the playground rule", () => {
+    const query = `
+          query {
+            users { friends { friends { friends { friends { friends { friends { friends { friends { _id } } } } } } } } }
+          }
+        `;
+    const ast = parse(query);
+
+    const errors = validate(ruleTestSchema, ast, [
+      createDepthLimitRule(8, { exemptIntrospection: true }),
+    ]);
+    expect(errors.some((e) => e.message.includes("Query exceeds maximum allowed depth"))).toBe(
+      true,
+    );
+  });
+});
+
+describe("GraphQL dispatcher auth gate (catch-all /api/graphql)", () => {
+  it("rejects unauthenticated GraphQL POST with 401", async () => {
+    const res = await invokeGraphql(
+      "{ __typename }",
+      {},
+      { user: null, tenantId: "t1", bypass: false },
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("does not return 401 for authenticated admin (may 200/4xx/5xx deeper)", async () => {
+    const admin = createMockUser({ _id: "u1", role: "admin", isAdmin: true });
+    const res = await invokeGraphql(
+      "{ __typename }",
+      {},
+      {
+        user: admin,
+        tenantId: "t1",
+        roles: [{ _id: "admin", name: "Administrator", isAdmin: true, permissions: ["*"] }],
+        bypass: true,
+      },
+    );
+    expect(res.status).not.toBe(401);
+  });
+});
+
+describe("GraphQL CSRF gate (parity with REST dispatcher)", () => {
+  const admin = () => createMockUser({ _id: "u1", role: "admin", isAdmin: true });
+
+  // The global unit setup sets TEST_MODE=true (the gate mirrors the REST
+  // dispatcher's skip) — stub it off so the gate itself is under test.
+  beforeEach(() => {
+    vi.stubEnv("TEST_MODE", "false");
+    vi.stubEnv("JWT_SECRET_KEY", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("rejects cross-origin POST without the double-submit token (403 CSRF_VIOLATION)", async () => {
+    const res = await invokeGraphql(
+      "mutation { ping }",
+      {},
+      {
+        user: admin(),
+        tenantId: "t1",
+        bypass: true,
+        // Cross-origin attack shape: hostile Origin, no CSRF header.
+        headers: { host: "localhost", origin: "https://evil.example.com", "x-csrf-token": "" },
+      },
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("accepts same-origin POST via the origin fast path", async () => {
+    const res = await invokeGraphql(
+      "{ __typename }",
+      {},
+      {
+        user: admin(),
+        tenantId: "t1",
+        bypass: true,
+        headers: { host: "localhost", origin: "http://localhost", "x-csrf-token": "" },
+      },
+    );
+    expect(res.status).not.toBe(403);
+  });
+
+  it("accepts POST with a matching double-submit token (no origin)", async () => {
+    // Default mock-event shape: CSRF cookie + header for state-changing methods.
+    const res = await invokeGraphql(
+      "{ __typename }",
+      {},
+      { user: admin(), tenantId: "t1", bypass: true },
+    );
+    expect(res.status).not.toBe(403);
+  });
+
+  it("exempts server-to-server API-key callers (no cookie to ride)", async () => {
+    const res = await invokeGraphql(
+      "mutation { ping }",
+      {},
+      {
+        user: createMockUser({ _id: "k1", role: "admin", isAdmin: true, isApiKey: true }),
+        tenantId: "t1",
+        bypass: true,
+        headers: { host: "localhost", origin: "https://service.example.com", "x-csrf-token": "" },
+      },
+    );
+    expect(res.status).not.toBe(403);
+  });
+});
+
+/**
+ * Defense-in-depth mirrors the Subscription.subscribe guards in
+ * src/routes/api/graphql/+server.ts (contentStructureUpdated, entryUpdated, onPing).
+ * Source-guard asserts all three resolvers still check context.user (prevents a
+ * silent regression if a subscribe is re-inlined).
+ */
+describe("GraphQL subscription subscribe() requires context.user (P1)", () => {
+  it("source keeps context.user guards on all three subscription fields", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const src = readFileSync(join(process.cwd(), "src/routes/api/graphql/+server.ts"), "utf8");
+    // Three subscribe handlers must each re-assert auth (defense-in-depth)
+    const guards = src.match(/if\s*\(\s*!context\.user\s*\)\s*throw\s+new\s+AppError/g) || [];
+    expect(guards.length).toBeGreaterThanOrEqual(3);
+    expect(src).toContain("contentStructureUpdated");
+    expect(src).toContain("entryUpdated");
+    expect(src).toContain("onPing");
+  });
+
+  it("isGraphqlReadOperation skips leading comments before detecting mutation/subscription", () => {
+    expect(isGraphqlReadOperation("# comment\nmutation { deleteUser(id: 1) }")).toBe(false);
+    expect(isGraphqlReadOperation("  # first\n  # second\n  subscription { onEvent }")).toBe(false);
+    expect(isGraphqlReadOperation("# comment\nquery { posts { _id } }")).toBe(true);
   });
 });

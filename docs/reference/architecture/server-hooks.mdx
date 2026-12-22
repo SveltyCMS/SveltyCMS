@@ -1206,7 +1206,7 @@ When extending the middleware pipeline, follow these best practices to maintain 
 
 The server hooks middleware employs a **strategic testing approach** that balances direct unit testing with integration coverage:
 
-### Direct Unit Tests (17 hook test files, 100+ tests)
+### Direct Unit Tests (55 hook test files, 100+ tests)
 
 Complex hooks with intricate state machines and security logic receive dedicated unit tests:
 
@@ -1232,7 +1232,7 @@ bun test tests/unit/hooks/system-state.test.ts  # 26 tests
 
 #### 2. handleSecurity + Defense-in-Depth (69+ tests)
 
-**Files:** `tests/unit/hooks/defense-in-depth.test.ts`, `tests/unit/hooks/authentication.test.ts`, `tests/unit/hooks/authorization.test.ts`, `tests/unit/hooks/adversarial.test.ts`
+**Files:** `tests/unit/hooks/handle-security.test.ts`, `tests/unit/hooks/authentication.test.ts`, `tests/unit/hooks/handle-authorization-deep.test.ts`, `tests/unit/hooks/setup-and-system-handler-guards.test.ts`, `tests/unit/api/authz-bypass-guard.test.ts`, `tests/unit/hooks/adversarial.test.ts`
 
 **Why dedicated tests?** Security-critical pattern matching, cookie prefix hardening, setup gating, and 4-layer RBAC validation.
 
@@ -1246,7 +1246,7 @@ bun test tests/unit/hooks/system-state.test.ts  # 26 tests
 - ✅ Adversarial path traversal and injection patterns
 
 ```
-bun test tests/unit/hooks/defense-in-depth.test.ts tests/unit/hooks/authentication.test.ts tests/unit/hooks/authorization.test.ts
+bun test tests/unit/hooks/handle-security.test.ts tests/unit/hooks/authentication.test.ts tests/unit/hooks/handle-authorization-deep.test.ts tests/unit/hooks/setup-and-system-handler-guards.test.ts tests/unit/api/authz-bypass-guard.test.ts tests/unit/hooks/adversarial.test.ts
 ```
 
 ### Indirect Integration Coverage (9 hooks)

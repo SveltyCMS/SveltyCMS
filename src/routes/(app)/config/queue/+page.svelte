@@ -359,19 +359,20 @@
 			</summary>
 			<div class="mt-3 space-y-2 text-xs text-surface-600 dark:text-surface-400">
 				<p>
-					{queue_help_intro_part1()}{' '}
-					<code class="font-mono" dir="ltr">svelty_jobs</code>{' '}{queue_help_intro_part2()}
+					{queue_help_intro_part1()}{' '} <code class="font-mono" dir="ltr">svelty_jobs</code>{
+						' '
+					}{queue_help_intro_part2()}
 				</p>
 				<ul class="list-disc space-y-1 ps-5">
 					<li>
-						<code class="font-mono" dir="ltr">
-							publish-scheduled
-						</code>{' '}{queue_help_publish_scheduled()}
+						<code class="font-mono" dir="ltr">publish-scheduled</code>{
+							' '
+						}{queue_help_publish_scheduled()}
 					</li>
 					<li>
-						<code class="font-mono" dir="ltr">
-							session-cleanup
-						</code>{' '}{queue_help_session_cleanup()}
+						<code class="font-mono" dir="ltr">session-cleanup</code>{
+							' '
+						}{queue_help_session_cleanup()}
 					</li>
 					<li>
 						<code class="font-mono" dir="ltr">
@@ -403,7 +404,9 @@
 					>
 						<div class="flex items-center gap-2 sm:gap-3">
 							<div class="p-1.5 sm:p-2 rounded bg-surface-200 dark:bg-surface-700 shrink-0">
-								<iconify-icon icon="mdi:format-list-bulleted" class="text-lg sm:text-2xl"
+								<iconify-icon
+									icon="mdi:format-list-bulleted"
+									class="text-lg sm:text-2xl"
 								></iconify-icon>
 							</div>
 							<div class="min-w-0">
@@ -515,7 +518,9 @@
 							<div
 								class="hidden sm:block p-1.5 sm:p-2 rounded bg-success-500/10 text-success-500 dark:text-success-400 shrink-0"
 							>
-								<iconify-icon icon="mdi:check-circle-outline" class="text-lg sm:text-2xl"
+								<iconify-icon
+									icon="mdi:check-circle-outline"
+									class="text-lg sm:text-2xl"
 								></iconify-icon>
 							</div>
 							<div class="min-w-0">
@@ -551,7 +556,9 @@
 							<div
 								class="hidden sm:block p-1.5 sm:p-2 rounded bg-error-500/10 text-error-500 dark:text-error-400 shrink-0"
 							>
-								<iconify-icon icon="mdi:alert-circle-outline" class="text-lg sm:text-2xl"
+								<iconify-icon
+									icon="mdi:alert-circle-outline"
+									class="text-lg sm:text-2xl"
 								></iconify-icon>
 							</div>
 							<div class="min-w-0">
@@ -594,9 +601,11 @@
 					variant={page.url.searchParams.get('hideRoutine') === 'true' ? 'secondary' : 'ghost'}
 					size="sm"
 					onclick={toggleHideRoutine}
-					leadingIcon={page.url.searchParams.get('hideRoutine') === 'true'
-						? 'mdi:eye-off-outline'
-						: 'mdi:eye-outline'}
+					leadingIcon={
+						page.url.searchParams.get('hideRoutine') === 'true'
+							? 'mdi:eye-off-outline'
+							: 'mdi:eye-outline'
+					}
 					data-testid="queue-toggle-routine"
 					class="px-2 sm:px-3 text-xs whitespace-nowrap"
 				>
@@ -690,7 +699,16 @@
 							<tr
 								class="border-b border-surface-500/30 text-xs uppercase tracking-wide dark:border-surface-600"
 							>
-								{#each [{ key: '_id', label: queue_job_id() }, { key: 'taskType', label: queue_task_type() }, { key: 'status', label: queue_status() }, { key: 'attempts', label: queue_attempts() }, { key: 'nextRunAt', label: queue_next_run() }, { key: 'createdAt', label: queue_created() }] as col (col.key)}
+								{#each
+									[
+										{ key: '_id', label: queue_job_id() },
+										{ key: 'taskType', label: queue_task_type() },
+										{ key: 'status', label: queue_status() },
+										{ key: 'attempts', label: queue_attempts() },
+										{ key: 'nextRunAt', label: queue_next_run() },
+										{ key: 'createdAt', label: queue_created() }
+									] as col (col.key)
+								}
 									{const isSorted = $derived(
 										(page.url.searchParams.get('sort') || 'createdAt') === col.key
 									)}
@@ -706,9 +724,11 @@
 											{col.label}
 											{#if isSorted}
 												<iconify-icon
-													icon={page.url.searchParams.get('order') === 'asc'
-														? 'mdi:arrow-up'
-														: 'mdi:arrow-down'}
+													icon={
+														page.url.searchParams.get('order') === 'asc'
+															? 'mdi:arrow-up'
+															: 'mdi:arrow-down'
+													}
 													class="text-tertiary-600 dark:text-primary-400"
 													aria-hidden="true"
 												></iconify-icon>
@@ -761,9 +781,7 @@
 											{/if}
 										</div>
 									</td>
-									<td class={SMART_TABLE_TD}>
-										{job.attempts} / {job.maxAttempts}
-									</td>
+									<td class={SMART_TABLE_TD}>{job.attempts} / {job.maxAttempts}</td>
 									<td class={SMART_TABLE_TD}>
 										{nextRunLabel(job)}
 									</td>
@@ -876,7 +894,8 @@
 							{queue_last_error()}
 						</h4>
 						<pre
-							class="overflow-x-auto whitespace-pre-wrap rounded border border-error-500/30 bg-error-500/10 p-3 font-mono text-xs text-error-500">{selectedJob.lastError}</pre>
+							class="overflow-x-auto whitespace-pre-wrap rounded border border-error-500/30 bg-error-500/10 p-3 font-mono text-xs text-error-500"
+							>{selectedJob.lastError}</pre>
 					</div>
 				{/if}
 
@@ -885,16 +904,18 @@
 						{queue_payload()}
 					</h4>
 					<pre
-						class="max-h-64 overflow-auto rounded border border-surface-500/30 bg-surface-900 p-3 font-mono text-xs text-surface-100">{typeof selectedJob.payload ===
-						'string'
-							? (() => {
-									try {
-										return JSON.stringify(JSON.parse(selectedJob.payload), null, 2);
-									} catch {
-										return selectedJob.payload;
-									}
-								})()
-							: JSON.stringify(selectedJob.payload ?? {}, null, 2)}</pre>
+						class="max-h-64 overflow-auto rounded border border-surface-500/30 bg-surface-900 p-3 font-mono text-xs text-surface-100"
+						>{
+							typeof selectedJob.payload === 'string'
+								? (() => {
+										try {
+											return JSON.stringify(JSON.parse(selectedJob.payload), null, 2);
+										} catch {
+											return selectedJob.payload;
+										}
+									})()
+								: JSON.stringify(selectedJob.payload ?? {}, null, 2)
+						}</pre>
 				</div>
 			</div>
 		{/if}

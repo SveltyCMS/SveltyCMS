@@ -41,7 +41,7 @@ export const authUsers = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     email: varchar("email", { length: 255 }).notNull(),
     username: varchar("username", { length: 255 }),
     password: varchar("password", { length: 255 }),
@@ -65,16 +65,16 @@ export const authUsers = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    emailIdx: index("auth_users_email_idx").on(table.email),
-    tenantIdx: index("auth_users_tenant_idx").on(table.tenantId),
+  (table) => [
+    index("auth_users_email_idx").on(table.email),
+    index("auth_users_tenant_idx").on(table.tenantId),
     // 🛡️ NULLS NOT DISTINCT: drizzle 0.45 cannot express the PostgreSQL 15+
     // clause, so the boot renderer (system-schema-spec) emits
     // `CREATE UNIQUE INDEX ... (email, tenantId) NULLS NOT DISTINCT` after
     // deduping legacy single-tenant rows — duplicate emails are rejected at
     // the DB level even when tenantId IS NULL.
-    emailTenantUnique: unique("auth_users_email_tenant_unique").on(table.email, table.tenantId),
-  }),
+    unique("auth_users_email_tenant_unique").on(table.email, table.tenantId),
+  ],
 );
 
 // Auth Sessions Table
@@ -83,7 +83,7 @@ export const authSessions = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     user_id: varchar("user_id", { length: 36 }).notNull(),
     expires: timestamp("expires").notNull(),
     tenantId: tenantField(),
@@ -94,11 +94,11 @@ export const authSessions = pgTable(
     mfaVerifiedAt: timestamp("mfaVerifiedAt"),
     ...timestamps,
   },
-  (table) => ({
-    userIdx: index("auth_sessions_user_idx").on(table.user_id),
-    expiresIdx: index("auth_sessions_expires_idx").on(table.expires),
-    tenantIdx: index("auth_sessions_tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    index("auth_sessions_user_idx").on(table.user_id),
+    index("auth_sessions_expires_idx").on(table.expires),
+    index("auth_sessions_tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Auth Tokens Table
@@ -107,7 +107,7 @@ export const authTokens = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     user_id: varchar("user_id", { length: 36 }).notNull(),
     email: varchar("email", { length: 255 }).notNull(),
     token: varchar("token", { length: 255 }).notNull(),
@@ -120,15 +120,15 @@ export const authTokens = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    tokenIdx: index("auth_tokens_token_idx").on(table.token),
-    userIdx: index("auth_tokens_user_idx").on(table.user_id),
-    expiresIdx: index("auth_tokens_expires_idx").on(table.expires),
-    tenantIdx: index("auth_tokens_tenant_idx").on(table.tenantId),
-    consumedUpdatedIdx: index("auth_tokens_consumed_updated_idx")
+  (table) => [
+    index("auth_tokens_token_idx").on(table.token),
+    index("auth_tokens_user_idx").on(table.user_id),
+    index("auth_tokens_expires_idx").on(table.expires),
+    index("auth_tokens_tenant_idx").on(table.tenantId),
+    index("auth_tokens_consumed_updated_idx")
       .on(table.updatedAt)
       .where(sql`consumed = TRUE`),
-  }),
+  ],
 );
 
 // Roles Table
@@ -137,7 +137,7 @@ export const roles = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     name: varchar("name", { length: 255 }).notNull(),
     description: text("description"),
     permissions: jsonb("permissions").$type<string[]>().notNull().default([]),
@@ -149,10 +149,7 @@ export const roles = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: index("roles_name_idx").on(table.name),
-    tenantIdx: index("roles_tenant_idx").on(table.tenantId),
-  }),
+  (table) => [index("roles_name_idx").on(table.name), index("roles_tenant_idx").on(table.tenantId)],
 );
 
 // Content Nodes Table (Pages/Collections)
@@ -161,7 +158,7 @@ export const contentNodes = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     path: varchar("path", { length: 500 }).notNull(),
     parentId: varchar("parentId", { length: 36 }),
     nodeType: varchar("nodeType", { length: 50 }).notNull(),
@@ -185,21 +182,21 @@ export const contentNodes = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    parentIdx: index("content_nodes_parent_idx").on(table.parentId),
-    nodeTypeIdx: index("content_nodes_nodeType_idx").on(table.nodeType),
-    statusIdx: index("content_nodes_status_idx").on(table.status),
-    tenantIdx: index("content_nodes_tenant_idx").on(table.tenantId),
+  (table) => [
+    index("content_nodes_parent_idx").on(table.parentId),
+    index("content_nodes_nodeType_idx").on(table.nodeType),
+    index("content_nodes_status_idx").on(table.status),
+    index("content_nodes_tenant_idx").on(table.tenantId),
     // Hierarchy navigation: WHERE tenantId = ? AND parentId = ? ORDER BY
     // position, _id rides this index in order (single index scan, no sort).
-    childrenIdx: index("content_nodes_children_idx").on(
+    index("content_nodes_children_idx").on(
       table.tenantId,
       table.parentId,
       table.position,
       table._id,
     ),
-    pathTenantUnique: unique("content_nodes_path_tenant_unique").on(table.path, table.tenantId),
-  }),
+    unique("content_nodes_path_tenant_unique").on(table.path, table.tenantId),
+  ],
 );
 
 // Content Drafts Table
@@ -208,7 +205,7 @@ export const contentDrafts = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     contentId: varchar("contentId", { length: 36 }).notNull(),
     collectionId: varchar("collectionId", { length: 36 }),
     data: jsonb("data").notNull(),
@@ -218,13 +215,13 @@ export const contentDrafts = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    contentIdx: index("content_drafts_content_idx").on(table.contentId),
-    authorIdx: index("content_drafts_author_idx").on(table.authorId),
-    statusIdx: index("content_drafts_status_idx").on(table.status),
-    tenantIdx: index("content_drafts_tenant_idx").on(table.tenantId),
+  (table) => [
+    index("content_drafts_content_idx").on(table.contentId),
+    index("content_drafts_author_idx").on(table.authorId),
+    index("content_drafts_status_idx").on(table.status),
+    index("content_drafts_tenant_idx").on(table.tenantId),
     // Autosave lookup: (tenantId, collectionId, authorId) + updatedAt DESC.
-    collectionAuthorIdx: index("content_drafts_tenant_collection_author_idx").on(
+    index("content_drafts_tenant_collection_author_idx").on(
       table.tenantId,
       table.collectionId,
       table.authorId,
@@ -232,8 +229,8 @@ export const contentDrafts = pgTable(
     ),
     // Latest-draft lookup: WHERE contentId = ? ORDER BY version DESC LIMIT 1
     // is a single index probe; the sort order is baked into the index.
-    latestIdx: index("content_drafts_latest_idx").on(table.contentId, desc(table.version)),
-  }),
+    index("content_drafts_latest_idx").on(table.contentId, desc(table.version)),
+  ],
 );
 
 // Content Revisions Table
@@ -242,7 +239,7 @@ export const contentRevisions = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     contentId: varchar("contentId", { length: 36 }).notNull(),
     data: jsonb("data").notNull(),
     version: integer("version").notNull().default(1),
@@ -251,17 +248,14 @@ export const contentRevisions = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
+  (table) => [
     // One composite unique replaces the former per-column btree indexes:
     // it answers per-document filtering AND version ordering while
     // guaranteeing no duplicate revision numbers per document.
-    contentVersionUnique: unique("content_revisions_content_version_unique").on(
-      table.contentId,
-      table.version,
-    ),
-    authorIdx: index("content_revisions_author_idx").on(table.authorId),
-    tenantIdx: index("content_revisions_tenant_idx").on(table.tenantId),
-  }),
+    unique("content_revisions_content_version_unique").on(table.contentId, table.version),
+    index("content_revisions_author_idx").on(table.authorId),
+    index("content_revisions_tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Content Relations Table (generic many-to-many junction)
@@ -270,7 +264,7 @@ export const contentRelations = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     tenantId: tenantField(),
     sourceCollection: varchar("sourceCollection", { length: 255 }).notNull(),
     sourceId: varchar("sourceId", { length: 255 }).notNull(),
@@ -281,25 +275,25 @@ export const contentRelations = pgTable(
     metadata: jsonb("metadata"),
     ...timestamps,
   },
-  (table) => ({
-    uniqueEdge: unique("content_relations_unique").on(
+  (table) => [
+    unique("content_relations_unique").on(
       table.tenantId,
       table.sourceCollection,
       table.fieldName,
       table.sourceId,
       table.targetId,
     ),
-    sourceIdx: index("content_relations_source_idx").on(
+    index("content_relations_source_idx").on(
       table.tenantId,
       table.sourceCollection,
       table.sourceId,
     ),
-    targetIdx: index("content_relations_target_idx").on(
+    index("content_relations_target_idx").on(
       table.tenantId,
       table.targetCollection,
       table.targetId,
     ),
-  }),
+  ],
 );
 
 // Themes Table
@@ -308,7 +302,7 @@ export const themes = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     name: varchar("name", { length: 255 }).notNull(),
     path: varchar("path", { length: 500 }).notNull(),
     isActive: boolean("isActive").notNull().default(false),
@@ -319,11 +313,11 @@ export const themes = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: unique("themes_name_tenant_unique").on(table.name, table.tenantId),
-    activeIdx: index("themes_active_idx").on(table.isActive),
-    tenantIdx: index("themes_tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("themes_name_tenant_unique").on(table.name, table.tenantId),
+    index("themes_active_idx").on(table.isActive),
+    index("themes_tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Widgets Table
@@ -332,7 +326,7 @@ export const widgets = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     name: varchar("name", { length: 255 }).notNull(),
     isActive: boolean("isActive").notNull().default(true),
     instances: jsonb("instances").notNull().default({}),
@@ -340,11 +334,11 @@ export const widgets = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: unique("widgets_name_unique").on(table.name),
-    activeIdx: index("widgets_active_idx").on(table.isActive),
-    tenantIdx: index("widgets_tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("widgets_name_unique").on(table.name),
+    index("widgets_active_idx").on(table.isActive),
+    index("widgets_tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Media Items Table
@@ -353,7 +347,7 @@ export const mediaItems = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     filename: varchar("filename", { length: 500 }).notNull(),
     originalFilename: varchar("originalFilename", { length: 500 }).notNull(),
     hash: varchar("hash", { length: 255 }).notNull(),
@@ -370,31 +364,25 @@ export const mediaItems = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    hashIdx: index("media_items_hash_idx").on(table.hash),
-    folderIdx: index("media_items_folder_idx").on(table.folderId),
-    createdByIdx: index("media_items_created_by_idx").on(table.createdBy),
-    tenantIdx: index("media_items_tenant_idx").on(table.tenantId),
+  (table) => [
+    index("media_items_hash_idx").on(table.hash),
+    index("media_items_folder_idx").on(table.folderId),
+    index("media_items_created_by_idx").on(table.createdBy),
+    index("media_items_tenant_idx").on(table.tenantId),
     // 🚀 Media gallery: WHERE tenantId = ? AND folderId = ? ORDER BY updatedAt DESC LIMIT 101
-    tenantFolderUpdatedIdx: index("media_items_tenant_folder_updated_idx").on(
+    index("media_items_tenant_folder_updated_idx").on(
       table.tenantId,
       table.folderId,
       table.updatedAt.desc(),
     ),
-    tenantUpdatedIdx: index("media_items_tenant_updated_idx").on(
-      table.tenantId,
-      table.updatedAt.desc(),
-    ),
+    index("media_items_tenant_updated_idx").on(table.tenantId, table.updatedAt.desc()),
     // Performance: Trigram indexes for fast media searching
-    filenameTrgmIdx: index("media_items_filename_trgm_idx").using(
-      "gin",
-      table.filename.op("gin_trgm_ops"),
-    ),
-    originalFilenameTrgmIdx: index("media_items_original_filename_trgm_idx").using(
+    index("media_items_filename_trgm_idx").using("gin", table.filename.op("gin_trgm_ops")),
+    index("media_items_original_filename_trgm_idx").using(
       "gin",
       table.originalFilename.op("gin_trgm_ops"),
     ),
-  }),
+  ],
 );
 
 // System Virtual Folders Table
@@ -403,7 +391,7 @@ export const systemVirtualFolders = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     name: varchar("name", { length: 500 }).notNull(),
     path: varchar("path", { length: 1000 }).notNull(),
     parentId: varchar("parentId", { length: 36 }),
@@ -414,12 +402,12 @@ export const systemVirtualFolders = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    pathIdx: unique("system_virtual_folders_path_unique").on(table.path),
-    parentIdx: index("system_virtual_folders_parent_idx").on(table.parentId),
-    typeIdx: index("system_virtual_folders_type_idx").on(table.type),
-    tenantIdx: index("system_virtual_folders_tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("system_virtual_folders_path_unique").on(table.path),
+    index("system_virtual_folders_parent_idx").on(table.parentId),
+    index("system_virtual_folders_type_idx").on(table.type),
+    index("system_virtual_folders_tenant_idx").on(table.tenantId),
+  ],
 );
 
 // System Preferences Table
@@ -428,7 +416,7 @@ export const systemPreferences = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     key: varchar("key", { length: 255 }).notNull(),
     value: jsonb("value"),
     category: varchar("category", { length: 255 }),
@@ -438,17 +426,14 @@ export const systemPreferences = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    uniqueKeyTenant: uniqueIndex("system_preferences_key_tenant_unique").on(
-      table.key,
-      table.tenantId,
-    ),
-    keyIdx: index("system_preferences_key_idx").on(table.key),
-    categoryIdx: index("system_preferences_category_idx").on(table.category),
-    scopeIdx: index("system_preferences_scope_idx").on(table.scope),
-    userIdx: index("system_preferences_user_idx").on(table.userId),
-    tenantIdx: index("system_preferences_tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    uniqueIndex("system_preferences_key_tenant_unique").on(table.key, table.tenantId),
+    index("system_preferences_key_idx").on(table.key),
+    index("system_preferences_category_idx").on(table.category),
+    index("system_preferences_scope_idx").on(table.scope),
+    index("system_preferences_user_idx").on(table.userId),
+    index("system_preferences_tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Outbox Events Table — Transactional Outbox Pattern
@@ -459,7 +444,7 @@ export const sveltyOutbox = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     tenantId: tenantField(),
     eventType: varchar("eventType", { length: 255 }).notNull(),
     aggregateType: varchar("aggregateType", { length: 255 }).notNull(),
@@ -471,20 +456,20 @@ export const sveltyOutbox = pgTable(
     lastError: text("lastError"),
     ...timestamps,
   },
-  (table) => ({
-    statusIdx: index("outbox_status_idx").on(table.status),
-    tenantIdx: index("outbox_tenant_idx").on(table.tenantId),
-    eventTypeIdx: index("outbox_event_type_idx").on(table.eventType),
-    createdAtIdx: index("outbox_created_at_idx").on(table.createdAt),
+  (table) => [
+    index("outbox_status_idx").on(table.status),
+    index("outbox_tenant_idx").on(table.tenantId),
+    index("outbox_event_type_idx").on(table.eventType),
+    index("outbox_created_at_idx").on(table.createdAt),
     // 🚀 POLLING PARTIAL INDEX: the outbox poller fetches
     // WHERE status='pending' ORDER BY createdAt ASC LIMIT n. The partial index
     // holds only unhandled rows (typically <100) — delivered events drop out of
     // it, so index maintenance on completed rows is zero and the poller scans a
     // single page instead of filtering thousands of historical rows.
-    pendingIdx: index("outbox_pending_idx")
+    index("outbox_pending_idx")
       .on(table.createdAt)
       .where(sql`status = 'pending'`),
-  }),
+  ],
 );
 
 // Background Jobs Table
@@ -493,7 +478,7 @@ export const sveltyJobs = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     taskType: varchar("taskType", { length: 255 }).notNull(),
     payload: jsonb("payload").notNull(),
     status: varchar("status", { length: 50 }).notNull().default("pending"), // pending, running, completed, failed
@@ -506,18 +491,18 @@ export const sveltyJobs = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    statusIdx: index("svelty_jobs_status_idx").on(table.status),
-    nextRunIdx: index("svelty_jobs_next_run_idx").on(table.nextRunAt),
-    tenantIdx: index("svelty_jobs_tenant_idx").on(table.tenantId),
+  (table) => [
+    index("svelty_jobs_status_idx").on(table.status),
+    index("svelty_jobs_next_run_idx").on(table.nextRunAt),
+    index("svelty_jobs_tenant_idx").on(table.tenantId),
     // 🚀 POLLING PARTIAL INDEX: the scheduler polls
     // WHERE status='pending' AND nextRunAt <= now() ORDER BY nextRunAt ASC.
     // Only runnable rows live in the index (sort order baked in), completed
     // rows never pay index maintenance.
-    runnableIdx: index("svelty_jobs_runnable_idx")
+    index("svelty_jobs_runnable_idx")
       .on(table.nextRunAt)
       .where(sql`status = 'pending'`),
-  }),
+  ],
 );
 
 // Website Tokens Table
@@ -526,7 +511,7 @@ export const websiteTokens = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     name: varchar("name", { length: 255 }).notNull(),
     token: varchar("token", { length: 255 }).notNull(),
     createdBy: varchar("createdBy", { length: 36 }).notNull(),
@@ -535,12 +520,12 @@ export const websiteTokens = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    tokenIdx: unique("website_tokens_token_unique").on(table.token),
-    nameIdx: index("website_tokens_name_idx").on(table.name),
-    tenantIdx: index("website_tokens_tenant_idx").on(table.tenantId),
-    tenantNameIdx: index("website_tokens_tenant_name_idx").on(table.tenantId, table.name),
-  }),
+  (table) => [
+    unique("website_tokens_token_unique").on(table.token),
+    index("website_tokens_name_idx").on(table.name),
+    index("website_tokens_tenant_idx").on(table.tenantId),
+    index("website_tokens_tenant_name_idx").on(table.tenantId, table.name),
+  ],
 );
 
 // Plugin: PageSpeed Results Table
@@ -549,7 +534,7 @@ export const pluginPagespeedResults = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     entryId: varchar("entryId", { length: 36 }).notNull(),
     collectionId: varchar("collectionId", { length: 36 }).notNull(),
     tenantId: tenantField(),
@@ -562,12 +547,12 @@ export const pluginPagespeedResults = pgTable(
       .default(sql`CURRENT_TIMESTAMP`),
     ...timestamps,
   },
-  (table) => ({
-    entryIdx: index("plugin_pagespeed_entry_idx").on(table.entryId),
-    collectionIdx: index("plugin_pagespeed_collection_idx").on(table.collectionId),
-    tenantIdx: index("plugin_pagespeed_tenant_idx").on(table.tenantId),
-    deviceIdx: index("plugin_pagespeed_device_idx").on(table.device),
-  }),
+  (table) => [
+    index("plugin_pagespeed_entry_idx").on(table.entryId),
+    index("plugin_pagespeed_collection_idx").on(table.collectionId),
+    index("plugin_pagespeed_tenant_idx").on(table.tenantId),
+    index("plugin_pagespeed_device_idx").on(table.device),
+  ],
 );
 
 // Plugin States Table
@@ -576,7 +561,7 @@ export const pluginStates = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     pluginId: varchar("pluginId", { length: 255 }).notNull(),
     tenantId: tenantField(),
     enabled: boolean("enabled").notNull().default(false),
@@ -584,14 +569,11 @@ export const pluginStates = pgTable(
     updatedBy: varchar("updatedBy", { length: 36 }),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_states_plugin_idx").on(table.pluginId),
-    tenantIdx: index("plugin_states_tenant_idx").on(table.tenantId),
-    pluginTenantUnique: unique("plugin_states_plugin_tenant_unique").on(
-      table.pluginId,
-      table.tenantId,
-    ),
-  }),
+  (table) => [
+    index("plugin_states_plugin_idx").on(table.pluginId),
+    index("plugin_states_tenant_idx").on(table.tenantId),
+    unique("plugin_states_plugin_tenant_unique").on(table.pluginId, table.tenantId),
+  ],
 );
 
 // Plugin Migrations Table
@@ -600,7 +582,7 @@ export const pluginMigrations = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     pluginId: varchar("pluginId", { length: 255 }).notNull(),
     migrationId: varchar("migrationId", { length: 255 }).notNull(),
     version: integer("version").notNull(),
@@ -610,15 +592,11 @@ export const pluginMigrations = pgTable(
       .default(sql`CURRENT_TIMESTAMP`),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_migrations_plugin_idx").on(table.pluginId),
-    tenantIdx: index("plugin_migrations_tenant_idx").on(table.tenantId),
-    pluginMigrationUnique: unique("plugin_migrations_unique").on(
-      table.pluginId,
-      table.migrationId,
-      table.tenantId,
-    ),
-  }),
+  (table) => [
+    index("plugin_migrations_plugin_idx").on(table.pluginId),
+    index("plugin_migrations_tenant_idx").on(table.tenantId),
+    unique("plugin_migrations_unique").on(table.pluginId, table.migrationId, table.tenantId),
+  ],
 );
 
 // Plugin Storage Table
@@ -627,22 +605,19 @@ export const pluginStorage = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     plugin: varchar("plugin", { length: 255 }).notNull(),
     collectionName: varchar("collection", { length: 255 }).notNull(),
     tenantId: tenantField(),
     data: jsonb("data").notNull(),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_storage_plugin_idx").on(table.plugin),
-    collectionIdx: index("plugin_storage_collection_idx").on(table.collectionName),
-    tenantIdx: index("plugin_storage_tenant_idx").on(table.tenantId),
-    pluginCollectionIdx: index("plugin_storage_plugin_collection_idx").on(
-      table.plugin,
-      table.collectionName,
-    ),
-  }),
+  (table) => [
+    index("plugin_storage_plugin_idx").on(table.plugin),
+    index("plugin_storage_collection_idx").on(table.collectionName),
+    index("plugin_storage_tenant_idx").on(table.tenantId),
+    index("plugin_storage_plugin_collection_idx").on(table.plugin, table.collectionName),
+  ],
 );
 
 // Audit Logs Table
@@ -651,7 +626,7 @@ export const auditLogs = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     action: varchar("action", { length: 255 }).notNull(),
     actorEmail: varchar("actorEmail", { length: 255 }),
     actorId: varchar("actorId", { length: 36 }),
@@ -676,19 +651,16 @@ export const auditLogs = pgTable(
     chainScope: varchar("chainScope", { length: 36 }),
     ...timestamps,
   },
-  (table) => ({
+  (table) => [
     // BRIN replaces the btree on timestamp: audit logs are append-only and
     // physically ordered by insertion time, so block-range min/max pruning
     // answers time-range scans at ~1/1000th of a btree's footprint.
     // (Names match system-schema-spec; the old audit_* names drifted.)
-    timestampBrin: index("audit_logs_timestamp_brin").using("brin", table.timestamp),
-    tenantTimestampIdx: index("audit_logs_tenant_timestamp_idx").on(
-      table.tenantId,
-      desc(table.timestamp),
-    ),
-    eventTypeIdx: index("audit_logs_event_type_idx").on(table.eventType),
-    tenantIdx: index("audit_logs_tenant_idx").on(table.tenantId),
-  }),
+    index("audit_logs_timestamp_brin").using("brin", table.timestamp),
+    index("audit_logs_tenant_timestamp_idx").on(table.tenantId, desc(table.timestamp)),
+    index("audit_logs_event_type_idx").on(table.eventType),
+    index("audit_logs_tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Tenants Table
@@ -697,7 +669,7 @@ export const tenants = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     name: varchar("name", { length: 255 }).notNull(),
     ownerId: varchar("ownerId", { length: 36 }).notNull(),
     status: varchar("status", { length: 20 }).notNull().default("active"),
@@ -721,10 +693,10 @@ export const tenants = pgTable(
     settings: jsonb("settings").default({}),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: index("tenants_name_idx").on(table.name),
-    ownerIdx: index("tenants_owner_idx").on(table.ownerId),
-  }),
+  (table) => [
+    index("tenants_name_idx").on(table.name),
+    index("tenants_owner_idx").on(table.ownerId),
+  ],
 );
 
 // Redirects Materialized View Table
@@ -733,7 +705,7 @@ export const redirectsMV = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     tenantId: tenantField(),
     source: text("source").notNull(),
     target: text("target").notNull(),
@@ -743,16 +715,16 @@ export const redirectsMV = pgTable(
     metadata: jsonb("metadata").default({}),
     ...timestamps,
   },
-  (table) => ({
-    tenantIdx: index("redirects_mv_tenant_idx").on(table.tenantId),
-    sourceIdx: index("redirects_mv_source_idx").on(table.source),
+  (table) => [
+    index("redirects_mv_tenant_idx").on(table.tenantId),
+    index("redirects_mv_source_idx").on(table.source),
     // 🛡️ Unique partial: serves the request-route lookup
     // (WHERE tenantId = ? AND source = ? AND active = true) exactly and
     // rejects a second ACTIVE redirect for the same source per tenant.
-    lookupIdx: uniqueIndex("idx_redirects_mv_lookup")
+    uniqueIndex("idx_redirects_mv_lookup")
       .on(table.tenantId, table.source)
       .where(sql`"active" = true`),
-  }),
+  ],
 );
 
 // Auth API Keys Table
@@ -761,7 +733,7 @@ export const authApiKeys = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     name: varchar("name", { length: 255 }).notNull(),
     hash: varchar("hash", { length: 255 }).notNull(),
     prefix: varchar("prefix", { length: 12 }).notNull(),
@@ -776,12 +748,12 @@ export const authApiKeys = pgTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    hashIdx: unique("auth_api_keys_hash_unique").on(table.hash),
-    userIdx: index("auth_api_keys_user_idx").on(table.userId),
-    tenantIdx: index("auth_api_keys_tenant_idx").on(table.tenantId),
-    tenantHashIdx: index("auth_api_keys_tenant_hash_idx").on(table.tenantId, table.hash),
-  }),
+  (table) => [
+    unique("auth_api_keys_hash_unique").on(table.hash),
+    index("auth_api_keys_user_idx").on(table.userId),
+    index("auth_api_keys_tenant_idx").on(table.tenantId),
+    index("auth_api_keys_tenant_hash_idx").on(table.tenantId, table.hash),
+  ],
 );
 
 // Workflow Definitions Table
@@ -790,7 +762,7 @@ export const workflowDefinitions = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     tenantId: tenantField(),
     collectionId: varchar("collectionId", { length: 255 }).notNull(),
     name: varchar("name", { length: 255 }).notNull(),
@@ -800,10 +772,10 @@ export const workflowDefinitions = pgTable(
     transitions: jsonb("transitions").notNull().default([]),
     ...timestamps,
   },
-  (table) => ({
-    tenantIdx: index("workflow_def_tenant_idx").on(table.tenantId),
-    collectionIdx: index("workflow_def_collection_idx").on(table.collectionId),
-  }),
+  (table) => [
+    index("workflow_def_tenant_idx").on(table.tenantId),
+    index("workflow_def_collection_idx").on(table.collectionId),
+  ],
 );
 
 // Workflow Instances Table
@@ -812,7 +784,7 @@ export const workflowInstances = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     tenantId: tenantField(),
     entryId: varchar("entryId", { length: 36 }).notNull(),
     collectionId: varchar("collectionId", { length: 255 }).notNull(),
@@ -821,10 +793,10 @@ export const workflowInstances = pgTable(
     history: jsonb("history").notNull().default([]),
     ...timestamps,
   },
-  (table) => ({
-    tenantIdx: index("workflow_inst_tenant_idx").on(table.tenantId),
-    entryIdx: index("workflow_inst_entry_idx").on(table.entryId),
-  }),
+  (table) => [
+    index("workflow_inst_tenant_idx").on(table.tenantId),
+    index("workflow_inst_entry_idx").on(table.entryId),
+  ],
 );
 
 // Messages Table (inbox: system notifications + direct messages)
@@ -833,7 +805,7 @@ export const messages = pgTable(
   {
     _id: varchar("_id", { length: 36 })
       .primaryKey()
-      .default(sql`gen_random_uuid()`),
+      .default(sql`replace(uuidv7()::text, '-', '')`),
     tenantId: tenantField(),
     senderUserId: varchar("senderUserId", { length: 36 }),
     recipientUserId: varchar("recipientUserId", { length: 36 }),
@@ -847,23 +819,17 @@ export const messages = pgTable(
     metadata: jsonb("metadata").notNull().default({}),
     ...timestamps,
   },
-  (table) => ({
-    recipientUserReadIdx: index("messages_recipient_user_read_idx").on(
-      table.recipientUserId,
-      table.readAt,
-    ),
-    recipientRoleReadIdx: index("messages_recipient_role_read_idx").on(
-      table.recipientRoleId,
-      table.readAt,
-    ),
-    tenantCreatedIdx: index("messages_tenant_created_idx").on(table.tenantId, table.createdAt),
+  (table) => [
+    index("messages_recipient_user_read_idx").on(table.recipientUserId, table.readAt),
+    index("messages_recipient_role_read_idx").on(table.recipientRoleId, table.readAt),
+    index("messages_tenant_created_idx").on(table.tenantId, table.createdAt),
     // One row per (tenant, dedupeKey). The boot DDL adds NULLS NOT DISTINCT
     // (single-tenant mode must collide on a NULL tenantId); this drizzle
     // declaration cannot express it, so it is documented here instead.
-    dedupeUniqueIdx: uniqueIndex("messages_dedupe_unique_idx")
+    uniqueIndex("messages_dedupe_unique_idx")
       .on(table.tenantId, table.dedupeKey)
       .where(sql`"dedupeKey" IS NOT NULL`),
-  }),
+  ],
 );
 
 // Export all tables as a schema object for Drizzle

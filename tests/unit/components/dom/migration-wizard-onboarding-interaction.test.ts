@@ -14,6 +14,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import MigrationWizard from "@plugins/smart-importer/ui/migration-wizard.svelte";
+import { postDetectAction } from "@plugins/smart-importer/ui/migration-form-actions";
 import { renderComponent, settle } from "./render";
 
 vi.mock("@plugins/smart-importer/ui/migration-form-actions", () => ({
@@ -73,6 +74,53 @@ describe("Migration wizard onboarding (client interaction)", () => {
       expect(
         rendered.target.querySelector("button[aria-label='Help: Target Collection']"),
       ).toBeTruthy();
+    } finally {
+      rendered.cleanup();
+    }
+  });
+
+  it("shows one target collection field per selected content type", async () => {
+    vi.mocked(postDetectAction).mockResolvedValueOnce({
+      success: true,
+      format: "wordpress",
+      estimatedCount: 2,
+      fieldMappings: [{ source: "post_title", target: "title", confidence: 95, type: "text" }],
+      contentTypes: ["post", "page"],
+      contentTypeTargets: { post: "post", page: "pages" },
+      suggestedTargetCollection: "post",
+    });
+
+    const rendered = renderComponent(MigrationWizard);
+    try {
+      const input = rendered.target.querySelector<HTMLInputElement>("#migration-file-input");
+      if (!input) throw new Error("file input not rendered");
+      const file = new File(["<rss><channel></channel></rss>"], "export.wxr", {
+        type: "application/xml",
+      });
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+
+      await vi.waitFor(
+        () => {
+          expect(rendered.target.textContent).toContain("WordPress (WXR XML)");
+        },
+        { timeout: 2000 },
+      );
+
+      const postInput = rendered.target.querySelector<HTMLInputElement>(
+        "input[aria-label='Target collection for post']",
+      );
+      const pageInput = rendered.target.querySelector<HTMLInputElement>(
+        "input[aria-label='Target collection for page']",
+      );
+      if (!postInput || !pageInput) throw new Error("per-content-type target inputs not rendered");
+      expect(postInput.value).toBe("post");
+      expect(pageInput.value).toBe("pages");
+      expect(rendered.target.querySelector("input[aria-label='Target Collection']")).toBeNull();
+
+      const footer = rendered.target.querySelector("[data-testid='migration-actions-footer']");
+      expect(footer).toBeTruthy();
+      await settle();
     } finally {
       rendered.cleanup();
     }

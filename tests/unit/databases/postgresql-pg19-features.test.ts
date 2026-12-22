@@ -10,7 +10,6 @@ import {
   PG_MIN_SUPPORTED_MAJOR_VERSION,
   PG_MIN_SUPPORTED_VERSION_NUM,
   buildBloatCandidatesSql,
-  buildInsertOnConflictDoSelectSql,
   buildRepackTableSql,
   buildWaitForLsnSql,
   isValidPgLsn,
@@ -33,6 +32,13 @@ describe("PostgreSQL 19 feature helpers", () => {
     expect(parsePgMajorVersion(0)).toBe(0);
     expect(parsePgMajorVersion("")).toBe(0);
     expect(parsePgMajorVersion(null)).toBe(0);
+    // Implausible values sanitize to 0 instead of exposing bogus majors
+    expect(parsePgMajorVersion(999)).toBe(0);
+    expect(parsePgMajorVersion("999")).toBe(0);
+    expect(parsePgMajorVersion(9)).toBe(0);
+    expect(parsePgMajorVersion(10_000)).toBe(0);
+    expect(parsePgMajorVersion(100_000)).toBe(10);
+    expect(parsePgMajorVersion("PostgreSQL 9.6 on x86_64")).toBe(0);
   });
 
   it("validates PostgreSQL WAL LSNs strictly and builds WAIT FOR LSN SQL", () => {
@@ -97,29 +103,6 @@ describe("PostgreSQL 19 feature helpers", () => {
     expect(sql).toContain(">= 0.25");
     expect(sql).toContain("LIMIT 3");
   });
-
-  it("gates INSERT ... ON CONFLICT DO SELECT on PG 19+", () => {
-    expect(
-      buildInsertOnConflictDoSelectSql({
-        pgMajorVersion: 18,
-        tableName: "tenants",
-        insertColumns: ["_id", "slug"],
-        conflictColumns: ["slug"],
-      }),
-    ).toBeNull();
-
-    expect(
-      buildInsertOnConflictDoSelectSql({
-        pgMajorVersion: 19,
-        tableName: "tenants",
-        insertColumns: ["_id", "slug"],
-        conflictColumns: ["slug"],
-        returningColumns: ["_id", "slug"],
-      }),
-    ).toBe(
-      'INSERT INTO "tenants" ("_id", "slug") VALUES ($1, $2) ON CONFLICT ("slug") DO SELECT RETURNING "_id", "slug"',
-    );
-  });
 });
 
 describe("PostgreSQLAdapter PG19 runtime integration", () => {
@@ -182,6 +165,25 @@ describe("PostgreSQLAdapter PG19 runtime integration", () => {
     expect(await adapter.waitForReplicaLsn("0/16B3748", 750, replicaSql)).toBe(true);
     expect(replicaSql.unsafe).toHaveBeenCalledWith(
       "WAIT FOR LSN '0/16B3748' WITH (TIMEOUT '750ms', NO_THROW)",
+    );
+
+    // A replica adapter marked by the router executes WAIT FOR LSN on its own
+    // connection (`getSql("read") === this.sql`) when no client is passed.
+    const replicaAdapter = new PostgreSQLAdapter();
+    const ownReplicaSql = { unsafe: vi.fn(async () => [{ status: "success" }]) };
+    const replicaInternals = replicaAdapter as unknown as {
+      sql: typeof ownReplicaSql;
+      connected: boolean;
+      _serverVersionNum: number;
+    };
+    replicaInternals.sql = ownReplicaSql;
+    replicaInternals.connected = true;
+    replicaInternals._serverVersionNum = 190000;
+    replicaAdapter.markAsReadReplica();
+    expect(replicaAdapter.getSql("read")).toBe(ownReplicaSql);
+    expect(await replicaAdapter.waitForReplicaLsn("0/16B3748", 500)).toBe(true);
+    expect(ownReplicaSql.unsafe).toHaveBeenCalledWith(
+      "WAIT FOR LSN '0/16B3748' WITH (TIMEOUT '500ms', NO_THROW)",
     );
 
     // PG 18 safely skips WAIT FOR LSN

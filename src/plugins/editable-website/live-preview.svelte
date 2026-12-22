@@ -172,29 +172,34 @@
 
 	const previewTargetUrl = $derived(livePreviewPattern);
 
-	const allowedOrigins = $derived(
-		[
+	const allowedOrigins = $derived.by(() => {
+		const fallbackOrigin =
+			typeof window !== 'undefined'
+				? window.location.origin
+				: publicEnv.HOST_PROD || (import.meta.env.DEV ? 'http://localhost:5173' : '');
+		const origins = new Set<string>();
+		for (const candidate of [
+			// The actual authorized frame URL wins when the server resolved the
+			// pattern differently (e.g. request origin or previewTargetUrl).
+			authorizedUrl,
 			previewTargetUrl,
 			publicEnv.HOST_PROD,
 			publicEnv.HOST_DEV,
 			// Dev-only: never widen the accepted message origin in production.
 			import.meta.env.DEV ? 'http://localhost:5173' : null
-		]
-			.filter(Boolean)
-			.map((url) => {
-				try {
-					const fallbackOrigin =
-						typeof window !== 'undefined'
-							? window.location.origin
-							: publicEnv.HOST_PROD || (import.meta.env.DEV ? 'http://localhost:5173' : '');
-					const normalized = url!.startsWith('http') ? url! : `${fallbackOrigin}${url}`;
-					return new URL(normalized).origin;
-				} catch {
-					return null;
-				}
-			})
-			.filter(Boolean) as string[]
-	);
+		]) {
+			if (!candidate) continue;
+			try {
+				const normalized = candidate.startsWith('http')
+					? candidate
+					: `${fallbackOrigin}${candidate}`;
+				origins.add(new URL(normalized).origin);
+			} catch {
+				// catch-allow: malformed preview URL candidate cannot be a trusted origin
+			}
+		}
+		return [...origins];
+	});
 
 	async function refreshAuthorizedUrl() {
 		if (!shouldRender || !currentCollectionValue || !licenseActive) return;
@@ -484,26 +489,31 @@
 				<p class="text-sm text-surface-500">
 					Bidirectional sync · protocol v{PREVIEW_PROTOCOL_VERSION}
 				</p>
-				{#if licenseStatus.daysRemaining && licenseStatus.daysRemaining > 0 && !licenseStatus.hasLicense}
+				{#if
+					licenseStatus.daysRemaining &&
+					licenseStatus.daysRemaining > 0 &&
+					!licenseStatus.hasLicense
+				}
 					<Badge variant="tertiary" size="sm">
-						Trial · {licenseStatus.daysRemaining} day{licenseStatus.daysRemaining === 1 ? '' : 's'} left
+						Trial · {licenseStatus.daysRemaining} day{licenseStatus.daysRemaining === 1 ? '' : 's'}
+						left
 					</Badge>
 				{/if}
 			</div>
 			<Button variant="primary" onclick={() => (shouldRender = true)}>Start Preview</Button>
 		</div>
 	{:else}
-		<div class="mb-4 flex items-center justify-between gap-3">
-			<div class="flex min-w-0 flex-1 items-center gap-2">
+		<div class="mb-4 flex flex-col gap-2">
+			<div class="flex min-w-0 items-center gap-2">
 				<iconify-icon
 					icon="mdi:open-in-new"
 					width="20"
-					class="text-tertiary-500 dark:text-primary-500"
+					class="shrink-0 text-tertiary-500 dark:text-primary-500"
 				></iconify-icon>
 				<input
 					aria-label="Preview URL"
 					type="text"
-					class="input grow truncate font-mono text-sm"
+					class="input min-w-0 grow truncate font-mono text-sm"
 					readonly
 					value={authorizedUrl}
 					placeholder={isLoadingUrl ? 'Authorizing...' : 'URL not available'}
@@ -515,13 +525,13 @@
 					title="Copy Preview URL"
 					aria-label="Copy preview URL"
 					size="sm"
-					class="preset-outlined-surface-500"
+					class="preset-outlined-surface-500 shrink-0"
 				>
 					<iconify-icon icon="mdi:content-copy" width={16}></iconify-icon>
 				</Button>
 			</div>
 
-			<div class="flex items-center gap-2">
+			<div class="flex flex-wrap items-center justify-end gap-2">
 				<Button
 					variant="outline"
 					size="sm"
@@ -529,6 +539,7 @@
 					disabled={!isConnected}
 					title="Push CMS changes to preview"
 					aria-label="Push to preview"
+					class="shrink-0"
 				>
 					<iconify-icon icon="mdi:sync" width={16}></iconify-icon>
 					<span class="hidden sm:inline">Push</span>
@@ -541,6 +552,7 @@
 					aria-pressed={autoSaveEnabled}
 					title="Auto-save preview edits to the entry"
 					aria-label="Toggle auto-save"
+					class="shrink-0"
 				>
 					<iconify-icon icon="mdi:content-save-autosize" width={16}></iconify-icon>
 					<span class="hidden sm:inline">Auto-save</span>
@@ -553,6 +565,7 @@
 					disabled={!isConnected || isSavingLive}
 					title="Publish this entry"
 					aria-label="Publish entry"
+					class="shrink-0"
 				>
 					<iconify-icon icon="mdi:rocket-launch-outline" width={16}></iconify-icon>
 					<span class="hidden sm:inline">Publish</span>
@@ -564,7 +577,11 @@
 					title="Toggle Click-to-Edit"
 					aria-label="Toggle Click-to-Edit"
 					size="sm"
-					class={visualEditingEnabled ? '' : 'bg-(--admin-bg-chip) text-(--admin-text-body)'}
+					class={
+						visualEditingEnabled
+							? 'shrink-0'
+							: 'shrink-0 bg-(--admin-bg-chip) text-(--admin-text-body)'
+					}
 				>
 					<iconify-icon icon="mdi:cursor-default-click" width={16}></iconify-icon>
 					<span class="hidden sm:inline">Visual Edit</span>
@@ -577,6 +594,7 @@
 					target="_blank"
 					rel="noopener noreferrer"
 					disabled={!authorizedUrl}
+					class="shrink-0"
 				>
 					<iconify-icon icon="mdi:open-in-new" width={16}></iconify-icon>
 					<span class="hidden sm:inline">Open</span>
@@ -585,7 +603,14 @@
 		</div>
 
 		<div class="mb-3 flex justify-center gap-1">
-			{#each [{ label: 'Desktop', width: '100%', icon: 'mdi:monitor' }, { label: 'Tablet', width: '768px', icon: 'mdi:tablet' }, { label: 'Mobile', width: '375px', icon: 'mdi:cellphone' }, { label: 'Split Canvas', width: 'canvas', icon: 'mdi:view-parallel' }] as device (device.label)}
+			{#each
+				[
+					{ label: 'Desktop', width: '100%', icon: 'mdi:monitor' },
+					{ label: 'Tablet', width: '768px', icon: 'mdi:tablet' },
+					{ label: 'Mobile', width: '375px', icon: 'mdi:cellphone' },
+					{ label: 'Split Canvas', width: 'canvas', icon: 'mdi:view-parallel' }
+				] as device (device.label)
+			}
 				<Button
 					variant={previewWidth === device.width ? 'primary' : 'outline'}
 					onclick={() => (previewWidth = device.width)}

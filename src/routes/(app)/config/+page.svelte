@@ -590,16 +590,18 @@
 				<!-- Plugin config_grid slots (each plugin supplies its own tile GUI) -->
 				<div class="contents" in:adminStagger={{ index: configItems.length }}>
 					<PermissionGuard
-						{...{
-							config: {
-								contextId: 'config:extensions',
-								name: 'Plugin Extensions',
-								description: 'Plugin-owned config tiles and tools',
-								requiredRole: 'admin',
-								action: 'manage',
-								contextType: 'configuration'
-							}
-						} as any}
+						{...
+							{
+								config: {
+									contextId: 'config:extensions',
+									name: 'Plugin Extensions',
+									description: 'Plugin-owned config tiles and tools',
+									requiredRole: 'admin',
+									action: 'manage',
+									contextType: 'configuration'
+								}
+							} as any
+						}
 					>
 						<Slot
 							name="config_grid"

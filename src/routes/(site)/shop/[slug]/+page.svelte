@@ -53,9 +53,11 @@
 		<p class="text-sm text-(--admin-text-muted)">{data.product.priorPriceLabel}</p>
 	{/if}
 	{#if data.product.summary}<p class="mt-4">{data.product.summary}</p>{/if}
-	{#if data.product.description}<p class="mt-2 whitespace-pre-wrap text-sm">
+	{#if data.product.description}
+		<p class="mt-2 whitespace-pre-wrap text-sm">
 			{data.product.description}
-		</p>{/if}
+		</p>
+	{/if}
 	{#if error}
 		<p class="mt-3 text-sm text-error-500" role="alert">{error}</p>
 	{:else if message}

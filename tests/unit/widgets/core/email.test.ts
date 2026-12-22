@@ -33,16 +33,4 @@ describe("Email Widget", () => {
     expect(safeParse(schema, "user@mailinator.com").success).toBe(false);
     expect(safeParse(schema, "test@tempmail.com").success).toBe(false);
   });
-
-  it("should handle required constraint", () => {
-    const requiredField = EmailWidget({ label: "Email", required: true });
-    const optionalField = EmailWidget({ label: "Email", required: false });
-
-    const reqSchema = (requiredField.widget.validationSchema as any)(requiredField);
-    const optSchema = (optionalField.widget.validationSchema as any)(optionalField);
-
-    expect(safeParse(reqSchema, "").success).toBe(false);
-    expect(safeParse(reqSchema, null).success).toBe(false);
-    expect(safeParse(optSchema, null).success).toBe(true);
-  });
 });

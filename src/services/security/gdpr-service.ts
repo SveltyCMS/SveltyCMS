@@ -6,7 +6,14 @@
  * Features:
  * - Export user data
  * - Anonymize user data
+ * - Erase user identity, sessions, and tokens while preserving the immutable audit ledger
  *
+ * ### Audit immutability
+ * `audit_logs` rows are part of a tamper-evident SHA-256 hash chain and are kept
+ * for legal-obligation retention. GDPR erasure therefore never deletes audit rows:
+ * removing any chain row would make verification report tampering, and the chain
+ * cannot be rewritten. Deletion/anonymization audit entries use a pseudonymous
+ * system actor and the target user id only — never the erased user's email.
  */
 
 import { dbAdapter } from "@databases/db";
@@ -122,14 +129,13 @@ export class GDPRService {
     }
 
     try {
-      // 1. Fetch User to verify existence and get original email for logging (scoped to tenant)
+      // 1. Fetch User to verify existence (scoped to tenant)
       const userResult = await dbAdapter.auth.getUserById(userId as DatabaseId, {
         tenantId: tenantId as DatabaseId,
       });
       if (!(userResult.success && userResult.data)) {
         throw new Error("User not found or access denied");
       }
-      const user = userResult.data;
 
       const anonymizedEmail = `deleted-${userId.substring(0, 8)}@anonymized.sveltycms.com`;
 
@@ -147,14 +153,26 @@ export class GDPRService {
         throw new Error(updateResult.error?.message || "Failed to update user attributes");
       }
 
-      // 3. Log the Erasure
+      // 3. Log the Erasure.
+      // Audit rows are immutable and survive anonymization, so never include the
+      // original email here: use a pseudonymous system actor and target id only.
       await auditLogService.log(
         "GDPR Data Erasure",
-        { id: userId as any, email: user.email || "", ip: "system" }, // Log with original identity one last time
-        { type: "user", id: userId as any },
+        {
+          id: "gdpr-anonymizer" as DatabaseId,
+          email: "gdpr-anonymizer@sveltycms.invalid",
+          ip: "system",
+        },
+        { type: "user", id: userId as DatabaseId },
         AuditEventType.DATA_DELETION,
         "high",
-        { reason, newIdentity: anonymizedEmail, tenantId },
+        {
+          reason,
+          action: "anonymize",
+          targetUserId: userId,
+          newIdentity: anonymizedEmail,
+          tenantId,
+        },
       );
 
       logger.info(`User ${userId} anonymized successfully for tenant ${tenantId}.`);
@@ -167,7 +185,13 @@ export class GDPRService {
 
   /**
    * Right to Erasure / Deep Wipe (Article 17)
-   * Permanently erases user identity, sessions, tokens, and cascading records.
+   * Permanently erases user identity, sessions, and tokens.
+   *
+   * Audit rows are intentionally NOT deleted: they are immutable hash-chained
+   * compliance records subject to legal-obligation retention. Deleting an
+   * `audit_logs` row (especially a prefix row) breaks `verifyChain()` and cannot
+   * be repaired without rewriting history. The erasure itself is recorded with a
+   * pseudonymous actor and the target user id only.
    */
   public async eraseUser(
     userId: string,
@@ -197,24 +221,20 @@ export class GDPRService {
         }
       }
 
-      // 2. Cascade delete records via crud if available
+      // 2. Cascade delete sessions/tokens via crud if available.
+      // Never touch `audit_logs`: the ledger is immutable and retained.
       if (dbAdapter.crud) {
         await Promise.all([
-          dbAdapter.crud
-            .deleteMany("audit_logs", { actorId: userId } as any, {
-              tenantId: targetTenant,
-            })
-            .catch(() => {}),
           dbAdapter.crud
             .deleteMany("auth_sessions", { user_id: userId } as any, {
               tenantId: targetTenant,
             })
-            .catch(() => {}),
+            .catch((err) => logger.debug("GDPR session cleanup failed", err)),
           dbAdapter.crud
             .deleteMany("auth_tokens", { user_id: userId } as any, {
               tenantId: targetTenant,
             })
-            .catch(() => {}),
+            .catch((err) => logger.debug("GDPR token cleanup failed", err)),
         ]);
         const deleteResult = await dbAdapter.crud
           .delete("auth_users", targetUser, {
@@ -237,11 +257,16 @@ export class GDPRService {
         }
       }
 
-      // 4. Log erasure audit record
+      // 4. Log erasure audit record with a pseudonymous actor and target id only
+      // (no raw email/PII — the entry survives the erasure).
       await auditLogService.log(
         "GDPR Data Erasure",
-        { id: "system" as any, email: "system@sveltycms.internal", ip: "system" },
-        { type: "user", id: userId as any },
+        {
+          id: "gdpr-erasure" as DatabaseId,
+          email: "gdpr-erasure@sveltycms.invalid",
+          ip: "system",
+        },
+        { type: "user", id: userId as DatabaseId },
         AuditEventType.DATA_DELETION,
         "high",
         { reason, action: "erase", targetUserId: userId, tenantId },

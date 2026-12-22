@@ -389,7 +389,13 @@ and preview/test functionality. Reuses TokenPicker patterns.
 					>
 						<p class="text-sm text-(--admin-text-body)">{automation_help_intro()}</p>
 						<ul class="grid gap-2 sm:grid-cols-3">
-							{#each [{ icon: 'mdi:timer-sand', text: automation_help_trigger() }, { icon: 'mdi:playlist-play', text: automation_help_operations() }, { icon: 'mdi:eye-check-outline', text: automation_help_preview() }] as helpItem (helpItem.icon)}
+							{#each
+								[
+									{ icon: 'mdi:timer-sand', text: automation_help_trigger() },
+									{ icon: 'mdi:playlist-play', text: automation_help_operations() },
+									{ icon: 'mdi:eye-check-outline', text: automation_help_preview() }
+								] as helpItem (helpItem.icon)
+							}
 								<li
 									class="flex items-start gap-2 rounded border border-tertiary-500/30 bg-(--admin-bg-card) p-3 text-xs text-(--admin-text-body) dark:border-primary-500/30"
 								>
@@ -437,7 +443,9 @@ and preview/test functionality. Reuses TokenPicker patterns.
 								<span class="truncate">{step.label}</span>
 							</Button>
 							{#if step.number < steps.length}
-								<iconify-icon icon="mdi:chevron-right" class="text-lg opacity-30 hidden sm:block"
+								<iconify-icon
+									icon="mdi:chevron-right"
+									class="text-lg opacity-30 hidden sm:block"
 								></iconify-icon>
 							{/if}
 						</div>
@@ -493,7 +501,28 @@ and preview/test functionality. Reuses TokenPicker patterns.
 										class="grid grid-cols-3 gap-2 sm:gap-3"
 										data-testid="automation-trigger-types"
 									>
-										{#each [{ type: 'event', label: 'Event Hook', icon: 'mdi:flash-outline', desc: automation_trigger_event_desc() }, { type: 'schedule', label: 'Schedule', icon: 'mdi:clock-outline', desc: automation_trigger_schedule_desc() }, { type: 'manual', label: 'Manual', icon: 'mdi:gesture-tap', desc: automation_trigger_manual_desc() }] as triggerOption (triggerOption.type)}
+										{#each
+											[
+												{
+													type: 'event',
+													label: 'Event Hook',
+													icon: 'mdi:flash-outline',
+													desc: automation_trigger_event_desc()
+												},
+												{
+													type: 'schedule',
+													label: 'Schedule',
+													icon: 'mdi:clock-outline',
+													desc: automation_trigger_schedule_desc()
+												},
+												{
+													type: 'manual',
+													label: 'Manual',
+													icon: 'mdi:gesture-tap',
+													desc: automation_trigger_manual_desc()
+												}
+											] as triggerOption (triggerOption.type)
+										}
 											{const isSelected = $derived(flow.trigger.type === triggerOption.type)}
 											<Button
 												variant="transparent"
@@ -502,13 +531,16 @@ and preview/test functionality. Reuses TokenPicker patterns.
 													? 'border-tertiary-500 bg-tertiary-500/10 dark:border-primary-500 dark:bg-primary-500/10'
 													: 'border-(--admin-border-default) hover:bg-(--admin-bg-chip)'}"
 												onclick={() =>
-													setTriggerType(triggerOption.type as 'event' | 'schedule' | 'manual')}
+													setTriggerType(triggerOption.type as 'event' | 'schedule' | 'manual')
+												}
 												aria-label={automation_select_trigger_aria({
 													trigger: triggerOption.label
 												})}
 												data-testid={`automation-trigger-${triggerOption.type}`}
 											>
-												<iconify-icon icon={triggerOption.icon} class="text-xl sm:text-2xl"
+												<iconify-icon
+													icon={triggerOption.icon}
+													class="text-xl sm:text-2xl"
 												></iconify-icon>
 												<p class="font-medium text-xs sm:text-sm leading-tight">
 													{triggerOption.label}
@@ -542,7 +574,9 @@ and preview/test functionality. Reuses TokenPicker patterns.
 												>
 													{#snippet labelSnippet()}
 														<span class="flex w-full items-center gap-3">
-															<iconify-icon icon={eventMeta.icon} class="shrink-0 text-lg"
+															<iconify-icon
+																icon={eventMeta.icon}
+																class="shrink-0 text-lg"
 															></iconify-icon>
 															<span class="min-w-0 flex-1 text-sm font-medium">
 																{eventMeta.label}

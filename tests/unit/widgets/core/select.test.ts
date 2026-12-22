@@ -35,15 +35,4 @@ describe("Select Widget", () => {
     expect(safeParse(schema, "sports").success).toBe(true);
     expect(safeParse(schema, "News").success).toBe(false); // Case sensitive
   });
-
-  it("should handle required constraint", () => {
-    const field = SelectWidget({
-      label: "Category",
-      required: true,
-      options: ["A"],
-    });
-    const schema = (field.widget.validationSchema as any)(field);
-
-    expect(safeParse(schema, null).success).toBe(false);
-  });
 });

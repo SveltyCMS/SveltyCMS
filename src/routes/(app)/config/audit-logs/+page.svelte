@@ -445,9 +445,9 @@ Features:
 								</td>
 								<td class="whitespace-nowrap px-4 py-3">
 									<Badge
-										variant={row.result === 'failure' || row.result === 'error'
-											? 'error'
-											: 'success'}
+										variant={
+											row.result === 'failure' || row.result === 'error' ? 'error' : 'success'
+										}
 									>
 										{row.result || 'success'}
 									</Badge>
@@ -459,9 +459,9 @@ Features:
 											size="sm"
 											onclick={() => toggleRowDetails(rowKey)}
 											aria-expanded={isExpanded}
-											aria-label={isExpanded
-												? 'Hide audit entry details'
-												: 'Show audit entry details'}
+											aria-label={
+												isExpanded ? 'Hide audit entry details' : 'Show audit entry details'
+											}
 											data-testid="audit-toggle-details"
 										>
 											<iconify-icon
@@ -526,11 +526,8 @@ Features:
 														{audit_logs_metadata_heading()}
 													</div>
 													<pre
-														class="overflow-x-auto rounded border border-surface-500/30 bg-surface-500/10 p-2 font-mono text-xs text-(--admin-text-body)">{JSON.stringify(
-															extraDetails,
-															null,
-															2
-														)}</pre>
+														class="overflow-x-auto rounded border border-surface-500/30 bg-surface-500/10 p-2 font-mono text-xs text-(--admin-text-body)"
+														>{JSON.stringify(extraDetails, null, 2)}</pre>
 												</div>
 											{/if}
 										</div>

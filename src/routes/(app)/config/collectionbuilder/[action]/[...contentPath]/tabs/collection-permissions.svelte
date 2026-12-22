@@ -163,13 +163,16 @@
 							<p class="font-semibold mb-2">{collection_permissions_how()}</p>
 							<ul class="list-disc list-inside space-y-1 text-xs">
 								<li>
-									<strong>{collection_permissions_view()}</strong>: {collection_permissions_view_desc()}
+									<strong>{collection_permissions_view()}</strong>:
+									{collection_permissions_view_desc()}
 								</li>
 								<li>
-									<strong>{collection_permissions_edit()}</strong>: {collection_permissions_edit_desc()}
+									<strong>{collection_permissions_edit()}</strong>:
+									{collection_permissions_edit_desc()}
 								</li>
 								<li>
-									<strong>{collection_permissions_write()}</strong>: {collection_permissions_write_desc()}
+									<strong>{collection_permissions_write()}</strong>:
+									{collection_permissions_write_desc()}
 								</li>
 							</ul>
 							<p class="mt-3 text-xs leading-relaxed">
@@ -297,7 +300,10 @@
 										aria-label={`${builder_tip_grant_all()} ${getRoleLabel(role)}`}
 										class="size-8 min-w-0! p-0!"
 									>
-										<iconify-icon icon="mdi:check-all" width="16" class="text-success-500"
+										<iconify-icon
+											icon="mdi:check-all"
+											width="16"
+											class="text-success-500"
 										></iconify-icon>
 									</Button>
 									<Button
@@ -308,7 +314,10 @@
 										aria-label={`${builder_tip_revoke_all()} ${getRoleLabel(role)}`}
 										class="size-8 min-w-0! p-0!"
 									>
-										<iconify-icon icon="mdi:close-circle-outline" width="16" class="text-error-500"
+										<iconify-icon
+											icon="mdi:close-circle-outline"
+											width="16"
+											class="text-error-500"
 										></iconify-icon>
 									</Button>
 								</div>
@@ -326,7 +335,9 @@
 										? 'border-tertiary-500/40 bg-tertiary-500/10 text-tertiary-600 dark:border-primary-500/40 dark:bg-primary-900/20 dark:text-primary-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
-									<iconify-icon icon={perm.view ? 'mdi:check-bold' : 'mdi:close'} width="14"
+									<iconify-icon
+										icon={perm.view ? 'mdi:check-bold' : 'mdi:close'}
+										width="14"
 									></iconify-icon>
 									<span>{collection_permissions_view()}</span>
 								</button>
@@ -339,7 +350,9 @@
 										? 'border-warning-500/40 bg-warning-500/10 text-warning-500 dark:bg-warning-900/20 dark:text-warning-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
-									<iconify-icon icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'} width="14"
+									<iconify-icon
+										icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'}
+										width="14"
 									></iconify-icon>
 									<span>{collection_permissions_edit()}</span>
 								</button>
@@ -352,7 +365,9 @@
 										? 'border-success-500/40 bg-success-500/10 text-success-500 dark:bg-success-900/20 dark:text-success-400'
 										: 'border-(--admin-border-default) bg-surface-500/10 text-(--admin-text-muted)'}"
 								>
-									<iconify-icon icon={perm.write ? 'mdi:check-bold' : 'mdi:close'} width="14"
+									<iconify-icon
+										icon={perm.write ? 'mdi:check-bold' : 'mdi:close'}
+										width="14"
 									></iconify-icon>
 									<span>{collection_permissions_write()}</span>
 								</button>
@@ -482,7 +497,9 @@
 											role="checkbox"
 											aria-checked={Boolean(perm.view)}
 										>
-											<iconify-icon icon={perm.view ? 'mdi:check-bold' : 'mdi:close'} width="16"
+											<iconify-icon
+												icon={perm.view ? 'mdi:check-bold' : 'mdi:close'}
+												width="16"
 											></iconify-icon>
 										</Button>
 									{/if}
@@ -503,7 +520,9 @@
 											role="checkbox"
 											aria-checked={Boolean(perm.edit)}
 										>
-											<iconify-icon icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'} width="16"
+											<iconify-icon
+												icon={perm.edit ? 'mdi:check-bold' : 'mdi:close'}
+												width="16"
 											></iconify-icon>
 										</Button>
 									{/if}
@@ -524,7 +543,9 @@
 											role="checkbox"
 											aria-checked={Boolean(perm.write)}
 										>
-											<iconify-icon icon={perm.write ? 'mdi:check-bold' : 'mdi:close'} width="16"
+											<iconify-icon
+												icon={perm.write ? 'mdi:check-bold' : 'mdi:close'}
+												width="16"
 											></iconify-icon>
 										</Button>
 									{/if}
@@ -541,7 +562,10 @@
 												title={builder_tip_grant_all()}
 												class="p-1!"
 											>
-												<iconify-icon icon="mdi:check-all" width="16" class="text-success-500"
+												<iconify-icon
+													icon="mdi:check-all"
+													width="16"
+													class="text-success-500"
 												></iconify-icon>
 											</Button>
 											<Button
@@ -568,7 +592,10 @@
 
 			{#if roles.length === 0}
 				<div class="flex flex-col items-center justify-center py-12 text-(--admin-text-muted)">
-					<iconify-icon icon="mdi:shield-off-outline" width="48" class="mb-3 opacity-20"
+					<iconify-icon
+						icon="mdi:shield-off-outline"
+						width="48"
+						class="mb-3 opacity-20"
 					></iconify-icon>
 					<p class="text-sm font-medium">{collection_permissions_no_roles()}</p>
 					<p class="mt-1 text-xs opacity-60">

@@ -152,7 +152,9 @@
 		{/if}
 
 		<div class="space-y-3">
-			{#each enrichments as enrichment, index (`${enrichment.nativeField}-${enrichment.virtualSlug}-${index}`)}
+			{#each
+				enrichments as enrichment, index (`${enrichment.nativeField}-${enrichment.virtualSlug}-${index}`)
+			}
 				<div
 					class="rounded border border-surface-500/30 p-3 dark:border-surface-500/40"
 					data-testid="federation-enrichment-row"
@@ -162,7 +164,8 @@
 							label="Sidebar label"
 							value={enrichment.label}
 							oninput={(e) =>
-								patchEnrichment(index, { label: (e.currentTarget as HTMLInputElement).value })}
+								patchEnrichment(index, { label: (e.currentTarget as HTMLInputElement).value })
+							}
 						/>
 						<Select
 							label="Native field"
@@ -182,7 +185,8 @@
 							oninput={(e) =>
 								patchEnrichment(index, {
 									virtualKeyField: (e.currentTarget as HTMLInputElement).value
-								})}
+								})
+							}
 						/>
 						<Input
 							label="Display fields (comma-separated)"

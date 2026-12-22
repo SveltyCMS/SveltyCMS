@@ -84,7 +84,10 @@ Displays a preview of the shared link for different platforms.
 	class="card p-4 rounded-(--admin-radius-card) border border-(--admin-border-default) bg-white/50 dark:bg-surface-900/50 backdrop-blur-sm mb-6"
 >
 	<div class="flex items-center gap-2 mb-4">
-		<iconify-icon icon="mdi:share-variant" width="24" class="text-secondary-500 text-xl"
+		<iconify-icon
+			icon="mdi:share-variant"
+			width="24"
+			class="text-secondary-500 text-xl"
 		></iconify-icon>
 		<h3 class="h3">{seo_social_share_preview()}</h3>
 	</div>

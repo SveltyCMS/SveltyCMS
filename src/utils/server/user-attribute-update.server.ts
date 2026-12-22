@@ -477,7 +477,14 @@ export async function applyUserAttributeUpdate(
     (event.locals.session_id as DatabaseId | undefined) ??
     readSessionCookie(event.cookies, event.url.protocol === "https:");
   if (targetIdStr === callerIdStr && currentSessionId && result.data) {
-    primeSessionMemoryCache(currentSessionId, result.data as User);
+    primeSessionMemoryCache(
+      currentSessionId,
+      result.data as User,
+      tenantId as DatabaseId | null | undefined,
+      event.locals.sessionAmr,
+      event.locals.mfaVerifiedAt,
+      event.locals.roles,
+    );
     try {
       const { cacheService } = await loadCacheServiceModule();
       const cacheKey = tenantId

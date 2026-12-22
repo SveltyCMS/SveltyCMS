@@ -123,8 +123,8 @@
 		<p class="text-(--admin-text-muted)">
 			SveltyCMS is designed to meet <strong>WCAG 2.2 Level AA</strong> for the user interface and
 			<strong>ATAG 2.0 Level AA</strong>
-			as an authoring tool. This ensures both the CMS interface and the content it produces are accessible
-			to all users.
+			as an authoring tool. This ensures both the CMS interface and the content it produces are
+			accessible to all users.
 		</p>
 	</section>
 

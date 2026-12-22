@@ -851,7 +851,10 @@
 						class="flex h-full min-h-40 w-full flex-col items-center justify-center gap-2 px-4 text-center"
 						data-testid="media-preview-unavailable"
 					>
-						<iconify-icon icon="mdi:image-off-outline" width="40" class="text-(--admin-text-muted)"
+						<iconify-icon
+							icon="mdi:image-off-outline"
+							width="40"
+							class="text-(--admin-text-muted)"
 						></iconify-icon>
 						<p class="text-sm font-semibold text-surface-600 dark:text-surface-100">
 							Preview unavailable
@@ -1070,7 +1073,10 @@
 													width="14"
 												></iconify-icon>
 											{:else if nameSaveStatus === 'saved'}
-												<iconify-icon icon="mdi:check" width="14" class="text-success-500"
+												<iconify-icon
+													icon="mdi:check"
+													width="14"
+													class="text-success-500"
 												></iconify-icon>
 											{/if}
 										</div>
@@ -1124,7 +1130,10 @@
 														width="14"
 													></iconify-icon>
 												{:else if altSaveStatus === 'saved'}
-													<iconify-icon icon="mdi:check" width="14" class="text-success-500"
+													<iconify-icon
+														icon="mdi:check"
+														width="14"
+														class="text-success-500"
 													></iconify-icon>
 												{/if}
 												{#if canGenerateAltText}
@@ -1136,9 +1145,11 @@
 															onclick={handleGenerateAltText}
 															disabled={isGeneratingAlt}
 															aria-busy={isGeneratingAlt}
-															aria-label={isGeneratingAlt
-																? mediagallery_alt_generating()
-																: mediagallery_alt_generate()}
+															aria-label={
+																isGeneratingAlt
+																	? mediagallery_alt_generating()
+																	: mediagallery_alt_generate()
+															}
 															data-testid="media-alt-generate"
 														>
 															{#if isGeneratingAlt}
@@ -1195,9 +1206,8 @@
 														data-testid="media-alt-ai-source"
 													>
 														<iconify-icon icon="mdi:creation" width="12"></iconify-icon>
-														{altBackendLabel(lastAltGeneration.backend)} · {Math.round(
-															lastAltGeneration.confidence * 100
-														)}%
+														{altBackendLabel(lastAltGeneration.backend)} ·
+														{Math.round(lastAltGeneration.confidence * 100)}%
 													</Badge>
 													{#if altUndoValue !== null}
 														<Button
@@ -1259,7 +1269,10 @@
 													width="14"
 												></iconify-icon>
 											{:else if captionSaveStatus === 'saved'}
-												<iconify-icon icon="mdi:check" width="14" class="text-success-500"
+												<iconify-icon
+													icon="mdi:check"
+													width="14"
+													class="text-success-500"
 												></iconify-icon>
 											{/if}
 										</div>
@@ -1299,17 +1312,22 @@
 								<dt class="text-(--admin-text-muted)">Processing</dt>
 								<dd class="flex min-w-0 flex-col items-end gap-0.5">
 									<Badge
-										variant={processingStatus === 'failed'
-											? 'error'
-											: processingStatus === 'processing'
-												? 'warning'
-												: 'success'}
+										variant={
+											processingStatus === 'failed'
+												? 'error'
+												: processingStatus === 'processing'
+													? 'warning'
+													: 'success'
+										}
 										preset="tonal"
 										size="sm"
 										class="gap-1"
 									>
 										{#if processingStatus === 'processing'}
-											<iconify-icon icon="mdi:loading" class="animate-spin" width="12"
+											<iconify-icon
+												icon="mdi:loading"
+												class="animate-spin"
+												width="12"
 											></iconify-icon>
 										{/if}
 										{processingStatus}
@@ -1329,11 +1347,13 @@
 										data-testid="media-hls-status"
 									>
 										<Badge
-											variant={transcodeStatus === 'failed'
-												? 'error'
-												: transcodeStatus === 'processing' || !hlsMaster
-													? 'surface'
-													: 'success'}
+											variant={
+												transcodeStatus === 'failed'
+													? 'error'
+													: transcodeStatus === 'processing' || !hlsMaster
+														? 'surface'
+														: 'success'
+											}
 											preset="tonal"
 											size="sm"
 											class="gap-1"
@@ -1662,7 +1682,10 @@
 				<div in:fade={{ duration: 150 }} class="flex flex-col gap-4">
 					{#if isScanningRefs}
 						<div class="flex flex-col items-center justify-center gap-3 p-8">
-							<iconify-icon icon="mdi:loading" class="animate-spin text-primary-500" width="28"
+							<iconify-icon
+								icon="mdi:loading"
+								class="animate-spin text-primary-500"
+								width="28"
 							></iconify-icon>
 							<span class="text-xs text-(--admin-text-muted)">
 								Scanning collections for usage references…
@@ -1680,7 +1703,9 @@
 							<div class="flex flex-col gap-2">
 								<!-- One entry can reference the asset from several fields; keying on
 								     entryId alone threw a duplicate-key error and left the tab stuck. -->
-								{#each references as ref, index (`${ref.collectionId ?? ref.collectionName ?? ref.collection ?? ''}:${ref.entryId}:${ref.fieldPath ?? ref.fieldName ?? ref.field ?? ''}:${index}`)}
+								{#each
+									references as ref, index (`${ref.collectionId ?? ref.collectionName ?? ref.collection ?? ''}:${ref.entryId}:${ref.fieldPath ?? ref.fieldName ?? ref.field ?? ''}:${index}`)
+								}
 									<div
 										class="flex flex-col gap-3 rounded border border-surface-500/30 bg-surface-500/10 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-surface-500/40 dark:bg-surface-900/60"
 									>
@@ -1691,7 +1716,8 @@
 												{ref.collection ?? ref.collectionName ?? ref.collectionId}
 											</span>
 											<p class="mt-0.5 text-xs font-medium text-surface-600 dark:text-surface-100">
-												Field: <span class="font-mono">
+												Field:
+												<span class="font-mono">
 													{ref.fieldPath ?? ref.fieldName ?? ref.field}
 												</span>
 											</p>
@@ -1704,8 +1730,8 @@
 											variant="surface"
 											size="sm"
 											href="/content/{ref.collection ??
-												ref.collectionName ??
-												ref.collectionId}/{ref.entryId}"
+											ref.collectionName ??
+											ref.collectionId}/{ref.entryId}"
 											class="h-8 shrink-0 self-end px-3 sm:self-auto"
 										>
 											Go to Entry

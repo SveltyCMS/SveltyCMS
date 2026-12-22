@@ -25,6 +25,14 @@ pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
 
+> **Review 2026-12-22 (server-resolved content capabilities)** — the admin layout
+> now returns `canPublish` and `canDeleteContent`, computed with the existing
+> `hasPagePermission()` helper (`content:publish` / `content:delete`), so the entry
+> header and right sidebar stop inspecting the direct-only `user.permissions`
+> array. This is display-only capability resolution: every publish/delete API and
+> page gate still enforces the same permission server-side, and no new grant is
+> introduced (built-in Editor already holds both capabilities).
+
 > **Review 2026-12-22 (dashboard presets by RBAC + automation config)** —
 > dashboard presets now resolve through the same `checkWidgetAccess` gate as the
 > widget renderer and presets with no accessible widget are omitted (an editor
@@ -37,6 +45,14 @@ when a supporting page changes.
 > the whole event row a checkbox target. System Settings labels the active
 > group's field count as “Fields:” so it no longer contradicts the header's
 > logical-group count. No page guard or authorization path was loosened.
+
+> **Review 2026-12-22 (role-mandated MFA on page loads)** —
+> `handle-authorization.ts` (the hook that decides whether an admin page reaches
+> its layout loader) now requires an interactive session AMR (`mfa` or
+> `webauthn`) for role-mandated MFA on non-exempt page loads, not enrollment
+> alone; `pwd`, `trusted_device` and `otp` sessions are redirected to
+> `/user?tab=security&mfa=required` until a second factor is proven. Page guards,
+> layout data and admin permissions are otherwise unchanged.
 
 > **Review 2026-12-21 (builder field settings, immediate delete)** —
 > the collection-builder save path now unions each widget's `GuiSchema` keys

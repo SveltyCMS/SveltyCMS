@@ -154,7 +154,10 @@ Pintura-style zoom bottom dock controls.
 				title="Actual size (Mod+1)"
 				aria-label="View at actual size"
 			>
-				<iconify-icon icon="mdi:image-size-select-actual" width="15" aria-hidden="true"
+				<iconify-icon
+					icon="mdi:image-size-select-actual"
+					width="15"
+					aria-hidden="true"
 				></iconify-icon>
 				<span>100%</span>
 			</button>

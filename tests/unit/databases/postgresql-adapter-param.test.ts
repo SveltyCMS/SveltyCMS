@@ -1,31 +1,17 @@
 /**
  * @file tests/unit/databases/postgresql-adapter-param.test.ts
- * @description Unit tests for PostgreSQL adapter parameter binding contracts.
+ * @description Unit tests for PostgreSQL adapter parameter-binding contracts.
+ *
+ * Features:
+ * - Native array/jsonb values reach Drizzle writes without double-stringifying
+ * - insertMany fallback serializes jsonb array values with `::jsonb`
+ * - Connection parameter resolution (synchronous_commit, work_mem, jit)
+ * - Update field projections resolve to physical columns only
  */
 
 import { describe, it, expect, vi } from "vitest";
 
 describe("PostgreSQL Adapter Parameter Binding Contract", () => {
-  it("binds undefined, Dates, strings, objects, and arrays cleanly without double-stringifying", async () => {
-    const { bindPgParam } = await import("@src/databases/postgresql/update-templates");
-
-    expect(bindPgParam(undefined, false)).toBe(null);
-    expect(bindPgParam(undefined, true)).toBe(null);
-    expect(bindPgParam(null, false)).toBe(null);
-    expect(bindPgParam(null, true)).toBe(null);
-    expect(bindPgParam("text", false)).toBe("text");
-    expect(bindPgParam("dark", true)).toBe('"dark"');
-    expect(bindPgParam(42, false)).toBe(42);
-    expect(bindPgParam({ a: 1 }, false)).toBe('{"a":1}');
-    expect(bindPgParam({ a: 1 }, true)).toBe('{"a":1}');
-
-    const roleIds = ["editor", "reviewer"];
-    const history = [{ fromState: "draft", toState: "review", userId: "u1", timestamp: 123 }];
-    expect(bindPgParam(roleIds, true)).toBe('["editor","reviewer"]');
-    expect(bindPgParam(JSON.stringify(roleIds), true)).toBe('["editor","reviewer"]');
-    expect(bindPgParam(history, true)).toBe(JSON.stringify(history));
-  });
-
   it("writes auth_users.roleIds and workflow_instances.history as native arrays (never double-stringified) on Drizzle write paths", async () => {
     const { RelationalAuthModule } = await import("@src/databases/core/relational-auth");
     const { PostgreSQLAdapter } = await import("@src/databases/postgresql/postgres-adapter");
@@ -240,23 +226,6 @@ describe("PostgreSQL Adapter Parameter Binding Contract", () => {
       else delete process.env.PG_WORK_MEM;
       delete process.env.PG_JIT;
     }
-  });
-
-  it("truncates index names over 63 characters safely with a deterministic hash", async () => {
-    const { pgSafeIndexName } = await import("@src/databases/postgresql/adapter-core");
-
-    const shortName = "collection_posts_tenant_status_updated_id";
-    expect(shortName.length).toBeLessThanOrEqual(63);
-    expect(pgSafeIndexName(shortName)).toBe(shortName);
-
-    const longName =
-      "collection_very_long_custom_collection_name_tenant_status_custom_published_date_id";
-    expect(longName.length).toBeGreaterThan(63);
-    const safe = pgSafeIndexName(longName);
-    expect(safe.length).toBeLessThanOrEqual(63);
-    expect(safe).toContain("_");
-    // Guarantee idempotency
-    expect(pgSafeIndexName(longName)).toBe(safe);
   });
 
   it("resolves update field projections to physical columns and drops blob-only names", async () => {

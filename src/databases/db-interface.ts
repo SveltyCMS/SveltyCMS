@@ -827,9 +827,15 @@ export interface IAuthAdapter {
     filter?: Record<string, unknown>,
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<number>>;
-  getSessionTokenData(
-    sessionId: DatabaseId,
-  ): Promise<DatabaseResult<{ expiresAt: ISODateString; user_id: DatabaseId } | null>>;
+  getSessionTokenData(sessionId: DatabaseId): Promise<
+    DatabaseResult<{
+      expiresAt: ISODateString;
+      user_id: DatabaseId;
+      /** Persisted authentication method references (never synthesized). */
+      amr?: string[];
+      mfaVerifiedAt?: ISODateString;
+    } | null>
+  >;
   getTokenByValue(token: string, options?: BaseQueryOptions): Promise<DatabaseResult<Token | null>>;
   getTokenById(
     tokenId: DatabaseId,

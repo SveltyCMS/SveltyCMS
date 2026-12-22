@@ -8,6 +8,8 @@
  * - AWS KMS credential resolution (config vs env), allowUnsignedEndpoint guard, error & malformed JSON paths
  * - HashiCorp Vault Transit generateDataKey & decryptDataKey, URL encoding, error & malformed JSON paths
  * - Local KMS decryptDataKey roundtrip, malformed DEK 400, AAD tamper rejection, SECRET_ENCRYPTION_KEY fallback
+ * - Local KMS fail-closed on missing ENCRYPTION_KEY, rotated-DEK reads, plaintext wipe on reset
+ * - Field-level envelope encryption/tamper rejection through the KMS-backed key provider
  * - Fail-closed rejection for unimplemented providers (gcp-kms, azure-kv, unknown)
  * - CloudKmsService initialize(), isEnabled(), customAdapter, resolveDek cache/errors, background rotation error
  */
@@ -32,6 +34,11 @@ import {
   type KmsProviderType,
 } from "@src/utils/security/cloud-kms";
 import { AppError } from "@utils/error-handling";
+import {
+  decryptFieldValueSync,
+  encryptFieldValueSync,
+  resetFieldEncryptionKeyCache,
+} from "@src/utils/security/field-encryption";
 
 const VALID_MASTER_SECRET = "a".repeat(64);
 
@@ -39,6 +46,7 @@ describe("Cloud KMS — AWS KMS, Vault, Local, unimplemented providers, and life
   beforeEach(() => {
     vi.clearAllMocks();
     cloudKms.reset();
+    resetFieldEncryptionKeyCache();
     egressMocks.validateEgressUrl.mockImplementation(async (url: string) => new URL(url));
     vi.stubEnv("ENCRYPTION_KEY", VALID_MASTER_SECRET);
     delete process.env.SECRET_ENCRYPTION_KEY;
@@ -55,6 +63,7 @@ describe("Cloud KMS — AWS KMS, Vault, Local, unimplemented providers, and life
 
   afterEach(() => {
     cloudKms.reset();
+    resetFieldEncryptionKeyCache();
     vi.useRealTimers();
     vi.unstubAllEnvs();
     delete process.env.SECRET_ENCRYPTION_KEY;
@@ -190,7 +199,7 @@ describe("Cloud KMS — AWS KMS, Vault, Local, unimplemented providers, and life
           region: "us-east-1",
           allowUnsignedEndpoint: true,
         }),
-      ).toThrowError(AppError);
+      ).toThrowError(/SigV4/i);
 
       // Custom endpoint with allowUnsignedEndpoint=false also rejects missing credentials
       expect(() =>
@@ -450,6 +459,12 @@ describe("Cloud KMS — AWS KMS, Vault, Local, unimplemented providers, and life
         code: "VAULT_KMS_INVALID_RESPONSE",
       });
     });
+
+    it("fails closed when KMS_TOKEN is empty", () => {
+      expect(() =>
+        cloudKms.configure({ provider: "vault", keyId: "svelty", token: "" }),
+      ).toThrowError(/KMS_TOKEN/i);
+    });
   });
 
   describe("Local KMS, unimplemented providers, and CloudKmsService lifecycle", () => {
@@ -562,6 +577,82 @@ describe("Cloud KMS — AWS KMS, Vault, Local, unimplemented providers, and life
       await Promise.resolve();
       await Promise.resolve();
       expect(customAdapter.generateDataKey).toHaveBeenCalledTimes(2);
+    });
+
+    it("fails closed for local KMS when ENCRYPTION_KEY is missing (no hardcoded fallback)", () => {
+      vi.stubEnv("ENCRYPTION_KEY", undefined);
+      vi.stubEnv("SECRET_ENCRYPTION_KEY", undefined);
+
+      let caught: unknown;
+      try {
+        cloudKms.configure({ provider: "local", keyId: "master-key" });
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(caught).toBeInstanceOf(AppError);
+      expect((caught as AppError).code).toBe("KMS_MASTER_KEY_MISSING");
+    });
+
+    it("encrypts and decrypts a collection field with a KMS envelope", async () => {
+      process.env.KMS_PROVIDER = "local";
+      process.env.KMS_KEY_ID = "enterprise-vault-key";
+      await cloudKms.initialize();
+
+      const context = { tenantId: "tenant-acme", collectionId: "customers" };
+      const secretData = {
+        ssn: "123-45-6789",
+        creditCard: "4111-2222-3333-4444",
+        balance: 15420.5,
+      };
+
+      const envelope = encryptFieldValueSync(secretData, context, "billing");
+      expect(envelope).toMatch(/^v2:kms\.local\.enterprise-vault-key\./);
+      expect(decryptFieldValueSync(envelope, context, "billing")).toEqual(secretData);
+    });
+
+    it("fails closed when KMS field ciphertext or AAD is tampered", async () => {
+      process.env.KMS_PROVIDER = "local";
+      process.env.KMS_KEY_ID = "enterprise-vault-key";
+      await cloudKms.initialize();
+
+      const context = { tenantId: "tenant-acme", collectionId: "customers" };
+      const envelope = encryptFieldValueSync("classified-data", context, "notes");
+
+      // Attempt decryption under a different tenant (swap attack)
+      const tamperedTenant = decryptFieldValueSync(
+        envelope,
+        { tenantId: "tenant-evil", collectionId: "customers" },
+        "notes",
+      );
+      expect(tamperedTenant).toBeNull();
+
+      // Attempt decryption under a different field name
+      const tamperedField = decryptFieldValueSync(envelope, context, "other_field");
+      expect(tamperedField).toBeNull();
+    });
+
+    it("keeps decrypting rows encrypted under a rotated DEK while cached and wipes plaintext on reset", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-11-28T12:00:00Z"));
+
+      cloudKms.configure({ provider: "local", keyId: "rotating-key", dekTtlMs: 1 });
+      const firstDek = await cloudKms.rotateOrGetActiveDek();
+      const ctx = { tenantId: "t1", collectionId: "secrets" };
+      const firstEnvelope = encryptFieldValueSync("before-rotation", ctx, "token");
+
+      // Expire the TTL deterministically instead of sleeping in real time.
+      vi.advanceTimersByTime(2);
+      const secondDek = await cloudKms.rotateOrGetActiveDek();
+      expect(secondDek.keyId).not.toBe(firstDek.keyId);
+
+      // Envelope encrypted under the first DEK must still decrypt via getCachedDekSync
+      expect(decryptFieldValueSync(firstEnvelope, ctx, "token")).toBe("before-rotation");
+
+      // Reset must zero out plaintext DEK bytes in place
+      const firstBufRef = firstDek.plaintext;
+      cloudKms.reset();
+      expect(firstBufRef.every((byte) => byte === 0)).toBe(true);
     });
   });
 });

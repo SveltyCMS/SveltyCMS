@@ -25,6 +25,9 @@ import { readSessionCookie } from "@utils/security/session-cookie";
 import { resolveRateLimitSecret } from "@utils/security/rate-limit-secret";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveUserPostAuthLanding } from "@utils/auth/post-auth-landing.server";
+import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
+import { signPending2faToken } from "@src/utils/server/pending-2fa-token.server";
+import type { User } from "@src/databases/auth/types";
 import { isRedirect, type Actions, fail, redirect } from "@sveltejs/kit";
 import { RateLimiter } from "@src/hooks/handle-rate-limit";
 import type { PageServerLoad } from "./$types";
@@ -221,6 +224,7 @@ export const load: PageServerLoad = async ({
     signUpForm: {},
     demoMode,
     redirectTo: "",
+    twoFAChallenge: null as { userId: string; pending2faToken: string } | null,
   };
 
   const errorDefaults = (loginBranding: LoginBranding) => ({
@@ -318,14 +322,22 @@ export const load: PageServerLoad = async ({
         getClientAddress,
         userLanguage: userLanguage || "en",
       });
-      if (result.success && result.redirectPath) {
+      if (result.success) {
         throw redirect(303, result.redirectPath);
-      } else {
+      }
+      if (result.requires2FA) {
         return {
           ...errorDefaults(defaultBranding),
-          error: result.message || "Invalid or expired magic link.",
+          twoFAChallenge: {
+            userId: result.userId,
+            pending2faToken: result.pending2faToken,
+          },
         };
       }
+      return {
+        ...errorDefaults(defaultBranding),
+        error: result.message || "Invalid or expired magic link.",
+      };
     }
 
     // Invite flow
@@ -429,9 +441,20 @@ export const load: PageServerLoad = async ({
               message: "Your account has been suspended. Please contact an administrator.",
             };
           }
+          const mfaPolicy = await resolveLoginMfaPolicy(existingUser as User);
+          if (mfaPolicy.requires2FA) {
+            return {
+              ...errorDefaults(defaultBranding),
+              twoFAChallenge: {
+                userId: String(existingUser._id),
+                pending2faToken: signPending2faToken(String(existingUser._id)),
+              },
+            };
+          }
           const session = await auth.createSession({
             user_id: existingUser._id as DatabaseId,
             expires: new Date(Date.now() + SESSION_DURATION_MS).toISOString() as ISODateString,
+            amr: ["oauth"],
           });
           const isSecure = (await loadAuthConstantsModule()).isSecureCookieContext(
             url.protocol,

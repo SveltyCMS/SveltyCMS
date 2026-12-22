@@ -173,7 +173,9 @@
 			{#if isCompact}
 				<div class="flex h-full items-center gap-3 overflow-hidden">
 					<div class="flex shrink-0 items-center gap-1.5">
-						<iconify-icon icon={healthIcon(health)} class="text-lg {healthCls(health)}"
+						<iconify-icon
+							icon={healthIcon(health)}
+							class="text-lg {healthCls(health)}"
 						></iconify-icon>
 						<span class="text-xs font-semibold capitalize {healthCls(health)}">{health}</span>
 					</div>
@@ -227,7 +229,9 @@
 				<div class="flex h-full flex-col space-y-4">
 					<div class="flex items-center justify-between">
 						<div class="flex items-center gap-3">
-							<iconify-icon icon={healthIcon(health)} class="text-3xl {healthCls(health)}"
+							<iconify-icon
+								icon={healthIcon(health)}
+								class="text-3xl {healthCls(health)}"
 							></iconify-icon>
 							<div>
 								<div class="text-xl font-semibold capitalize {healthCls(health)}">{health}</div>

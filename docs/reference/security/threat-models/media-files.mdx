@@ -24,16 +24,34 @@ fields), system-ops (file delivery and security headers). **Critical paths:** th
 media handlers, permission checks, file-delivery routes and `src/utils/media/**` —
 a change there fails the gate even when the rest of the surface is unchanged.
 
+> **Review 2026-12-22 (media list cache freshness)** — `GET /api/media` list
+> projections are cached for 5 seconds (the previous call passed milliseconds to
+> a seconds-based TTL, retaining pre-edit rows for over an hour) and every
+> successful media mutation evicts the tenant's `media:list:` entries before
+> responding. The SDK `MediaNamespace` read cache also evicts folder listings and
+> point records on manipulate/batch/delete/version writes, and the Media Library
+> picker requests fresh data on open. Permission gates, tenant scoping and
+> share-link redaction are unchanged.
+
+> **Review 2026-12-22 (streaming upload bookkeeping)** — multipart streaming uploads
+> now drop each settled part promise from `activeFilePromises`
+> (`src/utils/media/streaming-upload.ts`), so a long-lived server does not retain
+> per-file part state after an upload completes. MIME/size checks, tenant path
+> scoping and permission gates are unchanged.
+
 > **Review 2026-12-22 (image edit overwrite + caption focus)** — the Image
-> Editor save path (Media Gallery and MediaUpload widget) now forces
+> Editor save path (Media Gallery and MediaUpload widget) forces
 > `saveBehavior: "overwrite"` on `POST /api/media/manipulate/:id`, so an edit
-> updates the existing asset in place (metadata preserved, previous file
-> recorded under `metadata.versions`) instead of creating a duplicate row that
-> dropped alt/caption/tags. The overwrite path stays inside the existing
-> permission-gated, tenant-scoped media handler. The details modal focuses the
-> caption input after it mounts. Recursive root media listings now query across
-> folders in the SDK media namespace so the MediaUpload picker sees assets stored
-> in subfolders; read scoping and redaction are unchanged.
+> updates the existing asset in place and preserves metadata instead of creating
+> a duplicate row that dropped alt/caption/tags. In-place overwrite no longer
+> appends the replaced file to `metadata.versions` (Versions stays at 0 for a
+> fresh asset); the replaced original's storage folder is released only after
+> `isHashReferenced()` confirms no other row or retained version points at its
+> hash. The overwrite path stays inside the existing permission-gated,
+> tenant-scoped media handler. The details modal focuses the caption input after
+> it mounts. Recursive root media listings now query across folders in the SDK
+> media namespace so the MediaUpload picker sees assets stored in subfolders;
+> read scoping and redaction are unchanged.
 
 > **Review 2026-12-04** — bulk archives use a per-request UUID for their temp
 > files, so concurrent downloads cannot overwrite or delete each other;

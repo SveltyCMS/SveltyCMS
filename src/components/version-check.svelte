@@ -390,9 +390,11 @@ tab and re-checks once when the tab becomes visible.
 				rel="noopener noreferrer"
 				variant={severityStyle.badge}
 				size="md"
-				class={compact
-					? 'inline-flex items-center gap-1 text-xs font-medium hover:opacity-80 focus:opacity-80 px-2 py-0.5 focus:outline-none focus:ring-2 focus:ring-primary-500'
-					: 'inline-flex items-center gap-1.5 text-xs font-medium hover:opacity-80 focus:opacity-80 focus:outline-none focus:ring-2 focus:ring-primary-500'}
+				class={
+					compact
+						? 'inline-flex items-center gap-1 text-xs font-medium hover:opacity-80 focus:opacity-80 px-2 py-0.5 focus:outline-none focus:ring-2 focus:ring-primary-500'
+						: 'inline-flex items-center gap-1.5 text-xs font-medium hover:opacity-80 focus:opacity-80 focus:outline-none focus:ring-2 focus:ring-primary-500'
+				}
 				aria-label={statusAriaLabel}
 				aria-live="polite"
 			>

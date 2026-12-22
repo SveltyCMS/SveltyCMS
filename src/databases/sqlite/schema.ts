@@ -1,5 +1,5 @@
 /**
- * @file src/databases/sqlite/schema/index.ts
+ * @file src/databases/sqlite/schema.ts
  * @description Drizzle schema definitions for SQLite tables
  *
  * This file defines the relational schema for SveltyCMS using Drizzle ORM (SQLite).
@@ -72,12 +72,12 @@ export const authUsers = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    emailIdx: index("email_idx").on(table.email),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    tenantEmailIdx: index("tenant_email_idx").on(table.tenantId, table.email), // 🚀 Optimization
-    emailTenantUnique: unique("email_tenant_unique").on(table.email, table.tenantId),
-  }),
+  (table) => [
+    index("email_idx").on(table.email),
+    index("tenant_idx").on(table.tenantId),
+    index("tenant_email_idx").on(table.tenantId, table.email), // 🚀 Optimization
+    unique("email_tenant_unique").on(table.email, table.tenantId),
+  ],
 );
 
 // Auth Sessions Table
@@ -95,11 +95,11 @@ export const authSessions = sqliteTable(
     mfaVerifiedAt: integer("mfaVerifiedAt", { mode: "timestamp_ms" }),
     ...timestamps,
   },
-  (table) => ({
-    userIdx: index("user_idx").on(table.user_id),
-    expiresIdx: index("expires_idx").on(table.expires),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    index("user_idx").on(table.user_id),
+    index("expires_idx").on(table.expires),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Auth Tokens Table
@@ -119,13 +119,13 @@ export const authTokens = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    tokenIdx: index("token_idx").on(table.token),
-    userIdx: index("user_idx").on(table.user_id),
-    expiresIdx: index("expires_idx").on(table.expires),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    tenantTokenIdx: index("tenant_token_idx").on(table.tenantId, table.token), // 🚀 Optimization
-  }),
+  (table) => [
+    index("token_idx").on(table.token),
+    index("user_idx").on(table.user_id),
+    index("expires_idx").on(table.expires),
+    index("tenant_idx").on(table.tenantId),
+    index("tenant_token_idx").on(table.tenantId, table.token), // 🚀 Optimization
+  ],
 );
 
 // Roles Table
@@ -146,10 +146,7 @@ export const roles = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: index("name_idx").on(table.name),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [index("name_idx").on(table.name), index("tenant_idx").on(table.tenantId)],
 );
 
 // Content Nodes Table (Pages/Collections)
@@ -182,13 +179,13 @@ export const contentNodes = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    parentIdx: index("parent_idx").on(table.parentId),
-    nodeTypeIdx: index("nodeType_idx").on(table.nodeType),
-    statusIdx: index("status_idx").on(table.status),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    pathTenantUnique: unique("path_tenant_unique").on(table.path, table.tenantId), // 🚀 Multi-tenant path uniqueness
-  }),
+  (table) => [
+    index("parent_idx").on(table.parentId),
+    index("nodeType_idx").on(table.nodeType),
+    index("status_idx").on(table.status),
+    index("tenant_idx").on(table.tenantId),
+    unique("path_tenant_unique").on(table.path, table.tenantId), // 🚀 Multi-tenant path uniqueness
+  ],
 );
 
 // Content Drafts Table
@@ -205,19 +202,19 @@ export const contentDrafts = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    contentIdx: index("content_idx").on(table.contentId),
-    authorIdx: index("author_idx").on(table.authorId),
-    statusIdx: index("status_idx").on(table.status),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
+  (table) => [
+    index("content_idx").on(table.contentId),
+    index("author_idx").on(table.authorId),
+    index("status_idx").on(table.status),
+    index("tenant_idx").on(table.tenantId),
     // Autosave lookup: (tenantId, collectionId, authorId) + updatedAt DESC.
-    collectionAuthorIdx: index("content_drafts_tenant_collection_author_idx").on(
+    index("content_drafts_tenant_collection_author_idx").on(
       table.tenantId,
       table.collectionId,
       table.authorId,
       table.updatedAt,
     ),
-  }),
+  ],
 );
 
 // Content Revisions Table
@@ -233,12 +230,12 @@ export const contentRevisions = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    contentIdx: index("content_idx").on(table.contentId),
-    versionIdx: index("version_idx").on(table.version),
-    authorIdx: index("author_idx").on(table.authorId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    index("content_idx").on(table.contentId),
+    index("version_idx").on(table.version),
+    index("author_idx").on(table.authorId),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Content Relations Table (generic many-to-many junction)
@@ -256,25 +253,25 @@ export const contentRelations = sqliteTable(
     metadata: text("metadata", { mode: "json" }),
     ...timestamps,
   },
-  (table) => ({
-    uniqueEdge: unique("content_relations_unique").on(
+  (table) => [
+    unique("content_relations_unique").on(
       table.tenantId,
       table.sourceCollection,
       table.fieldName,
       table.sourceId,
       table.targetId,
     ),
-    sourceIdx: index("idx_content_relations_source").on(
+    index("idx_content_relations_source").on(
       table.tenantId,
       table.sourceCollection,
       table.sourceId,
     ),
-    targetIdx: index("idx_content_relations_target").on(
+    index("idx_content_relations_target").on(
       table.tenantId,
       table.targetCollection,
       table.targetId,
     ),
-  }),
+  ],
 );
 
 // Themes Table
@@ -292,11 +289,11 @@ export const themes = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: unique("themes_name_tenant_unique").on(table.name, table.tenantId),
-    activeIdx: index("active_idx").on(table.isActive),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("themes_name_tenant_unique").on(table.name, table.tenantId),
+    index("active_idx").on(table.isActive),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Widgets Table
@@ -316,11 +313,11 @@ export const widgets = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: unique("name_unique").on(table.name),
-    activeIdx: index("active_idx").on(table.isActive),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("name_unique").on(table.name),
+    index("active_idx").on(table.isActive),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Media Items Table
@@ -348,23 +345,20 @@ export const mediaItems = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    hashIdx: index("hash_idx").on(table.hash),
-    folderIdx: index("folder_idx").on(table.folderId),
-    createdByIdx: index("created_by_idx").on(table.createdBy),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
+  (table) => [
+    index("hash_idx").on(table.hash),
+    index("folder_idx").on(table.folderId),
+    index("created_by_idx").on(table.createdBy),
+    index("tenant_idx").on(table.tenantId),
     // 🚀 Media gallery: WHERE tenantId = ? AND folderId = ? ORDER BY updatedAt DESC LIMIT 101
     // Names match the boot-provisioned indexes in system-schema-spec.ts.
-    tenantFolderUpdatedIdx: index("idx_media_items_tenant_folder_updated").on(
+    index("idx_media_items_tenant_folder_updated").on(
       table.tenantId,
       table.folderId,
       desc(table.updatedAt),
     ),
-    tenantUpdatedIdx: index("idx_media_items_tenant_updated").on(
-      table.tenantId,
-      desc(table.updatedAt),
-    ),
-  }),
+    index("idx_media_items_tenant_updated").on(table.tenantId, desc(table.updatedAt)),
+  ],
 );
 
 // System Virtual Folders Table
@@ -382,12 +376,12 @@ export const systemVirtualFolders = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    pathIdx: unique("path_unique").on(table.path),
-    parentIdx: index("parent_idx").on(table.parentId),
-    typeIdx: index("type_idx").on(table.type),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("path_unique").on(table.path),
+    index("parent_idx").on(table.parentId),
+    index("type_idx").on(table.type),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // System Preferences Table
@@ -403,13 +397,13 @@ export const systemPreferences = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    keyIdx: index("key_idx").on(table.key),
-    scopeIdx: index("scope_idx").on(table.scope),
-    userIdx: index("user_idx").on(table.userId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    keyTenantUnique: unique("key_tenant_unique").on(table.key, table.tenantId),
-  }),
+  (table) => [
+    index("key_idx").on(table.key),
+    index("scope_idx").on(table.scope),
+    index("user_idx").on(table.userId),
+    index("tenant_idx").on(table.tenantId),
+    unique("key_tenant_unique").on(table.key, table.tenantId),
+  ],
 );
 
 // Outbox Events Table — Transactional Outbox Pattern
@@ -430,17 +424,17 @@ export const sveltyOutbox = sqliteTable(
     lastError: text("lastError"),
     ...timestamps,
   },
-  (table) => ({
-    statusIdx: index("outbox_status_idx").on(table.status),
-    tenantIdx: index("outbox_tenant_idx").on(table.tenantId),
-    eventTypeIdx: index("outbox_event_type_idx").on(table.eventType),
-    createdAtIdx: index("outbox_created_at_idx").on(table.createdAt),
+  (table) => [
+    index("outbox_status_idx").on(table.status),
+    index("outbox_tenant_idx").on(table.tenantId),
+    index("outbox_event_type_idx").on(table.eventType),
+    index("outbox_created_at_idx").on(table.createdAt),
     // 🚀 POLLING PARTIAL INDEX: the outbox poller fetches WHERE status='pending'
     // ORDER BY createdAt ASC LIMIT n — only unhandled rows live in this index.
-    pendingIdx: index("idx_outbox_pending")
+    index("idx_outbox_pending")
       .on(table.createdAt)
       .where(sql`status = 'pending'`),
-  }),
+  ],
 );
 
 // Background Jobs Table
@@ -460,17 +454,17 @@ export const sveltyJobs = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    statusIdx: index("svelty_jobs_status_idx").on(table.status),
-    nextRunIdx: index("svelty_jobs_next_run_idx").on(table.nextRunAt),
-    tenantIdx: index("svelty_jobs_tenant_idx").on(table.tenantId),
+  (table) => [
+    index("svelty_jobs_status_idx").on(table.status),
+    index("svelty_jobs_next_run_idx").on(table.nextRunAt),
+    index("svelty_jobs_tenant_idx").on(table.tenantId),
     // 🚀 POLLING PARTIAL INDEX: the scheduler fetches WHERE status='pending'
     // AND nextRunAt <= now() ORDER BY nextRunAt ASC — only runnable rows live
     // in this index.
-    runnableIdx: index("idx_svelty_jobs_runnable")
+    index("idx_svelty_jobs_runnable")
       .on(table.nextRunAt)
       .where(sql`status = 'pending'`),
-  }),
+  ],
 );
 
 // Website Tokens Table
@@ -489,12 +483,12 @@ export const websiteTokens = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    tokenIdx: unique("token_unique").on(table.token),
-    nameIdx: index("name_idx").on(table.name),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    tenantNameIdx: index("tenant_name_idx").on(table.tenantId, table.name),
-  }),
+  (table) => [
+    unique("token_unique").on(table.token),
+    index("name_idx").on(table.name),
+    index("tenant_idx").on(table.tenantId),
+    index("tenant_name_idx").on(table.tenantId, table.name),
+  ],
 );
 
 // Plugin: PageSpeed Results Table
@@ -514,12 +508,12 @@ export const pluginPagespeedResults = sqliteTable(
       .default(sql`(strftime('%s', 'now') * 1000)`),
     ...timestamps,
   },
-  (table) => ({
-    entryIdx: index("entry_idx").on(table.entryId),
-    collectionIdx: index("collection_idx").on(table.collectionId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    deviceIdx: index("device_idx").on(table.device),
-  }),
+  (table) => [
+    index("entry_idx").on(table.entryId),
+    index("collection_idx").on(table.collectionId),
+    index("tenant_idx").on(table.tenantId),
+    index("device_idx").on(table.device),
+  ],
 );
 
 // Plugin States Table
@@ -534,11 +528,11 @@ export const pluginStates = sqliteTable(
     updatedBy: text("updatedBy", { length: 36 }),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_idx").on(table.pluginId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    pluginTenantUnique: unique("plugin_tenant_unique").on(table.pluginId, table.tenantId),
-  }),
+  (table) => [
+    index("plugin_idx").on(table.pluginId),
+    index("tenant_idx").on(table.tenantId),
+    unique("plugin_tenant_unique").on(table.pluginId, table.tenantId),
+  ],
 );
 
 // Plugin Storage Table
@@ -552,15 +546,12 @@ export const pluginStorage = sqliteTable(
     data: text("data", { mode: "json" }).notNull().default({}),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_storage_plugin_idx").on(table.plugin),
-    collectionIdx: index("plugin_storage_collection_idx").on(table.collectionName),
-    tenantIdx: index("plugin_storage_tenant_idx").on(table.tenantId),
-    pluginCollectionIdx: index("plugin_storage_plugin_collection_idx").on(
-      table.plugin,
-      table.collectionName,
-    ),
-  }),
+  (table) => [
+    index("plugin_storage_plugin_idx").on(table.plugin),
+    index("plugin_storage_collection_idx").on(table.collectionName),
+    index("plugin_storage_tenant_idx").on(table.tenantId),
+    index("plugin_storage_plugin_collection_idx").on(table.plugin, table.collectionName),
+  ],
 );
 
 // Plugin Migrations Table
@@ -577,15 +568,11 @@ export const pluginMigrations = sqliteTable(
       .default(sql`(strftime('%s', 'now') * 1000)`),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_idx").on(table.pluginId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    pluginMigrationUnique: unique("plugin_migration_unique").on(
-      table.pluginId,
-      table.migrationId,
-      table.tenantId,
-    ),
-  }),
+  (table) => [
+    index("plugin_idx").on(table.pluginId),
+    index("tenant_idx").on(table.tenantId),
+    unique("plugin_migration_unique").on(table.pluginId, table.migrationId, table.tenantId),
+  ],
 );
 
 // Tenants Table
@@ -618,10 +605,7 @@ export const tenants = sqliteTable(
     settings: text("settings", { mode: "json" }).default({} as any),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: index("tenant_name_idx").on(table.name),
-    ownerIdx: index("tenant_owner_idx").on(table.ownerId),
-  }),
+  (table) => [index("tenant_name_idx").on(table.name), index("tenant_owner_idx").on(table.ownerId)],
 );
 
 // Audit Logs Table
@@ -651,11 +635,11 @@ export const auditLogs = sqliteTable(
     chainScope: text("chainScope"),
     ...timestamps,
   },
-  (table) => ({
-    actorIdx: index("audit_actor_idx").on(table.actorId),
-    typeIdx: index("audit_type_idx").on(table.eventType),
-    tenantIdx: index("audit_tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    index("audit_actor_idx").on(table.actorId),
+    index("audit_type_idx").on(table.eventType),
+    index("audit_tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Auth API Keys Table
@@ -683,12 +667,12 @@ export const authApiKeys = sqliteTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    hashIdx: unique("hash_unique").on(table.hash),
-    userIdx: index("api_key_user_idx").on(table.userId),
-    tenantIdx: index("api_key_tenant_idx").on(table.tenantId),
-    tenantHashIdx: index("tenant_hash_idx").on(table.tenantId, table.hash), // 🚀 Compound index for optimization
-  }),
+  (table) => [
+    unique("hash_unique").on(table.hash),
+    index("api_key_user_idx").on(table.userId),
+    index("api_key_tenant_idx").on(table.tenantId),
+    index("tenant_hash_idx").on(table.tenantId, table.hash), // 🚀 Compound index for optimization
+  ],
 );
 
 // 404 Logs Collection Schema
@@ -705,11 +689,11 @@ export const fourOhFourLogs = sqliteTable(
     metadata: text("metadata"),
     ...timestamps,
   },
-  (table) => ({
-    tenantIdx: index("four_oh_four_logs_tenant_idx").on(table.tenantId),
-    pathIdx: index("four_oh_four_logs_path_idx").on(table.path),
-    tenantPathIdx: index("four_oh_four_logs_tenant_path_idx").on(table.tenantId, table.path),
-  }),
+  (table) => [
+    index("four_oh_four_logs_tenant_idx").on(table.tenantId),
+    index("four_oh_four_logs_path_idx").on(table.path),
+    index("four_oh_four_logs_tenant_path_idx").on(table.tenantId, table.path),
+  ],
 );
 
 // Redirects Materialized View (MV) Schema
@@ -731,11 +715,11 @@ export const redirectsMV = sqliteTable(
       .default(sql`(strftime('%s','now')*1000)`)
       .notNull(),
   },
-  (table) => ({
-    tenantIdx: index("redirects_mv_tenant_idx").on(table.tenantId),
-    sourceIdx: index("redirects_mv_source_idx").on(table.source),
-    lookupIdx: index("idx_redirects_mv_lookup").on(table.tenantId, table.source, table.active),
-  }),
+  (table) => [
+    index("redirects_mv_tenant_idx").on(table.tenantId),
+    index("redirects_mv_source_idx").on(table.source),
+    index("idx_redirects_mv_lookup").on(table.tenantId, table.source, table.active),
+  ],
 );
 
 // Workflow Definitions Collection Schema
@@ -761,10 +745,10 @@ export const workflowDefinitions = sqliteTable(
       .notNull()
       .default(sql`(strftime('%s','now')*1000)`),
   },
-  (table) => ({
-    tenantIdx: index("workflow_def_tenant_idx").on(table.tenantId),
-    collectionIdx: index("workflow_def_collection_idx").on(table.collectionId),
-  }),
+  (table) => [
+    index("workflow_def_tenant_idx").on(table.tenantId),
+    index("workflow_def_collection_idx").on(table.collectionId),
+  ],
 );
 
 // Workflow Instances Collection Schema
@@ -787,10 +771,10 @@ export const workflowInstances = sqliteTable(
       .notNull()
       .default(sql`(strftime('%s','now')*1000)`),
   },
-  (table) => ({
-    tenantIdx: index("workflow_inst_tenant_idx").on(table.tenantId),
-    entryIdx: index("workflow_inst_entry_idx").on(table.entryId),
-  }),
+  (table) => [
+    index("workflow_inst_tenant_idx").on(table.tenantId),
+    index("workflow_inst_entry_idx").on(table.entryId),
+  ],
 );
 
 // Messages Table (inbox: system notifications + direct messages)
@@ -813,25 +797,19 @@ export const messages = sqliteTable(
       .default(sql`'{}'`),
     ...timestamps,
   },
-  (table) => ({
-    recipientUserReadIdx: index("idx_messages_recipient_user_read").on(
-      table.recipientUserId,
-      table.readAt,
-    ),
-    recipientRoleReadIdx: index("idx_messages_recipient_role_read").on(
-      table.recipientRoleId,
-      table.readAt,
-    ),
-    tenantCreatedIdx: index("idx_messages_tenant_created").on(table.tenantId, table.createdAt),
+  (table) => [
+    index("idx_messages_recipient_user_read").on(table.recipientUserId, table.readAt),
+    index("idx_messages_recipient_role_read").on(table.recipientRoleId, table.readAt),
+    index("idx_messages_tenant_created").on(table.tenantId, table.createdAt),
     // (tenant, dedupeKey) is unique: two partial indexes because SQLite treats a
     // NULL tenantId as distinct in a plain unique index.
-    dedupeGlobalUnique: uniqueIndex("idx_messages_dedupe_global")
+    uniqueIndex("idx_messages_dedupe_global")
       .on(table.dedupeKey)
       .where(sql`"dedupeKey" IS NOT NULL AND "tenantId" IS NULL`),
-    dedupeTenantUnique: uniqueIndex("idx_messages_dedupe_tenant")
+    uniqueIndex("idx_messages_dedupe_tenant")
       .on(table.tenantId, table.dedupeKey)
       .where(sql`"dedupeKey" IS NOT NULL AND "tenantId" IS NOT NULL`),
-  }),
+  ],
 );
 
 // Export all tables as a schema object for Drizzle

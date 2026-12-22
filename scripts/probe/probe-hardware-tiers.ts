@@ -17,7 +17,7 @@
  * Cases (each asserted against the documented budget table):
  *   1. --memory=256m --cpus=1 → mem=nano,  heap 128 MB, l1 16/8 MB, body 8 MB, dbPool 4
  *   2. --memory=512m --cpus=2 → mem=small, heap 256 MB, l1 32/16 MB, body 16 MB
- *   3. unconstrained         → host total, rssTarget 0 (bare-metal path untouched)
+ *   3. unconstrained         → host total, heap 0.5 × host (clamped), rssTarget bounded fallback
  *
  * The script self-bundles with `bun build` and feeds the bundle to node on
  * stdin — no bind mounts, so it behaves identically on Windows and Linux.
@@ -180,15 +180,25 @@ function buildCases(): ProbeCase[] {
       dockerArgs: [],
       verify: (r) => {
         const f: string[] = [];
-        // No memory cap ⇒ effective memory IS the host total and no RSS target
-        // is invented (the governor falls back to the V8 heap limit instead).
+        // No memory cap ⇒ effective memory IS the host total. The documented
+        // 0.5 × RAM heap cap still applies on bare metal (macOS has no cgroup),
+        // and the RSS target is the bounded fallback min(1.25 × heap, 0.75 × host).
         checkEqual(
           f,
           "effectiveMemoryBytes === hostTotalBytes",
           r.effectiveMemoryBytes,
           r.hostTotalBytes,
         );
-        checkEqual(f, "rssTargetMb", r.rssTargetMb, 0);
+        const hostMb = r.hostTotalBytes / MB;
+        const expectedHeap = Math.min(4096, Math.max(128, Math.round(hostMb * 0.5)));
+        checkEqual(f, "nodeHeapMb", r.nodeHeapMb, expectedHeap);
+        const expectedRss = Math.round(Math.min(r.nodeHeapMb * 1.25, hostMb * 0.75));
+        checkEqual(f, "rssTargetMb", r.rssTargetMb, expectedRss);
+        check(
+          f,
+          r.rssTargetMb > 0 && r.rssTargetMb <= hostMb * 0.75 + 1,
+          `bounded rssTargetMb: ${r.rssTargetMb} MB must be within (0, 75% of ${Math.round(hostMb)} MB]`,
+        );
         return f;
       },
     },

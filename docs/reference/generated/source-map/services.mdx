@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-194 files in the `services` area.
+196 files in the `services` area.
 
 | File | Description |
 | :--- | :--- |
@@ -174,7 +174,9 @@ tags:
 | `src/services/sdk/namespaces/workflow-namespace.ts` | Workflow namespace for LocalCMS — programmatic editorial FSM |
 | `src/services/sdk/safe-call.ts` | Standardizes SDK error handling — converts thrown errors to DatabaseResult. |
 | `src/services/security/access-rule-service.ts` | Row-level read constraints as a **query fragment**, not a |
+| `src/services/security/audit-retention.ts` | Retention and archival policy for the tamper-evident audit ledger. |
 | `src/services/security/audit-service.ts` | Unified Audit Service providing high-integrity, multi-tenant audit logging. |
+| `src/services/security/audit-siem.ts` | Optional SIEM forwarding for persisted audit entries through the durable webhook pipeline. |
 | `src/services/security/auth-guard.ts` | Unified Security Context Service (AuthGuardService). |
 | `src/services/security/capability-registry.ts` | Merged capability catalog for core + plugin capabilities. |
 | `src/services/security/field-permission-service.ts` | Field-level read &amp; write permissions — cached, DB-driven via system settings, |

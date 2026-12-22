@@ -583,12 +583,14 @@
 					testSuccess = false;
 					testError = '';
 				}}
-				error={displayErrors.host ||
+				error={
+					displayErrors.host ||
 					(wizard.emailSettings.host.trim() && !isValidHostname
 						? wizard.emailSettings.host.includes('@')
 							? setup_email_invalid_hostname()
 							: setup_email_invalid_hostname_format()
-						: undefined)}
+						: undefined)
+				}
 			/>
 		</label>
 
@@ -637,7 +639,10 @@
 						size="sm"
 						class="whitespace-nowrap border border-(--admin-border-default)"
 					>
-						<iconify-icon icon="mdi:arrow-u-left-top" class="text-lg" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:arrow-u-left-top"
+							class="text-lg"
+							aria-hidden="true"
 						></iconify-icon>
 						{setup_email_button_use_standard()}
 					</Button>
@@ -764,9 +769,9 @@
 						size="sm"
 						tabindex={-1}
 						onclick={() => (showPassword = !showPassword)}
-						aria-label={showPassword
-							? setup_email_aria_hide_password()
-							: setup_email_aria_show_password()}
+						aria-label={
+							showPassword ? setup_email_aria_hide_password() : setup_email_aria_show_password()
+						}
 						class="w-full! h-full! p-0! min-w-0 text-(--admin-text-muted)! hover:text-(--admin-text-body)"
 					>
 						<iconify-icon
@@ -833,9 +838,11 @@
 						variant="ghost"
 						type="button"
 						onclick={() => (showSuccessDetails = !showSuccessDetails)}
-						aria-label={showSuccessDetails
-							? setup_email_button_hide_details()
-							: setup_email_button_show_details()}
+						aria-label={
+							showSuccessDetails
+								? setup_email_button_hide_details()
+								: setup_email_button_show_details()
+						}
 						size="sm"
 						class="p-0! min-w-0 md:hidden"
 					>

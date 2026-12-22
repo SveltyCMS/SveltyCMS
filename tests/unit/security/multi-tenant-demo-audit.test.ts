@@ -1,24 +1,22 @@
 /**
  * @file tests/unit/security/multi-tenant-demo-audit.test.ts
- * @description Verifies explicit tenant/global scoping (`tenantId: null` vs `undefined`)
- * across ConfigService, queue page/actions, and /api/system-jobs when MULTI_TENANT & DEMO are active.
+ * @description Verifies explicit tenant forwarding in /api/system-jobs, response envelope
+ * detection, and cold-boot MULTI_TENANT/DEMO flag caching.
+ *
+ * Features:
+ * - handleSystemJobRoutes forwards explicit tenantId on GET list and DELETE
+ * - isDatabaseResult does not strip non-DatabaseResult payloads carrying success=true
+ * - isDemoModeEnabled/isMultiTenantEnabled do not poison the TTL cache before privateEnv loads
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { assertTenantContext, resetSafeQueryCache } from "@src/utils/security/safe-query";
+import { resetSafeQueryCache } from "@src/utils/security/safe-query";
 import type { DatabaseId } from "@src/content/types";
 
 describe("Multi-Tenant & Demo Mode explicit tenant-scope audit", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetSafeQueryCache();
-  });
-
-  it("assertTenantContext accepts explicit global scope (null) and fails closed on undefined under MT", async () => {
-    // Default test env can toggle via settings mock; assertTenantContext contract guarantees
-    // explicit `null` is a valid global decision while `undefined` fails closed in MT mode.
-    expect(() => assertTenantContext({ tenantId: null }, "system.jobs.list")).not.toThrow();
-    expect(() => assertTenantContext({ tenantId: "demo" }, "media.files.delete")).not.toThrow();
   });
 
   it("handleSystemJobRoutes forwards explicit tenantId on GET list and DELETE", async () => {

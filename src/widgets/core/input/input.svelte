@@ -282,9 +282,11 @@
 				name={field?.db_fieldName}
 				id={field?.db_fieldName}
 				rows={textareaRows}
-				placeholder={(field?.placeholder && field?.placeholder !== ''
-					? field?.placeholder
-					: undefined) as string | undefined}
+				placeholder={
+					(field?.placeholder && field?.placeholder !== '' ? field?.placeholder : undefined) as
+						| string
+						| undefined
+				}
 				required={field?.required as boolean | undefined}
 				disabled={field?.disabled as boolean | undefined}
 				readonly={field?.readonly as boolean | undefined}
@@ -308,9 +310,11 @@
 				oninvalid={(e) => e.preventDefault()}
 				name={field?.db_fieldName}
 				id={field?.db_fieldName}
-				placeholder={(field?.placeholder && field?.placeholder !== ''
-					? field?.placeholder
-					: undefined) as string | undefined}
+				placeholder={
+					(field?.placeholder && field?.placeholder !== '' ? field?.placeholder : undefined) as
+						| string
+						| undefined
+				}
 				required={field?.required as boolean | undefined}
 				disabled={field?.disabled as boolean | undefined}
 				readonly={field?.readonly as boolean | undefined}
@@ -320,11 +324,9 @@
 					? 'bg-error-500-10!'
 					: ''}"
 				aria-invalid={!!validationError}
-				aria-describedby={validationError
-					? `${fieldName}-error`
-					: field.helper
-						? `${fieldName}-helper`
-						: undefined}
+				aria-describedby={
+					validationError ? `${fieldName}-error` : field.helper ? `${fieldName}-helper` : undefined
+				}
 				aria-required={field?.required}
 				data-testid="text-input"
 			/>

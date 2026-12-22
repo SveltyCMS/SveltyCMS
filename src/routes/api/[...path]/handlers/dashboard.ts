@@ -15,7 +15,7 @@ import { isAppError, raise } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { requireEntitlement } from "@src/utils/entitlement-registry";
 import {
   handleDashboardAudit,
   handleDashboardCacheMetrics,
@@ -42,6 +42,8 @@ import {
   handleDashboardCommerceOrders,
 } from "./dashboard/dashboard-analytics";
 
+// Registry-backed: every widget id below must exist as a `dashboard` entry in
+// EXTENSION_ENTITLEMENTS (enforced by tests/unit/security/entitlement-registry.test.ts).
 export const DASHBOARD_ENDPOINT_LICENSE: Readonly<Record<string, string>> = {
   audit: "audit-log",
   logs: "logs",
@@ -105,26 +107,11 @@ export function getDashboardEndpointLicense(method: string): string | undefined 
 }
 
 export async function requireDashboardWidgetLicense(widgetId: string): Promise<void> {
-  let status;
-  try {
-    status = await checkExtensionLicense("dashboard", widgetId);
-  } catch (err) {
-    if (isAppError(err)) throw err;
-    logger.warn(`[Dashboard] License check threw for widget "${widgetId}":`, err);
-    raise(
-      403,
-      `The "${widgetId}" dashboard widget requires an active license or trial`,
-      "LICENSE_REQUIRED",
-    );
-  }
-  if (!status?.active && !status?.hasLicense) {
-    logger.warn(`[Dashboard] License gate blocked widget "${widgetId}" (no active license/trial)`);
-    raise(
-      403,
-      `The "${widgetId}" dashboard widget requires an active license or trial`,
-      "LICENSE_REQUIRED",
-    );
-  }
+  await requireEntitlement(
+    "dashboard",
+    widgetId,
+    `The "${widgetId}" dashboard widget requires an active license or trial`,
+  );
 }
 
 export async function checkDashboardEndpointLicense(method: string): Promise<void> {

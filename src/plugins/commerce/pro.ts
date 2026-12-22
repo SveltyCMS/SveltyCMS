@@ -4,14 +4,14 @@
  * custom checkout panes. Basic cart/checkout stays free.
  */
 
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import { raise } from "@utils/error-handling";
 
 const DEFAULT_CHECKOUT_PANES = ["contact", "shipping", "payment", "review"] as const;
 
 export async function isCommercePro(): Promise<boolean> {
-  const status = await checkExtensionLicense("plugin", "commerce");
-  return Boolean(status.active || status.hasLicense);
+  const { entitled } = await checkEntitlement("plugin", "commerce");
+  return entitled;
 }
 
 export async function requireCommercePro(feature: string): Promise<void> {

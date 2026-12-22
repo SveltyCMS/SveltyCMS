@@ -55,9 +55,9 @@
 			<!-- Header Section -->
 			<Section>
 				<Link
-					href={dev
-						? (publicEnv?.HOST_DEV ?? 'http://localhost:5173')
-						: (publicEnv?.HOST_PROD ?? '')}
+					href={
+						dev ? (publicEnv?.HOST_DEV ?? 'http://localhost:5173') : (publicEnv?.HOST_PROD ?? '')
+					}
 				>
 					<Img
 						src={logoSrc}
@@ -74,9 +74,8 @@
 				<Text style="font-size: 16px;">Hello <strong>{email}</strong>,</Text>
 
 				<Text style="font-size: 16px;">
-					Click the button below to sign in passwordless to your <strong>
-						Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>
-					</strong> account.
+					Click the button below to sign in passwordless to your
+					<strong>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span></strong> account.
 				</Text>
 
 				<!-- CTA Button -->

@@ -27,6 +27,7 @@ import { getSessionCookieName, isSecureCookieContext } from "./constants";
 import { sanitizeUserForClient } from "./session-user";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveExistingRoleWithWarning } from "./role-resolution";
+import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import { generateSecureToken } from "@utils/native-utils";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import {
@@ -760,11 +761,31 @@ export async function processSAMLResponse(
     raise(403, "Access denied: User account is blocked.", "ACCOUNT_BLOCKED");
   }
 
+  // Role-mandated MFA (or an enrolled second factor) cannot be satisfied by a
+  // SAML assertion — fail closed before minting any session.
+  const samlRoles = await authAdapter.getAllRoles?.(
+    tenantId
+      ? { tenantId: tenantId as DatabaseId }
+      : (withSystemScope("auth-bootstrap") as BaseQueryOptions),
+  );
+  const mfaPolicy = await resolveLoginMfaPolicy(user, {
+    roles: Array.isArray(samlRoles) ? samlRoles : [],
+    tenantId: scopedTenant,
+  });
+  if (mfaPolicy.requires2FA) {
+    raise(
+      403,
+      "Multi-factor authentication is required for your role. Sign in with a password and TOTP instead.",
+      "MFA_REQUIRED",
+    );
+  }
+
   // Create Session
   const sessionResult = await authAdapter.createSession({
     user_id: user._id as DatabaseId,
     expires: dateToISODateString(new Date(Date.now() + 1000 * 60 * 60 * 24)), // 24hr
     ...(tenantId ? { tenantId: tenantId as DatabaseId } : {}),
+    amr: ["saml"],
   });
 
   if (!sessionResult.success) throw new Error("Failed to create SSO session");

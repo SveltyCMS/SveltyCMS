@@ -176,9 +176,11 @@ Default value is 'blank' — headless-first with no pre-seeded collections.
 					variant="transparent"
 					role="option"
 					aria-selected={selected === preset.id}
-					aria-label={preset.recommended
-						? `${preset.title} (Recommended). ${preset.description}`
-						: `${preset.title}. ${preset.description}`}
+					aria-label={
+						preset.recommended
+							? `${preset.title} (Recommended). ${preset.description}`
+							: `${preset.title}. ${preset.description}`
+					}
 					class="relative flex flex-col flex-none w-70 p-4! h-auto! items-stretch! justify-start! font-normal! overflow-hidden text-start cursor-pointer snap-start dark:backdrop-blur-md border rounded shadow-[0_1px_3px_rgba(0,0,0,0.05)] dark:shadow-none transition-all duration-250! hover:-translate-y-1 hover:shadow-[0_10px_20px_-10px_rgba(0,0,0,0.05)] dark:hover:shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)] {selected ===
 					preset.id
 						? /* Active-wash selection: the old `bg-tertiary-500` + `text-white` card failed
@@ -187,13 +189,15 @@ Default value is 'blank' — headless-first with no pre-seeded collections.
 						: 'border-(--admin-border-default) bg-(--admin-bg-card)! hover:border-primary-500'}"
 					onclick={() => select(preset.id)}
 				>
-					<div class="  mt-2 flex items-center gap-2">
+					<div class="mt-2 flex items-center gap-2">
 						<iconify-icon
 							icon={preset.icon}
 							width="22"
-							class={selected === preset.id
-								? 'text-primary-600 dark:text-primary-400'
-								: 'text-tertiary-500 dark:text-primary-500'}
+							class={
+								selected === preset.id
+									? 'text-primary-600 dark:text-primary-400'
+									: 'text-tertiary-500 dark:text-primary-500'
+							}
 						></iconify-icon>
 						<span class="flex-1 font-bold text-[0.88rem] leading-[1.2] text-(--admin-text-body)">
 							{preset.title}
@@ -205,11 +209,13 @@ Default value is 'blank' — headless-first with no pre-seeded collections.
 							</Badge>
 						{:else if preset.complexity}
 							<Badge
-								variant={preset.complexity === 'simple'
-									? 'tertiary'
-									: preset.complexity === 'moderate'
-										? 'warning'
-										: 'error'}
+								variant={
+									preset.complexity === 'simple'
+										? 'tertiary'
+										: preset.complexity === 'moderate'
+											? 'warning'
+											: 'error'
+								}
 								preset="tonal"
 								size="sm"
 								class="absolute top-1 inset-e-1 shrink-0"

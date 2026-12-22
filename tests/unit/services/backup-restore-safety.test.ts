@@ -711,6 +711,52 @@ describe("BackupService.runRestoreSync safety", () => {
     }
   });
 
+  it("caps retained restore plans and evicts the oldest entries first", () => {
+    const internal = service as unknown as {
+      restorePlans: Map<string, unknown>;
+      restorePlanCreatedAt: Map<string, number>;
+    };
+    const addedIds: string[] = [];
+    const now = Date.now();
+
+    try {
+      for (let i = 0; i < 120; i++) {
+        const id = `plan_cap-${String(i).padStart(3, "0")}`;
+        addedIds.push(id);
+        internal.restorePlans.set(id, { planId: id });
+        internal.restorePlanCreatedAt.set(id, now - (120 - i) * 1000);
+      }
+
+      service.cleanupPlans(3_600_000);
+
+      expect(internal.restorePlans.size).toBeLessThanOrEqual(100);
+      expect(internal.restorePlans.has(addedIds[0]!)).toBe(false);
+      expect(internal.restorePlans.has(addedIds[119]!)).toBe(true);
+    } finally {
+      for (const id of addedIds) {
+        internal.restorePlans.delete(id);
+        internal.restorePlanCreatedAt.delete(id);
+      }
+    }
+  });
+
+  it("sweeps abandoned restore plans on createRestorePlan and restoreBackup", async () => {
+    const cleanupSpy = vi.spyOn(service, "cleanupPlans");
+    try {
+      await service.createRestorePlan("missing-backup", { storageDir: tmpDir });
+      expect(cleanupSpy).toHaveBeenCalled();
+
+      cleanupSpy.mockClear();
+      await service.restoreBackup("missing-backup", {
+        confirmed: false,
+        storageDir: tmpDir,
+      });
+      expect(cleanupSpy).toHaveBeenCalled();
+    } finally {
+      cleanupSpy.mockRestore();
+    }
+  });
+
   it("detects encrypted manifests in listBackups and omits them under tenant filtering", async () => {
     const backupsRoot = path.join(tmpDir, "storage", "backups");
     const encDir = path.join(backupsRoot, "backup-encrypted");

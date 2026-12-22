@@ -19,10 +19,12 @@
 				<p>{data.legal.legalEmail}</p>
 				<p>{data.legal.phone}</p>
 				{#if data.legal.representative}<p>{data.legal.representative}</p>{/if}
-				{#if data.legal.registerCourt}<p>
+				{#if data.legal.registerCourt}
+					<p>
 						{data.legal.registerCourt}
 						{data.legal.registerNumber}
-					</p>{/if}
+					</p>
+				{/if}
 				{#if data.legal.vatId}<p>USt-IdNr. {data.legal.vatId}</p>{/if}
 				{#if data.legal.taxNumber}<p>{data.legal.taxNumber}</p>{/if}
 			</div>
@@ -43,8 +45,8 @@
 					steuerliche Aufbewahrung auf.
 				</p>
 				<p>
-					Verantwortlich ist {data.legal.legalName || 'der im Impressum genannte Händler'}, {data
-						.legal.legalEmail}. Zahlungsdaten der Karte verarbeitet Stripe, nicht dieser Shop.
+					Verantwortlich ist {data.legal.legalName || 'der im Impressum genannte Händler'},
+					{data.legal.legalEmail}. Zahlungsdaten der Karte verarbeitet Stripe, nicht dieser Shop.
 				</p>
 			{:else}
 				<p>
@@ -52,8 +54,8 @@
 					(1) (b)). Invoices are kept for the tax retention period.
 				</p>
 				<p>
-					The controller is {data.legal.legalName || 'the trader named in the legal notice'}, {data
-						.legal.legalEmail}. Card data is processed by Stripe.
+					The controller is {data.legal.legalName || 'the trader named in the legal notice'},
+					{data.legal.legalEmail}. Card data is processed by Stripe.
 				</p>
 			{/if}
 		</div>

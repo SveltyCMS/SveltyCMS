@@ -132,6 +132,12 @@ describe("outboxService.emit", () => {
     dbState.available = true;
     delete process.env.DISABLE_OUTBOX;
     delete process.env.BENCHMARK;
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    dbState.available = true;
   });
 
   it("inserts a pending event via crud", async () => {
@@ -152,7 +158,9 @@ describe("outboxService.emit", () => {
 
     // Buffered emit returns immediately; the bulk flush persists asynchronously
     // on the coalescing timer (OUTBOX_BUFFER_FLUSH_MS = 25ms).
-    await vi.waitFor(() => expect(insertManyMock).toHaveBeenCalledTimes(1));
+    expect(insertManyMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(25);
+    expect(insertManyMock).toHaveBeenCalledTimes(1);
     const [collection, rows] = insertManyMock.mock.calls[0];
     expect(collection).toBe("svelty_outbox");
     expect(rows[0].eventType).toBe("entry:create");
@@ -172,13 +180,13 @@ describe("outboxService.emit", () => {
 
   it("does not flush inline at 64 events — trailing debounce only", async () => {
     insertManyMock.mockResolvedValue({ success: true, data: [] });
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await vi.advanceTimersByTimeAsync(60);
     insertManyMock.mockClear();
     for (let i = 0; i < 80; i++) {
       await outboxService.emit("entry:create", "entry", `doc-${i}`, {}, "tenant-burst");
     }
     expect(insertManyMock).not.toHaveBeenCalled();
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await vi.advanceTimersByTimeAsync(60);
     expect(insertManyMock).toHaveBeenCalled();
     // All 80 events persist in bounded chunks (max 50 per INSERT) — every row
     // is flushed, but no single statement starves the connection pool.
@@ -197,7 +205,7 @@ describe("outboxService.emit", () => {
     for (let i = 0; i < 80; i++) {
       await outboxService.emit("entry:create", "entry", `doc-${i}`, {}, "tenant-burst");
     }
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await vi.advanceTimersByTimeAsync(80);
 
     // 50 committed + failed chunk → ONLY the 30 uncommitted events are
     // re-queued and flushed again — committed rows are never re-inserted.
@@ -219,7 +227,7 @@ describe("outboxService.emit", () => {
     dbState.available = false;
     try {
       await outboxService.emit("entry:create", "entry", "doc-deferred", {}, "tenant-dbdown");
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await vi.advanceTimersByTimeAsync(60);
       expect(insertManyMock).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("deferring"));
     } finally {
@@ -230,12 +238,11 @@ describe("outboxService.emit", () => {
     // batch was kept buffered, not silently discarded.
     insertManyMock.mockResolvedValue({ success: true, data: [] });
     await outboxService.emit("entry:create", "entry", "doc-after", {}, "tenant-dbdown");
-    await vi.waitFor(() => {
-      const calls = insertManyMock.mock.calls as [string, Array<{ aggregateId: string }>][];
-      const ids = calls.flatMap((c) => c[1].map((r) => r.aggregateId));
-      expect(ids).toContain("doc-deferred");
-      expect(ids).toContain("doc-after");
-    });
+    await vi.advanceTimersByTimeAsync(25);
+    const calls = insertManyMock.mock.calls as [string, Array<{ aggregateId: string }>][];
+    const ids = calls.flatMap((c) => c[1].map((r) => r.aggregateId));
+    expect(ids).toContain("doc-deferred");
+    expect(ids).toContain("doc-after");
   });
 });
 

@@ -94,14 +94,7 @@ const testRedisConnectionSchema = v.object({
   port: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535)), 6379),
   password: v.optional(v.pipe(v.string(), v.maxLength(1024))),
 });
-const ALLOWED_DB_DRIVERS = new Set([
-  "mongodb",
-  "mongodb+srv",
-  "postgresql",
-  "mysql",
-  "mariadb",
-  "sqlite",
-]);
+const ALLOWED_DB_DRIVERS = new Set(["mongodb", "mongodb+srv", "postgresql", "mariadb", "sqlite"]);
 const dbDriverTypeSchema = v.pipe(
   v.string(),
   v.check((val) => ALLOWED_DB_DRIVERS.has(val), "Unsupported database driver"),

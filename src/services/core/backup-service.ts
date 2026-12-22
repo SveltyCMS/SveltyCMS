@@ -85,6 +85,12 @@ const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"
 /** Current schema version of the backup format. */
 const BACKUP_SCHEMA_VERSION = 1;
 
+/** Default age after which an unused restore plan is evicted. */
+const RESTORE_PLAN_MAX_AGE_MS = 3_600_000;
+
+/** Hard cap on retained restore plans (oldest plans evicted first). */
+const RESTORE_PLAN_MAX_COUNT = 100;
+
 /** CMS version string. */
 const CMS_VERSION = "0.0.7";
 
@@ -288,6 +294,11 @@ export class BackupService {
   private restorePlanCreatedAt: Map<string, number> = new Map();
 
   constructor() {}
+
+  private deleteRestorePlan(planId: string): void {
+    this.restorePlans.delete(planId);
+    this.restorePlanCreatedAt.delete(planId);
+  }
 
   // =========================================================================
   // BACKUP: Create
@@ -840,6 +851,7 @@ export class BackupService {
       storageDir?: string;
     } = {},
   ): Promise<{ success: boolean; plan?: RestorePlan; message: string }> {
+    this.cleanupPlans();
     const resolvedPath = await resolveBackupPath(backupPath, options.storageDir);
     if (!resolvedPath) {
       return { success: false, message: "Invalid backup path" };
@@ -1067,6 +1079,9 @@ export class BackupService {
       },
     };
 
+    // Opportunistically sweep abandoned previews before inserting the new plan
+    // so a long-lived service never retains unbounded operations previews.
+    this.cleanupPlans();
     this.restorePlans.set(planId, plan);
     this.restorePlanCreatedAt.set(planId, Date.now());
 
@@ -1183,6 +1198,9 @@ export class BackupService {
     backupPath: string,
     options: RestoreOptions,
   ): Promise<{ success: boolean; jobId?: string; message: string }> {
+    // A restore is an apply boundary: sweep expired previews so abandoned plans
+    // cannot outlive their retention window.
+    this.cleanupPlans();
     if (!options.confirmed) {
       return {
         success: false,
@@ -2267,17 +2285,26 @@ export class BackupService {
   }
 
   /**
-   * Cleans up old restore plans that are past retention.
+   * Cleans up old restore plans that are past retention and enforces the
+   * retained-plan cap (oldest evicted first).
    */
-  public cleanupPlans(maxAgeMs: number = 3600000): void {
+  public cleanupPlans(maxAgeMs: number = RESTORE_PLAN_MAX_AGE_MS): void {
     const now = Date.now();
     for (const [planId] of this.restorePlans) {
       const createdAt = this.restorePlanCreatedAt.get(planId);
       if (createdAt === undefined || now - createdAt > maxAgeMs) {
-        this.restorePlans.delete(planId);
-        this.restorePlanCreatedAt.delete(planId);
+        this.deleteRestorePlan(planId);
         logger.debug(`[BackupService] Cleaned up restore plan: ${planId}`);
       }
+    }
+    const excess = this.restorePlans.size - RESTORE_PLAN_MAX_COUNT;
+    if (excess <= 0) return;
+    const oldestPlanIds = [...this.restorePlans.keys()].sort(
+      (a, b) => (this.restorePlanCreatedAt.get(a) ?? 0) - (this.restorePlanCreatedAt.get(b) ?? 0),
+    );
+    for (const planId of oldestPlanIds.slice(0, excess)) {
+      this.deleteRestorePlan(planId);
+      logger.debug(`[BackupService] Evicted restore plan over cap: ${planId}`);
     }
   }
 }

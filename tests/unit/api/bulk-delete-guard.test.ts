@@ -1,137 +1,134 @@
 /**
  * @file tests/unit/api/bulk-delete-guard.test.ts
- * @description Tests for the disableBulkDelete collection guard.
+ * @description Real production-guard tests for the `disableBulkDelete` collection flag.
  *
- * Validates:
- * - API handler rejects bulk delete when disableBulkDelete is true
- * - SDK layer rejects bulk delete when disableBulkDelete is true
- * - API handler allows bulk delete when flag is false/undefined
- * - Proper error code (403) and message returned
+ * Exercises the production SDK namespace (`CollectionsNamespace.bulkDelete`) and the
+ * real collection handler (`handleCollectionBulkDelete`) against a mocked adapter, so
+ * neither the guard nor the handler delegation is re-implemented in the test.
+ *
+ * ### Features:
+ * - SDK refuses bulk delete with 403 BULK_DELETE_DISABLED and never calls deleteMany
+ * - SDK allows bulk delete when the flag is absent/false
+ * - Collection handler propagates the SDK 403 and returns the success envelope when allowed
  */
 
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import { AppError } from "@src/utils/error-handling";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CollectionsNamespace } from "@src/services/sdk/namespaces/collections-namespace";
+import { handleCollectionBulkDelete } from "@src/routes/api/[...path]/handlers/collections";
+import { createMockRequestEvent } from "../utils/mock-event";
+import type { Schema } from "@src/content/types";
+import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
+import type { LocalCMS } from "@src/services/sdk";
 
-// ── Mock the database + CMS ────────────────────────────────────────────────
-
-vi.mock("@src/databases/db", () => ({
-  getDb: () => ({ type: "sqlite" }),
-  getDbInitPromise: vi.fn(),
-  isDbConnected: () => true,
-}));
-
-// ── Test data ──────────────────────────────────────────────────────────────
-
-const NO_GUARD_SCHEMA: {
-  _id: string;
-  name: string;
-  fields: unknown[];
-  disableBulkDelete?: boolean;
-} = {
-  _id: "posts",
-  name: "Posts",
-  fields: [{ name: "title", type: "text" as const, required: true }],
-};
+const TENANT = "t1" as DatabaseId;
+const ADMIN_USER = { _id: "admin-1", role: "admin", isAdmin: true };
 
 const GUARDED_SCHEMA = {
   _id: "protected",
   name: "Protected Collection",
-  fields: [{ name: "title", type: "text" as const, required: true }],
+  fields: [{ name: "title", db_fieldName: "title", type: "text" }],
   disableBulkDelete: true,
-};
+  _hasActiveWidgets: false,
+} as unknown as Schema;
 
-// ── Tests for SDK guard (collections-namespace.ts) ─────────────────────────
+const OPEN_SCHEMA = {
+  _id: "posts",
+  name: "Posts",
+  fields: [{ name: "title", db_fieldName: "title", type: "text" }],
+  disableBulkDelete: false,
+  _hasActiveWidgets: false,
+} as unknown as Schema;
 
-describe("SDK bulkDelete guard (disableBulkDelete)", () => {
-  let collectionsNs: any;
-
-  beforeEach(async () => {
-    // We need to test the guard logic directly since the SDK requires a full DB adapter
-    // The guard check is: if (schema?.disableBulkDelete) throw AppError(403)
-    collectionsNs = {
-      async bulkDelete(collectionId: string, _ids: string[], _options: any) {
-        if (collectionId === "protected") {
-          throw new AppError(
-            `Bulk delete is disabled for collection "Protected Collection"`,
-            403,
-            "BULK_DELETE_DISABLED",
-          );
-        }
-        return { success: true, data: { deletedCount: 2 } };
-      },
-    };
+async function setupNamespace(schema: Schema) {
+  const deleteMany = vi.fn().mockResolvedValue({
+    success: true,
+    data: { deletedCount: 2 },
   });
+  const adapter = {
+    crud: {
+      deleteMany,
+      findMany: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      findByIds: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    },
+    collection: {},
+  } as unknown as IDBAdapter;
+  const ns = new CollectionsNamespace(adapter);
+  await ns.registerSchema(String(schema._id), schema, TENANT);
+  return { ns, deleteMany };
+}
 
-  test("allows bulk delete when disableBulkDelete is not set", async () => {
-    const result = await collectionsNs.bulkDelete("posts", ["1", "2"], {
-      user: { _id: "admin", role: "admin" },
-    });
-    expect(result.success).toBe(true);
-  });
-
-  test("rejects bulk delete when disableBulkDelete is true", async () => {
-    await expect(
-      collectionsNs.bulkDelete("protected", ["1", "2"], {
-        user: { _id: "admin", role: "admin" },
-      }),
-    ).rejects.toThrow(AppError);
-  });
-
-  test("returns 403 status for disabled bulk delete", async () => {
-    try {
-      await collectionsNs.bulkDelete("protected", ["1", "2"], {
-        user: { _id: "admin", role: "admin" },
-      });
-    } catch (err: any) {
-      expect(err.status).toBe(403);
-      expect(err.code).toBe("BULK_DELETE_DISABLED");
-    }
-  });
-
-  test("guard check logic evaluates correctly", () => {
-    expect(NO_GUARD_SCHEMA.disableBulkDelete).toBeUndefined();
-    expect(!NO_GUARD_SCHEMA.disableBulkDelete).toBe(true);
-
-    expect(GUARDED_SCHEMA.disableBulkDelete).toBe(true);
-    expect(GUARDED_SCHEMA.disableBulkDelete === true).toBe(true);
-  });
+afterEach(() => {
+  vi.clearAllMocks();
 });
 
-// ── Tests for API handler guard ────────────────────────────────────────────
+describe("default collection bulk delete guard (disableBulkDelete)", () => {
+  it("SDK bulkDelete throws 403 BULK_DELETE_DISABLED and skips deleteMany when disabled, deletes when open", async () => {
+    const guarded = await setupNamespace(GUARDED_SCHEMA);
+    await expect(
+      guarded.ns.bulkDelete("protected", ["e1", "e2"], {
+        user: ADMIN_USER,
+        tenantId: TENANT,
+        skipSideEffects: true,
+      }),
+    ).rejects.toMatchObject({ status: 403, code: "BULK_DELETE_DISABLED" });
+    expect(guarded.deleteMany).not.toHaveBeenCalled();
 
-describe("API handler bulkDelete guard", () => {
-  test("handler checks schema before deleting", async () => {
-    const schema = { ...GUARDED_SCHEMA };
-    expect(schema.disableBulkDelete).toBe(true);
-
-    // The handler should check before delegating to SDK
-    const checkGuard = (s: any) => {
-      if (s?.disableBulkDelete) {
-        throw new AppError(
-          `Bulk delete is disabled for collection "${s.name}"`,
-          403,
-          "BULK_DELETE_DISABLED",
-        );
-      }
-    };
-
-    expect(() => checkGuard(schema)).toThrow(AppError);
-    expect(() => checkGuard(NO_GUARD_SCHEMA)).not.toThrow();
+    const open = await setupNamespace(OPEN_SCHEMA);
+    const result = await open.ns.bulkDelete("posts", ["e1", "e2"], {
+      user: ADMIN_USER,
+      tenantId: TENANT,
+      permanent: true,
+      skipSideEffects: true,
+    });
+    expect(result).toMatchObject({ success: true, data: { deletedCount: 2 } });
+    expect(open.deleteMany).toHaveBeenCalledTimes(1);
+    expect(open.deleteMany).toHaveBeenCalledWith(
+      open.ns.getCollectionName("posts"),
+      { _id: { $in: ["e1", "e2"] } },
+      expect.objectContaining({ tenantId: TENANT, permanent: true }),
+    );
   });
 
-  test("error code is BULK_DELETE_DISABLED", async () => {
-    try {
-      const schema = { ...GUARDED_SCHEMA };
-      if (schema.disableBulkDelete) {
-        throw new AppError(
-          `Bulk delete is disabled for collection "${schema.name}"`,
-          403,
-          "BULK_DELETE_DISABLED",
-        );
-      }
-    } catch (err: any) {
-      expect(err.code).toBe("BULK_DELETE_DISABLED");
-      expect(err.status).toBe(403);
-    }
+  it("collection handler propagates the 403 when disabled and returns the success envelope when open", async () => {
+    const guarded = await setupNamespace(GUARDED_SCHEMA);
+    const guardedCms = { collections: guarded.ns } as unknown as LocalCMS;
+    const guardedEvent = createMockRequestEvent({
+      method: "DELETE",
+      path: "collections/protected/bulk",
+      body: { entryIds: ["e1", "e2"] },
+      user: ADMIN_USER,
+      tenantId: TENANT,
+      bypass: false,
+    });
+
+    await expect(
+      handleCollectionBulkDelete(guardedEvent, guardedCms, TENANT, ADMIN_USER, "protected"),
+    ).rejects.toMatchObject({ status: 403, code: "BULK_DELETE_DISABLED" });
+    expect(guarded.deleteMany).not.toHaveBeenCalled();
+
+    const open = await setupNamespace(OPEN_SCHEMA);
+    const openCms = { collections: open.ns } as unknown as LocalCMS;
+    const openEvent = createMockRequestEvent({
+      method: "DELETE",
+      path: "collections/posts/bulk",
+      body: { entryIds: ["e1", "e2"] },
+      user: ADMIN_USER,
+      tenantId: TENANT,
+      bypass: false,
+    });
+
+    const response = await handleCollectionBulkDelete(
+      openEvent,
+      openCms,
+      TENANT,
+      ADMIN_USER,
+      "posts",
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      success: true,
+      data: { deletedCount: 2 },
+    });
+    expect(open.deleteMany).toHaveBeenCalledTimes(1);
   });
 });

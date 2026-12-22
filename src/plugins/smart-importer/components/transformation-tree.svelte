@@ -347,7 +347,9 @@
 						class="flex shrink-0 items-center justify-center h-5 w-5 rounded hover:bg-surface-200 dark:hover:bg-surface-800 text-surface-400 transition"
 						aria-label={isOpen ? 'Collapse' : 'Expand'}
 					>
-						<iconify-icon icon={isOpen ? 'mdi:chevron-down' : 'mdi:chevron-right'} width="14"
+						<iconify-icon
+							icon={isOpen ? 'mdi:chevron-down' : 'mdi:chevron-right'}
+							width="14"
 						></iconify-icon>
 					</button>
 				{/if}

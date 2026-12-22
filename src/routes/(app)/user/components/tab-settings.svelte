@@ -384,7 +384,11 @@ Features:
 						aria-label={userpage_open_design_system_aria()}
 						class="w-full sm:flex-1 text-xs font-bold tracking-tight"
 					>
-						<iconify-icon icon="mdi:compass-outline" width={14} class="me-1" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:compass-outline"
+							width={14}
+							class="me-1"
+							aria-hidden="true"
 						></iconify-icon>
 						{config_tile_design()}
 					</Button>

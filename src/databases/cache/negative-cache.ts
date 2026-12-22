@@ -33,7 +33,7 @@ export interface NegativeCacheOptions {
 export class NegativeCacheManager {
   private negativeBloom: BloomFilter;
   private negativeInvalidated: Set<string>;
-  private rotationTimer: any = null;
+  private rotationTimer: ReturnType<typeof setInterval> | null = null;
   private missCount = 0;
   /** Exact-key authority behind the Bloom prefilter. Bloom cannot delete keys,
    * so a rotated/invalidated key would otherwise stay "negative" until the
@@ -214,5 +214,14 @@ export class NegativeCacheManager {
       clearInterval(this.rotationTimer);
       this.rotationTimer = null;
     }
+  }
+
+  /**
+   * Release both the rotation interval and all retained map/bloom state.
+   * Idempotent; used by CacheService destroy/cleanup and HMR disposal.
+   */
+  dispose(): void {
+    this.stop();
+    this.clear();
   }
 }

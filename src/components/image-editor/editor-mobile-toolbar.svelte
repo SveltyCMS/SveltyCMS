@@ -99,7 +99,11 @@ Compact mobile top chrome — three-zone grid layout, pill groups, circular Done
 					aria-label="Save edited image"
 				>
 					{#if isSaving}
-						<iconify-icon icon="mdi:loading" width="17" class="animate-spin" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:loading"
+							width="17"
+							class="animate-spin"
+							aria-hidden="true"
 						></iconify-icon>
 					{:else}
 						<iconify-icon icon="mdi:check-bold" width="18" aria-hidden="true"></iconify-icon>

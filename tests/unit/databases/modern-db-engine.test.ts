@@ -13,15 +13,19 @@ describe("2027 State-of-the-Art DB Engine Upgrades (Phase 2)", () => {
   // Phase 2: Adaptive Write Coalescer
   // ==========================================================================
   describe("Phase 2: Adaptive Write Coalescer", () => {
-    it("executes single writes immediately on the microtask tick without artificial delays", async () => {
+    it("drains a lone write without batching and updates single-write metrics", async () => {
       const coalescer = new AdaptiveWriteCoalescer();
       let executed = false;
+      expect(coalescer.isIdle()).toBe(true);
 
-      const res = await coalescer.submit(async () => {
+      const pending = coalescer.submit(async () => {
         executed = true;
         return "single-result";
       });
+      expect(coalescer.pending).toBe(1);
+      expect(coalescer.isIdle()).toBe(false);
 
+      const res = await pending;
       expect(executed).toBe(true);
       expect(res).toBe("single-result");
       const metrics = coalescer.getMetrics();

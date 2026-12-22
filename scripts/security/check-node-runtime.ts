@@ -11,7 +11,9 @@
  *
  * The floor is read from `package.json` → `engines.node` (single source of
  * truth) and compared against the live `process.version`; a pre-release suffix
- * is ignored.
+ * is ignored. The manifest floor (`>=24.22.3`) also exceeds the MongoDB Node
+ * driver 8 minimum (`>=22.24.0`) used by the top-level optional `mongodb`
+ * dependency and `scripts/benchmark-matrix/raw-db-ceiling.ts`.
  *
  * ### Features:
  * - Reads the floor from `engines.node` so the manifest and the gate cannot drift

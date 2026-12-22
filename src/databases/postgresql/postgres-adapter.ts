@@ -23,6 +23,8 @@ import type {
 } from "../db-interface";
 import { PostgresAdapterCore } from "./adapter-core";
 import {
+  PG_MIN_SUPPORTED_MAJOR_VERSION,
+  PG_MIN_SUPPORTED_VERSION_NUM,
   buildBloatCandidatesSql,
   buildRepackTableSql,
   parsePgMajorVersion,
@@ -41,6 +43,60 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
 
 const CLEANUP_BATCH = 5_000;
+
+interface RepackPgError {
+  code?: string;
+  message?: string;
+  detail?: string;
+}
+
+const REPACK_NON_FALLBACK_PG_CODES = new Set([
+  "42501", // insufficient_privilege
+  "42601", // syntax_error
+  "42703", // undefined_column
+  "42P01", // undefined_table
+  "55P03", // lock_not_available
+  "57014", // query_canceled
+]);
+
+/**
+ * Only documented "cannot repack concurrently" prerequisites fall back to
+ * `VACUUM (ANALYZE)`: an unsupported feature (`0A000`) or a missing primary
+ * key / replica identity. Privilege, syntax, lock, and timeout failures must
+ * surface instead of silently degrading.
+ */
+export function isRepackFallbackError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const pgError = error as RepackPgError;
+  const code = typeof pgError.code === "string" ? pgError.code : "";
+  if (REPACK_NON_FALLBACK_PG_CODES.has(code)) return false;
+  if (code === "0A000") return true;
+  const message = `${pgError.message ?? ""} ${pgError.detail ?? ""}`.toLowerCase();
+  if (!message) return false;
+  return (
+    /(primary key|replica identity)/.test(message) &&
+    /(repack|concurrent|require|must|missing|does not have|has no|without|lacks)/.test(message)
+  );
+}
+
+function unsupportedPgVersionError(major: number): Error {
+  return new Error(
+    `Unsupported PostgreSQL version (${major}): SveltyCMS requires PostgreSQL ${PG_MIN_SUPPORTED_MAJOR_VERSION}.0+ (18–19).`,
+  );
+}
+
+function repackModeError(tableName: string, mode: string, error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  const wrapped = new Error(
+    `PostgreSQL repackTable failed in mode "${mode}" for "${tableName}": ${message}`,
+    error instanceof Error ? { cause: error } : undefined,
+  ) as Error & { code?: string; pgMode?: string };
+  const pgCode =
+    error && typeof error === "object" ? (error as { code?: unknown }).code : undefined;
+  if (typeof pgCode === "string") wrapped.code = pgCode;
+  wrapped.pgMode = mode;
+  return wrapped;
+}
 
 export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter {
   public readonly type = "postgresql";
@@ -103,12 +159,22 @@ export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter
     return this.wrap(async () => {
       if (!this.sql) throw new Error("PostgreSQL client not available");
       const res = await this.sql`SELECT version() as version`;
-      this._version = String(res[0].version);
+      const version = String(res[0].version);
       if (this._serverVersionNum === 0) {
-        const major = parsePgMajorVersion(this._version);
-        if (major > 0) this._serverVersionNum = major * 10_000;
+        const major = parsePgMajorVersion(version);
+        if (major > 0) {
+          const versionNum = major * 10_000;
+          if (versionNum < PG_MIN_SUPPORTED_VERSION_NUM) {
+            throw unsupportedPgVersionError(major);
+          }
+          this._serverVersionNum = versionNum;
+        }
       }
-      return this._version;
+      if (this._serverVersionNum > 0 && this._serverVersionNum < PG_MIN_SUPPORTED_VERSION_NUM) {
+        throw unsupportedPgVersionError(this.pgMajorVersion);
+      }
+      this._version = version;
+      return version;
     }, "GET_VERSION_FAILED");
   }
 
@@ -129,10 +195,13 @@ export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter
    * Online table bloat reclamation:
    * - PostgreSQL 19+: executes native `REPACK (CONCURRENTLY) "table"` without
    *   blocking concurrent reads or writes (replaces `VACUUM FULL` / `pg_repack`).
-   * - PostgreSQL ≤ 18: falls back to non-blocking `VACUUM (ANALYZE) "table"`.
+   * - PostgreSQL 18: falls back to non-blocking `VACUUM (ANALYZE) "table"`.
+   * - REPACK→VACUUM fallback is limited to an unsupported feature (`0A000`) or a
+   *   missing primary key / replica identity; other failures surface with the mode.
    *
-   * Runs with `statement_timeout = 0` on a dedicated 1-connection client when
-   * pool config is available so long maintenance never starves serving workers.
+   * Uses a dedicated 1-connection client with `statement_timeout = 0` when pool
+   * config is available so long maintenance never mutates the serving pool's
+   * session settings or starves its workers.
    */
   public async repackTable(
     tableName: string,
@@ -162,23 +231,29 @@ export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter
               max: 1,
               idle_timeout: 10,
             });
+            // Session-scoped timeout reset is safe on the dedicated 1-conn client;
+            // never mutate statement_timeout on the pooled `this.sql`.
+            await client.unsafe("SET statement_timeout = 0").catch(() => {});
           }
           const exec = client ?? this.sql;
-          await exec.unsafe("SET statement_timeout = 0").catch(() => {});
           try {
             await exec.unsafe(plan.sql);
             return { table: tableName, mode: plan.mode, sql: plan.sql };
           } catch (repackErr) {
-            if (plan.mode === "repack") {
-              // Graceful fallback if table lacks a REPLICA IDENTITY / PK for REPACK CONCURRENTLY
+            if (plan.mode === "repack" && isRepackFallbackError(repackErr)) {
+              // Documented fallback: table lacks a PK / REPLICA IDENTITY for REPACK CONCURRENTLY
               const fallback = buildRepackTableSql(tableName, {
                 pgMajorVersion: 18,
                 schema: options.schema,
               });
-              await exec.unsafe(fallback.sql);
-              return { table: tableName, mode: fallback.mode, sql: fallback.sql };
+              try {
+                await exec.unsafe(fallback.sql);
+                return { table: tableName, mode: fallback.mode, sql: fallback.sql };
+              } catch (fallbackErr) {
+                throw repackModeError(tableName, fallback.mode, fallbackErr);
+              }
             }
-            throw repackErr;
+            throw repackModeError(tableName, plan.mode, repackErr);
           }
         } finally {
           if (client) await client.end().catch(() => {});

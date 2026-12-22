@@ -4,6 +4,7 @@
  *
  * ### Features:
  * - Fast path accepts ONLY primitive values for _id/token/tenantId/isDeleted
+ * - Fast path returns a sanitized clone (never the caller's raw object)
  * - Operator objects must route through sanitizeMongoQuery (NoSQL injection guard)
  * - $contains/$like escape user input (regex injection / ReDoS)
  * - Equality + range conditions on one field merge instead of overwriting
@@ -26,9 +27,11 @@ class TestMongoCore extends MongoAdapterCore {
 describe("MongoAdapterCore.mapQuery fast-path", () => {
   const core = new TestMongoCore();
 
-  it("keeps the identity fast path for primitive id/token/tenant/isDeleted queries", () => {
+  it("keeps the primitive fast path but returns a sanitized clone (no caller mutation)", () => {
     const q = { token: "abc", tenantId: "t1", isDeleted: true };
-    expect(core.mapQuery(q)).toBe(q); // same reference — zero-copy fast path
+    const out = core.mapQuery(q);
+    expect(out).toEqual(q);
+    expect(out).not.toBe(q); // sanitized clone — caller's query is never returned raw
     expect(core.mapQuery({ _id: "doc-1" })).toEqual({ _id: "doc-1" });
     expect(core.mapQuery({ _id: "doc-1", isDeleted: false })).toEqual({
       _id: "doc-1",
@@ -38,14 +41,18 @@ describe("MongoAdapterCore.mapQuery fast-path", () => {
 
   it("preserves the exact safeQuery isDeleted shape on the fast path", () => {
     const q = { isDeleted: { $ne: true } };
-    expect(core.mapQuery(q)).toBe(q);
+    const out = core.mapQuery(q);
+    expect(out).toEqual(q);
+    expect(out).not.toBe(q);
   });
 
   it("rejects operator objects on _id/token/tenantId (sanitizer walk instead of bypass)", () => {
     // { token: { $gt: "" } } previously bypassed sanitizeMongoQuery entirely.
-    const out = core.mapQuery({ token: { $gt: "" } });
+    const input = { token: { $gt: "" } };
+    const out = core.mapQuery(input);
     expect(out).toEqual({ token: { $gt: "" } }); // still a valid query...
-    expect(out).not.toBe({ token: { $gt: "" } }); // ...but rebuilt + sanitized
+    expect(out).not.toBe(input); // ...but rebuilt + sanitized
+    expect(out.token).not.toBe(input.token);
   });
 
   it("blocks dangerous operators even on allowlisted keys", () => {

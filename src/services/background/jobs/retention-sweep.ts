@@ -8,6 +8,7 @@
  * ### Features:
  * - Soft-delete retention purge (`SOFT_DELETE_RETENTION_DAYS`, default 30 days, `0` disables)
  * - Orphaned media & derivative version cleanup (`MEDIA_VERSION_RETENTION`, default 10, `0` disables)
+ * - Audit ledger archival/purge (`AUDIT_RETENTION_DAYS`, default `0` disables; archive before delete)
  * - Bounded batched permanent deletes (`batchSize = 100`) with event-loop yields
  * - Multi-tenant scope iteration via `withSystemScope("scheduler")`
  * - Skipped automatically during benchmark runs (`BENCHMARK=true`)
@@ -26,6 +27,10 @@ import {
   cleanupMediaVersions,
 } from "@utils/media/media-lifecycle.server";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
+import {
+  resolveAuditRetentionSettings,
+  sweepAuditRetention,
+} from "@src/services/security/audit-retention";
 import type { JobHandler } from "./job-queue-service";
 
 const DEFAULT_SOFT_DELETE_RETENTION_DAYS = 30;
@@ -36,6 +41,8 @@ export interface RetentionSweepOptions {
   db?: IDBAdapter;
   softDeleteRetentionDays?: number;
   mediaVersionRetention?: number;
+  auditRetentionDays?: number;
+  auditArchiveDir?: string;
   batchSize?: number;
   maxBatchesPerTable?: number;
   dryRun?: boolean;
@@ -51,6 +58,8 @@ export interface RetentionSweepResult {
   purgedMediaItems: number;
   prunedMediaVersions: number;
   deletedMediaBlobs: number;
+  archivedAuditEntries: number;
+  purgedAuditEntries: number;
   errors: string[];
 }
 
@@ -166,6 +175,8 @@ export async function runRetentionSweep(
     purgedMediaItems: 0,
     prunedMediaVersions: 0,
     deletedMediaBlobs: 0,
+    archivedAuditEntries: 0,
+    purgedAuditEntries: 0,
     errors: [],
   };
 
@@ -191,12 +202,15 @@ export async function runRetentionSweep(
   const mediaVersionKeep =
     options.mediaVersionRetention ??
     parseRetentionSetting(process.env.MEDIA_VERSION_RETENTION, MEDIA_VERSION_RETENTION_DEFAULT);
+  const auditSettings = resolveAuditRetentionSettings();
+  const auditRetentionDays = options.auditRetentionDays ?? auditSettings.retentionDays;
+  const auditArchiveDir = options.auditArchiveDir ?? auditSettings.archiveDir;
   const batchSize = Math.max(1, options.batchSize ?? DEFAULT_SWEEP_BATCH_SIZE);
   const maxBatches = Math.max(1, options.maxBatchesPerTable ?? MAX_BATCHES_PER_TABLE);
   const dryRun = options.dryRun === true;
   const nowMs = options.nowMs ?? Date.now();
 
-  if (softDeleteDays === 0 && mediaVersionKeep === 0) {
+  if (softDeleteDays === 0 && mediaVersionKeep === 0 && auditRetentionDays === 0) {
     result.skipped = true;
     result.reason = "disabled";
     return result;
@@ -278,6 +292,28 @@ export async function runRetentionSweep(
     }
   }
 
+  if (auditRetentionDays > 0) {
+    try {
+      const auditSummary = await sweepAuditRetention({
+        db,
+        retentionDays: auditRetentionDays,
+        archiveDir: auditArchiveDir,
+        dryRun,
+        nowMs,
+        tenantScopes: scopes,
+      });
+      result.archivedAuditEntries = auditSummary.archivedEntries;
+      result.purgedAuditEntries = auditSummary.purgedEntries;
+      for (const auditError of auditSummary.errors) {
+        result.errors.push(`audit: ${auditError}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      logger.warn("[RetentionSweep] Audit retention sweep failed", err);
+      result.errors.push(`audit: ${msg}`);
+    }
+  }
+
   return result;
 }
 
@@ -291,10 +327,12 @@ export const retentionSweepHandler: JobHandler = async (payload, _job) => {
     summary.purgedEntries > 0 ||
     summary.purgedMediaItems > 0 ||
     summary.prunedMediaVersions > 0 ||
-    summary.deletedMediaBlobs > 0
+    summary.deletedMediaBlobs > 0 ||
+    summary.archivedAuditEntries > 0 ||
+    summary.purgedAuditEntries > 0
   ) {
     logger.info(
-      `[RetentionSweep] Purged ${summary.purgedEntries} entries, ${summary.purgedMediaItems} media rows, ${summary.prunedMediaVersions} media versions, ${summary.deletedMediaBlobs} orphan blobs`,
+      `[RetentionSweep] Purged ${summary.purgedEntries} entries, ${summary.purgedMediaItems} media rows, ${summary.prunedMediaVersions} media versions, ${summary.deletedMediaBlobs} orphan blobs; archived ${summary.archivedAuditEntries} audit rows and purged ${summary.purgedAuditEntries} legacy audit rows`,
     );
   }
   if (summary.errors.length > 0) {

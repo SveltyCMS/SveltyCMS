@@ -165,9 +165,14 @@ export async function provisionMariadbTable(
       for (const col of columns) {
         try {
           const colName = assertSafeSqlIdentifier(col.name, "column");
-          const query = `SHOW COLUMNS FROM \`${physicalName}\` LIKE '${colName}'`;
-          const res = await ctx.raw.execute(query);
-          const exists = res.length > 0;
+          // Exact information_schema lookup — `SHOW COLUMNS ... LIKE` treats `_`
+          // as a wildcard, so an existing `fooXbar` column made `foo_bar` look
+          // present and skipped the ALTER TABLE.
+          const res = await ctx.raw.execute(
+            "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1",
+            [physicalName, colName],
+          );
+          const exists = Array.isArray(res) && res.length > 0;
 
           if (!exists) {
             const alterSql = `ALTER TABLE \`${physicalName}\` ADD COLUMN \`${colName}\` ${col.type}`;

@@ -275,7 +275,10 @@ Features:
 	<div class="flex min-h-56 max-h-96 flex-col gap-2 overflow-y-auto pe-1">
 		{#if loading}
 			<div class="flex flex-1 items-center justify-center py-8 text-(--admin-text-muted)">
-				<iconify-icon icon="mdi:loading" width="28" class="animate-spin text-primary-500"
+				<iconify-icon
+					icon="mdi:loading"
+					width="28"
+					class="animate-spin text-primary-500"
 				></iconify-icon>
 				<span class="ms-2 text-sm">{usersessions_loading()}</span>
 			</div>
@@ -283,7 +286,10 @@ Features:
 			<div
 				class="flex flex-1 flex-col items-center justify-center py-10 text-center text-(--admin-text-muted)"
 			>
-				<iconify-icon icon="mdi:shield-check-outline" width="36" class="mb-2 text-success-500"
+				<iconify-icon
+					icon="mdi:shield-check-outline"
+					width="36"
+					class="mb-2 text-success-500"
 				></iconify-icon>
 				<p class="text-sm font-medium">{usersessions_empty_title()}</p>
 				<p class="text-xs opacity-75">{usersessions_empty_description()}</p>
@@ -316,7 +322,8 @@ Features:
 							</div>
 							<div class="flex flex-wrap items-center gap-2 text-xs text-(--admin-text-muted)">
 								<span>
-									IP: <span class="font-mono font-medium">
+									IP:
+									<span class="font-mono font-medium">
 										{s.ip || s.ipAddress || '127.0.0.1'}
 									</span>
 								</span>

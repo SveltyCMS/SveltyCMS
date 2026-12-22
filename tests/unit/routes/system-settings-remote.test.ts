@@ -221,23 +221,26 @@ describe("system settings remote functions", () => {
       { label: "Editor", user: { _id: "editor-1", role: "editor", isAdmin: false } },
     ];
 
-    for (const session of nonAdminSessions) {
-      for (const groupId of ["email", "all"]) {
-        it(`denies ${session.label} on groupId '${groupId}' with 403 and no database read`, async () => {
+    it("denies non-admin sessions on admin-only groups and the aggregate 'all' with 403 and no database read", async () => {
+      for (const session of nonAdminSessions) {
+        for (const groupId of ["email", "all"]) {
           mockUser = session.user;
           mockIsAdmin = false;
 
-          await expect(loadSettingsGroup({ groupId })).rejects.toMatchObject({
+          await expect(
+            loadSettingsGroup({ groupId }),
+            `${session.label} on groupId '${groupId}'`,
+          ).rejects.toMatchObject({
             status: 403,
             message: "Admin access required for settings management",
           });
-
-          expect(mockPreferencesGetMany).not.toHaveBeenCalled();
-          expect(mockPreferencesGet).not.toHaveBeenCalled();
-          expect(mockSettingsGet).not.toHaveBeenCalled();
-        });
+        }
       }
-    }
+
+      expect(mockPreferencesGetMany).not.toHaveBeenCalled();
+      expect(mockPreferencesGet).not.toHaveBeenCalled();
+      expect(mockSettingsGet).not.toHaveBeenCalled();
+    });
 
     it("denies every admin-only group in the catalog, not just 'email'", async () => {
       mockUser = { _id: "editor-1", role: "editor", isAdmin: false };

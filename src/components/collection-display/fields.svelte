@@ -899,7 +899,10 @@
 							class="mb-2 rounded border border-error-500/30 bg-error-500/10 px-3 py-2 text-xs text-error-500 dark:border-error-500/40 dark:bg-error-900/20"
 						>
 							<p class="mb-1 flex items-center gap-1.5 font-semibold">
-								<iconify-icon icon="mdi:alert-circle-outline" width="14" aria-hidden="true"
+								<iconify-icon
+									icon="mdi:alert-circle-outline"
+									width="14"
+									aria-hidden="true"
 								></iconify-icon>
 								{validation_fix_before_save()}
 							</p>
@@ -910,7 +913,9 @@
 							</ul>
 						</div>
 					{/if}
-					{#each filteredFields as field (field.db_fieldName || field.id || field.label || field.name)}
+					{#each
+						filteredFields as field (field.db_fieldName || field.id || field.label || field.name)
+					}
 						{#if field.widget && isFieldVisible(field, currentCollectionValue)}
 							{const fieldIcon = $derived(resolveFieldIcon(field))}
 							{const fieldName = $derived(getFieldName(field, false))}
@@ -966,9 +971,11 @@
 											<div class="flex items-center gap-1">
 												<!-- Locale indicator: icon + current locale + percentage wrapped in Tooltip (pure status indicator) -->
 												<Tooltip
-													title={isTranslated
-														? `${currentFieldLocale.toUpperCase()} translation present (${percent}%)`
-														: `${currentFieldLocale.toUpperCase()} translation missing (${percent}%)`}
+													title={
+														isTranslated
+															? `${currentFieldLocale.toUpperCase()} translation present (${percent}%)`
+															: `${currentFieldLocale.toUpperCase()} translation missing (${percent}%)`
+													}
 													positioning={{ placement: 'top', gutter: 4 }}
 												>
 													{#snippet children()}
@@ -976,7 +983,7 @@
 															role="status"
 															class="flex h-7 items-center gap-1 px-1 text-xs font-medium text-black dark:text-white"
 															aria-label="Translation status for {field.label ||
-																fieldName}: {currentFieldLocale.toUpperCase()} ({percent}%, {isTranslated
+															fieldName}: {currentFieldLocale.toUpperCase()} ({percent}%, {isTranslated
 																? 'present'
 																: 'missing'})"
 															data-testid="field-locale-status"
@@ -1010,17 +1017,21 @@
 														class="flex h-7 items-center gap-1 rounded-full px-1 text-xs transition-colors hover:bg-tertiary-500/10 dark:hover:bg-primary-500/20"
 														style="color: var(--color-tertiary-500)"
 														onclick={() =>
-															aiTranslateField(field, fieldName, sourceLocale, currentFieldLocale)}
+															aiTranslateField(field, fieldName, sourceLocale, currentFieldLocale)
+														}
 														disabled={isTranslating}
 														aria-label="AI translate {field.label ||
-															fieldName} from {sourceLocale.toUpperCase()} to {currentFieldLocale.toUpperCase()}"
+														fieldName} from {sourceLocale.toUpperCase()} to {currentFieldLocale.toUpperCase()}"
 													>
 														{#if isTranslating}
 															<div
 																class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
 															></div>
 														{:else}
-															<iconify-icon icon="mdi:auto-fix" width="14" aria-hidden="true"
+															<iconify-icon
+																icon="mdi:auto-fix"
+																width="14"
+																aria-hidden="true"
 															></iconify-icon>
 														{/if}
 													</Button>
@@ -1087,9 +1098,11 @@
 														disabled={isWriteDenied}
 														class="contents"
 														data-field-write-denied={isWriteDenied ? 'true' : undefined}
-														title={isWriteDenied
-															? 'Read-only: your role may not edit this field'
-															: undefined}
+														title={
+															isWriteDenied
+																? 'Read-only: your role may not edit this field'
+																: undefined
+														}
 													>
 														<WidgetLoader
 															loader={loadedWidget}
@@ -1109,9 +1122,9 @@
 												disabled={isWriteDenied}
 												class="contents"
 												data-field-write-denied={isWriteDenied ? 'true' : undefined}
-												title={isWriteDenied
-													? 'Read-only: your role may not edit this field'
-													: undefined}
+												title={
+													isWriteDenied ? 'Read-only: your role may not edit this field' : undefined
+												}
 											>
 												<WidgetLoader
 													loader={loadedWidget}
@@ -1287,12 +1300,9 @@
 				<div
 					class="flex-1 min-h-0 rounded border border-(--admin-border-default) bg-surface-900/80 dark:bg-surface-900/80 p-3 font-mono text-xs sm:text-sm text-white overflow-auto"
 				>
-					<pre
-						class="whitespace-pre-wrap wrap-break-word text-tertiary-500 dark:text-primary-500">{JSON.stringify(
-							collections.activeValue,
-							null,
-							2
-						)}</pre>
+					<pre class="whitespace-pre-wrap wrap-break-word text-tertiary-500 dark:text-primary-500">{
+						JSON.stringify(collections.activeValue, null, 2)
+					}</pre>
 				</div>
 			</AdminCard>
 		</Tabs.Content>

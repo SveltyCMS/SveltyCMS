@@ -5,40 +5,27 @@
 
 // --- SvelteKit is globally mocked in tests/unit/bun-preload.ts ---
 
-import type { RequestEvent } from "@sveltejs/kit";
 import { handleTurboPipeline as handleSetup } from "@src/hooks/handle-turbo-pipeline.server";
 import { invalidateSetupCache } from "@utils/server/setup-check";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
+import { createMockEvent } from "./test-utils";
 
 // Use global mockSetupCheck from tests/unit/bun-preload.ts
 const mockSetupCheck = (globalThis as any).mockSetupCheck;
 
 // --- Test Utilities ---
-function createMockEvent(pathname: string): RequestEvent {
-  const url = new URL(pathname, "http://localhost");
-  return {
-    url,
-    request: new Request(url.toString()),
-    locals: {
-      __setupConfigExists: undefined,
-      __setupLogged: false,
-      __setupRedirectLogged: false,
-      __setupLoginRedirectLogged: false,
-    },
-    cookies: {
-      get: vi.fn(() => null),
-      set: vi.fn(() => ({})),
-      delete: vi.fn(() => ({})),
-    },
-  } as unknown as RequestEvent;
-}
 
 function createMockResponse(status = 200): Response {
   return new Response("test body", { status });
 }
 
 /** Helper to assert a redirect error or response */
-function expectRedirect(resOrErr: any, expectedStatus: number, expectedLocation: string) {
+function expectRedirect(
+  resOrErr: any,
+  expectedStatus: number,
+  expectedLocation: string,
+  label?: string,
+) {
   let status, location;
 
   if (resOrErr instanceof Response) {
@@ -53,8 +40,8 @@ function expectRedirect(resOrErr: any, expectedStatus: number, expectedLocation:
     console.error("Caught unexpected response/error instead of expected redirect:", resOrErr);
   }
 
-  expect(status).toBe(expectedStatus);
-  expect(location).toBe(expectedLocation);
+  expect(status, label).toBe(expectedStatus);
+  expect(location, label).toBe(expectedLocation);
 }
 
 describe("handleSetup Middleware", () => {
@@ -117,38 +104,41 @@ describe("handleSetup Middleware", () => {
       "/favicon.ico",
       "/health",
     ];
+    const notAllowed = ["/"];
     beforeEach(() => {
       mockSetupCheck.setSetupComplete(false);
     });
-    for (const path of allowed) {
-      it(`allows ${path}`, async () => {
+
+    it("allows bootstrap/setup/static paths during incomplete setup", async () => {
+      for (const path of allowed) {
+        // Each iteration consumes the response body — use a fresh pass-through Response.
+        mockResolve.mockImplementation(() => Promise.resolve(createMockResponse()));
         const event = createMockEvent(path);
         const response = await handleSetup({ event, resolve: mockResolve });
 
         if (path === "/health" || path === "/api/system/health") {
           // Health check bypass returns its own response, not mockResponse
-          expect(response.status).toBe(200);
+          expect(response.status, `${path}: status`).toBe(200);
           const data = await response.json();
-          expect(data.status).toBeDefined();
+          expect(data.status, `${path}: health status`).toBeDefined();
         } else {
           // The turbo pipeline rebuilds pass-through responses (withMutableHeaders)
           // to inject security/cache headers for static assets — assert the
           // preserved payload, not the original Response identity.
-          expect(response.status).toBe(200);
-          expect(await response.text()).toBe("test body");
+          expect(response.status, `${path}: status`).toBe(200);
+          expect(await response.text(), `${path}: body`).toBe("test body");
         }
-      });
-    }
+      }
+    });
 
-    const notAllowed = ["/"];
-    for (const path of notAllowed) {
-      it(`redirects ${path} to /setup during incomplete setup`, async () => {
+    it("redirects non-allowed paths to /setup during incomplete setup", async () => {
+      for (const path of notAllowed) {
         const event = createMockEvent(path);
         const response = await handleSetup({ event, resolve: mockResolve });
         const expected = path === "/" ? "/setup" : `/setup?from=${encodeURIComponent(path)}`;
-        expectRedirect(response, 302, expected);
-      });
-    }
+        expectRedirect(response, 302, expected, `${path}: redirect to setup`);
+      }
+    });
 
     it("blocks /api/system/version during incomplete setup", async () => {
       const event = createMockEvent("/api/system/version");
@@ -178,13 +168,18 @@ describe("handleSetup Middleware", () => {
     });
 
     const nonApiRoutes = ["/dashboard", "/login"];
-    for (const route of nonApiRoutes) {
-      it(`redirects ${route} to /setup`, async () => {
+    it("redirects non-API routes to /setup with the original path", async () => {
+      for (const route of nonApiRoutes) {
         const event = createMockEvent(route);
         const response = await handleSetup({ event, resolve: mockResolve });
-        expectRedirect(response, 302, `/setup?from=${encodeURIComponent(route)}`);
-      });
-    }
+        expectRedirect(
+          response,
+          302,
+          `/setup?from=${encodeURIComponent(route)}`,
+          `${route}: redirect to setup`,
+        );
+      }
+    });
 
     it("returns 503 for /api/collections during setup", async () => {
       const event = createMockEvent("/api/collections");

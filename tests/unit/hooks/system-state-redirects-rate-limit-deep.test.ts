@@ -569,16 +569,21 @@ describe("handleRedirects deep behavioral coverage (404 flush, loop/open-redirec
     // 2. Stampede coalescing: two concurrent requests trigger only one exact findMany query
     ctrl.cacheGet = null;
     let releaseDb!: () => void;
+    let signalLookup!: () => void;
+    const lookupStarted = new Promise<void>((resolveStarted) => {
+      signalLookup = resolveStarted;
+    });
     findMany.mockImplementationOnce(
       () =>
         new Promise((r) => {
           releaseDb = () =>
             r({ success: true, data: [{ source: "/hot", target: "/hot-dest", type: 308 }] });
+          signalLookup();
         }),
     );
     const p1 = handleRedirects({ event: createMockEvent("/hot", { tenantId: "t-coal" }), resolve });
     const p2 = handleRedirects({ event: createMockEvent("/hot", { tenantId: "t-coal" }), resolve });
-    await new Promise((r) => setTimeout(r, 0));
+    await lookupStarted;
     releaseDb();
     const [r1, r2] = await Promise.all([p1, p2]);
     expect(r1.status).toBe(308);

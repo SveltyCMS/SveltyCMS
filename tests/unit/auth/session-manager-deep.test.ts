@@ -134,6 +134,7 @@ describe("InMemorySessionManager deep lifecycle", () => {
 
     const mfaTime = nowISODateString();
     await manager.set("s-mfa", sensitiveUser, futureIso(), {
+      amr: ["pwd", "mfa"],
       permMask: "0x1f",
       permRev: 4,
       mfaVerifiedAt: mfaTime,
@@ -160,6 +161,10 @@ describe("InMemorySessionManager deep lifecycle", () => {
     const bigintData = await manager.getSessionData("s-bigint");
     expect(bigintData?.amr).toEqual(["pwd"]);
     expect(bigintData?.permMask).toBe(0x07n);
+
+    // Enrollment alone must not stamp MFA into session metadata.
+    await manager.set("s-enrolled-no-proof", makeUser({ is2FAEnabled: true }), futureIso());
+    expect((await manager.getSessionData("s-enrolled-no-proof"))?.amr).toEqual(["pwd"]);
   });
 
   it("returns null for missing or expired sessions in both get and getSessionData and purges via cleanup & close", async () => {
@@ -262,6 +267,20 @@ describe("InMemorySessionManager deep lifecycle", () => {
     expect(await manager.get("s-none")).toBeNull();
   });
 
+  it("caches the DB-validated user in memory so a second validateWithDB call skips the DB", async () => {
+    const manager = new InMemorySessionManager();
+    const dbUser = makeUser({ _id: "db-user" as DatabaseId });
+    const dbValidate = vi.fn(async () => dbUser);
+
+    const validated = await manager.validateWithDB("sess-db" as DatabaseId, dbValidate);
+    expect(validated?._id).toBe("db-user");
+    expect(dbValidate).toHaveBeenCalledTimes(1);
+
+    const cached = await manager.validateWithDB("sess-db" as DatabaseId, dbValidate);
+    expect(cached?._id).toBe("db-user");
+    expect(dbValidate).toHaveBeenCalledTimes(1);
+  });
+
   it("evicts expired entries first and oldest entry when reaching MAX_SESSIONS (10,000)", async () => {
     const manager = new InMemorySessionManager();
     const user = makeUser({ tenantId: null });
@@ -339,7 +358,7 @@ describe("RedisSessionManager primary, fallback, revocation, and error-resilienc
     await manager.set("r-no-mask", makeUser({ is2FAEnabled: true }), futureIso(120_000));
     const noMaskData = await manager.getSessionData("r-no-mask");
     expect(noMaskData?.permMask).toBeUndefined();
-    expect(noMaskData?.amr).toEqual(["pwd", "mfa"]);
+    expect(noMaskData?.amr).toEqual(["pwd"]);
   });
 
   it("evicts expired and revoked Redis sessions on get and getSessionData, including legacy numeric expiresAt without issuedAtMs", async () => {

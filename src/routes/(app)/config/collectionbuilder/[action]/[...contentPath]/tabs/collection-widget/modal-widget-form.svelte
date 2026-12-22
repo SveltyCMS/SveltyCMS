@@ -928,7 +928,11 @@
 					<div
 						class="flex flex-col items-center justify-center space-y-2 py-12 text-(--admin-text-muted)"
 					>
-						<iconify-icon icon="mdi:tune" width="40" class="opacity-20" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:tune"
+							width="40"
+							class="opacity-20"
+							aria-hidden="true"
 						></iconify-icon>
 						<p class="text-sm">{widget_form_no_settings()}</p>
 						<p class="text-xs">
@@ -1246,7 +1250,8 @@
 									onclick={() =>
 										updatePerms({
 											visibility: localPerms.visibility === 'public' ? 'private' : 'public'
-										})}
+										})
+									}
 								>
 									<iconify-icon
 										icon={localPerms.visibility === 'public' ? 'mdi:eye' : 'mdi:eye-off'}

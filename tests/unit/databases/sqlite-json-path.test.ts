@@ -13,7 +13,9 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { buildSqliteJsonPath } from "@src/databases/sqlite/json-path";
+import { SQLiteAdapter } from "@src/databases/sqlite/sqlite-adapter";
 
 describe("buildSqliteJsonPath", () => {
   it("returns the plain member path for identifier keys", () => {
@@ -65,5 +67,33 @@ describe("buildSqliteJsonPath", () => {
       expect(() => buildSqliteJsonPath(key)).not.toThrow();
       expect(buildSqliteJsonPath(key).startsWith("$.")).toBe(true);
     }
+  });
+});
+
+function compileJsonField(field: string): { sql: string; params: unknown[] } {
+  const adapter = new SQLiteAdapter();
+  const compiled = new SQLiteSyncDialect().sqlToQuery(adapter.getJsonField(field));
+  return { sql: compiled.sql, params: [...compiled.params] };
+}
+
+describe("getJsonField escaping", () => {
+  it("quotes each dotted segment and binds the path as a parameter", () => {
+    const { sql, params } = compileJsonField("meta.lang");
+    expect(sql).toBe("json_extract(data, ?)");
+    expect(params).toEqual(['$."meta"."lang"']);
+  });
+
+  it("escapes double quotes in a field label", () => {
+    expect(compileJsonField('say"hi').params).toEqual(['$."say\\"hi"']);
+    expect(compileJsonField('meta.say"hi').params).toEqual(['$."meta"."say\\"hi"']);
+  });
+
+  it("escapes backslashes in a field label", () => {
+    expect(compileJsonField("win\\path").params).toEqual(['$."win\\\\path"']);
+    expect(compileJsonField("meta.win\\path").params).toEqual(['$."meta"."win\\\\path"']);
+  });
+
+  it("escapes a backslash that precedes a quote", () => {
+    expect(compileJsonField(String.raw`a\"b`).params).toEqual([String.raw`$."a\\\"b"`]);
   });
 });

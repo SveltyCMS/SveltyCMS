@@ -322,7 +322,9 @@ This component provides a user interface for managing 2FA settings:
 			</div>
 			<!-- Status badge - aligned end -->
 			<Badge variant={is2FAEnabled ? 'success' : 'surface'}>
-				<iconify-icon icon="mdi:{is2FAEnabled ? 'check-circle' : 'circle-outline'}" width={24}
+				<iconify-icon
+					icon="mdi:{is2FAEnabled ? 'check-circle' : 'circle-outline'}"
+					width={24}
 				></iconify-icon>
 				{is2FAEnabled ? twofa_status_enabled() : twofa_status_disabled()}
 			</Badge>

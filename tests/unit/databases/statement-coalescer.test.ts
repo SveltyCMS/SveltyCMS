@@ -1,5 +1,5 @@
 /**
- * @file tests/unit/databases/insert-coalescer.test.ts
+ * @file tests/unit/databases/statement-coalescer.test.ts
  * @description Unit tests for the Phase 2 insert coalescer (statement-level batching).
  *
  * Asserts the observable contract with an injected scheduler (deterministic

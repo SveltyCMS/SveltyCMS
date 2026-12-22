@@ -347,7 +347,7 @@
 								<span class="font-medium text-(--admin-text-body)" dir="auto">
 									{imageNames[failure.id] ?? failure.id}
 								</span>
-								<span class="text-(--admin-text-muted)"> — {failure.error}</span>
+								<span class="text-(--admin-text-muted)">— {failure.error}</span>
 							</li>
 						{/each}
 					</ul>

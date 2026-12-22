@@ -133,11 +133,13 @@
 		</div>
 		{#if transcodeState?.status}
 			<Badge
-				variant={transcodeState.status === 'failed'
-					? 'error'
-					: transcodeState.status === 'processing'
-						? 'warning'
-						: 'success'}
+				variant={
+					transcodeState.status === 'failed'
+						? 'error'
+						: transcodeState.status === 'processing'
+							? 'warning'
+							: 'success'
+				}
 				preset="tonal"
 				size="sm"
 				class="shrink-0 gap-1"

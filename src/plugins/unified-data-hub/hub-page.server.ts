@@ -12,7 +12,7 @@
 import { getDb } from "@src/databases/db";
 import type { DatabaseId, ISODateString } from "@databases/db-interface";
 import { nowISODateString } from "@utils/date";
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import { generateUUID } from "@utils/native-utils";
 import type { ConnectorRecord, VirtualCollectionRecord } from "./types";
 import {
@@ -46,8 +46,8 @@ function dbOrThrow() {
 }
 
 async function assertLicense() {
-  const status = await checkExtensionLicense("plugin", "unified-data-hub");
-  if (!status.active && !status.hasLicense) {
+  const { entitled } = await checkEntitlement("plugin", "unified-data-hub");
+  if (!entitled) {
     return { type: "failure" as const, status: 403, data: { error: "License or trial required" } };
   }
   return null;

@@ -147,7 +147,10 @@ User types "1234.56" → displays "1.234,56 €" → stores 1234.56 as number
 		{/if}
 
 		<div class="relative grow flex items-center px-3">
-			<iconify-icon icon="mdi:cash-multiple" width="18" class="text-surface-400 me-2"
+			<iconify-icon
+				icon="mdi:cash-multiple"
+				width="18"
+				class="text-surface-400 me-2"
 			></iconify-icon>
 			<input
 				aria-label={widget_currency_amount()}
@@ -156,9 +159,9 @@ User types "1234.56" → displays "1.234,56 €" → stores 1234.56 as number
 				oninput={handleInput}
 				onfocus={handleFocus}
 				onblur={handleBlur}
-				placeholder={typeof field.placeholder === 'string'
-					? field.placeholder
-					: formatter.format(0)}
+				placeholder={
+					typeof field.placeholder === 'string' ? field.placeholder : formatter.format(0)
+				}
 				class="w-full border-none bg-transparent py-2 text-sm font-semibold outline-none focus:ring-0 text-(--admin-text-body)"
 				inputmode="decimal"
 				{@attach attachTokenTarget(() => ({

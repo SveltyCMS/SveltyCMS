@@ -322,7 +322,7 @@ export class CollectionModule extends DatabaseModule<ISqlAdapter> implements ICo
             )
             .all() as any[];
         }
-      } else if (this.adapter.type === "mariadb" || this.adapter.type === "mysql") {
+      } else if (this.adapter.type === "mariadb") {
         const dbName =
           (this.adapter as any).activeDatabaseName ||
           (this.adapter as any).config?.name ||
@@ -392,7 +392,7 @@ export class CollectionModule extends DatabaseModule<ISqlAdapter> implements ICo
                     type: "string",
                   }));
               }
-            } else if (this.adapter.type === "mariadb" || this.adapter.type === "mysql") {
+            } else if (this.adapter.type === "mariadb") {
               const [rows] = await (this.adapter as any).db.execute(
                 `SELECT data FROM \`${t.name.replace(/`/g, "``")}\` LIMIT 1`,
               );

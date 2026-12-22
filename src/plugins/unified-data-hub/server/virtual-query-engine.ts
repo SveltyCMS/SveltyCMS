@@ -17,7 +17,7 @@
  */
 
 import type { DatabaseId, IDBAdapter } from "@databases/db-interface";
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import type { FederatedRow, VirtualCollectionReadOptions, VirtualReadResult } from "../types";
 import { FederationError } from "../types";
 import { getConnectorById, getConnectorInstance, getVirtualCollection } from "./connector-registry";
@@ -52,8 +52,8 @@ export async function executeVirtualRead(
 ): Promise<VirtualReadResult> {
   const tenantId = String(options.tenantId ?? "default") as DatabaseId;
 
-  const license = await checkExtensionLicense("plugin", "unified-data-hub");
-  if (!license.active && !license.hasLicense) {
+  const { entitled } = await checkEntitlement("plugin", "unified-data-hub");
+  if (!entitled) {
     throw new FederationError(
       "LICENSE_REQUIRED",
       "Unified Data Hub license or trial required",

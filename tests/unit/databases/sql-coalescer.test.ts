@@ -2,7 +2,7 @@
  * @file tests/unit/databases/sql-coalescer.test.ts
  * @description
  * Unit tests for SqlCoalescerManager.
- * Asserts insert and update batch scheduling, bounded LRU eviction (UPDATE_COALESCER_MAX),
+ * Asserts insert/update coalescer caching, bounded LRU eviction (UPDATE_COALESCER_MAX),
  * and manager cleanup.
  */
 
@@ -40,27 +40,25 @@ describe("SqlCoalescerManager", () => {
     expect(c1).not.toBe(c3);
   });
 
-  it("submits coalesced insert and runs single fallback on lone write", async () => {
+  it("bounds the update coalescers cache at UPDATE_COALESCER_MAX with FIFO eviction", () => {
     const ctx = createMockContext();
     const manager = new SqlCoalescerManager(ctx);
-    const runSingle = vi.fn().mockResolvedValue({ _id: "solo" });
-
-    const res = await manager.submitCoalescedInsert("articles", { title: "Solo" }, runSingle);
-    expect(res).toEqual({ _id: "solo" });
-    expect(runSingle).toHaveBeenCalled();
-  });
-
-  it("bounds the update coalescers cache up to UPDATE_COALESCER_MAX", () => {
-    const ctx = createMockContext();
-    const manager = new SqlCoalescerManager(ctx);
+    const instances = new Map<string, unknown>();
 
     for (let i = 0; i < UPDATE_COALESCER_MAX + 10; i++) {
-      manager.getUpdateCoalescer(`key-${i}`, "articles");
+      const key = `key-${i}`;
+      instances.set(key, manager.getUpdateCoalescer(key, "articles"));
     }
 
-    // Cache should not exceed limit
-    const cNew = manager.getUpdateCoalescer("new-key", "articles");
-    expect(cNew).toBeDefined();
+    const cache = (manager as unknown as { _updateCoalescers?: Map<string, unknown> })
+      ._updateCoalescers;
+    expect(cache?.size).toBe(UPDATE_COALESCER_MAX);
+    expect(cache?.has("key-0")).toBe(false);
+    expect(cache?.has(`key-${UPDATE_COALESCER_MAX + 9}`)).toBe(true);
+    expect(manager.getUpdateCoalescer(`key-${UPDATE_COALESCER_MAX + 9}`, "articles")).toBe(
+      instances.get(`key-${UPDATE_COALESCER_MAX + 9}`),
+    );
+    expect(manager.getUpdateCoalescer("key-0", "articles")).not.toBe(instances.get("key-0"));
   });
 
   it("clears cached coalescers on clear()", () => {

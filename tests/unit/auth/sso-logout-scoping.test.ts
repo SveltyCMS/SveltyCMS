@@ -136,6 +136,7 @@ describe("front-channel logout scoping", () => {
     expect(resp.headers.get("Cache-Control")).toBe("no-cache, no-store, must-revalidate");
     expect(mocks.deleteSession).toHaveBeenCalledTimes(1);
     expect(mocks.deleteSession).toHaveBeenCalledWith(SESSION_A, undefined);
+    expect(mocks.invalidateSessionCache).toHaveBeenCalled();
     expect(await getSsoSessionMetadata(SESSION_A)).toBeUndefined();
     expect(await getSsoSessionMetadata(SESSION_B)).toBeDefined();
   });

@@ -22,7 +22,7 @@ tags:
 
 > [!NOTE] Competitive comparisons based on publicly available documentation as of June 2026. Performance data self-measured via `bun test tests/benchmarks/`.
 
-**Last Updated:** October 24, 2026
+**Last Updated:** December 22, 2026
 **Source of Truth:** `.githooks/*` + `package.json` + GitHub Actions on the current branch/PR
 **Core Gates:** Pre-commit (check + `risk:audit` + unit + components) → pre-push (CI unit parity + build 4 adapters + tenant + SQLite + changed-path E2E + mutation) → CI multi-DB + full E2E + bench  
 **Start here:** `bun run test:doctor` (prints the gate map and runs unit + SQLite integration)  
@@ -55,6 +55,7 @@ tags:
 - **[ADR: Testing 2026](./adr-testing-2026.mdx)** — pyramid, fixtures, soft-skip ban, testid policy (webhooks reference)
 - **[Three-Layer Completeness (100% Goal)](./three-layer-completeness.mdx)** 🎯
 - **[Headless-First Test Inventory](./headless-test-inventory.mdx)** 🧠 — P0/P1 tiers, session→page, import-boundary
+- **[Unit Test Taxonomy & Enterprise Tiers](./unit-test-taxonomy.mdx)** 🗂️ — folder-by-folder categories, route scopes, runtime tiers, and enterprise gate guidance
 - [Contract Tests](./testing-strategy.mdx#1-contract-tests-universal-adapter-verification) 🔗
 - [Smart Orchestrator](./testing-strategy.mdx#smart-test-orchestrator) 🧠
 - [Master Performance Leaderboard](../project/benchmarks/index.mdx) 🏆

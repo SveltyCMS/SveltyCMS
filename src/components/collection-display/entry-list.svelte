@@ -1758,13 +1758,15 @@ bulk actions, and predictive preloading.
 											<th
 												class="{SMART_TABLE_TH} relative min-w-20 overflow-hidden {cellPaddingClass}"
 												style={smartTable.getColumnWidthStyle(colKey)}
-												aria-sort={rankInfo
-													? rankInfo.direction === 1
-														? 'ascending'
-														: rankInfo.direction === -1
-															? 'descending'
-															: 'none'
-													: 'none'}
+												aria-sort={
+													rankInfo
+														? rankInfo.direction === 1
+															? 'ascending'
+															: rankInfo.direction === -1
+																? 'descending'
+																: 'none'
+														: 'none'
+												}
 											>
 												<Tooltip
 													title="Click to sort, Shift+Click to compose secondary sorts"
@@ -1818,13 +1820,16 @@ bulk actions, and predictive preloading.
 												class="group transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset {rowSelected
 													? SMART_TABLE_ROW_SELECTED
 													: SMART_TABLE_ROW_HOVER}"
-												style={useRowVirtualization
-													? 'content-visibility: auto; contain-intrinsic-size: 48px;'
-													: undefined}
+												style={
+													useRowVirtualization
+														? 'content-visibility: auto; contain-intrinsic-size: 48px;'
+														: undefined
+												}
 												aria-selected={rowSelected}
 												tabindex={isFocused ? 0 : -1}
 												onmouseenter={() =>
-													entry._id && hoverPreloader.handleRowHoverStart(String(entry._id))}
+													entry._id && hoverPreloader.handleRowHoverStart(String(entry._id))
+												}
 												onmouseleave={hoverPreloader.handleRowHoverEnd}
 												onclick={(e) => {
 													const target = e.target as HTMLElement | null;
@@ -1851,7 +1856,12 @@ bulk actions, and predictive preloading.
 															style="width:{columnWindow.leadingWidth}px; min-width:{columnWindow.leadingWidth}px"
 														></td>
 													{/if}
-													{#each visibleTableHeaders.slice(columnWindow.start, columnWindow.end) as header, sliceIdx (header.id)}
+													{#each
+														visibleTableHeaders.slice(
+															columnWindow.start,
+															columnWindow.end
+														) as header, sliceIdx (header.id)
+													}
 														{const colIdx = $derived(columnWindow.start + sliceIdx)}
 														{const cellKey = $derived(
 															((header as TableHeader).name || header.id) as string
@@ -1863,9 +1873,11 @@ bulk actions, and predictive preloading.
 															role="gridcell"
 															dir="auto"
 															aria-colindex={colIdx + 2}
-															title={(header as TableHeader).name !== 'status'
-																? 'Click to edit this entry'
-																: 'Click to change status'}
+															title={
+																(header as TableHeader).name !== 'status'
+																	? 'Click to edit this entry'
+																	: 'Click to change status'
+															}
 															class="{SMART_TABLE_TD} {cellPaddingClass} text-sm {(
 																header as TableHeader
 															).name !== 'status'
@@ -1906,7 +1918,10 @@ bulk actions, and predictive preloading.
 																	{...mapPluginProps((header as TableHeader).props, entry)}
 																	compact={true}
 																/>
-															{:else if (header as TableHeader).name === 'createdAt' || (header as TableHeader).name === 'updatedAt'}
+															{:else if
+																(header as TableHeader).name === 'createdAt' ||
+																(header as TableHeader).name === 'updatedAt'
+															}
 																<div class="flex flex-col text-xs">
 																	<div class="font-semibold">
 																		{formatDisplayDate(

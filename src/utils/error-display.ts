@@ -25,6 +25,12 @@ export interface ErrorDisplayCopy {
   summary: string;
   /** Helper line "The page you're looking for doesn't exist or has been moved." */
   showPageMoved: boolean;
+  /**
+   * Whether reloading the current URL can plausibly succeed. A 404 is a missing
+   * resource (reloading repeats the 404), while 5xx/429 are transient failures
+   * worth retrying.
+   */
+  showRetry: boolean;
 }
 
 /**
@@ -78,5 +84,8 @@ export function resolveErrorDisplay(status: number, errorMessage?: string): Erro
     // A 500 is not a moved page — claiming so sends users looking for a renamed
     // URL instead of retrying/reporting the failure.
     showPageMoved: status === 404,
+    // Reload only makes sense when the failure may be transient: a missing URL
+    // (404) or a permission/session state (401/403) will simply fail again.
+    showRetry: status >= 500 || status === 429,
   };
 }

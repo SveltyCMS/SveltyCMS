@@ -119,7 +119,9 @@ Renders a group of fields, allowing for nested data structures.
 	>
 		{#if (field as any).fields && (field as any).fields.length > 0}
 			<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-				{#each (field as any).fields as subField, index (subField.db_fieldName || subField.name || index)}
+				{#each
+					(field as any).fields as subField, index (subField.db_fieldName || subField.name || index)
+				}
 					{const subFieldName = $derived(normalizeFieldName(subField))}
 					{const widgetName = $derived(
 						(subField as any).widget?.Name || (subField as any).type || 'Input'

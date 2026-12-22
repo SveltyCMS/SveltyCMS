@@ -286,14 +286,16 @@
 								class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 							>
 								<iconify-icon
-									icon={item.icon ||
+									icon={
+										item.icon ||
 										(item.type === 'widget'
 											? 'mdi:widgets'
 											: item.type === 'dashboard'
 												? 'mdi:view-dashboard'
 												: item.type === 'theme'
 													? 'mdi:palette'
-													: 'mdi:puzzle')}
+													: 'mdi:puzzle')
+									}
 									width="24"
 									aria-hidden="true"
 								></iconify-icon>
@@ -315,15 +317,17 @@
 							<Badge variant="outline">{item.type}</Badge>
 							{#if item.license}
 								<Badge
-									variant={item.license === 'free'
-										? 'success'
-										: item.license === 'paid'
-											? 'warning'
-											: 'tertiary'}
+									variant={
+										item.license === 'free'
+											? 'success'
+											: item.license === 'paid'
+												? 'warning'
+												: 'tertiary'
+									}
 									preset={item.license !== 'free' && item.license !== 'paid' ? 'tonal' : undefined}
-									color={item.license !== 'free' && item.license !== 'paid'
-										? 'tertiary'
-										: undefined}
+									color={
+										item.license !== 'free' && item.license !== 'paid' ? 'tertiary' : undefined
+									}
 									size="sm"
 									data-testid={`marketplace-license-${item.id}`}
 								>
@@ -458,14 +462,16 @@
 					class="flex h-14 w-14 shrink-0 items-center justify-center rounded bg-(--admin-bg-chip) text-tertiary-600 dark:text-primary-400"
 				>
 					<iconify-icon
-						icon={detailItem.icon ||
+						icon={
+							detailItem.icon ||
 							(detailItem.type === 'widget'
 								? 'mdi:widgets'
 								: detailItem.type === 'dashboard'
 									? 'mdi:view-dashboard'
 									: detailItem.type === 'theme'
 										? 'mdi:palette'
-										: 'mdi:puzzle')}
+										: 'mdi:puzzle')
+						}
 						width="32"
 						aria-hidden="true"
 					></iconify-icon>
@@ -478,17 +484,23 @@
 						<Badge variant="outline">{detailItem.type}</Badge>
 						{#if detailItem.license}
 							<Badge
-								variant={detailItem.license === 'free'
-									? 'success'
-									: detailItem.license === 'paid'
-										? 'warning'
-										: 'tertiary'}
-								preset={detailItem.license !== 'free' && detailItem.license !== 'paid'
-									? 'tonal'
-									: undefined}
-								color={detailItem.license !== 'free' && detailItem.license !== 'paid'
-									? 'tertiary'
-									: undefined}
+								variant={
+									detailItem.license === 'free'
+										? 'success'
+										: detailItem.license === 'paid'
+											? 'warning'
+											: 'tertiary'
+								}
+								preset={
+									detailItem.license !== 'free' && detailItem.license !== 'paid'
+										? 'tonal'
+										: undefined
+								}
+								color={
+									detailItem.license !== 'free' && detailItem.license !== 'paid'
+										? 'tertiary'
+										: undefined
+								}
 								size="sm"
 							>
 								{detailItem.license === 'free'

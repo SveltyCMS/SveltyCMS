@@ -15,6 +15,7 @@ import {
   parseImportedGroupJson,
   mergeImportedGroupValues,
 } from "../../../src/routes/(app)/config/system-settings/settings-utils";
+import { remoteJsonHeaders as userRemoteJsonHeaders } from "../../../src/routes/(app)/user/user-remote-utils";
 import type { SettingField } from "@src/services/system/settings-groups.meta";
 import { CSRF_TOKEN_COOKIE_NAME, CSRF_TOKEN_HEADER } from "@utils/security/csrf-constants";
 
@@ -65,32 +66,41 @@ const sampleFields: SettingField[] = [
   },
 ];
 
-describe("remoteJsonHeaders", () => {
+const remoteJsonHeaderBuilders = [
+  ["settings-utils", remoteJsonHeaders],
+  ["user-remote-utils", userRemoteJsonHeaders],
+] as const;
+
+describe("remoteJsonHeaders contract (both implementations)", () => {
   it("always sets Content-Type application/json", () => {
-    const headers = remoteJsonHeaders(mockCookies({}));
-    expect(headers["Content-Type"]).toBe("application/json");
+    for (const [, buildHeaders] of remoteJsonHeaderBuilders) {
+      expect(buildHeaders(mockCookies({}))["Content-Type"]).toBe("application/json");
+    }
   });
 
   it("includes X-CSRF-Token from plain csrf_token cookie", () => {
-    const headers = remoteJsonHeaders(
-      mockCookies({ [CSRF_TOKEN_COOKIE_NAME]: "plain-token-value" }),
-    );
-    expect(headers[CSRF_TOKEN_HEADER]).toBe("plain-token-value");
+    for (const [, buildHeaders] of remoteJsonHeaderBuilders) {
+      const headers = buildHeaders(mockCookies({ [CSRF_TOKEN_COOKIE_NAME]: "plain-token-value" }));
+      expect(headers[CSRF_TOKEN_HEADER]).toBe("plain-token-value");
+    }
   });
 
   it("prefers __Host-csrf_token over plain cookie", () => {
-    const headers = remoteJsonHeaders(
-      mockCookies({
-        [`__Host-${CSRF_TOKEN_COOKIE_NAME}`]: "host-token",
-        [CSRF_TOKEN_COOKIE_NAME]: "plain-token",
-      }),
-    );
-    expect(headers[CSRF_TOKEN_HEADER]).toBe("host-token");
+    for (const [, buildHeaders] of remoteJsonHeaderBuilders) {
+      const headers = buildHeaders(
+        mockCookies({
+          [`__Host-${CSRF_TOKEN_COOKIE_NAME}`]: "host-token",
+          [CSRF_TOKEN_COOKIE_NAME]: "plain-token",
+        }),
+      );
+      expect(headers[CSRF_TOKEN_HEADER]).toBe("host-token");
+    }
   });
 
   it("omits CSRF header when no cookie is present", () => {
-    const headers = remoteJsonHeaders(mockCookies({}));
-    expect(headers[CSRF_TOKEN_HEADER]).toBeUndefined();
+    for (const [, buildHeaders] of remoteJsonHeaderBuilders) {
+      expect(buildHeaders(mockCookies({}))[CSRF_TOKEN_HEADER]).toBeUndefined();
+    }
   });
 });
 

@@ -1,0 +1,78 @@
+/**
+ * @file tests/unit/databases/mongo-collection-index-provisioning.test.ts
+ * @description Regression test: dynamic collection index creation is awaited by
+ * `createModel` (no fire-and-forget) and surfaces failures.
+ *
+ * ### Features:
+ * - createModel awaits createIndex for every generated index
+ * - index creation failure rejects createModel with a clear error
+ */
+
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("mongoose", () => {
+  class Schema {
+    static Types = { Mixed: {}, ObjectId: class ObjectId {} };
+    statics: Record<string, unknown> = {};
+    index = vi.fn();
+    constructor(_definition?: unknown, _options?: unknown) {}
+  }
+  const mongooseStub = {
+    Schema,
+    Types: { ObjectId: class ObjectId {} },
+    model: vi.fn(),
+    models: {},
+    connection: { models: {} },
+  };
+  return { default: mongooseStub, ...mongooseStub };
+});
+
+vi.mock("@src/databases/mongodb/mongodb-cache-utils", () => ({
+  CacheCategory: { SCHEMA: "schema" },
+  invalidateCollectionCache: vi.fn().mockResolvedValue(undefined),
+  invalidateCategoryCache: vi.fn().mockResolvedValue(undefined),
+  withCache: async (_key: string, fn: () => Promise<unknown>) => fn(),
+}));
+
+import { MongoCollectionModule } from "@src/databases/mongodb/collection-module";
+
+function makeModule(createIndex: ReturnType<typeof vi.fn>) {
+  const model = {
+    collection: { name: "collection_posts", createIndex },
+    findOne: vi.fn(),
+    aggregate: vi.fn(),
+  };
+  const connection = {
+    readyState: 1,
+    models: {} as Record<string, unknown>,
+    model: vi.fn((name: string) => {
+      connection.models[name] = model;
+      return model;
+    }),
+    db: { collection: vi.fn() },
+  };
+  const adapter = { connection, crud: {} };
+  const module = new MongoCollectionModule(adapter as never);
+  return { module, model, connection };
+}
+
+describe("MongoCollectionModule dynamic index provisioning", () => {
+  it("awaits createIndex calls before createModel resolves", async () => {
+    const createIndex = vi.fn().mockResolvedValue("ok");
+    const { module } = makeModule(createIndex);
+
+    await module.createModel({ _id: "posts", name: "posts", fields: [] } as never);
+
+    expect(createIndex).toHaveBeenCalled();
+    expect(createIndex.mock.calls.length).toBeGreaterThanOrEqual(17);
+  });
+
+  it("rejects createModel when index creation fails (no silent fire-and-forget)", async () => {
+    const createIndex = vi.fn().mockRejectedValue(new Error("index build denied"));
+    const { module } = makeModule(createIndex);
+
+    await expect(
+      module.createModel({ _id: "posts", name: "posts", fields: [] } as never),
+    ).rejects.toThrow(/Failed to create .* index\(es\) for posts/);
+  });
+});

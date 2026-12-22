@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   exchangeOidcCode: vi.fn(),
   createSession: vi.fn(),
   getUserByEmail: vi.fn(),
+  getAllRoles: vi.fn(),
+  getActiveSessions: vi.fn(),
   primeSessionMemoryCache: vi.fn(),
   samlModule: { assertEmailDomainAllowed: vi.fn() },
 }));
@@ -32,8 +34,9 @@ vi.mock("@src/databases/auth/saml-auth", () => mocks.samlModule);
 vi.mock("@src/databases/db", () => ({
   getDb: () => ({
     auth: {
-      getAllRoles: vi.fn(async () => [{ _id: "admin", name: "admin", isAdmin: true }]),
+      getAllRoles: mocks.getAllRoles,
       createSession: mocks.createSession,
+      getActiveSessions: mocks.getActiveSessions,
     },
   }),
 }));
@@ -68,6 +71,10 @@ describe("OIDC callback security", () => {
     mocks.exchangeOidcCode.mockReset();
     mocks.createSession.mockReset();
     mocks.getUserByEmail.mockReset();
+    mocks.getAllRoles.mockReset();
+    mocks.getAllRoles.mockResolvedValue([{ _id: "admin", name: "admin", isAdmin: true }]);
+    mocks.getActiveSessions.mockReset();
+    mocks.getActiveSessions.mockResolvedValue({ success: true, data: [] });
     mocks.primeSessionMemoryCache.mockReset();
     mocks.samlModule.assertEmailDomainAllowed.mockReset();
   });
@@ -188,5 +195,151 @@ describe("OIDC callback security", () => {
     ).rejects.toMatchObject({ status: 403, code: "ACCOUNT_BLOCKED" });
     expect(mocks.createSession).not.toHaveBeenCalled();
     expect(mocks.primeSessionMemoryCache).not.toHaveBeenCalled();
+  });
+
+  it("refuses a role-mandated MFA user without reusing or creating a session", async () => {
+    const { cookieVal, state, nonce } = await startFlowAndGetStateCookie();
+    mocks.getAllRoles.mockResolvedValueOnce([
+      { _id: "admin", name: "admin", isAdmin: true, mfaRequired: true, permissions: [] },
+    ]);
+    mocks.exchangeOidcCode.mockResolvedValueOnce({
+      success: true,
+      payload: { email: "mfa@example.com", email_verified: true, nonce },
+    });
+    mocks.getUserByEmail.mockResolvedValueOnce({
+      success: true,
+      data: {
+        _id: "u-mfa",
+        email: "mfa@example.com",
+        role: "admin",
+        is2FAEnabled: false,
+      },
+    });
+
+    await expect(
+      handleOidcLoginCallback(
+        {
+          url: new URL(`https://cms.example.com/api/auth/oidc-callback?code=c1&state=${state}`),
+          request: { headers: new Headers({ "user-agent": "vitest-device" }) },
+          locals: {},
+          getClientAddress: () => "127.0.0.1",
+        } as never,
+        { auth: { getUserByEmail: mocks.getUserByEmail } } as never,
+        "default" as never,
+        makeCookieJar({ oidc_login_state: cookieVal }),
+      ),
+    ).rejects.toMatchObject({ status: 403, code: "MFA_REQUIRED" });
+    expect(mocks.getActiveSessions).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(mocks.primeSessionMemoryCache).not.toHaveBeenCalled();
+  });
+
+  it("creates a new OIDC session with amr: [oidc] and primes with that AMR", async () => {
+    const { cookieVal, state, nonce } = await startFlowAndGetStateCookie();
+    const user = { _id: "u-plain", email: "plain@example.com", role: "admin" };
+    mocks.exchangeOidcCode.mockResolvedValueOnce({
+      success: true,
+      payload: { email: "plain@example.com", email_verified: true, nonce },
+    });
+    mocks.getUserByEmail.mockResolvedValueOnce({ success: true, data: user });
+    mocks.createSession.mockResolvedValueOnce({ success: true, data: { _id: "sess-oidc" } });
+
+    const response = (await handleOidcLoginCallback(
+      {
+        url: new URL(`https://cms.example.com/api/auth/oidc-callback?code=c1&state=${state}`),
+        request: { headers: new Headers() },
+        locals: {},
+        getClientAddress: () => "127.0.0.1",
+      } as never,
+      { auth: { getUserByEmail: mocks.getUserByEmail } } as never,
+      "default" as never,
+      makeCookieJar({ oidc_login_state: cookieVal }),
+    )) as Response;
+
+    expect(response.status).toBe(302);
+    expect(mocks.createSession).toHaveBeenCalledWith(expect.objectContaining({ amr: ["oidc"] }));
+    expect(mocks.primeSessionMemoryCache).toHaveBeenCalledWith(
+      "sess-oidc",
+      expect.objectContaining({ _id: "u-plain" }),
+      "default",
+      ["oidc"],
+    );
+  });
+
+  it("reuses an existing device session and primes with its stored AMR", async () => {
+    const { cookieVal, state, nonce } = await startFlowAndGetStateCookie();
+    const user = { _id: "u-reuse", email: "reuse@example.com", role: "admin" };
+    mocks.exchangeOidcCode.mockResolvedValueOnce({
+      success: true,
+      payload: { email: "reuse@example.com", email_verified: true, nonce },
+    });
+    mocks.getUserByEmail.mockResolvedValueOnce({ success: true, data: user });
+    mocks.getActiveSessions.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          _id: "sess-existing",
+          rotated: false,
+          userAgent: "vitest-device",
+          amr: ["pwd", "webauthn"],
+        },
+      ],
+    });
+
+    const response = (await handleOidcLoginCallback(
+      {
+        url: new URL(`https://cms.example.com/api/auth/oidc-callback?code=c1&state=${state}`),
+        request: { headers: new Headers({ "user-agent": "vitest-device" }) },
+        locals: {},
+        getClientAddress: () => "127.0.0.1",
+      } as never,
+      { auth: { getUserByEmail: mocks.getUserByEmail } } as never,
+      "default" as never,
+      makeCookieJar({ oidc_login_state: cookieVal }),
+    )) as Response;
+
+    expect(response.status).toBe(302);
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(mocks.primeSessionMemoryCache).toHaveBeenCalledWith(
+      "sess-existing",
+      expect.objectContaining({ _id: "u-reuse" }),
+      "default",
+      ["pwd", "webauthn"],
+    );
+  });
+
+  it("falls back to [pwd] when a reused device session has no stored AMR", async () => {
+    const { cookieVal, state, nonce } = await startFlowAndGetStateCookie();
+    const user = { _id: "u-no-amr", email: "noamr@example.com", role: "admin" };
+    mocks.exchangeOidcCode.mockResolvedValueOnce({
+      success: true,
+      payload: { email: "noamr@example.com", email_verified: true, nonce },
+    });
+    mocks.getUserByEmail.mockResolvedValueOnce({ success: true, data: user });
+    mocks.getActiveSessions.mockResolvedValueOnce({
+      success: true,
+      data: [{ _id: "sess-legacy", rotated: false, userAgent: "vitest-device" }],
+    });
+
+    const response = (await handleOidcLoginCallback(
+      {
+        url: new URL(`https://cms.example.com/api/auth/oidc-callback?code=c1&state=${state}`),
+        request: { headers: new Headers({ "user-agent": "vitest-device" }) },
+        locals: {},
+        getClientAddress: () => "127.0.0.1",
+      } as never,
+      { auth: { getUserByEmail: mocks.getUserByEmail } } as never,
+      "default" as never,
+      makeCookieJar({ oidc_login_state: cookieVal }),
+    )) as Response;
+
+    expect(response.status).toBe(302);
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(mocks.primeSessionMemoryCache).toHaveBeenCalledWith(
+      "sess-legacy",
+      expect.objectContaining({ _id: "u-no-amr" }),
+      "default",
+      ["pwd"],
+    );
   });
 });

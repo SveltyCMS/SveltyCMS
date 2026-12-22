@@ -49,8 +49,8 @@ import { definePlugin } from "../define-plugin";
 import { migrations } from "./migrations/001_ledger_and_dlq";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 export const smartImporterPlugin = definePlugin({
@@ -159,9 +159,9 @@ export const smartImporterPlugin = definePlugin({
       if (import.meta.env.SSR) {
         // Pro-tier platforms require a license
         if (data._importerUseProPlatform || data._importerUseProFeatures) {
-          const { checkExtensionLicense } = await loadLicenseManagerModule();
-          const status = await checkExtensionLicense("plugin", "smart-importer");
-          if (!status.active && !status.hasLicense) {
+          const { checkEntitlement } = await loadEntitlementModule();
+          const { entitled } = await checkEntitlement("plugin", "smart-importer");
+          if (!entitled) {
             // Strip pro fields but allow free import to continue
             delete data._importerUseProPlatform;
             delete data._importerUseProFeatures;

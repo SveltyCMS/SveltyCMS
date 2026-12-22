@@ -169,6 +169,59 @@ describe("parseMultipartStream — bounded parsing", () => {
     expect(Array.from(files[0]!.bytes)).toEqual(Array.from(fileBytes));
   });
 
+  it("releases settled onFile promises instead of retaining them", async () => {
+    const fileBodies = [1, 2, 3].map((i) => new Uint8Array([i, i + 1, i + 2]));
+    const body = concatBytes([
+      ...fileBodies.flatMap((bytes, i) => [
+        buildFilePartPrefix(`file-${i}.png`),
+        bytes,
+        encode("\r\n"),
+      ]),
+      encode(`--${BOUNDARY}--\r\n`),
+    ]);
+
+    const added: Promise<unknown>[] = [];
+    const deleted: Promise<unknown>[] = [];
+    const originalAdd = Set.prototype.add;
+    const originalDelete = Set.prototype.delete;
+    const addSpy = vi.spyOn(Set.prototype, "add").mockImplementation(function (
+      this: Set<unknown>,
+      value: unknown,
+    ) {
+      if (value instanceof Promise) added.push(value);
+      originalAdd.call(this, value);
+      return this;
+    });
+    const deleteSpy = vi.spyOn(Set.prototype, "delete").mockImplementation(function (
+      this: Set<unknown>,
+      value: unknown,
+    ) {
+      if (value instanceof Promise) deleted.push(value);
+      return originalDelete.call(this, value);
+    });
+
+    try {
+      await parseMultipartStream(
+        new Request("http://localhost/api/media/stream", {
+          method: "POST",
+          headers: { "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
+          body: toBodyBuffer(body),
+        }),
+        { onFile: async (info) => void (await drainPart(info)) },
+      );
+      await Promise.allSettled(added);
+      await Promise.resolve();
+    } finally {
+      addSpy.mockRestore();
+      deleteSpy.mockRestore();
+    }
+
+    expect(added).toHaveLength(3);
+    for (const promise of added) {
+      expect(deleted).toContain(promise);
+    }
+  });
+
   it("aborts with 413 PAYLOAD_TOO_LARGE once the body cap is crossed without draining the stream", async () => {
     const cap = 8 * 1024;
     const planned = 256 * 1024;

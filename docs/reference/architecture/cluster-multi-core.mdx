@@ -57,7 +57,7 @@ graph TD
 
 **One host: `node:cluster`, K workers, one shared listening socket.** Every worker runs the same built entry (`index.server.mjs`); Node's cluster module binds the socket once in the primary and distributes connections round-robin (SCHED_RR) to the workers. No per-worker ports, no external LB for the single-node case. **Multiple hosts:** N replicas of the same shape behind any HTTP LB (sticky not required — see sessions), sharing PostgreSQL + Redis.
 
-Worker count heuristic: `K = min(cpu cores, DB read ceiling ÷ per-process read RPS)` — on the bench host that is 3–4 for reads; writes add another ~1.5k RPS per worker up to the WAL ceiling. `SVELTY_CLUSTER_WORKERS` is read by `scripts/cluster-serve.ts` (`bun run start:cluster`). The primary never serves traffic. It forks, restarts a worker that exits, and stops the workers on SIGINT or SIGTERM. Unset or `1` is a single process. Pub/sub events stay in the worker that raised them.
+Worker count heuristic: `K = min(cpu cores, DB read ceiling ÷ per-process read RPS)` — on the bench host that is 3–4 for reads; writes add another ~1.5k RPS per worker up to the WAL ceiling. `SVELTY_CLUSTER_WORKERS` is read by `scripts/cluster-serve.ts` (`bun run start:cluster`); it is clamped to `min(availableParallelism, effectiveMemoryMB ÷ 512)` with a warning so a small host cannot be over-forked. The primary never serves traffic. It forks, restarts a worker that exits with bounded exponential backoff (250 ms → 30 s), and stops the workers on SIGINT or SIGTERM. Unset or `1` is a single process. Pub/sub events stay in the worker that raised them.
 
 ## State partition — what lives where
 

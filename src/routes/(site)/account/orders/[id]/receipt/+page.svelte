@@ -43,9 +43,11 @@ Server-read; no initial fetch.
 		<p>{order.orderNumber}</p>
 		<p class="capitalize">{order.status}</p>
 		{#if order.customerName}<p class="mt-2">{order.customerName}</p>{/if}
-		{#if order.shippingAddress}<p class="whitespace-pre-wrap text-sm">
+		{#if order.shippingAddress}
+			<p class="whitespace-pre-wrap text-sm">
 				{order.shippingAddress}
-			</p>{/if}
+			</p>
+		{/if}
 		<p class="mt-2 text-sm">Invoice {order.invoiceNumber || '—'}</p>
 		<ul class="mt-4 text-sm">
 			{#each order.items as line, index (line.title + index)}

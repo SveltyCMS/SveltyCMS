@@ -279,9 +279,9 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 						value={useRotationSlider ? storeState.rotation : zoomPercent}
 						oninput={useRotationSlider ? handleRotationInput : handleZoomInput}
 						onchange={useRotationSlider ? handleRotationCommit : handleZoomCommit}
-						aria-valuetext={useRotationSlider
-							? `${rotationDisplay} degrees`
-							: `${zoomPercent} percent`}
+						aria-valuetext={
+							useRotationSlider ? `${rotationDisplay} degrees` : `${zoomPercent} percent`
+						}
 					/>
 				</div>
 				{#if useRotationSlider}
@@ -444,9 +444,11 @@ Mobile bottom chrome — slider, mode pills, compact tool controls, icon rail.
 							type="button"
 							class="inline-flex flex-[0_0_auto] items-center justify-center w-7 h-7 p-0 text-[#0a0a0a] bg-(--editor-accent) border-none rounded-full transition-[background,transform] duration-150 active:scale-[0.94] active:bg-(--editor-accent-hover)"
 							onclick={handleAnnotateTextCommit}
-							aria-label={annotateProps?.hasSelection && annotateProps?.selectedType === 'text'
-								? 'Done editing text'
-								: 'Place text on image'}
+							aria-label={
+								annotateProps?.hasSelection && annotateProps?.selectedType === 'text'
+									? 'Done editing text'
+									: 'Place text on image'
+							}
 						>
 							<iconify-icon icon="mdi:check-bold" width="16" aria-hidden="true"></iconify-icon>
 						</button>

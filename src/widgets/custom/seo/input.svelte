@@ -265,11 +265,13 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 				analysisResult={analysisResults}
 				{isAnalyzing}
 				onOpenModal={() => (showAnalysisModal = true)}
-				content={typeof (collections.activeValue as any)?.content === 'string'
-					? (collections.activeValue as any).content
-					: typeof (collections.activeValue as any)?.body === 'string'
-						? (collections.activeValue as any).body
-						: ''}
+				content={
+					typeof (collections.activeValue as any)?.content === 'string'
+						? (collections.activeValue as any).content
+						: typeof (collections.activeValue as any)?.body === 'string'
+							? (collections.activeValue as any).body
+							: ''
+				}
 				currentId={String(collections.activeValue?._id || '')}
 				collectionId={String(collections.active?._id || '')}
 			/>
@@ -294,7 +296,10 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 				<div
 					class="card p-4 sm:p-6 my-2 text-center border border-error-500/30 bg-error-500/10 dark:bg-error-900/20 rounded"
 				>
-					<iconify-icon icon="mdi:lock-outline" width="40" class="text-error-500 mb-3"
+					<iconify-icon
+						icon="mdi:lock-outline"
+						width="40"
+						class="text-error-500 mb-3"
 					></iconify-icon>
 					<h3 class="h3 font-bold mb-2">{seo_input_locked_title()}</h3>
 					<p class="mb-4 text-sm">
@@ -508,12 +513,14 @@ Handles meta tags, social previews, and schema markup with multi-language suppor
 									{placeholder}
 									value={langData.schemaMarkup || ''}
 									oninput={(e) =>
-										updateField('schemaMarkup', (e.currentTarget as HTMLTextAreaElement).value)}
+										updateField('schemaMarkup', (e.currentTarget as HTMLTextAreaElement).value)
+									}
 									{@attach attachTokenTarget(() => ({
 										name: field.db_fieldName,
 										label: field.label,
 										collection: field.collection
-									}))}></textarea>
+									}))}
+								></textarea>
 							</div>
 							<p class="text-xs text-surface-400 dark:text-surface-400">
 								{seo_input_schema_hint()}

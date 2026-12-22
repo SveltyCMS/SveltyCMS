@@ -958,22 +958,45 @@ export class RelationalAuthModule implements IAuthAdapter {
     );
   }
 
-  async getSessionTokenData(
-    sessionId: DatabaseId,
-  ): Promise<DatabaseResult<{ expiresAt: ISODateString; user_id: DatabaseId } | null>> {
+  async getSessionTokenData(sessionId: DatabaseId): Promise<
+    DatabaseResult<{
+      expiresAt: ISODateString;
+      user_id: DatabaseId;
+      amr?: string[];
+      mfaVerifiedAt?: ISODateString;
+    } | null>
+  > {
     return this.adapter.wrap(async () => {
       const [res] = await this.getDb()
         .select({
           expires: this.schema.authSessions.expires,
           user_id: this.schema.authSessions.user_id,
+          amr: this.schema.authSessions.amr,
+          mfaVerifiedAt: this.schema.authSessions.mfaVerifiedAt,
         })
         .from(this.schema.authSessions)
         .where(eq(this.schema.authSessions._id, sessionId as string))
         .limit(1);
       if (!res) return null;
+      const row = res as {
+        expires: unknown;
+        user_id: DatabaseId;
+        amr?: unknown;
+        mfaVerifiedAt?: unknown;
+      };
+      const amr =
+        row.amr === undefined || row.amr === null
+          ? undefined
+          : parseJsonField<string[]>(row.amr, []);
+      const mfaVerifiedAt =
+        row.mfaVerifiedAt === undefined || row.mfaVerifiedAt === null
+          ? undefined
+          : (toISOString(row.mfaVerifiedAt as string | Date) as ISODateString);
       return {
-        expiresAt: toISOString(res.expires),
-        user_id: res.user_id as DatabaseId,
+        expiresAt: toISOString(row.expires),
+        user_id: row.user_id,
+        ...(amr && amr.length > 0 ? { amr } : {}),
+        ...(mfaVerifiedAt ? { mfaVerifiedAt } : {}),
       };
     }, "GET_SESSION_DATA_FAILED");
   }

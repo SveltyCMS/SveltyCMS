@@ -299,5 +299,82 @@
     "payload": "<svg><use xlink:href=\"#icon\"/></svg>",
     "expected": "accept",
     "note": "Positive control: same-document paint/use references must survive the allowlist."
+  },
+  {
+    "id": "role-mfa-session-pwd-only",
+    "target": "role-mfa-session",
+    "payload": "{\"mfaRequired\":true,\"amr\":[\"pwd\"]}",
+    "expected": "reject",
+    "note": "A password-only session carries no interactive second factor and must be refused for a role that mandates MFA."
+  },
+  {
+    "id": "role-mfa-session-trusted-device",
+    "target": "role-mfa-session",
+    "payload": "{\"mfaRequired\":true,\"amr\":[\"pwd\",\"trusted_device\"]}",
+    "expected": "reject",
+    "note": "A trusted-device bypass is not an interactive second factor and cannot satisfy role-mandated MFA."
+  },
+  {
+    "id": "role-mfa-session-otp-only",
+    "target": "role-mfa-session",
+    "payload": "{\"mfaRequired\":true,\"amr\":[\"otp\"]}",
+    "expected": "reject",
+    "note": "A passwordless email OTP login is a first factor; it does not satisfy role-mandated MFA."
+  },
+  {
+    "id": "role-mfa-session-null-amr",
+    "target": "role-mfa-session",
+    "payload": "{\"mfaRequired\":true,\"amr\":null}",
+    "expected": "reject",
+    "note": "Legacy sessions with no recorded AMR cannot prove an interactive second factor."
+  },
+  {
+    "id": "role-mfa-session-missing-amr",
+    "target": "role-mfa-session",
+    "payload": "{\"mfaRequired\":true}",
+    "expected": "reject",
+    "note": "A session without an amr field defaults to no MFA proof and must be refused."
+  },
+  {
+    "id": "role-mfa-session-interactive-mfa",
+    "target": "role-mfa-session",
+    "payload": "{\"mfaRequired\":true,\"amr\":[\"pwd\",\"mfa\"]}",
+    "expected": "accept",
+    "note": "Positive control: an interactive TOTP or backup-code proof satisfies role-mandated MFA."
+  },
+  {
+    "id": "role-mfa-session-webauthn",
+    "target": "role-mfa-session",
+    "payload": "{\"mfaRequired\":true,\"amr\":[\"webauthn\"]}",
+    "expected": "accept",
+    "note": "Positive control: a WebAuthn/passkey assertion is an interactive second factor."
+  },
+  {
+    "id": "role-mfa-session-no-role-mandate",
+    "target": "role-mfa-session",
+    "payload": "{\"mfaRequired\":false,\"amr\":[\"pwd\"]}",
+    "expected": "accept",
+    "note": "Positive control: a password-only session is valid when the role does not mandate MFA."
+  },
+  {
+    "id": "login-second-factor-enrolled",
+    "target": "login-second-factor",
+    "payload": "{\"is2FAEnabled\":true,\"roleMfaRequired\":false}",
+    "expected": "reject",
+    "note": "A user with TOTP or WebAuthn enrolled must be challenged for a second factor at login."
+  },
+  {
+    "id": "login-second-factor-role-mandated",
+    "target": "login-second-factor",
+    "payload": "{\"is2FAEnabled\":false,\"roleMfaRequired\":true}",
+    "expected": "reject",
+    "note": "Role-mandated MFA challenges a user at login even when no factor is enrolled yet."
+  },
+  {
+    "id": "login-second-factor-plain-user",
+    "target": "login-second-factor",
+    "payload": "{\"is2FAEnabled\":false,\"roleMfaRequired\":false}",
+    "expected": "accept",
+    "note": "Positive control: a plain password login with no enrollment or role mandate needs no second factor."
   }
 ]

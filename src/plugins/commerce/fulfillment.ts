@@ -14,8 +14,8 @@ import { rethrow } from "@utils/error-handling";
 import type { Adjustment, Price } from "@src/services/commerce/types";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 export interface FulfillmentQuoteContext {
@@ -98,14 +98,14 @@ export async function isFulfillmentPluginReady(
   tenantId: string,
 ): Promise<{ ready: boolean; settings: Record<string, unknown> }> {
   const { pluginRegistry } = await import("@src/plugins/registry");
-  const { checkExtensionLicense } = await loadLicenseManagerModule();
+  const { checkEntitlement } = await loadEntitlementModule();
   const plugin = pluginRegistry.get(pluginId);
   if (!plugin) return { ready: false, settings: {} };
   const state = await pluginRegistry.getPluginState(pluginId, String(tenantId));
   const enabled = state ? state.enabled : plugin.metadata.enabled;
   if (!enabled) return { ready: false, settings: {} };
-  const license = await checkExtensionLicense("plugin", pluginId);
-  if (!license.active && !license.hasLicense) return { ready: false, settings: {} };
+  const { entitled } = await checkEntitlement("plugin", pluginId);
+  if (!entitled) return { ready: false, settings: {} };
   const settings = ((state as { settings?: Record<string, unknown> } | null)?.settings ??
     {}) as Record<string, unknown>;
   return { ready: true, settings };

@@ -107,11 +107,13 @@
 	<div
 		role="tablist"
 		aria-label={ariaLabel}
-		class={variant === 'underline'
-			? bordered
-				? TAB_STRIP
-				: TAB_STRIP_FLUSH
-			: `flex gap-2 overflow-x-auto overflow-y-clip py-0.5 ${variant === 'pills' ? 'p-1 bg-(--admin-bg-chip) rounded' : ''}`}
+		class={
+			variant === 'underline'
+				? bordered
+					? TAB_STRIP
+					: TAB_STRIP_FLUSH
+				: `flex gap-2 overflow-x-auto overflow-y-clip py-0.5 ${variant === 'pills' ? 'p-1 bg-(--admin-bg-chip) rounded' : ''}`
+		}
 	>
 		{#each tabs as tab, i (tab.id)}
 			<!-- Underline tabs are chrome-free; `ghost` paints a dark-mode fill behind each tab -->
@@ -128,19 +130,21 @@
 				onclick={() => handleTabClick(tab.id)}
 				onkeydown={(e: KeyboardEvent) => handleKeyDown(e, i)}
 				data-testid="tab-{tab.id}"
-				class={variant === 'underline'
-					? tabTrigger(activeTab === tab.id)
-					: variant === 'pills'
-						? `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:ring-inset focus-visible:ring-offset-0 ${
-								activeTab === tab.id
-									? 'bg-(--admin-bg-card) shadow-sm text-(--admin-text-body)'
-									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
-							}`
-						: `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:ring-inset focus-visible:ring-offset-0 ${
-								activeTab === tab.id
-									? 'bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-400'
-									: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
-							}`}
+				class={
+					variant === 'underline'
+						? tabTrigger(activeTab === tab.id)
+						: variant === 'pills'
+							? `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:ring-inset focus-visible:ring-offset-0 ${
+									activeTab === tab.id
+										? 'bg-(--admin-bg-card) shadow-sm text-(--admin-text-body)'
+										: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
+								}`
+							: `flex items-center gap-2.5 whitespace-nowrap rounded! px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:ring-inset focus-visible:ring-offset-0 ${
+									activeTab === tab.id
+										? 'bg-tertiary-500/10 text-tertiary-600 dark:bg-primary-900/20 dark:text-primary-400'
+										: 'text-(--admin-text-muted) hover:text-(--admin-text-body)'
+								}`
+				}
 			>
 				{#if tab.step !== undefined}
 					<span

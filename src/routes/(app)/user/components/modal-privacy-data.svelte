@@ -111,7 +111,10 @@
 
 <div class="space-y-6 text-(--admin-text-body) p-2">
 	<header class="flex items-center gap-3 border-b border-surface-500/20 pb-4">
-		<iconify-icon icon="mdi:shield-lock" class="text-tertiary-500 dark:text-primary-500" width="32"
+		<iconify-icon
+			icon="mdi:shield-lock"
+			class="text-tertiary-500 dark:text-primary-500"
+			width="32"
 		></iconify-icon>
 		<div>
 			<h2 class="text-xl font-bold">{userprivacy_title()}</h2>

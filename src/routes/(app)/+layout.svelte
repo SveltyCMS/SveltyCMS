@@ -935,7 +935,9 @@ This layout provides the administrative shell, including sidebars and header con
 						{/if}
 
 						<!-- Sticky action bar (only rendered when content exists) -->
-						{#if !pluginWorkspace.isOpen && theme.features.stickyActionBar && ui.stickyActionContent}
+						{#if
+							!pluginWorkspace.isOpen && theme.features.stickyActionBar && ui.stickyActionContent
+						}
 							<div
 								data-sticky-action-bar
 								class="sticky bottom-0 z-20 w-full shrink-0 border-t border-(--admin-border-default) bg-(--admin-bg-card)/95 backdrop-blur-md"

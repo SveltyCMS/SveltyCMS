@@ -30,7 +30,9 @@
  * ### Concurrency: 1 and 8 workers (8c matches the api-latency board).
  *
  * ### Engines: sqlite (bun:sqlite / node:sqlite), postgresql (postgres.js),
- * mariadb (mysql2), mongodb (mongodb driver).
+ * mariadb (mysql2), mongodb (top-level `mongodb` driver ^8.0.0; Node >= 22.24.0).
+ * The `mongodb` import here is the raw driver package — the CMS MongoDB adapter
+ * itself runs through Mongoose 9.13.6 and its nested `mongodb ~7.9` driver.
  *
  * ### Usage:
  *   bun run scripts/benchmark-matrix/raw-db-ceiling.ts --db=sqlite
@@ -1191,7 +1193,7 @@ class MariaDbEngine implements Engine {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// MongoDB (mongodb driver)
+// MongoDB (top-level mongodb driver ^8.0.0 — separate from Mongoose's nested ~7.9)
 // ──────────────────────────────────────────────────────────────────────────
 
 class MongoEngine implements Engine {
@@ -1232,6 +1234,7 @@ class MongoEngine implements Engine {
   async setup(seedRows: number): Promise<void> {
     this.seedRows = seedRows;
     this.now = Date.now();
+    // Raw driver path: only this benchmark imports `mongodb` directly.
     const { MongoClient } = await import("mongodb");
     if (!this.client) {
       this.client = new MongoClient("mongodb://127.0.0.1:27017", {
@@ -1601,7 +1604,7 @@ async function main() {
   if (filter.includes("sqlite")) engines.push(new SqliteEngine());
   if (filter.includes("postgresql") || filter.includes("postgres"))
     engines.push(new PostgresEngine());
-  if (filter.includes("mariadb") || filter.includes("mysql")) engines.push(new MariaDbEngine());
+  if (filter.includes("mariadb")) engines.push(new MariaDbEngine());
   if (filter.includes("mongodb") || filter.includes("mongo")) engines.push(new MongoEngine());
 
   if (engines.length === 0) {

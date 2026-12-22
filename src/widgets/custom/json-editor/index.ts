@@ -7,8 +7,8 @@ import { createWidget } from "@src/widgets/widget-factory";
 import { any, nullable } from "valibot";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 export interface JsonEditorProps {
@@ -57,9 +57,9 @@ const JsonEditorWidget = createWidget<JsonEditorProps>({
   modifyRequest: async ({ data, type }: any) => {
     if (type === "POST" || type === "PATCH") {
       if (import.meta.env.SSR) {
-        const { checkExtensionLicense } = await loadLicenseManagerModule();
-        const status = await checkExtensionLicense("widget", "json-editor");
-        if (!status.active && !status.hasLicense) {
+        const { checkEntitlement } = await loadEntitlementModule();
+        const { entitled } = await checkEntitlement("widget", "json-editor");
+        if (!entitled) {
           throw new Error("403 Forbidden: Premium License Required for JSON Editor Widget");
         }
       }

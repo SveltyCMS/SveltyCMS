@@ -1,0 +1,182 @@
+---
+path: "docs/tests/unit-test-taxonomy.mdx"
+title: "Unit Test Taxonomy & Enterprise Tiers"
+description: "Folder-by-folder classification of the unit test suite by test category, route scope, runtime tier, and enterprise gate guidance."
+order: 4
+icon: "mdi:view-grid-plus-outline"
+author: "SveltyCMS Team"
+created: "2026-12-22"
+updated: "2026-12-22"
+tags:
+  - "testing"
+  - "taxonomy"
+  - "enterprise"
+  - "routes"
+---
+
+# Unit Test Taxonomy & Enterprise Tiers
+
+> [!NOTE]
+> Snapshot from the 2026-12-22 per-folder review: **1,202 files / 11,222 tests** across every unit folder (including widget-local tests), **86,552 ms** summed per-file worker time (wall time depends on fork parallelism and host load). This page is the durable reference.
+
+## 1. Categories (one primary per test file)
+
+| Category     | Meaning                                                                                                                      | Typical folders                                                    |
+| :----------- | :--------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------- |
+| `unit-logic` | Pure module/helper logic with mocked boundaries; no real I/O                                                                 | `utils`, `services`, `config`, `dashboard`, `rate-limit`           |
+| `contract`   | Schema/DDL/dialect/query-builder/adapter-parity/API-shape contract pins                                                      | `databases`, `graphql`, `components/ui`                            |
+| `stateful`   | Real in-memory SQLite, temp filesystem, real cache driver, process/migration-lock I/O                                        | `sdk` drafts, `content` sync, `databases/cache`                    |
+| `route`      | SvelteKit `+page.server.ts` / `+server.ts` loaders/actions/handlers/dispatcher/hooks driven through RequestEvent-like inputs | `routes`, `api`, `graphql`, `hooks`                                |
+| `security`   | Authn/authz/CSRF/SSRF/XSS/invariants/pentest/secret behavior and policy enforcement                                          | `security`, `auth`, `api` security suites, `hooks` gates           |
+| `policy`     | Source/AST/registry/doc-sync/CI/workflow static gates (they read source, not runtime behavior)                               | `scripts`, `ci`, `test-harness`, `build`                           |
+| `component`  | Svelte component/logic/A11y/CSS/theme contracts (non-DOM in this config; DOM lives in `vitest.dom.config.ts`)                | `components`, `widgets`, `src/widgets/custom/**/tests`             |
+| `perf`       | Timing/perf/benchmark-sanity assertions                                                                                      | `benchmarks`, `media/processing`, SDK perf-named behavioral suites |
+
+### Category totals
+
+| Category     |    Files |
+| :----------- | -------: |
+| `unit-logic` |      417 |
+| `contract`   |      165 |
+| `stateful`   |       68 |
+| `route`      |      125 |
+| `security`   |      252 |
+| `policy`     |       85 |
+| `component`  |       78 |
+| `perf`       |       12 |
+| **Total**    | **1202** |
+
+## 2. Enterprise tiers
+
+| Tier         | Folder worker time | Gate advice                                                                                                |
+| :----------- | -----------------: | :--------------------------------------------------------------------------------------------------------- |
+| **fast**     |         < 1,000 ms | Runs on every commit / PR fast tier with no sharding concerns.                                             |
+| **standard** |   1,000 – 4,999 ms | Runs in the PR fast tier; shard by area when adding parallel matrix cells.                                 |
+| **heavy**    |         ≥ 5,000 ms | Targeted with `bun run test:unit:area <folder>` during development; full suite runs on PR/pre-push and CI. |
+
+Use `bun run test:unit:area <paths...>` for a focused loop, `bun run test:unit:changed` for a diff-scoped run, and reserve `bun run test:unit` for full parity. `bun run test:unit` enforces the per-area inventory floor in `scripts/check/baselines/test-inventory-baseline.json`; subset runs print `ratchet skipped`.
+
+## 3. Folder-by-folder classification
+
+Sorted by summed per-file worker time (slowest first). "Route-mapped" = files carrying a route scope from imports/URLs or `tests/route-test-coverage.ts`.
+
+| Folder                         |    Files |     Tests |  Worker ms | Tier     | Route-mapped | Category mix                                                                                      |
+| :----------------------------- | -------: | --------: | ---------: | :------- | -----------: | :------------------------------------------------------------------------------------------------ |
+| `tests/unit/api`               |       65 |       594 |     11,980 | heavy    |           63 | route 41 · security 10 · contract 6 · unit-logic 5 · policy 2 · stateful 1                        |
+| `tests/unit/routes`            |       83 |       562 |     10,658 | heavy    |           80 | route 61 · unit-logic 13 · security 4 · contract 2 · policy 2 · component 1                       |
+| `tests/unit/databases`         |      139 |      1094 |      9,363 | heavy    |            0 | contract 91 · unit-logic 21 · stateful 17 · security 10                                           |
+| `tests/unit/services`          |      126 |      1126 |      8,867 | heavy    |            5 | unit-logic 88 · security 28 · stateful 7 · contract 2 · route 1                                   |
+| `tests/unit/auth`              |       47 |       519 |      6,175 | heavy    |            7 | security 43 · unit-logic 4                                                                        |
+| `tests/unit/plugins`           |       89 |       682 |      4,880 | standard |            6 | unit-logic 57 · security 14 · contract 7 · stateful 5 · route 3 · policy 1 · component 1 · perf 1 |
+| `tests/unit/hooks`             |       55 |       708 |      4,680 | standard |           55 | security 27 · route 14 · unit-logic 5 · stateful 5 · contract 2 · policy 2                        |
+| `tests/unit/scripts`           |       94 |      1172 |      4,209 | standard |            2 | policy 49 · unit-logic 24 · contract 10 · security 5 · stateful 4 · perf 2                        |
+| `tests/unit/security`          |       68 |       875 |      3,783 | standard |           11 | security 61 · contract 3 · policy 2 · unit-logic 1 · stateful 1                                   |
+| `tests/unit/sdk`               |       31 |       231 |      3,622 | standard |            1 | contract 14 · unit-logic 11 · stateful 3 · security 3                                             |
+| `tests/unit/utils`             |      125 |      1120 |      3,190 | standard |            5 | unit-logic 67 · security 26 · contract 12 · component 7 · policy 6 · stateful 5 · perf 2          |
+| `tests/unit/content`           |       19 |       206 |      2,117 | standard |            1 | unit-logic 9 · contract 3 · stateful 3 · security 3 · policy 1                                    |
+| `tests/unit/media`             |       43 |       419 |      2,089 | standard |            6 | unit-logic 23 · security 9 · stateful 6 · route 3 · contract 1 · perf 1                           |
+| `tests/unit/multi-tenancy`     |        6 |        35 |      1,389 | standard |            0 | unit-logic 2 · security 2 · contract 1 · stateful 1                                               |
+| `tests/unit/server`            |        3 |        20 |      1,376 | standard |            0 | unit-logic 1 · stateful 1 · security 1                                                            |
+| `tests/unit/graphql`           |        6 |        74 |      1,359 | standard |            6 | unit-logic 4 · route 1 · security 1                                                               |
+| `tests/unit/compilation`       |        4 |        18 |      1,154 | standard |            0 | stateful 4                                                                                        |
+| `tests/unit/benchmarks`        |        4 |        44 |      1,115 | standard |            0 | perf 4                                                                                            |
+| `tests/unit/components`        |       24 |       209 |        833 | fast     |            2 | component 24                                                                                      |
+| `tests/unit/setup`             |       12 |        83 |        620 | fast     |            2 | unit-logic 4 · security 3 · contract 2 · policy 2 · stateful 1                                    |
+| `tests/unit/stores`            |       14 |       173 |        609 | fast     |            0 | unit-logic 14                                                                                     |
+| `tests/unit/widgets`           |       32 |       307 |        399 | fast     |            0 | component 22 · unit-logic 9 · policy 1                                                            |
+| `tests/unit/collectionbuilder` |        9 |       120 |        348 | fast     |            7 | unit-logic 6 · stateful 1 · route 1 · component 1                                                 |
+| `tests/unit`                   |       11 |        80 |        252 | fast     |            0 | component 6 · policy 3 · unit-logic 2                                                             |
+| `tests/unit/core`              |       11 |       131 |        198 | fast     |            0 | unit-logic 7 · contract 2 · security 1 · perf 1                                                   |
+| `tests/unit/site`              |        1 |         5 |        185 | fast     |            0 | stateful 1                                                                                        |
+| `tests/unit/dashboard`         |        8 |        66 |        174 | fast     |            8 | unit-logic 4 · contract 4                                                                         |
+| `tests/unit/ci`                |        8 |        55 |        169 | fast     |            0 | policy 8                                                                                          |
+| `widgets-local`                |       18 |       104 |        145 | fast     |            1 | component 16 · unit-logic 1 · contract 1                                                          |
+| `tests/unit/test-harness`      |        5 |        17 |        125 | fast     |            0 | policy 4 · unit-logic 1                                                                           |
+| `tests/unit/live`              |        1 |         2 |        110 | fast     |            0 | policy 1                                                                                          |
+| `tests/unit/config`            |       12 |        68 |        101 | fast     |           10 | unit-logic 11 · policy 1                                                                          |
+| `tests/unit/rate-limit`        |       11 |        83 |         75 | fast     |            1 | unit-logic 10 · stateful 1                                                                        |
+| `tests/unit/user`              |        7 |       141 |         73 | fast     |            1 | unit-logic 7                                                                                      |
+| `tests/unit/cache`             |        3 |        15 |         39 | fast     |            0 | contract 2 · stateful 1                                                                           |
+| `tests/unit/collaboration`     |        1 |        13 |         28 | fast     |            0 | unit-logic 1                                                                                      |
+| `tests/unit/bench`             |        1 |         5 |         22 | fast     |            0 | perf 1                                                                                            |
+| `tests/unit/typegen`           |        2 |        12 |         18 | fast     |            0 | unit-logic 2                                                                                      |
+| `tests/unit/permissions`       |        1 |        20 |         10 | fast     |            0 | security 1                                                                                        |
+| `tests/unit/commerce`          |        1 |         9 |          6 | fast     |            0 | unit-logic 1                                                                                      |
+| `tests/unit/boot`              |        1 |         2 |          4 | fast     |            0 | unit-logic 1                                                                                      |
+| `tests/unit/params`            |        1 |         3 |          3 | fast     |            0 | unit-logic 1                                                                                      |
+| **Total**                      | **1202** | **11222** | **86,552** | —        |      **280** | —                                                                                                 |
+
+> [!NOTE]
+> The former performance folder was retired in the 2026-12-22 cleanup (its only file simulated local widgets with real sleeps and imported no production module). Real performance guards live in `tests/benchmarks/` and the media/services perf suites.
+
+## 4. Route-aware test map
+
+Route scopes are inferred from imports of `src/routes/**`, route URL literals, and `tests/route-test-coverage.ts`. Global middleware/hook suites are marked `*`.
+
+| Route scope                 | Unit files mapping | Dominant categories                 |
+| :-------------------------- | -----------------: | :---------------------------------- |
+| `*`                         |                 38 | security 19, route 10, unit-logic 4 |
+| `/api/*`                    |                 28 | security 8, route 7, contract 5     |
+| `/api/graphql`              |                 14 | security 6, unit-logic 4, route 2   |
+| `/dashboard`                |                 14 | contract 6, unit-logic 5, route 2   |
+| `/config/collectionbuilder` |                 10 | unit-logic 7, route 2, component 1  |
+| `/api/collections`          |                  7 | security 3, contract 2, route 2     |
+| `/mediagallery`             |                  7 | unit-logic 4, security 2, route 1   |
+| `/login`                    |                  6 | security 4, route 2                 |
+| `/api/[...path]`            |                  5 | security 3, route 1, policy 1       |
+| `/setup`                    |                  5 | route 2, security 1, policy 1       |
+| `/config/system-settings`   |                  5 | unit-logic 3, route 2               |
+| `/api/user`                 |                  4 | route 3, security 1                 |
+| `/api/media`                |                  4 | route 2, security 2                 |
+| `/user`                     |                  4 | unit-logic 2, route 2               |
+| `/api/preview`              |                  4 | route 2, security 2                 |
+| `/config/workflows`         |                  4 | unit-logic 2, route 1, contract 1   |
+| `/api/events`               |                  3 | route 2, security 1                 |
+| `/api/dashboard`            |                  3 | unit-logic 2, contract 1            |
+| `/api/testing`              |                  3 | policy 1, stateful 1, security 1    |
+| `/config/automations`       |                  3 | unit-logic 2, route 1               |
+| `/config/extensions`        |                  3 | unit-logic 2, route 1               |
+| `/config/queue`             |                  3 | route 2, policy 1                   |
+| `/config/redirects`         |                  3 | route 3                             |
+| `/config/trash`             |                  3 | unit-logic 2, route 1               |
+
+**Where each route layer lives**
+
+- **Page loaders/actions:** `tests/unit/routes/*page-server*.test.ts` (admin gate contract via `expectAdminGate`) and route-local helpers in `tests/unit/config/`, `tests/unit/dashboard/`.
+- **REST/API handlers + dispatcher:** `tests/unit/api/` (authz/dispatcher matrix, per-namespace handler suites, CSRF/tenant security) and `tests/unit/graphql/` for GraphQL execution/security.
+- **Global middleware/hooks:** `tests/unit/hooks/` (authentication, authorization, rate limit, compression, system state, test isolation) mapped to `*`.
+- **E2E/goal coverage:** `tests/route-test-coverage.ts` (`APP_ROUTE_COVERAGE`) remains the authoritative manifest for admin `(app)` routes; this taxonomy is the unit-suite categorization layer over it.
+
+## 5. Enterprise testing rules (from the taxonomy review)
+
+1. **No hollow replicas** — a test must import production code or exercise a real route/module boundary; local copies of handlers/helpers are deleted or rewritten against `src`.
+2. **No live path writes or real network in unit** — use `tests/unit/helpers` test-aware paths/temp dirs; mock external clients/fetch; gate real external services (e.g. Redis) on explicit env (`TEST_REDIS_URL`).
+3. **Policy scans belong in the shared gate when full-repo** — `bun run check` already runs the real-workspace linkmap + tenant-scope gate in one AST pass (`scripts/check/run-ast-gates.ts`); unit keeps fixture-based tests, not duplicate full-tree scans.
+4. **Keep security/contract pins** — duplicate-looking authz, tenant, CSRF, SSRF, crypto, and adapter contract suites are intentional if they pin distinct entry points/layers; consolidate only exact subsets and keep the strongest assertion.
+5. **Route changes update both** the route manifest (`tests/route-test-coverage.ts`) and API namespace ownership (`tests/unit/api/namespace-ownership.test.ts`).
+6. **Fast tier stays fast** — fix slow tests at the cause (lazy namespace imports, env-gated Redis, fake timers, cached keypairs/static imports) instead of raising timeouts.
+
+## 6. Improvements applied in this pass
+
+| Change                                                                                                                                                      | Impact                                                                                                                        |
+| :---------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
+| `tests/unit/live/client-import-boundary.test.ts` skips generated `src/paraglide/messages/**` (7.7k files) and walks Dirents                                 | **4,984 ms → 84 ms**                                                                                                          |
+| `tests/unit/scripts/analyze-linkmap.test.ts` uses fixture workspaces; real-repo orphan/boundary regression pins moved into `scripts/check/run-ast-gates.ts` | **3,718 ms → 41 ms**                                                                                                          |
+| Real-Redis L2 cache contract is gated on `TEST_REDIS_URL` (CI 04-unit sets it) with no localhost TCP probe; FakeRedis contract always runs                  | **4,708 ms → ~2,004 ms** locally                                                                                              |
+| Merged 3 slow API security suites into their canonical owners (`ai-chat`, `media-security`, `graphql-server`)                                               | **6 files → 3**, ~5.2 s worker time saved                                                                                     |
+| Deleted 6 hollow suites (config-permissions, permissions-setting, performance, heap-stability, probe-deploy-testing-api, widgets/collection-builder)        | **−57 tests / −6 files**                                                                                                      |
+| `hooks/test-isolation.test.ts` uses a per-test temp secret file via test-mode seam; `benchmark-paths.test.ts` uses sandbox roots                            | Removed shared-fixture race and live `.compiledCollections` write                                                             |
+| `marketplace-plugin-catalog.test.ts` mocks remote marketplace client/fetch; `rate-limit/redis-client.test.ts` stubs driver connection error                 | Removed real HTTPS and 788 ms TCP timeout                                                                                     |
+| **Totals**                                                                                                                                                  | **1,211 → 1,202 files**, **11,283 → 11,222 tests** (11,208 pass + 14 skipped), **105.4 s → 86.6 s** summed worker time (−18%) |
+
+## 7. Remaining backlog (prioritized)
+
+- **P1 — Lazy-load API dispatcher namespace handlers** to cut the ~2.5 s per-file cold import tax in `ai-chat`, `dispatcher-security-matrix`, `gdpr`, `user` (~10 s worker time after merges).
+- **P1 — Mock LocalCMS/SDK lazy namespaces in route page-server tests** (`extensions`, `system-settings`, `dashboard`, `user`, `workflows`) to avoid `misc-namespaces.ts` bootstrap (~5–6 s in routes).
+- **P1 — Consolidate auth revocation/epoch suites** with one shared fresh-node loader (~3.5–4.5 s) and extract shared in-memory SQLite bootstrap for SDK draft/revision suite (~0.8–1.5 s).
+- **P1 — Reduce workflow lazy-import graph** in role-matrix/completion/transition tests (~2.4 s) via shared workflow fake adapter + targeted mocks.
+- **P1 — Smart-importer imports/fixtures**: hoist heavy dynamic imports and extract shared WXR fixtures (~0.7–1.5 s).
+- **P1 — Media slow files**: test-only scrypt cost knob / consolidate hash-format cases, deferred gates for `upload-dedupe-order` (~0.6–1.0 s).
+- **P1 — Merge residual overlaps**: `postgresql-adapter-param` → PG binding/hardening, hoist SQLiteAdapter in `resolve-sqlite-path`, merge `collection-save-sync` into `sync-content-state` with fake timers, `content-write-prep-zero-alloc` into validation.
+- **P2 — Policy/guard ownership**: keep `ci/` + `test-harness` self-checks lean; move remaining full-file/source scans behind shared `check:ast` helpers where they duplicate gate work.
+- **P2 — Widget-local hygiene**: share paraglide mocked harness across `src/widgets/custom/**/tests`, move `remote-video` utility-route tests to routes, fix stale widget-store mock paths.

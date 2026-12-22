@@ -590,7 +590,13 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 					viewBox="0 0 24 24"
 					aria-hidden="true"
 				>
-					<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
+					<circle
+						class="opacity-25"
+						cx="12"
+						cy="12"
+						r="10"
+						stroke="currentColor"
+						stroke-width="4"
 					></circle>
 					<path
 						class="opacity-75"
@@ -725,7 +731,9 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 				>
 					{sectionHeading(group.section)}
 				</div>
-				{#each group.items as item, i (item.entry.id + (item.triggerKey ?? '') + (group.startIndex + i))}
+				{#each
+					group.items as item, i (item.entry.id + (item.triggerKey ?? '') + (group.startIndex + i))
+				}
 					{const index = $derived(group.startIndex + i)}
 					{const selected = $derived(index === selectedIndex)}
 					{const path = $derived(item.triggerPath || item.entry.path || '')}
@@ -737,30 +745,36 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 								: 'bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-500'}"
 							aria-hidden="true"
 						>
-							<iconify-icon icon={item.entry.icon || 'mdi:file-document-outline'} width="20"
+							<iconify-icon
+								icon={item.entry.icon || 'mdi:file-document-outline'}
+								width="20"
 							></iconify-icon>
 						</span>
 						<div class="min-w-0 flex-1">
 							<div class="truncate font-medium">
 								{#if item.triggerKey && Object.keys(item.entry.triggers ?? {}).length > 1}
 									<span class="opacity-90">{item.entry.title}</span>
-									<span class="opacity-70"> · </span>
+									<span class="opacity-70">·</span>
 									<HighlightedText
 										text={item.triggerKey}
 										term={parsed.query}
 										charLimit={80}
-										highlightClass={selected
-											? 'bg-white/25 text-white rounded px-0.5'
-											: 'bg-warning-500/20 text-warning-600 dark:bg-warning-500/20 dark:text-warning-400 rounded px-0.5'}
+										highlightClass={
+											selected
+												? 'bg-white/25 text-white rounded px-0.5'
+												: 'bg-warning-500/20 text-warning-600 dark:bg-warning-500/20 dark:text-warning-400 rounded px-0.5'
+										}
 									/>
 								{:else}
 									<HighlightedText
 										text={item.entry.title}
 										term={parsed.query}
 										charLimit={80}
-										highlightClass={selected
-											? 'bg-white/25 text-white rounded px-0.5'
-											: 'bg-warning-500/20 text-warning-600 dark:bg-warning-500/20 dark:text-warning-400 rounded px-0.5'}
+										highlightClass={
+											selected
+												? 'bg-white/25 text-white rounded px-0.5'
+												: 'bg-warning-500/20 text-warning-600 dark:bg-warning-500/20 dark:text-warning-400 rounded px-0.5'
+										}
 									/>
 								{/if}
 							</div>
@@ -773,9 +787,11 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 									text={item.entry.description}
 									term={parsed.query}
 									charLimit={100}
-									highlightClass={selected
-										? 'bg-white/25 text-white rounded px-0.5'
-										: 'bg-warning-500/20 text-warning-600 dark:bg-warning-500/20 dark:text-warning-400 rounded px-0.5'}
+									highlightClass={
+										selected
+											? 'bg-white/25 text-white rounded px-0.5'
+											: 'bg-warning-500/20 text-warning-600 dark:bg-warning-500/20 dark:text-warning-400 rounded px-0.5'
+									}
 								/>
 							</div>
 						</div>
@@ -841,7 +857,10 @@ Opened with Alt+G (all platforms) or Mod+K. Light/dark aware, WCAG-oriented.
 			{/each}
 		{:else if searchQuery.trim()}
 			<div class="flex flex-col items-center justify-center px-4 py-12 text-center" role="status">
-				<iconify-icon icon="mdi:magnify-close" width="40" class="mb-3 text-(--admin-text-muted)"
+				<iconify-icon
+					icon="mdi:magnify-close"
+					width="40"
+					class="mb-3 text-(--admin-text-muted)"
 				></iconify-icon>
 				<p class="text-base font-medium text-surface-600 dark:text-surface-100">
 					{msg('global_search_no_results', 'No results found')}

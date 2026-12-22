@@ -7,6 +7,9 @@
 import { describe, it, expect } from "vitest";
 import {
   inferTargetCollectionFromMigration,
+  inferTargetCollectionsForContentTypes,
+  normalizeContentTypeTargets,
+  resolveEntryTargetCollection,
   resolveTargetCollection,
 } from "@plugins/smart-importer/infer-collection";
 import type { SNCEntry } from "@plugins/smart-importer/types";
@@ -76,5 +79,44 @@ describe("infer-collection", () => {
         entries: [entryWithType("product")],
       }),
     ).toBe("product");
+  });
+
+  it("routes WordPress posts and pages to separate default collections", () => {
+    expect(
+      inferTargetCollectionsForContentTypes({
+        format: "wordpress",
+        contentTypes: ["post", "page"],
+      }),
+    ).toEqual({ post: "post", page: "pages" });
+  });
+
+  it("prefers installed collection aliases per content type", () => {
+    expect(
+      inferTargetCollectionsForContentTypes({
+        format: "wordpress",
+        contentTypes: ["post", "page", "article"],
+        existingCollections: [
+          { _id: "post", name: "Blog Posts", path: "/post", slug: "post" },
+          { _id: "pages", name: "Pages", path: "/pages", slug: "pages" },
+          { _id: "articles", name: "Articles", path: "/articles", slug: "articles" },
+        ],
+      }),
+    ).toEqual({ post: "post", page: "pages", article: "articles" });
+  });
+
+  it("normalizes per-content-type target maps from form JSON", () => {
+    expect(normalizeContentTypeTargets('{"Page":"Pages","POST":" My Posts "}')).toEqual({
+      page: "pages",
+      post: "my_posts",
+    });
+    expect(normalizeContentTypeTargets("not json")).toEqual({});
+    expect(normalizeContentTypeTargets(null)).toEqual({});
+  });
+
+  it("routes entries by source content type with a fallback", () => {
+    const targets = { post: "post", page: "pages" };
+    expect(resolveEntryTargetCollection(entryWithType("page"), "post", targets)).toBe("pages");
+    expect(resolveEntryTargetCollection(entryWithType("PAGE"), "post", targets)).toBe("pages");
+    expect(resolveEntryTargetCollection(entryWithType("product"), "post", targets)).toBe("post");
   });
 });

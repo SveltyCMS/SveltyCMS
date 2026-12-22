@@ -568,9 +568,9 @@ search filtering, and RTL support.
 			{@attach attachDroppable(() => externalDroppableOptions(node.id))}
 			role="treeitem"
 			id={`treenode-${node.id}`}
-			tabindex={isFocused || selectedId === node.id || (focusedNodeId === null && depth === 0)
-				? 0
-				: -1}
+			tabindex={
+				isFocused || selectedId === node.id || (focusedNodeId === null && depth === 0) ? 0 : -1
+			}
 			aria-expanded={showChevron ? expanded : undefined}
 			aria-selected={isSelected}
 			aria-level={depth + 1}
@@ -852,7 +852,11 @@ search filtering, and RTL support.
 		<div
 			class="flex flex-col items-center justify-center gap-2 p-6 text-center text-(--admin-text-muted)"
 		>
-			<iconify-icon icon="mdi:file-tree-outline" width="32" class="opacity-40" aria-hidden="true"
+			<iconify-icon
+				icon="mdi:file-tree-outline"
+				width="32"
+				class="opacity-40"
+				aria-hidden="true"
 			></iconify-icon>
 			<p class="text-sm">{search ? 'No matching items found.' : 'No items to display.'}</p>
 		</div>

@@ -9,6 +9,7 @@ import {
   clampPageSize,
   parseCollectionQueryParams,
   parsePaginationQueryParams,
+  parseVirtualCollectionQueryParams,
 } from "@src/utils/api-params";
 
 describe("parseCollectionQueryParams", () => {
@@ -145,5 +146,43 @@ describe("page-size ceiling (MAX_PAGE_SIZE)", () => {
     expect(clampPageSize(-5, 50)).toBe(50);
     expect(clampPageSize("not-a-number", 50)).toBe(50);
     expect(clampPageSize(Infinity, 50)).toBe(50);
+  });
+
+  it("keeps clampPageSize integral for fractional inputs", () => {
+    expect(clampPageSize(2.7)).toBe(2);
+    expect(clampPageSize(0.5)).toBe(1);
+    expect(clampPageSize(Number.POSITIVE_INFINITY)).toBe(50);
+  });
+});
+
+describe("parseCollectionQueryParams numeric bounds", () => {
+  it("falls back to 0 for a non-finite offset", () => {
+    expect(parseCollectionQueryParams(new URLSearchParams("offset=Infinity")).offset).toBe(0);
+    expect(parseCollectionQueryParams(new URLSearchParams("offset=-Infinity")).offset).toBe(0);
+  });
+
+  it("floors a fractional offset to an integer", () => {
+    expect(parseCollectionQueryParams(new URLSearchParams("offset=1.5")).offset).toBe(1);
+    expect(parseCollectionQueryParams(new URLSearchParams("offset=7.999")).offset).toBe(7);
+  });
+
+  it("falls back to 0 for an offset beyond the safe-integer range", () => {
+    expect(parseCollectionQueryParams(new URLSearchParams("offset=9007199254740993")).offset).toBe(
+      0,
+    );
+  });
+
+  it("floors a fractional limit", () => {
+    expect(parseCollectionQueryParams(new URLSearchParams("limit=2.7")).limit).toBe(2);
+  });
+
+  it("applies the same bounds to the virtual-collection parser", () => {
+    const params = parseVirtualCollectionQueryParams(
+      new URLSearchParams("limit=2.7&offset=Infinity"),
+    );
+    expect(params.limit).toBe(2);
+    // Optional offset: an unusable value is ignored, never forwarded as Infinity.
+    expect(params.offset).toBeUndefined();
+    expect(parseVirtualCollectionQueryParams(new URLSearchParams("offset=4.9")).offset).toBe(4);
   });
 });

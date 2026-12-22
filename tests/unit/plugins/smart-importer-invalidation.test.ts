@@ -9,62 +9,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import type { SNCEntry, SNCEnvelope } from "@plugins/smart-importer/types";
-
-// ============================================================================
-// In-memory CRUD adapter (matches ImportLifecycleDb + bulkInsert expectations)
-// ============================================================================
-
-type Doc = Record<string, unknown>;
-
-function createMockDB() {
-  const collections = new Map<string, Map<string, Doc>>();
-  let nextId = 0;
-
-  const table = (name: string): Map<string, Doc> => {
-    let existing = collections.get(name);
-    if (!existing) {
-      existing = new Map<string, Doc>();
-      collections.set(name, existing);
-    }
-    return existing;
-  };
-
-  const matches = (doc: Doc, query: Record<string, unknown>): boolean =>
-    Object.entries(query).every(([key, value]) => doc[key] === value);
-
-  return {
-    type: "mock",
-    crud: {
-      findOne: async (collection: string, query: Record<string, unknown>) => {
-        for (const doc of table(collection).values()) {
-          if (matches(doc, query)) return { success: true, data: doc };
-        }
-        return { success: true, data: null };
-      },
-      findMany: async (collection: string, query: Record<string, unknown> = {}) => {
-        const rows: Doc[] = [];
-        for (const doc of table(collection).values()) {
-          if (matches(doc, query)) rows.push(doc);
-        }
-        return { success: true, data: rows };
-      },
-      insert: async (collection: string, data: Doc) => {
-        const id = String(data._id ?? data._externalId ?? `mock_${++nextId}`);
-        const doc: Doc = { _id: id, ...data };
-        table(collection).set(id, doc);
-        return { success: true, data: doc };
-      },
-      update: async (collection: string, id: string, data: Doc) => {
-        const existing = table(collection).get(id);
-        if (!existing) return { success: false, data: null };
-        const next: Doc = { ...existing, ...data, _id: id };
-        table(collection).set(id, next);
-        return { success: true, data: next };
-      },
-      deleteMany: async () => ({ success: true, data: [] }),
-    },
-  };
-}
+import { createMockDB } from "./helpers/smart-importer-mock-db";
 
 function makeEntry(externalId: string, title: string): SNCEntry {
   return {

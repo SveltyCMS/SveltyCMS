@@ -433,7 +433,14 @@
 										#{index + 1}
 									</span>
 								</div>
-								{#if block.data && (block.data.headline || block.data.title || block.data.heading || block.data.quote || block.data.question)}
+								{#if
+									block.data &&
+									(block.data.headline ||
+										block.data.title ||
+										block.data.heading ||
+										block.data.quote ||
+										block.data.question)
+								}
 									<p class="truncate max-w-60 text-xs text-surface-400">
 										{String(
 											block.data.headline ||
@@ -454,9 +461,9 @@
 								type="button"
 								onclick={() => toggleCollapse(index)}
 								class="rounded p-1.5 text-surface-400 hover:bg-surface-500/10 focus-visible:ring-2 focus-visible:ring-primary-500"
-								aria-label={block.collapsed
-									? `Expand ${meta.label} block`
-									: `Collapse ${meta.label} block`}
+								aria-label={
+									block.collapsed ? `Expand ${meta.label} block` : `Collapse ${meta.label} block`
+								}
 							>
 								<iconify-icon
 									icon={block.collapsed ? 'mdi:chevron-down' : 'mdi:chevron-up'}
@@ -510,11 +517,8 @@
 												placeholder={fieldDef.placeholder}
 												rows={3}
 												oninput={(e) =>
-													updateField(
-														index,
-														fieldDef.name,
-														(e.target as HTMLTextAreaElement).value
-													)}
+													updateField(index, fieldDef.name, (e.target as HTMLTextAreaElement).value)
+												}
 											/>
 										{:else if fieldDef.widget === 'select' && fieldDef.options}
 											<Select
@@ -533,7 +537,8 @@
 												value={String(block.data[fieldDef.name] ?? '')}
 												placeholder={fieldDef.placeholder}
 												oninput={(e) =>
-													updateField(index, fieldDef.name, (e.target as HTMLInputElement).value)}
+													updateField(index, fieldDef.name, (e.target as HTMLInputElement).value)
+												}
 											/>
 										{/if}
 									</div>
@@ -734,7 +739,11 @@
 								{String(block.data.headline || 'Trusted Partners')}
 							</p>
 							<div class="flex flex-wrap items-center justify-center gap-1.5">
-								{#each String(block.data.logos || 'Partner A, Partner B, Partner C').split(',') as logo, logoIdx (logoIdx)}
+								{#each
+									String(block.data.logos || 'Partner A, Partner B, Partner C').split(
+										','
+									) as logo, logoIdx (logoIdx)
+								}
 									<span
 										class="rounded border border-surface-500/25 bg-surface-500/10 px-2 py-0.5 text-[11px] font-mono text-surface-400"
 									>
@@ -747,7 +756,10 @@
 						<div
 							class="rounded border border-primary-500/25 bg-primary-500/10 p-4 text-start relative"
 						>
-							<iconify-icon icon="mdi:format-quote-open" width="24" class="text-primary-500/40 mb-1"
+							<iconify-icon
+								icon="mdi:format-quote-open"
+								width="24"
+								class="text-primary-500/40 mb-1"
 							></iconify-icon>
 							<p class="text-xs italic text-(--admin-text-body)">
 								"{String(block.data.quote || 'Customer feedback quote goes here...')}"
@@ -761,7 +773,10 @@
 					{:else if block._type === 'faq'}
 						<div class="rounded border border-tertiary-500/20 bg-tertiary-500/10 p-3 space-y-1">
 							<div class="flex items-center gap-1.5 text-xs font-bold text-(--admin-text-body)">
-								<iconify-icon icon="mdi:help-circle" width="14" class="text-tertiary-500"
+								<iconify-icon
+									icon="mdi:help-circle"
+									width="14"
+									class="text-tertiary-500"
 								></iconify-icon>
 								<span>{String(block.data.question || 'Question?')}</span>
 							</div>
@@ -917,9 +932,7 @@
 						</div>
 
 						<div class="mt-4 pt-3 border-t border-surface-500/15 flex items-center justify-between">
-							<span class="text-xs text-surface-500">
-								{blueprint.blocks.length} blocks
-							</span>
+							<span class="text-xs text-surface-500">{blueprint.blocks.length} blocks</span>
 							<Button variant="primary" size="sm" onclick={() => applyBlueprint(blueprint)}>
 								{widget_block_apply_blueprint()}
 							</Button>
@@ -958,7 +971,7 @@
 
 				<!-- Quick Chips -->
 				<div class="space-y-1.5">
-					<span class="text-[11px] font-medium text-surface-500"> Quick Starters: </span>
+					<span class="text-[11px] font-medium text-surface-500">Quick Starters:</span>
 					<div class="flex flex-wrap gap-1.5">
 						{#each quickAiSuggestions as suggestion (suggestion.label)}
 							<button

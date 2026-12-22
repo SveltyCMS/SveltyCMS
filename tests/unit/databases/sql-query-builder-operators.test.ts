@@ -3,18 +3,17 @@
  * @description Unit tests for SqlQueryBuilder operators, guards, empty filters, and dialect parity.
  *
  * Features:
- * - Refuses function-based where conditions with informative error message
- * - Refuses MongoDB-style object/array operators in where() to prevent silent failures
- * - Handles empty array in whereIn with 1=0 safe condition
- * - Handles empty array in whereNotIn with 1=1 safe condition
- * - Generates isNull and isNotNull conditions
- * - Handles whereBetween for range checks
- * - Verifies dialect contracts across PostgreSQL, SQLite, and MariaDB
+ * - Refuses function-based where conditions and MongoDB-style object operators in where()
+ * - Treats prototype keys (`constructor`/`__proto__`) as JSON fields, never columns
+ * - Compiles whereIn / whereNotIn / whereNull / whereNotNull / whereBetween / search
+ * - Keeps empty IN arrays and dynamic JSON fields on the Drizzle fallback
+ * - Pins dialect quoting, parameter placeholders, LIKE/ILIKE, and capability flags
+ * - Verifies keyset compilation, projection, tenant isolation, and date-column coercion
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { sql } from "drizzle-orm";
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { sql, type SQL } from "drizzle-orm";
+import { SQLiteSyncDialect, sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 import {
   MARIADB_DIALECT,
   POSTGRES_DIALECT,
@@ -32,49 +31,73 @@ interface TestArticle extends BaseEntity {
   tags?: string[];
 }
 
-function createMockBuilderCore(tableColumns: string[] = ["_id", "title", "status", "views"]) {
-  const table: Record<string, { name: string }> = {};
-  for (const col of tableColumns) {
-    table[col] = { name: col };
-  }
-
-  const select = vi.fn().mockReturnValue({
-    from: vi.fn().mockReturnValue({
-      where: vi.fn().mockReturnThis(),
-      orderBy: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      offset: vi.fn().mockReturnThis(),
-      // oxlint-disable-next-line unicorn/no-thenable
-      then: (resolve: (v: unknown) => unknown) => Promise.resolve([]).then(resolve),
-    }),
+function makeArticlesTable() {
+  return sqliteTable("articles", {
+    _id: text("_id").primaryKey(),
+    title: text("title").notNull(),
+    status: text("status").notNull(),
+    views: integer("views").notNull(),
+    tenantId: text("tenantId"),
   });
+}
 
+const articlesTable = makeArticlesTable();
+
+function createCompilableCore(table: unknown = articlesTable) {
+  const select = vi.fn();
   return {
-    core: {
-      db: { select },
-      getTable: vi.fn().mockReturnValue(table),
-      getJsonField: vi.fn().mockImplementation((f: string) => sql`json_extract(data, ${`$.${f}`})`),
-      handleError: vi.fn().mockImplementation((_err, code, msg) => ({
-        success: false as const,
-        message: msg || "error",
-        error: { code, message: msg || "error" },
-      })),
-      notImplemented: vi.fn().mockImplementation((method) => ({
-        success: false as const,
-        message: `${method} not implemented`,
-        error: { code: "NOT_IMPLEMENTED", message: `${method} not implemented` },
-      })),
-      registerReadSchema: vi.fn(),
-    },
-    table,
+    db: { select },
+    getTable: vi.fn().mockReturnValue(table),
+    getJsonField: vi.fn().mockImplementation((f: string) => sql`json_extract(data, ${`$.${f}`})`),
+    handleError: vi.fn(),
+    notImplemented: vi.fn(),
+    registerReadSchema: vi.fn(),
+    executeCompiled: vi.fn().mockResolvedValue([]),
+  };
+}
+
+function chainFrom(rows: unknown[]) {
+  const chain: Record<string, unknown> = {};
+  chain.$dynamic = () => chain;
+  chain.where = () => chain;
+  chain.orderBy = () => chain;
+  chain.limit = () => chain;
+  chain.offset = () => chain;
+  // oxlint-disable-next-line unicorn/no-thenable
+  chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+    Promise.resolve(rows).then(resolve, reject);
+  return chain;
+}
+
+async function fallbackWhereSql(build: (qb: SqlQueryBuilder<TestArticle>) => void) {
+  const core = createCompilableCore();
+  let condition: SQL | undefined;
+  const chain = chainFrom([]);
+  chain.where = (next: SQL) => {
+    condition = next;
+    return chain;
+  };
+  core.db.select.mockReturnValue({ from: () => chain });
+
+  const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
+  build(qb);
+  expect(qb.compile("list")).toBeNull();
+  const res = await qb.execute();
+  expect(res.success).toBe(true);
+  return {
+    core,
+    sqlText: condition ? new SQLiteSyncDialect().sqlToQuery(condition).sql : undefined,
   };
 }
 
 describe("SqlQueryBuilder operators & guards", () => {
   describe("guard assertions", () => {
     it("refuses function-based where conditions with clear error message", () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
+      const qb = new SqlQueryBuilder<TestArticle>(
+        createCompilableCore(),
+        "articles",
+        SQLITE_DIALECT,
+      );
 
       expect(() => {
         qb.where((() => true) as unknown as Partial<TestArticle>);
@@ -82,8 +105,11 @@ describe("SqlQueryBuilder operators & guards", () => {
     });
 
     it("refuses MongoDB-style operator objects in where()", () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
+      const qb = new SqlQueryBuilder<TestArticle>(
+        createCompilableCore(),
+        "articles",
+        SQLITE_DIALECT,
+      );
 
       expect(() => {
         qb.where({ status: { $in: ["draft", "published"] } } as unknown as Partial<TestArticle>);
@@ -91,7 +117,7 @@ describe("SqlQueryBuilder operators & guards", () => {
     });
 
     it("treats prototype keys (`constructor`/`__proto__`) as JSON fields, never columns", () => {
-      const { core } = createMockBuilderCore();
+      const core = createCompilableCore();
       const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
 
       // A `constructor` key is an own property of the filter but not of the table.
@@ -103,109 +129,185 @@ describe("SqlQueryBuilder operators & guards", () => {
   });
 
   describe("whereIn and whereNotIn edge cases", () => {
-    it("handles empty arrays in whereIn by appending 1=0 condition", async () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
+    it("compiles non-empty whereIn and whereNotIn on physical columns", () => {
+      const inQb = new SqlQueryBuilder<TestArticle>(
+        createCompilableCore(),
+        "articles",
+        SQLITE_DIALECT,
+      );
+      inQb.whereIn("status", ["published", "archived"]);
+      const inCompiled = inQb.compile("list");
+      expect(inCompiled).not.toBeNull();
+      expect(inCompiled?.sql).toContain('"status" IN (?, ?)');
+      expect(inCompiled?.params).toEqual(["published", "archived"]);
 
-      qb.whereIn("status", []);
-      // Internal conditions should have 1=0
-      const conditions = (qb as unknown as { conditions: unknown[] }).conditions;
-      expect(conditions).toHaveLength(1);
+      const notInQb = new SqlQueryBuilder<TestArticle>(
+        createCompilableCore(),
+        "articles",
+        SQLITE_DIALECT,
+      );
+      notInQb.whereNotIn("status", ["draft"]);
+      const notInCompiled = notInQb.compile("list");
+      expect(notInCompiled).not.toBeNull();
+      expect(notInCompiled?.sql).toContain('"status" NOT IN (?)');
+      expect(notInCompiled?.params).toEqual(["draft"]);
     });
 
-    it("handles non-empty array in whereIn for physical column", () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
+    it("keeps empty whereIn/whereNotIn safe on the Drizzle fallback", async () => {
+      const emptyIn = await fallbackWhereSql((qb) => qb.whereIn("status", []));
+      expect(emptyIn.sqlText).toBe("false");
 
-      qb.whereIn("status", ["published", "archived"]);
-      const conditions = (qb as unknown as { conditions: unknown[] }).conditions;
-      expect(conditions).toHaveLength(1);
+      const emptyNotIn = await fallbackWhereSql((qb) => qb.whereNotIn("status", []));
+      expect(emptyNotIn.sqlText).toBe("true");
+
+      const dynamicEmptyIn = await fallbackWhereSql((qb) =>
+        qb.whereIn("category" as unknown as keyof TestArticle, [] as never),
+      );
+      expect(dynamicEmptyIn.sqlText).toBe("1=0");
+      expect(dynamicEmptyIn.core.getJsonField).not.toHaveBeenCalled();
+
+      const dynamicEmptyNotIn = await fallbackWhereSql((qb) =>
+        qb.whereNotIn("category" as unknown as keyof TestArticle, [] as never),
+      );
+      expect(dynamicEmptyNotIn.sqlText).toBeUndefined();
     });
 
-    it("handles empty arrays in whereNotIn by appending 1=1 condition", () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
-
-      qb.whereNotIn("status", []);
-      const conditions = (qb as unknown as { conditions: unknown[] }).conditions;
-      expect(conditions).toHaveLength(1);
-    });
-
-    it("handles dynamic JSON fields in whereIn when column is not physical", () => {
-      const { core } = createMockBuilderCore();
+    it("handles dynamic JSON fields in whereIn when column is not physical", async () => {
+      const core = createCompilableCore();
+      const chain = chainFrom([]);
+      core.db.select.mockReturnValue({ from: () => chain });
       const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
 
       // 'category' is not in tableColumns, should route to getJsonField
       qb.whereIn("category" as unknown as keyof TestArticle, ["tech", "news"] as unknown as never);
       expect(core.getJsonField).toHaveBeenCalledWith("category");
+      expect(qb.compile("list")).toBeNull();
+      const res = await qb.execute();
+      expect(res.success).toBe(true);
     });
   });
 
-  describe("whereNull, whereNotNull, and search", () => {
-    it("adds isNull condition for physical columns", () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
+  describe("whereNull, whereNotNull, whereBetween, and search", () => {
+    it("compiles null checks, range checks, and escaped LIKE search with bound parameters", () => {
+      const nullQb = new SqlQueryBuilder<TestArticle>(
+        createCompilableCore(),
+        "articles",
+        SQLITE_DIALECT,
+      );
+      nullQb.whereNull("status");
+      const nullCompiled = nullQb.compile("list");
+      expect(nullCompiled).not.toBeNull();
+      expect(nullCompiled?.sql).toContain('WHERE "status" IS NULL');
+      expect(nullCompiled?.params).toEqual([]);
 
-      qb.whereNull("status");
-      const conditions = (qb as unknown as { conditions: unknown[] }).conditions;
-      expect(conditions).toHaveLength(1);
-    });
+      const notNullQb = new SqlQueryBuilder<TestArticle>(
+        createCompilableCore(),
+        "articles",
+        SQLITE_DIALECT,
+      );
+      notNullQb.whereNotNull("title");
+      const notNullCompiled = notNullQb.compile("list");
+      expect(notNullCompiled).not.toBeNull();
+      expect(notNullCompiled?.sql).toContain('WHERE "title" IS NOT NULL');
 
-    it("adds isNotNull condition for physical columns", () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
+      const betweenQb = new SqlQueryBuilder<TestArticle>(
+        createCompilableCore(),
+        "articles",
+        SQLITE_DIALECT,
+      );
+      betweenQb.whereBetween("views", 10, 100);
+      const betweenCompiled = betweenQb.compile("list");
+      expect(betweenCompiled).not.toBeNull();
+      expect(betweenCompiled?.sql).toContain('"views" >= ? AND "views" <= ?');
+      expect(betweenCompiled?.params).toEqual([10, 100]);
 
-      qb.whereNotNull("title");
-      const conditions = (qb as unknown as { conditions: unknown[] }).conditions;
-      expect(conditions).toHaveLength(1);
-    });
-
-    it("escapes special characters (%, _, \\) in search queries", () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
-
-      qb.search("100%_bonus\\test", ["title"]);
-      const conditions = (qb as unknown as { conditions: unknown[] }).conditions;
-      expect(conditions).toHaveLength(1);
-    });
-  });
-
-  describe("whereBetween", () => {
-    it("adds range condition for physical column", () => {
-      const { core } = createMockBuilderCore();
-      const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
-
-      qb.whereBetween("views", 10, 100);
-      const conditions = (qb as unknown as { conditions: unknown[] }).conditions;
-      expect(conditions).toHaveLength(1);
+      const searchQb = new SqlQueryBuilder<TestArticle>(
+        createCompilableCore(),
+        "articles",
+        SQLITE_DIALECT,
+      );
+      searchQb.search("100%_bonus\\test", ["title"]);
+      const searchCompiled = searchQb.compile("list");
+      expect(searchCompiled).not.toBeNull();
+      expect(searchCompiled?.sql).toContain('"title" LIKE ? ESCAPE ?');
+      expect(searchCompiled?.params).toEqual(["%100\\%\\_bonus\\\\test%", "\\"]);
     });
   });
 
   describe("dialect contracts", () => {
-    it("PostgreSQL dialect uses $1 parameter placeholders and ILIKE operator", () => {
-      expect(POSTGRES_DIALECT.id).toBe("postgresql");
-      expect(POSTGRES_DIALECT.bindAt(0)).toBe("$1");
-      expect(POSTGRES_DIALECT.bindAt(9)).toBe("$10");
-      expect(POSTGRES_DIALECT.likeOperator).toBe("ILIKE");
-      expect(POSTGRES_DIALECT.quoteIdent("my_col")).toBe('"my_col"');
-      expect(POSTGRES_DIALECT.supportsReturning).toBe(true);
-    });
+    it("pins quoting, placeholders, LIKE/ILIKE, capabilities, and compiled predicates per dialect", () => {
+      const dialectCases = [
+        {
+          dialect: SQLITE_DIALECT,
+          id: "sqlite",
+          bindAt0: "?",
+          bindAt9: "?",
+          like: "LIKE",
+          quoteInput: "title",
+          quoted: '"title"',
+          returning: false,
+          mariaDoubleParseJson: false,
+        },
+        {
+          dialect: POSTGRES_DIALECT,
+          id: "postgresql",
+          bindAt0: "$1",
+          bindAt9: "$10",
+          like: "ILIKE",
+          quoteInput: "my_col",
+          quoted: '"my_col"',
+          returning: true,
+          mariaDoubleParseJson: false,
+        },
+        {
+          dialect: MARIADB_DIALECT,
+          id: "mariadb",
+          bindAt0: "?",
+          bindAt9: "?",
+          like: "LIKE",
+          quoteInput: "created_at",
+          quoted: "`created_at`",
+          returning: false,
+          mariaDoubleParseJson: true,
+        },
+      ] as const;
 
-    it("SQLite dialect uses ? parameter placeholders and ANSI quotes", () => {
-      expect(SQLITE_DIALECT.id).toBe("sqlite");
-      expect(SQLITE_DIALECT.bindAt(0)).toBe("?");
-      expect(SQLITE_DIALECT.likeOperator).toBe("LIKE");
-      expect(SQLITE_DIALECT.quoteIdent("title")).toBe('"title"');
-      expect(SQLITE_DIALECT.supportsReturning).toBe(false);
-    });
+      for (const testCase of dialectCases) {
+        const { dialect, id } = testCase;
+        expect(dialect.id, id).toBe(testCase.id);
+        expect(dialect.bindAt(0), id).toBe(testCase.bindAt0);
+        expect(dialect.bindAt(9), id).toBe(testCase.bindAt9);
+        expect(dialect.likeOperator, id).toBe(testCase.like);
+        expect(dialect.quoteIdent(testCase.quoteInput), id).toBe(testCase.quoted);
+        expect(dialect.supportsReturning, id).toBe(testCase.returning);
+        expect(dialect.mariaDoubleParseJson, id).toBe(testCase.mariaDoubleParseJson);
 
-    it("MariaDB dialect uses ? parameter placeholders and backtick quotes", () => {
-      expect(MARIADB_DIALECT.id).toBe("mariadb");
-      expect(MARIADB_DIALECT.bindAt(0)).toBe("?");
-      expect(MARIADB_DIALECT.likeOperator).toBe("LIKE");
-      expect(MARIADB_DIALECT.quoteIdent("created_at")).toBe("`created_at`");
-      expect(MARIADB_DIALECT.supportsReturning).toBe(false);
-      expect(MARIADB_DIALECT.mariaDoubleParseJson).toBe(true);
+        const compiled = new SqlQueryBuilder<TestArticle>(
+          createCompilableCore(makeArticlesTable()),
+          "articles",
+          dialect,
+        )
+          .where({ status: "published" })
+          .whereNull("title")
+          .compile("list");
+        expect(compiled, id).not.toBeNull();
+        expect(compiled?.sql, id).toContain(
+          `WHERE ${dialect.quoteIdent("status")} = ${dialect.bindAt(0)} AND ${dialect.quoteIdent("title")} IS NULL`,
+        );
+        expect(compiled?.params, id).toEqual(["published"]);
+
+        const searchCompiled = new SqlQueryBuilder<TestArticle>(
+          createCompilableCore(makeArticlesTable()),
+          "articles",
+          dialect,
+        )
+          .search("hello", ["title"])
+          .compile("list");
+        expect(searchCompiled, id).not.toBeNull();
+        expect(searchCompiled?.sql, id).toContain(
+          `${dialect.quoteIdent("title")} ${dialect.likeOperator} ${dialect.bindAt(0)} ESCAPE ${dialect.bindAt(1)}`,
+        );
+      }
     });
   });
 
@@ -226,27 +328,6 @@ describe("SqlQueryBuilder operators & guards", () => {
   });
 
   describe("applyFilterAndOptions and compilation", () => {
-    const articlesTable = sqliteTable("articles", {
-      _id: text("_id").primaryKey(),
-      title: text("title").notNull(),
-      status: text("status").notNull(),
-      views: integer("views").notNull(),
-      tenantId: text("tenantId"),
-    });
-
-    function createCompilableCore() {
-      return {
-        db: {},
-        getTable: vi.fn().mockReturnValue(articlesTable),
-        getJsonField: vi
-          .fn()
-          .mockImplementation((f: string) => sql`json_extract(data, ${`$.${f}`})`),
-        handleError: vi.fn(),
-        notImplemented: vi.fn(),
-        executeCompiled: vi.fn().mockResolvedValue([]),
-      };
-    }
-
     it("compiles equality filter and pagination options to SQL with bound parameters", () => {
       const core = createCompilableCore();
       const qb = new SqlQueryBuilder<TestArticle>(core, "articles", SQLITE_DIALECT);
@@ -434,21 +515,8 @@ describe("SqlQueryBuilder operators & guards", () => {
       updatedAt: integer("updatedAt", { mode: "timestamp_ms" }).notNull(),
     });
 
-    function createDatedCore() {
-      return {
-        db: {},
-        getTable: vi.fn().mockReturnValue(datedTable),
-        getJsonField: vi
-          .fn()
-          .mockImplementation((f: string) => sql`json_extract(data, ${`$.${f}`})`),
-        handleError: vi.fn(),
-        notImplemented: vi.fn(),
-        executeCompiled: vi.fn().mockResolvedValue([]),
-      };
-    }
-
     it("binds Date (not the raw ISO string) for the keyset comparator and tie equality", () => {
-      const core = createDatedCore();
+      const core = createCompilableCore(datedTable);
       const qb = new SqlQueryBuilder<TestArticle>(core, "dated_articles", SQLITE_DIALECT);
 
       const iso = "2026-01-02T00:00:00.000Z";

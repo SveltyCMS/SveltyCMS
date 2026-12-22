@@ -1151,34 +1151,39 @@
 					<iconify-icon
 						icon="mdi:refresh"
 						width={20}
-						class={dashboardEvents.isRefreshingAll
-							? 'animate-spin text-tertiary-500 dark:text-primary-500'
-							: ''}
+						class={
+							dashboardEvents.isRefreshingAll
+								? 'animate-spin text-tertiary-500 dark:text-primary-500'
+								: ''
+						}
 					></iconify-icon>
 				</Button>
 			</Tooltip>
 
 			<!-- Density Toggle -->
 			<Tooltip
-				title={dashboardEvents.density === 'compact'
-					? dashboard_density_normal()
-					: dashboard_density_compact()}
+				title={
+					dashboardEvents.density === 'compact'
+						? dashboard_density_normal()
+						: dashboard_density_compact()
+				}
 				positioning={{ placement: 'bottom' }}
 			>
 				<Button
 					variant="outline"
 					onclick={() =>
-						dashboardEvents.setDensity(
-							dashboardEvents.density === 'compact' ? 'normal' : 'compact'
-						)}
+						dashboardEvents.setDensity(dashboardEvents.density === 'compact' ? 'normal' : 'compact')
+					}
 					aria-label={dashboard_density_toggle()}
 					data-testid="dashboard-density-toggle"
 					class="w-10 p-0! min-w-0"
 				>
 					<iconify-icon
-						icon={dashboardEvents.density === 'compact'
-							? 'mdi:view-compact-outline'
-							: 'mdi:view-agenda-outline'}
+						icon={
+							dashboardEvents.density === 'compact'
+								? 'mdi:view-compact-outline'
+								: 'mdi:view-agenda-outline'
+						}
 						width={20}
 					></iconify-icon>
 				</Button>
@@ -1266,7 +1271,14 @@
 						</div>
 						<!-- License Filter Bar -->
 						<div class="flex items-center gap-1 border-b border-surface-500/20 px-2 py-1.5 text-xs">
-							{#each [{ id: 'all', label: dashboard_license_all() }, { id: 'free', label: widget_license_free() }, { id: 'freemium', label: widget_license_freemium() }, { id: 'paid', label: widget_license_paid() }] as tab (tab.id)}
+							{#each
+								[
+									{ id: 'all', label: dashboard_license_all() },
+									{ id: 'free', label: widget_license_free() },
+									{ id: 'freemium', label: widget_license_freemium() },
+									{ id: 'paid', label: widget_license_paid() }
+								] as tab (tab.id)
+							}
 								<Button
 									variant="transparent"
 									aria-pressed={licenseFilter === tab.id}
@@ -1363,7 +1375,10 @@
 				role="alert"
 				data-testid="dashboard-preset-notice"
 			>
-				<iconify-icon icon="mdi:alert-circle-outline" width={18} class="mt-0.5 shrink-0"
+				<iconify-icon
+					icon="mdi:alert-circle-outline"
+					width={18}
+					class="mt-0.5 shrink-0"
 				></iconify-icon>
 				<span>{presetNotice}</span>
 			</div>
@@ -1442,7 +1457,7 @@
 							style:--h={item.size.h}
 							style:touch-action="manipulation"
 							style:min-height="{item.size.h *
-								(dashboardEvents.density === 'compact' ? 120 : 160)}px"
+							(dashboardEvents.density === 'compact' ? 120 : 160)}px"
 							style:height="100%"
 							style:overflow="hidden"
 							animate:flip={{ duration: motionDuration(150) }}
@@ -1454,7 +1469,10 @@
 							<svelte:boundary>
 								{#snippet failed(_error, reset)}
 									<AdminCard class="flex h-full flex-col items-center justify-center p-4">
-										<iconify-icon icon="mdi:alert-circle" width={48} class="mb-2 text-error-500"
+										<iconify-icon
+											icon="mdi:alert-circle"
+											width={48}
+											class="mb-2 text-error-500"
 										></iconify-icon>
 										<h3 class="h4 mb-2">{dashboard_widget_load_error()}</h3>
 										<p class="text-sm">

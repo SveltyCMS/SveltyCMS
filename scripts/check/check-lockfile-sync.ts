@@ -448,6 +448,10 @@ export function findLockfileOffenders(
 const SCAN_ROOTS = ["src", "scripts", "tests", "config"] as const;
 const SOURCE_EXTS = new Set([".ts", ".mts", ".cts", ".js", ".mjs", ".cjs", ".svelte"]);
 const SKIP_DIRS = new Set(["node_modules", ".git", ".svelte-kit", "build", "dist", "paraglide"]);
+// Optional native wire-compression peers imported dynamically by the MongoDB
+// adapter. MongoDB driver 8 keeps both names while raising its optional peer
+// majors (@mongodb-js/zstd ^8, snappy ^7.4.3); the adapter retries without
+// compression when a peer is absent or incompatible.
 const OPTIONAL_RUNTIME_PEERS = new Set(["@mongodb-js/zstd", "snappy"]);
 const BUILTIN_SPECIFIERS = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
 const ALIAS_PREFIXES = Object.keys(pathAliases).map((alias) => alias.replace(/\/\*$/, ""));

@@ -137,7 +137,7 @@ and first/last navigation used by the admin CMS.
 				<span
 					aria-hidden="true"
 					class="{p.cls ??
-						navBtn} inline-flex cursor-default items-center justify-center opacity-40"
+					navBtn} inline-flex cursor-default items-center justify-center opacity-40"
 				>
 					<iconify-icon icon={p.icon} width="20" aria-hidden="true"></iconify-icon>
 				</span>
@@ -147,7 +147,7 @@ and first/last navigation used by the admin CMS.
 					aria-label={p.label}
 					data-preload={p.viewport ? 'viewport' : undefined}
 					class="{p.cls ??
-						navBtn} inline-flex items-center justify-center no-underline! focus-visible:ring-2 focus-visible:ring-tertiary-500"
+					navBtn} inline-flex items-center justify-center no-underline! focus-visible:ring-2 focus-visible:ring-tertiary-500"
 					onclick={(e) => onAnchorPage(e, p.pageNumber)}
 				>
 					<iconify-icon icon={p.icon} width="20" aria-hidden="true"></iconify-icon>
@@ -209,7 +209,7 @@ and first/last navigation used by the admin CMS.
 		>
 			{#if totalItems > 0}
 				<span class="tabular-nums text-(--admin-text-muted)">{startItem}–{endItem}</span>
-				<span class="text-(--admin-text-muted)"> / {totalItems}</span>
+				<span class="text-(--admin-text-muted)">/ {totalItems}</span>
 			{:else}
 				0 / 0
 			{/if}

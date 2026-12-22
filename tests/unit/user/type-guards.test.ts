@@ -80,7 +80,7 @@ describe("Type guards", () => {
       expect(isUser([])).toBe(false); // arrays are objects, but no _id
     });
 
-    it("should return false for object with _id but no username/role (edge case — still user per source)", () => {
+    it("should return true for an object with _id and no username/role (still a user per source)", () => {
       // Per source: !!row && '_id' in row && !('token' in row)
       // It doesn't actually check username or role — just _id and no token
       const minimalUser = { _id: "abc" };

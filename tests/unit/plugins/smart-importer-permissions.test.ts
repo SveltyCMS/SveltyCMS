@@ -23,6 +23,8 @@ vi.mock("@plugins/smart-importer/import-runner", () => ({
 
 vi.mock("@plugins/smart-importer/infer-collection", () => ({
   inferTargetCollectionFromMigration: vi.fn(() => "posts"),
+  inferTargetCollectionsForContentTypes: vi.fn(() => ({})),
+  normalizeContentTypeTargets: vi.fn(() => ({})),
   resolveTargetCollection: vi.fn(() => "posts"),
 }));
 

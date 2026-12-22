@@ -38,4 +38,4 @@
 	});
 </script>
 
-<button type="button" data-testid="refresh-rows" onclick={() => refreshCount++}> Refresh </button>
+<button type="button" data-testid="refresh-rows" onclick={() => refreshCount++}>Refresh</button>

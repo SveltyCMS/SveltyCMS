@@ -284,7 +284,7 @@ export function dbConfigForHint(raw: unknown): DbHintPatch | null {
   if (db === "postgresql" || db === "postgres") {
     return { type: "postgresql", host: "localhost", port: "5432", name: "sveltycms" };
   }
-  if (db === "mariadb" || db === "mysql") {
+  if (db === "mariadb") {
     return { type: "mariadb", host: "localhost", port: "3306", name: "sveltycms" };
   }
   if (db === "mongodb")

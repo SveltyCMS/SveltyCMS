@@ -130,7 +130,7 @@ export class RelationalContentModule implements IContentAdapter {
 
     const insert = db.insert(this.schema.contentNodes).values(values) as any;
     const sample = values[0];
-    const isMySqlFamily = this.adapter.type === "mariadb" || this.adapter.type === "mysql";
+    const isMySqlFamily = this.adapter.type === "mariadb";
     const setObj: Record<string, any> = {};
 
     for (const k of Object.keys(sample)) {
@@ -154,7 +154,7 @@ export class RelationalContentModule implements IContentAdapter {
   protected async executeContentNodeUpsert(db: any, values: Record<string, unknown>) {
     const insert = db.insert(this.schema.contentNodes).values(values) as any;
 
-    if (this.adapter.type === "mariadb" || this.adapter.type === "mysql") {
+    if (this.adapter.type === "mariadb") {
       await insert.onDuplicateKeyUpdate({
         set: values,
       });

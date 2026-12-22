@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-355 files in the `routes` area.
+356 files in the `routes` area.
 
 | File | Description |
 | :--- | :--- |
@@ -292,6 +292,7 @@ tags:
 | `src/routes/api/[...path]/handlers/system/system-health.ts` | Cached health-report route for the system dispatcher. |
 | `src/routes/api/[...path]/handlers/system/system-jobs.ts` | Scheduled-job listing, creation, and cancellation routes. |
 | `src/routes/api/[...path]/handlers/system/system-logs.ts` | Admin log export and audit-log query routes. |
+| `src/routes/api/[...path]/handlers/system/system-metrics.ts` | Guarded Prometheus exposition route for the system dispatcher ('GET /api/system/metrics'). |
 | `src/routes/api/[...path]/handlers/system/system-mgmt.ts` | System reinitialization, refresh, and setup-status routes. |
 | `src/routes/api/[...path]/handlers/system/system-plugin-settings.ts` | Encrypted per-tenant plugin settings routes. |
 | `src/routes/api/[...path]/handlers/system/system-security.ts` | Security statistics and CSP-report routes. |

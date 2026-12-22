@@ -13,11 +13,12 @@
  *   once a burst is over instead of waiting for the container limit.
  */
 
+import os from "node:os";
 import { logger } from "@utils/logger";
 import { getSystemState, updateServiceHealth } from "@src/stores/system/state.svelte.ts";
 import { getDbInitPromise, getBootPhase } from "@src/databases/db";
 import { maintenanceService } from "./maintenance-service";
-import { MemoryGovernor, type MemorySnapshot } from "./memory-governor";
+import { guardedConstrainedBytes, MemoryGovernor, type MemorySnapshot } from "./memory-governor";
 
 /** `gc(options)` is Node ≥ 22; older V8 ignores the options object. */
 type RawGc = (options?: { type?: "major" | "minor"; execution?: "sync" | "async" }) => unknown;
@@ -102,8 +103,9 @@ class SystemWatchdog {
   private readonly MEMORY_CHECK_INTERVAL = Number(process.env.SVELTY_MEMORY_CHECK_MS) || 2_000;
 
   private readonly governor: MemoryGovernor;
-  /** Lazy response-cache handle for the governor's last-resort trim. */
+  /** Lazy local-cache handles for the governor's last-resort trim. */
   private responseCache: { trimLocal: () => void } | null = null;
+  private l1Cache: { trimLocal: () => void } | null = null;
 
   constructor() {
     this.governor = new MemoryGovernor({
@@ -113,8 +115,9 @@ class SystemWatchdog {
       // Awaits the cache handle: a pressured sweep in the first seconds of boot
       // would otherwise find `responseCache` still null and trim nothing.
       trimCaches: async () => {
-        await this.ensureResponseCache();
+        await this.ensureCacheHandles();
         this.responseCache?.trimLocal();
+        this.l1Cache?.trimLocal();
       },
       now: () => Date.now(),
       log: (message, level = "debug") => {
@@ -129,6 +132,9 @@ class SystemWatchdog {
   private readMemory(): MemorySnapshot {
     const mem = process.memoryUsage();
     const cpu = process.cpuUsage();
+    const hostTotal = typeof os.totalmem === "function" ? os.totalmem() : 0;
+    const reportedConstrained =
+      typeof process.constrainedMemory === "function" ? process.constrainedMemory() : 0;
     return {
       rss: mem.rss,
       heapUsed: mem.heapUsed,
@@ -137,23 +143,32 @@ class SystemWatchdog {
       arrayBuffers: mem.arrayBuffers,
       cpuMs: (cpu.user + cpu.system) / 1000,
       // cgroup/container limit — the number that actually kills the process.
-      constrained:
-        typeof process.constrainedMemory === "function" ? process.constrainedMemory() : 0,
+      // Bun returns the host total here, which is not a cgroup constraint.
+      constrained: guardedConstrainedBytes(reportedConstrained, hostTotal),
     };
   }
 
   /**
-   * Resolve the cache module once so the governor's trim stays synchronous.
+   * Resolve the cache modules once so the governor's trim stays synchronous.
    * Dynamic on purpose: the watchdog is imported during boot, and a static
    * import would pull the cache stack into that graph early (cycle risk).
    */
-  private async ensureResponseCache(): Promise<void> {
-    if (this.responseCache) return;
-    try {
-      const mod = await import("@src/services/cache/response-cache");
-      this.responseCache = mod.responseCache;
-    } catch (err) {
-      logger.debug("[Memory] response cache unavailable for trimming", err);
+  private async ensureCacheHandles(): Promise<void> {
+    if (!this.responseCache) {
+      try {
+        const mod = await import("@src/services/cache/response-cache");
+        this.responseCache = mod.responseCache;
+      } catch (err) {
+        logger.debug("[Memory] response cache unavailable for trimming", err);
+      }
+    }
+    if (!this.l1Cache) {
+      try {
+        const mod = await import("@src/databases/cache/cache-service");
+        this.l1Cache = mod.cacheService;
+      } catch (err) {
+        logger.debug("[Memory] cache service unavailable for trimming", err);
+      }
     }
   }
 
@@ -190,7 +205,7 @@ class SystemWatchdog {
     void loadV8().then((v8) => {
       v8Module = v8;
     });
-    void this.ensureResponseCache();
+    void this.ensureCacheHandles();
     this.startMemoryGovernor();
   }
 

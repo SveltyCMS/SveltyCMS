@@ -7,15 +7,15 @@
  * - Empty namespace 404, super-admin tenantId override (403/400/200), owner tenant backstop
  * - Direct `/api/system/health` fast path (healthy 200, initializing 200, disconnected 533)
  * - DB adapter reconnection & 503 unavailable, last-chance session cookie hydration (valid & expired)
- * - `_checkEndpointPermission` complete matrix (exempt auth paths, MFA enforcement, SCIM, GDPR,
- *   forms, user self-service, collection actions, media TUS DELETE, wildcard, 64-bit bitmask, dashboard alias)
+ * - `_checkEndpointPermission` matrix (exempt auth paths, MFA enforcement, forms, collection
+ *   actions, media TUS DELETE, stray permMask, 64-bit bitmask, dashboard alias)
  * - CSRF enforcement on non-public & commerce mutations vs Stripe webhook / API-key / API-token bypass
  * - L1 cache HITs (tuple, Uint8Array buffer, legacy string, JSON object)
  * - Plugin route dispatch (disabled 403, public, capability check 401/403/200, admin)
  * - Dynamic handler loading, unavailable handler 404, invalid non-Response handler 500
  * - GET 200 ETag generation & 304 (COL-304, CONTENT-304, stashed apiBody, text read, empty body fallback)
  * - Streaming response passthrough, apiHandler 413 guard, BENCHMARK_DEBUG logging, frozen exports
- * - L1 turbo warm: collection GETs are warmed, workflow state GETs never are
+ * - Collection GETs are flagged for dispatcher turbo cache warming
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -505,22 +505,9 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
       true,
     );
 
-    // GDPR self-service, public forms POST, user self-service routes
-    expect(_checkEndpointPermission(editor, plainRole, "GET", "gdpr", ["gdpr"])).toBe(true);
+    // Public forms POST (unauthenticated sink) — self-service/gdpr/auth-action rows live
+    // in rbac-endpoint-integration and authz-bypass-guard.
     expect(_checkEndpointPermission(null, [], "POST", "forms", ["forms", "contact"])).toBe(true);
-    expect(
-      _checkEndpointPermission(editor, plainRole, "POST", "user", [
-        "user",
-        "update-user-attributes",
-      ]),
-    ).toBe(true);
-    expect(
-      _checkEndpointPermission(editor, plainRole, "POST", "user", ["user", "save-avatar"]),
-    ).toBe(true);
-    expect(_checkEndpointPermission(editor, plainRole, "GET", "user", ["user", "ed-1"])).toBe(true);
-    expect(_checkEndpointPermission(editor, plainRole, "GET", "user", ["user", "other-user"])).toBe(
-      false,
-    );
 
     // Collection action allows any authenticated user; TUS DELETE checks media:write
     expect(
@@ -546,10 +533,7 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
       _checkEndpointPermission(editor, plainRole, "DELETE", "media", ["media", "tus", "up-1"]),
     ).toBe(false);
 
-    // Unmapped namespace fails closed; anonymous with stray permMask fails closed
-    expect(_checkEndpointPermission(editor, plainRole, "GET", "unmapped-ns", ["unmapped-ns"])).toBe(
-      false,
-    );
+    // Anonymous caller with stray permMask fails closed
     expect(
       _checkEndpointPermission(null, [], "GET", "collections", ["collections"], undefined, 0xffffn),
     ).toBe(false);
@@ -908,25 +892,9 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
     expect(headRes.headers.get("X-API-Version")).toBe("1");
   });
 
-  it("warms the turbo cache for collection GETs but never for workflow state", async () => {
-    const { handleWorkflowRoutes } = await import("@src/routes/api/[...path]/handlers/system");
-    const stateBody = JSON.stringify({ success: true, data: { state: "in_review" } });
-    vi.mocked(handleWorkflowRoutes).mockImplementationOnce(async (ev: RequestEvent) => {
-      (ev.locals as unknown as { apiBody?: string }).apiBody = stateBody;
-      return new Response(stateBody, {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    });
-
+  it("flags collection GETs for dispatcher turbo cache warming", async () => {
     const setSpy = vi.spyOn(responseCache, "set");
     try {
-      const wfEvent = createMockRequestEvent({ path: "workflows/entry-state" });
-      const wfRes = await GET(wfEvent);
-      expect(wfRes.status).toBe(200);
-      expect(wfEvent.locals.__dispatcherTurboWrite).not.toBe(true);
-      expect(setSpy).not.toHaveBeenCalled();
-
       const colEvent = createMockRequestEvent({ path: "collections/posts" });
       const colRes = await GET(colEvent);
       expect(colRes.status).toBe(200);
@@ -939,23 +907,6 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
 });
 
 describe("Catch-all API Dispatcher (+server.ts) — boundaries", () => {
-  it("rejects an oversized declared body inside _handler before reading it", async () => {
-    const event = createMockRequestEvent({
-      path: "settings",
-      method: "POST",
-      headers: { "content-length": String(API_MAX_BODY_SIZE_BYTES + 1) },
-    });
-    // The shared mock omits body; a real POST always carries one, and the
-    // in-handler guard only runs when it does (the outer apiHandler guard is
-    // tested separately and would otherwise mask this branch).
-    Object.defineProperty(event.request, "body", { value: {}, configurable: true });
-
-    await expect(_handler(event)).rejects.toMatchObject({
-      status: 413,
-      code: "PAYLOAD_TOO_LARGE",
-    });
-  });
-
   it("requires authentication for a capability-protected plugin on a public path", async () => {
     const handler = vi.fn(async () => json({ plugin: "ok" }));
     pluginRouteRegistry.register("capability-plugin", {

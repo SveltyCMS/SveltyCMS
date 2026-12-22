@@ -229,11 +229,13 @@ placeholders, and empty state.
 										col.class
 									)}
 									style={col.width ? `width: ${col.width}` : ''}
-									aria-sort={sortKey === col.key
-										? sortOrder === 'asc'
-											? 'ascending'
-											: 'descending'
-										: undefined}
+									aria-sort={
+										sortKey === col.key
+											? sortOrder === 'asc'
+												? 'ascending'
+												: 'descending'
+											: undefined
+									}
 									tabindex={col.sortable ? 0 : undefined}
 									onclick={() => col.sortable && handleSort(col.key)}
 									onkeydown={(e) => {
@@ -247,9 +249,11 @@ placeholders, and empty state.
 										<span>{col.label}</span>
 										{#if col.sortable && sortKey === col.key}
 											<iconify-icon
-												icon={sortOrder === 'asc'
-													? 'mingcute:arrow-up-line'
-													: 'mingcute:arrow-down-line'}
+												icon={
+													sortOrder === 'asc'
+														? 'mingcute:arrow-up-line'
+														: 'mingcute:arrow-down-line'
+												}
 												class="text-tertiary-500 dark:text-primary-500 animate-in fade-in zoom-in duration-300"
 											></iconify-icon>
 										{/if}
@@ -307,8 +311,11 @@ placeholders, and empty state.
 												col.class
 											)}
 										>
-											{#if cell}{@render cell({ row, column: col })}{:else}{row[col.key] ??
-													'-'}{/if}
+											{#if cell}
+												{@render cell({ row, column: col })}
+											{:else}
+												{row[col.key] ?? '-'}
+											{/if}
 										</td>
 									{/each}
 								</tr>
@@ -353,11 +360,13 @@ placeholders, and empty state.
 									col.class
 								)}
 								style={col.width ? `width: ${col.width}` : ''}
-								aria-sort={sortKey === col.key
-									? sortOrder === 'asc'
-										? 'ascending'
-										: 'descending'
-									: undefined}
+								aria-sort={
+									sortKey === col.key
+										? sortOrder === 'asc'
+											? 'ascending'
+											: 'descending'
+										: undefined
+								}
 								tabindex={col.sortable ? 0 : undefined}
 								onclick={() => col.sortable && handleSort(col.key)}
 								onkeydown={(e) => {
@@ -371,9 +380,9 @@ placeholders, and empty state.
 									<span>{col.label}</span>
 									{#if col.sortable && sortKey === col.key}
 										<iconify-icon
-											icon={sortOrder === 'asc'
-												? 'mingcute:arrow-up-line'
-												: 'mingcute:arrow-down-line'}
+											icon={
+												sortOrder === 'asc' ? 'mingcute:arrow-up-line' : 'mingcute:arrow-down-line'
+											}
 											class="text-tertiary-500 dark:text-primary-500 animate-in fade-in zoom-in duration-300"
 										></iconify-icon>
 									{/if}
@@ -386,12 +395,16 @@ placeholders, and empty state.
 					{#if loading}
 						{#each Array(5) as _, i (i)}
 							<tr class="animate-pulse">
-								{#if selectable}<td class="p-4">
+								{#if selectable}
+									<td class="p-4">
 										<div class="size-4 bg-(--admin-bg-chip) rounded-sm"></div>
-									</td>{/if}
-								{#each columns as _, ci (ci)}<td class={densityClass}>
+									</td>
+								{/if}
+								{#each columns as _, ci (ci)}
+									<td class={densityClass}>
 										<div class="h-4 w-full bg-(--admin-bg-chip) rounded"></div>
-									</td>{/each}
+									</td>
+								{/each}
 							</tr>
 						{/each}
 					{:else if data.length === 0}
@@ -454,8 +467,11 @@ placeholders, and empty state.
 												col.class
 											)}
 										>
-											{#if cell}{@render cell({ row, column: col })}{:else}{row[col.key] ??
-													'-'}{/if}
+											{#if cell}
+												{@render cell({ row, column: col })}
+											{:else}
+												{row[col.key] ?? '-'}
+											{/if}
 										</td>
 									{/each}
 								</tr>

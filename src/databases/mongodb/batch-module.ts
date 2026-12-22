@@ -13,6 +13,7 @@ import { DatabaseModule } from "../core/base-adapter";
 import { applyTenantFilterToMongoQuery, sameBatchPayload } from "../core/relational-utils";
 import { nowISODateString } from "@src/utils/date";
 import { normalizeCollectionName } from "./mongodb-utils";
+import { normalizeWriteConcern, type NormalizedWriteConcern } from "./connection-options";
 import type {
   BaseEntity,
   BaseQueryOptions,
@@ -52,6 +53,16 @@ export class MongoBatchModule extends DatabaseModule<MongoAdapterCore> implement
       this.host._getOrCreateModel?.(normalizeCollectionName(collection)) ??
       null
     );
+  }
+
+  private resolveWriteConcern(options: BaseQueryOptions): NormalizedWriteConcern | undefined {
+    const explicit = options.hints?.mongo?.writeConcern;
+    if (explicit !== undefined) return normalizeWriteConcern(explicit);
+    const env = process.env.MONGO_WRITE_CONCERN || process.env.MONGODB_WRITE_CONCERN;
+    if (!env || env.trim() === "") return undefined;
+    const trimmed = env.trim();
+    const num = Number(trimmed);
+    return normalizeWriteConcern(Number.isFinite(num) ? num : trimmed);
   }
 
   async execute<T>(ops: BatchOperation<T>[]): Promise<DatabaseResult<BatchResult<T>>> {
@@ -152,9 +163,14 @@ export class MongoBatchModule extends DatabaseModule<MongoAdapterCore> implement
       const filter = applyTenantFilterToMongoQuery({ _id: { $in: ids } }, options);
       const data = { ...updates[0].data, updatedAt: nowISODateString() } as Record<string, unknown>;
       const { _id: _idOut, createdAt: _createdAt, ...set } = data;
+      const writeConcern = this.resolveWriteConcern(options);
       // 🐛 PARITY: `strict: false` keeps undeclared $set paths (dynamic fields);
       // Mongoose's schema default silently dropped them.
-      const result = await model.updateMany(filter, { $set: set }, { strict: false });
+      const result = await model.updateMany(
+        filter,
+        { $set: set },
+        { strict: false, ...(writeConcern ? { writeConcern } : {}) },
+      );
       return {
         success: true as const,
         data: { modifiedCount: result.modifiedCount ?? -1 },
@@ -175,8 +191,10 @@ export class MongoBatchModule extends DatabaseModule<MongoAdapterCore> implement
         };
       });
       const isOrdered = options?.ordered ?? options?.hints?.mongo?.ordered ?? false;
+      const writeConcern = this.resolveWriteConcern(options);
       const result = await model.bulkWrite(bulkOps, {
         ordered: isOrdered,
+        ...(writeConcern ? { writeConcern } : {}),
         // 🐛 PARITY: bulkWrite casts through the schema by default, which would drop
         // undeclared $set paths (dynamic fields) exactly like the single-row path did.
         strict: false,

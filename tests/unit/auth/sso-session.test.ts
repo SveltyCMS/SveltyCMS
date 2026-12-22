@@ -163,6 +163,20 @@ describe("resolveJitRole", () => {
     expect(resolveJitRole({ roles: [42] }, custom)).toBe("auditor");
     expect(resolveJitRole({ groups: ["cms-admins"] }, custom)).toBe("user");
   });
+
+  it("falls back to 'user' when defaultRole is unspecified", () => {
+    const configNoDefault: SsoProviderConfig = {
+      id: "test",
+      issuer: "https://idp.test",
+      allowedRedirectUris: [],
+      roleMapping: {
+        claimField: "roles",
+        rules: [{ claimValue: "SuperAdmin", role: "admin" }],
+      },
+    };
+
+    expect(resolveJitRole({ roles: ["Other"] }, configNoDefault)).toBe("user");
+  });
 });
 
 describe("provider registry", () => {

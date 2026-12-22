@@ -85,7 +85,10 @@
 			>
 				<div class="flex items-center gap-3">
 					{#if icon}
-						<iconify-icon {icon} width="20" class="text-tertiary-500 dark:text-primary-500"
+						<iconify-icon
+							{icon}
+							width="20"
+							class="text-tertiary-500 dark:text-primary-500"
 						></iconify-icon>
 					{/if}
 					<span class="font-bold text-(--admin-text-body)">{title}</span>

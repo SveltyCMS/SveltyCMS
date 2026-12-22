@@ -218,5 +218,24 @@ describe("applyAllSecurityHeaders", () => {
       expect(headers.get("X-Frame-Options")).toBe("DENY");
       expect(headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
     });
+
+    it("allows a signed cross-origin preview ancestor through CSP only", () => {
+      const headers = new Headers([["Content-Security-Policy", kitCsp]]);
+      applyAllSecurityHeaders(headers, true, null, "/", "http://localhost:5173");
+
+      expect(headers.get("X-Frame-Options")).toBeNull();
+      expect(headers.get("Content-Security-Policy")).toContain(
+        "frame-ancestors http://localhost:5173",
+      );
+      expect(headers.get("Content-Security-Policy")).not.toContain("frame-ancestors 'none'");
+    });
+
+    it("fails closed for a malformed cross-origin preview ancestor", () => {
+      const headers = new Headers([["Content-Security-Policy", kitCsp]]);
+      applyAllSecurityHeaders(headers, true, null, "/", "javascript:alert(1)");
+
+      expect(headers.get("X-Frame-Options")).toBe("DENY");
+      expect(headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    });
   });
 });

@@ -90,23 +90,23 @@ describe("checkTokenExpired", () => {
     expect(checkTokenExpired(user)).toBe(false);
   });
 
-  it("should return false for null/undefined", () => {
+  it("should return false for a null or undefined row", () => {
     expect(checkTokenExpired(null)).toBe(false);
     expect(checkTokenExpired(undefined)).toBe(false);
   });
 
-  it("should return false for token without expires field", () => {
+  it("should return false for a token row without an expires field", () => {
     const token = { _id: "t1", token: "abc" };
     expect(checkTokenExpired(token)).toBe(false);
   });
 
-  it("should return false for token with null expires", () => {
+  it("should return false for a token row with a null expires value", () => {
     const token = { _id: "t1", token: "abc", expires: null };
     // null is falsy, so !(isToken(row) && row.expires) is true → returns false
     expect(checkTokenExpired(token)).toBe(false);
   });
 
-  it("should return false for an empty object", () => {
+  it("should return false for an object without a token property", () => {
     expect(checkTokenExpired({})).toBe(false);
   });
 });
@@ -116,17 +116,17 @@ describe("checkTokenExpired", () => {
 // ---------------------------------------------------------------------------
 
 describe("getRemainingTime", () => {
-  it("should return 'Never' for null", () => {
+  it("should return 'Never' for a null expiration date", () => {
     expect(getRemainingTime(null)).toBe("Never");
   });
 
-  it("should return 'Never' for undefined (implicitly, but null check covers it)", () => {
+  it("should return 'Never' for an undefined expiration date", () => {
     // The function signature takes Date | string | null, so undefined is not typed.
     // But it uses !expiresDate which covers undefined too
     expect(getRemainingTime(undefined as any)).toBe("Never");
   });
 
-  it("should return 'Expired' for a past date", () => {
+  it("should return 'Expired' for a past Date object", () => {
     const pastDate = new Date(Date.now() - 10000); // 10 seconds ago
     expect(getRemainingTime(pastDate)).toBe("Expired");
   });
@@ -168,7 +168,7 @@ describe("getRemainingTime", () => {
     expect(result).toBe("5d");
   });
 
-  it("should handle string date input", () => {
+  it("should format remaining minutes from an ISO date string", () => {
     const future = new Date(Date.now() + 10 * 60 * 1000 + 1000); // ~10 min
     const result = getRemainingTime(future.toISOString());
     expect(result).toBe("10m");

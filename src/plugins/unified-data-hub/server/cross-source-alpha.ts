@@ -12,7 +12,7 @@
  */
 
 import { pluginRegistry } from "@src/plugins/registry";
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 
 const PLUGIN_ID = "unified-data-hub";
 
@@ -33,6 +33,6 @@ export async function isCrossSourceAlphaEnabled(tenantId = "default"): Promise<b
 
   if (!flag) return false;
 
-  const license = await checkExtensionLicense("plugin", PLUGIN_ID);
-  return license.active || license.hasLicense;
+  const { entitled } = await checkEntitlement("plugin", PLUGIN_ID);
+  return entitled;
 }

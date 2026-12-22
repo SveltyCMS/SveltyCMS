@@ -15,7 +15,8 @@
 
 import { logger } from "@utils/logger";
 import { isTransientPlatformError } from "@utils/transient-error";
-import { FastLRU, generateUUID } from "@utils/native-utils";
+import { FastLRU, generateUUID, getGlobal, setGlobal } from "@utils/native-utils";
+import { getHardwareProfile } from "@utils/hardware-profile";
 import { CacheCategory, type CacheStats } from "./types";
 import { buildCollectionCacheTags } from "../core/collection-name";
 import { cacheMetrics } from "./cache-metrics";
@@ -34,6 +35,149 @@ import { lazyModule } from "@utils/lazy-module";
 const ENABLE_HOOK_TIMING = process.env.ENABLE_HOOK_TIMING === "1";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
+
+const MB = 1024 * 1024;
+const FALLBACK_L1_MAX_BYTES = 64 * MB;
+const DEFAULT_L1_MAX_ENTRY_BYTES = 16 * MB;
+const MAX_SIZE_WALK_NODES = 250_000;
+
+function finitePositive(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/**
+ * Resolve the shared L1 byte budget. Precedence:
+ * 1. `CACHE_L1_MAX_BYTES` (explicit byte override)
+ * 2. `SVELTY_L1_MAX_MB` (the documented memory-tier env knob)
+ * 3. `HardwareProfile.l1CacheMb` (memory-tier derived)
+ * 4. conservative fallback
+ */
+function resolveL1MaxBytes(): number {
+  const byBytes = finitePositive(process.env.CACHE_L1_MAX_BYTES);
+  if (byBytes > 0) return byBytes;
+  const byMb = finitePositive(process.env.SVELTY_L1_MAX_MB);
+  if (byMb > 0) return Math.round(byMb * MB);
+  try {
+    const profileMb = finitePositive(getHardwareProfile().l1CacheMb);
+    if (profileMb > 0) return Math.round(profileMb * MB);
+  } catch (err) {
+    logger.debug("[cache-service] hardware profile unavailable for L1 budget", err);
+  }
+  return FALLBACK_L1_MAX_BYTES;
+}
+
+/**
+ * Estimate retained bytes for any cache value without allocating a serialized
+ * copy. Strings are exact UTF-16; structured values are walked with a visited
+ * set (cycles/shared references are safe) and a bounded node/byte budget. If
+ * the walk exceeds `capBytes` the caller receives `capBytes + 1`, which makes
+ * an oversized entry fail the FastLRU `maxEntrySize` gate instead of being
+ * undercounted and retained.
+ */
+function estimateEntryBytes(value: unknown, key: string, capBytes: number): number {
+  let size = (typeof key === "string" ? key.length * 2 : 16) + 64;
+  if (value === null || value === undefined) return size + 8;
+  if (typeof value === "string") return size + value.length * 2 + 16;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return size + 16;
+  }
+  if (typeof value === "function" || typeof value === "symbol") return size + 32;
+
+  const seen = new WeakSet<object>();
+  const stack: unknown[] = [value];
+  const nodeCap = Math.min(MAX_SIZE_WALK_NODES, Math.max(4096, Math.ceil(capBytes / 16)));
+  let nodes = 0;
+
+  while (stack.length > 0) {
+    if (size > capBytes) return capBytes + 1;
+    if (++nodes > nodeCap) return capBytes + 1;
+    const current = stack.pop();
+    if (current === null || current === undefined) {
+      size += 8;
+      continue;
+    }
+    const kind = typeof current;
+    if (kind === "string") {
+      size += (current as string).length * 2 + 16;
+      continue;
+    }
+    if (kind === "number" || kind === "boolean" || kind === "bigint") {
+      size += 16;
+      continue;
+    }
+    if (kind === "function" || kind === "symbol") {
+      size += 32;
+      continue;
+    }
+
+    const obj = current as object;
+    if (seen.has(obj)) {
+      size += 8;
+      continue;
+    }
+    seen.add(obj);
+
+    if (obj instanceof ArrayBuffer) {
+      size += obj.byteLength + 64;
+      continue;
+    }
+    if (ArrayBuffer.isView(obj)) {
+      size += obj.byteLength + 64;
+      continue;
+    }
+    if (obj instanceof Date) {
+      size += 64;
+      continue;
+    }
+    if (Array.isArray(obj)) {
+      size += 32 + obj.length * 8;
+      if (size > capBytes) return capBytes + 1;
+      for (let i = 0; i < obj.length; i++) stack.push(obj[i]);
+      continue;
+    }
+    if (obj instanceof Map) {
+      size += 32 + obj.size * 16;
+      if (size > capBytes) return capBytes + 1;
+      for (const [k, v] of obj) {
+        stack.push(k);
+        stack.push(v);
+      }
+      continue;
+    }
+    if (obj instanceof Set) {
+      size += 32 + obj.size * 16;
+      if (size > capBytes) return capBytes + 1;
+      for (const v of obj) stack.push(v);
+      continue;
+    }
+
+    size += 32;
+    let keys: string[];
+    try {
+      keys = Object.keys(obj);
+    } catch {
+      return capBytes + 1;
+    }
+    size += keys.length * 16;
+    if (size > capBytes) return capBytes + 1;
+    const record = obj as Record<string, unknown>;
+    for (let i = 0; i < keys.length; i++) {
+      const property = keys[i];
+      size += property.length * 2;
+      if (size > capBytes) return capBytes + 1;
+      let child: unknown;
+      try {
+        child = record[property];
+      } catch {
+        return capBytes + 1;
+      }
+      stack.push(child);
+    }
+  }
+
+  return size > 0 ? size : 1;
+}
 
 export const API_CACHE_TTL_S = 300;
 export const SESSION_CACHE_TTL_MS = 86400000;
@@ -111,6 +255,9 @@ export class CacheService {
   /** Collection write epochs for fencing race conditions between background warm and user writes. */
   private collectionEpochs = new Map<string, number>();
 
+  /** Optional heap-snapshot escape hatch timer (must not keep HMR instances alive). */
+  private heapSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
+
   /** Coalesced L2 tag clears keyed by tenant bucket (`__wildcard__` or normalized tenant). */
   private pendingL2TagClears = new Map<
     string,
@@ -126,34 +273,36 @@ export class CacheService {
     // The L1 was bounded only by entry count (500k). A read-heavy workload on a
     // large collection caches ~one entry per distinct document, so the cache
     // could grow to hundreds of MB of heap before the count cap ever engaged —
-    // pure runtime RAM with no ceiling. `maxSize` adds a hard byte budget so the
-    // L1's memory footprint is bounded regardless of entry count; whichever cap
-    // (entries or bytes) is hit first drives eviction. Both are env-tunable so an
-    // operator can trade memory for hit-rate without a rebuild. `sizeCalculation`
-    // is a deliberately cheap O(1) estimate — no deep object walk on the hot set
-    // path; it approximates the retained bytes closely enough to bound RAM.
+    // pure runtime RAM with no ceiling. `maxSize` adds a hard byte budget derived
+    // from the node's hardware profile (env override wins) so the L1's memory
+    // footprint is bounded regardless of entry count; whichever cap (entries or
+    // bytes) is hit first drives eviction. `sizeCalculation` walks structured
+    // values with a bounded estimator so large objects are charged their real
+    // approximate size instead of a flat 512-byte guess.
+    const maxBytes = resolveL1MaxBytes();
+    const configuredEntryCap =
+      finitePositive(process.env.CACHE_L1_MAX_ENTRY_BYTES) || DEFAULT_L1_MAX_ENTRY_BYTES;
+    // Never let a single entry exceed the whole byte budget: FastLRU evicts
+    // existing entries before inserting, so an entry larger than maxSize would
+    // otherwise pin the cache over budget.
+    const maxEntryBytes = Math.min(configuredEntryCap, maxBytes);
+
     this.l1 = new FastLRU<string, unknown>({
       max: Number(process.env.CACHE_L1_MAX_ENTRIES) || 50000,
-      maxSize: Number(process.env.CACHE_L1_MAX_BYTES) || 64 * 1024 * 1024,
+      maxSize: maxBytes,
       // A single value larger than this is not cached (a safe no-op in
       // lru-cache v11 — never throws) so one pathological entry can't evict the
-      // whole L1. Set generously above any normal cached JSON/response body.
-      maxEntrySize: Number(process.env.CACHE_L1_MAX_ENTRY_BYTES) || 16 * 1024 * 1024,
+      // whole L1. Clamped to maxSize above.
+      maxEntrySize: maxEntryBytes,
       sizeCalculation: (value: unknown, key: string) => {
-        // 2 bytes/char (UTF-16) + a flat per-entry overhead for the LRU node,
-        // tag bookkeeping and key. Cached response bodies are pre-stringified
-        // under `.body`, so we size those exactly; other structured values get a
-        // conservative flat estimate rather than an expensive recursive walk.
-        let size = (typeof key === "string" ? key.length * 2 : 16) + 64;
-        if (typeof value === "string") {
-          size += value.length * 2;
-        } else if (value && typeof value === "object") {
-          const body = (value as { body?: unknown }).body;
-          size += typeof body === "string" ? body.length * 2 : 512;
-        } else {
-          size += 16;
+        try {
+          return estimateEntryBytes(value, key, maxEntryBytes);
+        } catch (err) {
+          // A throwing getter/proxy must never break a cache write — reject the
+          // entry from L1 instead of guessing a small size or throwing.
+          logger.debug("[cache-service] L1 size estimation failed; rejecting entry", err);
+          return maxEntryBytes + 1;
         }
-        return size > 0 ? size : 1;
       },
       ttl: 1000 * 60 * 5,
       dispose: (_value: unknown, key: string) => {
@@ -182,6 +331,7 @@ export class CacheService {
           process.stderr.write(`[heap-snapshot] failed: ${String(e)}\n`);
         }
       }, afterMs);
+      this.heapSnapshotTimer = t;
       if (typeof (t as unknown as { unref?: () => void })?.unref === "function") {
         (t as unknown as { unref: () => void }).unref();
       }
@@ -265,6 +415,40 @@ export class CacheService {
     if (bucket) {
       bucket.delete(key);
       if (bucket.size === 0) this.prefixMap.delete(bucketKey);
+    }
+  }
+
+  /**
+   * Store a value in L1 and report whether it stayed resident. FastLRU silently
+   * rejects entries larger than `maxEntrySize` (deleting any previous value), so
+   * callers must only touch the prefix/tag indexes when this returns true.
+   */
+  private setL1(fullKey: string, value: unknown, ttlOpts?: { ttl?: number }): boolean {
+    this.l1.set(fullKey, value, ttlOpts);
+    return this.l1.has(fullKey);
+  }
+
+  /**
+   * Evict TTL-expired entries, then LRU-oldest entries until the current entry
+   * count and byte budgets hold. Synchronous and safe for the memory governor's
+   * trim path; never touches L2.
+   */
+  public trimLocal(): void {
+    // FastLRU purges TTL-expired entries lazily while iterating keys.
+    const purge = this.l1.keys();
+    while (!purge.next().done) {
+      // Drain the iterator so expired entries are disposed.
+    }
+
+    const maxEntries = this.l1.max;
+    const maxBytes = this.l1.maxSize;
+    while (
+      this.l1.size > 0 &&
+      (this.l1.size > maxEntries || (maxBytes > 0 && this.l1.calculatedSize > maxBytes))
+    ) {
+      const oldest = this.l1.keys().next();
+      if (oldest.done) break;
+      this.l1.delete(oldest.value);
     }
   }
 
@@ -649,11 +833,12 @@ export class CacheService {
             const parsed = deserializeL2Value(l2Value);
             const responseTime = performance.now() - start;
             cacheMetrics.recordLatency(responseTime);
-            this.l1.set(fullKey, parsed);
-            // Keep the namespace bucket index consistent with L1 so pattern
-            // clears don't silently miss L2-hydrated entries (and fall back to
-            // a full L1 scan).
-            this.addToPrefixMap(fullKey);
+            if (this.setL1(fullKey, parsed)) {
+              // Keep the namespace bucket index consistent with L1 so pattern
+              // clears don't silently miss L2-hydrated entries (and fall back to
+              // a full L1 scan).
+              this.addToPrefixMap(fullKey);
+            }
             cacheMetrics.recordHit(
               fullKey,
               _category || CacheCategory.GENERAL,
@@ -680,8 +865,15 @@ export class CacheService {
           return undefined;
         }
         if (!lockOwner) {
-          await this.locks.waitForCache(this.l1, this.l2, fullKey, 1000, deserializeL2Value, (k) =>
-            this.addToPrefixMap(k),
+          await this.locks.waitForCache(
+            this.l1,
+            this.l2,
+            fullKey,
+            1000,
+            deserializeL2Value,
+            (k) => {
+              if (this.l1.has(k)) this.addToPrefixMap(k);
+            },
           );
           const recheckVal = this.l1.get(fullKey);
           if (recheckVal !== undefined) return recheckVal as T;
@@ -757,8 +949,9 @@ export class CacheService {
         if (val) {
           const parsed = deserializeL2Value(val);
           results[missingIndices[i]] = parsed as T;
-          this.l1.set(missingKeys[i], parsed);
-          this.addToPrefixMap(missingKeys[i]);
+          if (this.setL1(missingKeys[i], parsed)) {
+            this.addToPrefixMap(missingKeys[i]);
+          }
           cacheMetrics.recordHit(missingKeys[i], CacheCategory.GENERAL, tenantId, undefined, "l2");
         } else {
           cacheMetrics.recordMiss(missingKeys[i], CacheCategory.GENERAL, tenantId);
@@ -788,13 +981,15 @@ export class CacheService {
     const ttlOpts =
       ttl > 0 ? { ttl: ttl * 1000 } : (CATEGORY_TTL_OPTS[_category] ?? CATEGORY_TTL_OPTS.general);
 
-    this.l1.set(fullKey, value, ttlOpts);
+    const stored = this.setL1(fullKey, value, ttlOpts);
     this.negative.invalidate(fullKey);
-    this.addToPrefixMap(fullKey);
     cacheMetrics.recordSet(fullKey, _category, effectiveTTL, tenantId);
 
-    if (tags.length > 0) {
-      this.registerTagsForKey(fullKey, tags, tenantId);
+    if (stored) {
+      this.addToPrefixMap(fullKey);
+      if (tags.length > 0) {
+        this.registerTagsForKey(fullKey, tags, tenantId);
+      }
     }
 
     if (this.isL2Ready()) {
@@ -830,11 +1025,13 @@ export class CacheService {
     const ttlOpts =
       ttl > 0 ? { ttl: ttl * 1000 } : (CATEGORY_TTL_OPTS[_category] ?? CATEGORY_TTL_OPTS.general);
 
-    this.l1.set(fullKey, value, ttlOpts);
+    const stored = this.setL1(fullKey, value, ttlOpts);
     this.negative.invalidate(fullKey);
-    this.addToPrefixMap(fullKey);
-    if (tags.length > 0) {
-      this.registerTagsForKey(fullKey, tags, tenantId);
+    if (stored) {
+      this.addToPrefixMap(fullKey);
+      if (tags.length > 0) {
+        this.registerTagsForKey(fullKey, tags, tenantId);
+      }
     }
   }
 
@@ -861,8 +1058,9 @@ export class CacheService {
         // Atomic on the server: INCRBY is a single command, no read-modify-write race.
         const next = await this.l2.incrBy(fullKey, delta);
         // Keep L1 coherent with L2 (version scans read via get()).
-        this.l1.set(fullKey, next, { ttl: (CATEGORY_TTL_SECONDS[_category] ?? 300) * 1000 });
-        this.addToPrefixMap(fullKey);
+        if (this.setL1(fullKey, next, { ttl: (CATEGORY_TTL_SECONDS[_category] ?? 300) * 1000 })) {
+          this.addToPrefixMap(fullKey);
+        }
         cacheMetrics.recordHit(fullKey, _category, tenantId);
         return next as number;
       } catch (err) {
@@ -876,8 +1074,9 @@ export class CacheService {
     // `_coopCounters` map is unnecessary bookkeeping that only leaks keys.
     const current = (this.l1.get(fullKey) as number) || 0;
     const next = current + delta;
-    this.l1.set(fullKey, next, { ttl: (CATEGORY_TTL_SECONDS[_category] ?? 300) * 1000 });
-    this.addToPrefixMap(fullKey);
+    if (this.setL1(fullKey, next, { ttl: (CATEGORY_TTL_SECONDS[_category] ?? 300) * 1000 })) {
+      this.addToPrefixMap(fullKey);
+    }
     return next;
   }
 
@@ -990,12 +1189,13 @@ export class CacheService {
         const l2Val = await this.l2.get(fullKey);
         if (l2Val) {
           cachedEntry = typeof l2Val === "string" ? JSON.parse(l2Val) : l2Val;
-          this.l1.set(fullKey, cachedEntry, { ttl: staleTtl * 2 });
-          // A hydrated body must join the SAME tag index as a fetched one, else
-          // `clearByTags` resolves no victim for this key and `clearLocalL1ByTags`
-          // leaves the pre-write body in L1 for the whole SWR window. Cost is the
-          // tag array we already hold: O(tags) map hits, no await, no serialization.
-          if (tags.length > 0) this.registerTagsForKey(fullKey, tags, tenantId);
+          if (this.setL1(fullKey, cachedEntry, { ttl: staleTtl * 2 })) {
+            // A hydrated body must join the SAME tag index as a fetched one, else
+            // `clearByTags` resolves no victim for this key and `clearLocalL1ByTags`
+            // leaves the pre-write body in L1 for the whole SWR window. Cost is the
+            // tag array we already hold: O(tags) map hits, no await, no serialization.
+            if (tags.length > 0) this.registerTagsForKey(fullKey, tags, tenantId);
+          }
         }
       } catch (error) {
         logger.debug("[cache-service] suppressed error", error);
@@ -1023,10 +1223,11 @@ export class CacheService {
             const fresh = await fetchFn();
             if (fresh !== undefined && fresh !== null) {
               const entry = { value: fresh, storedAt: Date.now() };
-              this.l1.set(fullKey, entry, { ttl: staleTtl * 2 });
-              // Same tag contract as the miss path below: the refreshed body
-              // replaces the L1 copy, so it must stay evictable by tag.
-              if (tags.length > 0) this.registerTagsForKey(fullKey, tags, tenantId);
+              if (this.setL1(fullKey, entry, { ttl: staleTtl * 2 })) {
+                // Same tag contract as the miss path below: the refreshed body
+                // replaces the L1 copy, so it must stay evictable by tag.
+                if (tags.length > 0) this.registerTagsForKey(fullKey, tags, tenantId);
+              }
               this.writeSwrEntryToL2(fullKey, entry, tags, tenantId, l2TtlSeconds);
             }
           } catch (error) {
@@ -1041,9 +1242,10 @@ export class CacheService {
       const data = await fetchFn();
       if (data !== undefined && data !== null) {
         const entry = { value: data, storedAt: Date.now() };
-        this.l1.set(fullKey, entry, { ttl: staleTtl * 2 });
-        this.addToPrefixMap(fullKey);
-        if (tags.length > 0) this.registerTagsForKey(fullKey, tags, tenantId);
+        if (this.setL1(fullKey, entry, { ttl: staleTtl * 2 })) {
+          this.addToPrefixMap(fullKey);
+          if (tags.length > 0) this.registerTagsForKey(fullKey, tags, tenantId);
+        }
         this.writeSwrEntryToL2(fullKey, entry, tags, tenantId, l2TtlSeconds);
       } else {
         this.recordMiss(key, tenantId);
@@ -1570,6 +1772,10 @@ export class CacheService {
 
   async cleanup(): Promise<void> {
     registerPubSubRemoteTransport(null);
+    // Stop local timers before any await so a shutdown/HMR cleanup still
+    // releases them even when L2 draining is slow or rejects.
+    this.negative.dispose();
+    for (const entry of this.pendingL2TagClears.values()) clearTimeout(entry.timer);
     const pendingKeys = Array.from(this.pendingL2TagClears.keys());
     for (const key of pendingKeys) {
       await this.flushPendingL2TagClear(key);
@@ -1577,7 +1783,6 @@ export class CacheService {
     this.pendingL2TagClears.clear();
     await this.batcher.flush(this.l2);
     this.batcher.clear();
-    this.negative.stop();
     this.locks.clear();
 
     if (this.subscriber) {
@@ -1611,13 +1816,42 @@ export class CacheService {
   }
 
   async destroy(): Promise<void> {
-    await this.cleanup();
-    this.l1.clear();
+    // Synchronous local teardown first: HMR dispose cannot await, and the
+    // NegativeCache rotation interval must stop before any async L2 cleanup.
+    this.negative.dispose();
+    for (const entry of this.pendingL2TagClears.values()) clearTimeout(entry.timer);
+    if (this.heapSnapshotTimer) {
+      clearTimeout(this.heapSnapshotTimer);
+      this.heapSnapshotTimer = null;
+    }
+    const prevBulk = this._isBulkClearing;
+    this._isBulkClearing = true;
+    try {
+      this.l1.clear();
+    } finally {
+      this._isBulkClearing = prevBulk;
+    }
     this.tagMap.clear();
     this.keyToTags.clear();
     this.prefixMap.clear();
+    this.collectionEpochs.clear();
+    await this.cleanup();
   }
 }
 
-export const cacheService = new CacheService();
+const CACHE_SERVICE_INSTANCE_KEY = "__SVELTY_CACHE_SERVICE_INSTANCE__";
+
+export const cacheService: CacheService =
+  getGlobal<CacheService | undefined>(CACHE_SERVICE_INSTANCE_KEY) ?? new CacheService();
+setGlobal(CACHE_SERVICE_INSTANCE_KEY, cacheService);
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    if (getGlobal<CacheService | undefined>(CACHE_SERVICE_INSTANCE_KEY) === cacheService) {
+      setGlobal<CacheService | undefined>(CACHE_SERVICE_INSTANCE_KEY, undefined);
+    }
+    void cacheService.destroy();
+  });
+}
+
 export default cacheService;

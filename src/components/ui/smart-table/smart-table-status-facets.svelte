@@ -99,7 +99,9 @@ quiet row never reads as more important than the current selection.
 				<button
 					type="button"
 					class="inline-flex items-center gap-1 rounded-full transition-transform hover:scale-[1.02]
-						{active === chip.key ? 'opacity-100 ring-2 ring-tertiary-500 dark:ring-primary-500' : 'opacity-90'}"
+						{active === chip.key
+						? 'opacity-100 ring-2 ring-tertiary-500 dark:ring-primary-500'
+						: 'opacity-90'}"
 					aria-pressed={active === chip.key}
 					aria-label="Filter {chip.label}: {count}"
 					onclick={() => onSelect(active === chip.key ? '' : chip.key)}

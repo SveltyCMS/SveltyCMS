@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { generateUUID } from "@utils/native-utils";
+import { createMockDB } from "./helpers/smart-importer-mock-db";
 
 // Egress boundary is mocked (network): polish.ts and index.server.ts now await
 // validateEgressUrl before fetching import-controlled asset URLs — DNS/IP
@@ -24,91 +24,6 @@ vi.mock("@src/utils/egress-guard", () => ({
     error: null,
   }),
 }));
-
-// ============================================================================
-// In-Memory Mock DB Adapter (simulates SQLite/MongoDB behavior)
-// ============================================================================
-
-function createMockDB() {
-  const collections: Record<string, Map<string, any>> = {};
-
-  const db = {
-    type: "mock",
-    collections,
-    crud: {
-      insert: async (collection: string, data: any) => {
-        if (!collections[collection]) collections[collection] = new Map();
-        const id = data._id || data._externalId || `id_${Date.now()}_${generateUUID()}`;
-        const doc = { _id: id, ...data };
-        collections[collection].set(id, doc);
-        return { success: true, data: doc };
-      },
-      findOne: async (collection: string, query: any) => {
-        const col = collections[collection];
-        if (!col) return { success: false, data: null };
-        for (const doc of col.values()) {
-          const match = Object.entries(query).every(([k, v]) => doc[k] === v);
-          if (match) return { success: true, data: doc };
-        }
-        return { success: true, data: null };
-      },
-      findMany: async (collection: string, query: any, _opts?: any) => {
-        const col = collections[collection];
-        if (!col) return { success: true, data: [] };
-        const results: any[] = [];
-        for (const doc of col.values()) {
-          if (!query || Object.keys(query).length === 0) {
-            results.push(doc);
-            continue;
-          }
-          const match = Object.entries(query).every(([k, v]) => doc[k] === v);
-          if (match) results.push(doc);
-        }
-        return { success: true, data: results };
-      },
-      update: async (collection: string, id: string, data: any) => {
-        const col = collections[collection];
-        if (!col) return { success: false };
-        const doc = col.get(id);
-        if (!doc) return { success: false };
-        col.set(id, { ...doc, ...data, _id: id });
-        return { success: true, data: col.get(id) };
-      },
-      deleteMany: async (collection: string, query: any) => {
-        const col = collections[collection];
-        if (!col) return { success: true };
-        const toDelete: string[] = [];
-        for (const [id, doc] of col.entries()) {
-          if (!query || Object.keys(query).length === 0) {
-            toDelete.push(id);
-            continue;
-          }
-          const match = Object.entries(query).every(([k, v]) => doc[k] === v);
-          if (match) toDelete.push(id);
-        }
-        for (const id of toDelete) col.delete(id);
-        return { success: true };
-      },
-      deleteOne: async (collection: string, query: any) => {
-        const col = collections[collection];
-        if (!col) return { success: true };
-        for (const [id, doc] of col.entries()) {
-          const match = Object.entries(query).every(([k, v]) => doc[k] === v);
-          if (match) {
-            col.delete(id);
-            return { success: true };
-          }
-        }
-        return { success: true };
-      },
-    },
-    collection: {
-      createModel: async (_data: any) => ({ success: true }),
-    },
-  };
-
-  return db;
-}
 
 // ============================================================================
 // Fixtures
@@ -186,15 +101,15 @@ describe("UCP Pipeline — End-to-End", () => {
     expect(allEntries.success).toBe(true);
     expect(allEntries.data).toHaveLength(2);
 
-    const post1 = allEntries.data.find((e: any) => e.slug === "hello-world");
+    const post1 = allEntries.data.find((e) => e.slug === "hello-world");
     expect(post1).toBeDefined();
-    expect(post1.title).toBe("Hello World");
-    expect(post1.status).toBe("publish"); // source status preserved
-    expect(post1._transactionToken).toBe(txnToken);
+    expect(post1?.title).toBe("Hello World");
+    expect(post1?.status).toBe("publish"); // source status preserved
+    expect(post1?._transactionToken).toBe(txnToken);
 
-    const page1 = allEntries.data.find((e: any) => e.slug === "about-us");
+    const page1 = allEntries.data.find((e) => e.slug === "about-us");
     expect(page1).toBeDefined();
-    expect(page1.title).toBe("About Us");
+    expect(page1?.title).toBe("About Us");
 
     // Step 4: Verify ledger exists
     const ledgerResult = await db.crud.findOne("plugin_importer_ledger", {
@@ -217,6 +132,56 @@ describe("UCP Pipeline — End-to-End", () => {
       transactionToken: txnToken,
     });
     expect(ledgerAfter.data).toBeNull();
+  });
+
+  // ── 1b. Per-content-type destination routing ──
+  it("routes each source content type to its own collection and rolls back both", async () => {
+    const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+    const { executeUCPIngestion, rollbackTransaction } =
+      await import("@plugins/smart-importer/index.server");
+
+    const txnToken = "txn_multi_target";
+    const envelope = parseWordPressWXR(WORDPRESS_WXR_FIXTURE, txnToken);
+    expect(envelope).not.toBeNull();
+
+    const result = await executeUCPIngestion(db, envelope!, [], "post", {
+      importMedia: false,
+      overwrite: false,
+      batchSize: 50,
+      contentTypeTargets: { post: "post", page: "pages" },
+    });
+    expect(result.success).toBe(true);
+    expect(result.imported).toBe(2);
+
+    const posts = await db.crud.findMany("post", {});
+    expect(posts.data.map((row) => row.slug)).toEqual(["hello-world"]);
+    const pages = await db.crud.findMany("pages", {});
+    expect(pages.data.map((row) => row.slug)).toEqual(["about-us"]);
+
+    const ledger = await db.crud.findOne("plugin_importer_ledger", { transactionToken: txnToken });
+    expect(ledger.data?.targetCollections).toEqual(expect.arrayContaining(["post", "pages"]));
+
+    expect(await rollbackTransaction(db, txnToken)).toBe(true);
+    expect((await db.crud.findMany("post", {})).data).toHaveLength(0);
+    expect((await db.crud.findMany("pages", {})).data).toHaveLength(0);
+  });
+
+  it("runMigrationImport parses contentTypeTargets JSON and splits WordPress pages from posts", async () => {
+    const { runMigrationImport } = await import("@plugins/smart-importer/import-runner");
+
+    const result = await runMigrationImport({
+      dbAdapter: db,
+      fileText: WORDPRESS_WXR_FIXTURE,
+      format: "wordpress",
+      targetCollection: "post",
+      contentTypeTargetsRaw: JSON.stringify({ post: "post", page: "pages" }),
+      licenseTier: "free",
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.imported).toBe(2);
+    expect(db.rows("post").map((row) => row.slug)).toEqual(["hello-world"]);
+    expect(db.rows("pages").map((row) => row.slug)).toEqual(["about-us"]);
   });
 
   // ── 2. Conflict Resolution Strategies ──
@@ -261,25 +226,6 @@ describe("UCP Pipeline — End-to-End", () => {
       null,
     );
     expect(dr.new).toBe(2); // Old post has no previous hash, treated as new
-  });
-
-  // ── 5. Schema Scaffolding ──
-  it("scaffolds collection from field mappings via collection-scaffold", async () => {
-    const { buildCollectionSchemaFromMappings } =
-      await import("@plugins/smart-importer/collection-scaffold");
-    const schema = buildCollectionSchemaFromMappings(
-      "test",
-      [
-        { source: "post_title", target: "title", type: "text" },
-        { source: "content:encoded", target: "content", type: "richtext" },
-      ],
-      "wordpress",
-    );
-    expect(schema._id).toBe("test");
-    expect(schema.fields.some((f) => "db_fieldName" in f && f.db_fieldName === "title")).toBe(true);
-    expect(schema.fields.some((f) => "db_fieldName" in f && f.db_fieldName === "content")).toBe(
-      true,
-    );
   });
 
   // ── 6. PII Scrubbing ──
@@ -434,9 +380,9 @@ describe("UCP Pipeline — End-to-End", () => {
     expect(result.imported).toBe(2);
 
     const allEntries = await db.crud.findMany("posts", {});
-    const post1 = allEntries.data.find((e: any) => e.slug === "hello-world");
-    expect(post1.headline).toBe("Hello World");
-    expect(post1.body).toContain("Welcome to the first post");
+    const post1 = allEntries.data.find((e) => e.slug === "hello-world");
+    expect(post1?.headline).toBe("Hello World");
+    expect(post1?.body).toContain("Welcome to the first post");
   });
 
   // ── 12. Content Type Filtering ──

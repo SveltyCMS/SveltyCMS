@@ -20,6 +20,7 @@ vi.mock("@src/databases/db", () => ({
     createSession: vi.fn(),
     createSessionCookie: vi.fn(),
     updateUserAttributes: vi.fn(),
+    getAllRoles: vi.fn().mockResolvedValue([]),
   },
   dbAdapter: {
     system: {
@@ -55,7 +56,10 @@ vi.mock("@utils/email.server", () => ({
 
 vi.mock("@src/services/security/audit-service", () => ({
   auditLogService: { log: vi.fn().mockResolvedValue(true) },
-  AuditEventType: { MAGIC_LINK_REQUESTED: "magic_link_requested" },
+  AuditEventType: {
+    MAGIC_LINK_REQUESTED: "magic_link_requested",
+    MAGIC_LINK_SUCCESS: "magic_link_success",
+  },
 }));
 
 describe("magic-link service", () => {

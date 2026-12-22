@@ -504,12 +504,16 @@ export class MongoContentModule
                 updatedAt: nowISODateString() as any,
               },
               $setOnInsert: {
-                _id: generateId(),
                 createdAt: nowISODateString() as any,
                 ...(node.tenantId != null ? { tenantId: node.tenantId } : {}),
               },
             },
-            { returnDocument: "after", upsert: true, runValidators: true },
+            {
+              returnDocument: "after",
+              upsert: true,
+              runValidators: true,
+              setDefaultsOnInsert: true,
+            },
           )
           .lean()
           .exec();

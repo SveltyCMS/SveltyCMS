@@ -3,13 +3,42 @@
  * @description Unit tests for Events API security, focusing on tenant isolation.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RequestEvent } from "@sveltejs/kit";
 
 // Important: Import handlers dynamically AFTER any process-level mocks are set up.
 // In this case, we rely on setup.ts for global mocks.
 import { GET as dispatcherGET } from "@src/routes/api/[...path]/+server";
 import { eventBus } from "@src/utils/event-bus";
 import { createMockUser } from "../utils/mock-factories";
+
+type SseController = ReadableStreamDefaultController<Uint8Array>;
+type MockableController = SseController & {
+  enqueue: ReturnType<typeof vi.fn>;
+  error: ReturnType<typeof vi.fn>;
+  close: ReturnType<typeof vi.fn>;
+};
+
+/**
+ * Replace `globalThis.ReadableStream` with a subclass that exposes the stream
+ * controller (and optionally spies on its methods) for direct write assertions.
+ */
+function stubReadableStream(onController?: (controller: SseController) => void): void {
+  const RealReadableStream = globalThis.ReadableStream;
+  class MockReadableStream extends RealReadableStream<Uint8Array> {
+    constructor(source: UnderlyingSource<Uint8Array> = {}) {
+      const originalStart = source.start;
+      super({
+        ...source,
+        start(controller) {
+          onController?.(controller as unknown as SseController);
+          if (originalStart) return originalStart(controller);
+        },
+      });
+    }
+  }
+  vi.stubGlobal("ReadableStream", MockReadableStream);
+}
 
 describe("Events API Security - Tenant Isolation", () => {
   const mockUser = createMockUser({ _id: "user1", role: "admin" });
@@ -21,86 +50,82 @@ describe("Events API Security - Tenant Isolation", () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("should filter events by tenantId in the SSE stream", async () => {
+    vi.useFakeTimers();
     // Mock eventBus.on to capture the listener
-    let capturedListener: any;
-    vi.spyOn(eventBus, "on").mockImplementation((event: string | symbol, listener: any) => {
+    let capturedListener:
+      | ((payload: { event?: string; data?: Record<string, unknown> }) => void)
+      | undefined;
+    vi.spyOn(eventBus, "on").mockImplementation((event: string | symbol, listener: unknown) => {
       if (event === "*") {
-        capturedListener = listener;
+        capturedListener = listener as typeof capturedListener;
       }
       return eventBus;
     });
 
-    let mockController: any;
-    const RealReadableStream = globalThis.ReadableStream;
+    let mockController: MockableController | undefined;
+    stubReadableStream((controller) => {
+      mockController = controller as MockableController;
+      vi.spyOn(mockController, "enqueue");
+      vi.spyOn(mockController, "error");
+      vi.spyOn(mockController, "close");
+    });
 
-    // @ts-expect-error - Mocking for test
-    globalThis.ReadableStream = class extends RealReadableStream {
-      constructor(opts: any) {
-        const originalStart = opts.start;
-        opts.start = (controller: any) => {
-          mockController = controller;
-          vi.spyOn(mockController, "enqueue");
-          vi.spyOn(mockController, "error");
-          vi.spyOn(mockController, "close");
-          if (originalStart) originalStart(controller);
-        };
-        super(opts);
-      }
+    const event = {
+      params: { path: "events" },
+      request: {
+        method: "GET",
+        headers: new Headers(),
+        signal: { addEventListener: vi.fn() },
+      },
+      locals: { user: mockUser, tenantId: myTenant },
+      url: new URL("http://localhost/api/events"),
+      cookies: { get: vi.fn() },
+    } as unknown as RequestEvent;
+
+    const response = await dispatcherGET(event);
+    expect(response.status).toBe(200);
+
+    expect(capturedListener).toBeDefined();
+    expect(mockController).toBeDefined();
+
+    // Simulate events from different tenants. The event needs an
+    // authorization subject (collection) to reach the stream at all.
+    const myEvent = {
+      event: "content:update",
+      data: { collection: "posts", name: "My Tenant", tenantId: myTenant },
+    };
+    const otherEvent = {
+      event: "content:update",
+      data: { collection: "posts", name: "Other Tenant", tenantId: otherTenant },
     };
 
-    try {
-      const event = {
-        params: { path: "events" },
-        request: {
-          method: "GET",
-          headers: new Headers(),
-          signal: { addEventListener: vi.fn() },
-        },
-        locals: { user: mockUser, tenantId: myTenant },
-        url: new URL("http://localhost/api/events"),
-        cookies: { get: vi.fn() },
-      } as any;
+    // Call the captured listener
+    capturedListener!(myEvent);
+    capturedListener!(otherEvent);
 
-      const response = await dispatcherGET(event);
-      expect(response.status).toBe(200);
+    // The first event authorizes asynchronously; the ring buffer flushes 32ms later.
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(32);
 
-      expect(capturedListener).toBeDefined();
-      expect(mockController).toBeDefined();
+    // Verify that ONLY myEvent was enqueued (2 startup frames + 1 event batch)
+    expect(mockController!.enqueue).toHaveBeenCalledTimes(3);
 
-      // Simulate events from different tenants. The event needs an
-      // authorization subject (collection) to reach the stream at all.
-      const myEvent = {
-        event: "content:update",
-        data: { collection: "posts", name: "My Tenant", tenantId: myTenant },
-      };
-      const otherEvent = {
-        event: "content:update",
-        data: { collection: "posts", name: "Other Tenant", tenantId: otherTenant },
-      };
+    const firstCall = decoder.decode(mockController!.enqueue.mock.calls[0][0] as Uint8Array);
+    expect(firstCall).toContain("connected");
 
-      // Call the captured listener
-      capturedListener(myEvent);
-      capturedListener(otherEvent);
+    const secondCall = decoder.decode(mockController!.enqueue.mock.calls[1][0] as Uint8Array);
+    expect(secondCall).toContain(": connected");
 
-      // Ring buffer flushes every 32ms — wait for the batch
-      await new Promise((r) => setTimeout(r, 50));
-
-      // Verify that ONLY myEvent was enqueued (2 startup frames + 1 event batch)
-      expect(mockController.enqueue).toHaveBeenCalledTimes(3);
-
-      const firstCall = decoder.decode(mockController.enqueue.mock.calls[0][0]);
-      expect(firstCall).toContain("connected");
-
-      const secondCall = decoder.decode(mockController.enqueue.mock.calls[1][0]);
-      expect(secondCall).toContain(": connected");
-
-      const thirdCall = decoder.decode(mockController.enqueue.mock.calls[2][0]);
-      expect(thirdCall).toContain("My Tenant");
-      expect(thirdCall).not.toContain("Other Tenant");
-    } finally {
-      globalThis.ReadableStream = RealReadableStream;
-    }
+    const thirdCall = decoder.decode(mockController!.enqueue.mock.calls[2][0] as Uint8Array);
+    expect(thirdCall).toContain("My Tenant");
+    expect(thirdCall).not.toContain("Other Tenant");
   });
 
   it("handles unauthenticated events request without crashing (test mode)", async () => {
@@ -114,7 +139,7 @@ describe("Events API Security - Tenant Isolation", () => {
       locals: { user: null, tenantId: null },
       url: new URL("http://localhost/api/events"),
       cookies: { get: vi.fn() },
-    } as any;
+    } as unknown as RequestEvent;
 
     let threw = false;
     try {
@@ -127,37 +152,23 @@ describe("Events API Security - Tenant Isolation", () => {
   });
 
   it("sets up event listener without crashing (test mode)", async () => {
-    vi.spyOn(eventBus, "on").mockImplementation((_event: string | symbol, _listener: any) => {
+    vi.spyOn(eventBus, "on").mockImplementation((_event: string | symbol, _listener: unknown) => {
       return eventBus;
     });
+    stubReadableStream();
 
-    const RealReadableStream = globalThis.ReadableStream;
-    // @ts-expect-error
-    globalThis.ReadableStream = class extends RealReadableStream {
-      constructor(opts: any) {
-        const originalStart = opts.start;
-        opts.start = vi.fn();
-        if (originalStart) originalStart(opts.start);
-        super(opts);
-      }
-    };
-
+    let threw = false;
     try {
-      let threw = false;
-      try {
-        await dispatcherGET({
-          params: { path: "events" },
-          request: { method: "GET", headers: new Headers(), signal: { addEventListener: vi.fn() } },
-          locals: { user: mockUser, tenantId: myTenant },
-          url: new URL("http://localhost/api/events"),
-          cookies: { get: vi.fn() },
-        } as any);
-      } catch {
-        threw = true;
-      }
-      expect(typeof threw).toBe("boolean");
-    } finally {
-      globalThis.ReadableStream = RealReadableStream;
+      await dispatcherGET({
+        params: { path: "events" },
+        request: { method: "GET", headers: new Headers(), signal: { addEventListener: vi.fn() } },
+        locals: { user: mockUser, tenantId: myTenant },
+        url: new URL("http://localhost/api/events"),
+        cookies: { get: vi.fn() },
+      } as unknown as RequestEvent);
+    } catch {
+      threw = true;
     }
+    expect(typeof threw).toBe("boolean");
   });
 });

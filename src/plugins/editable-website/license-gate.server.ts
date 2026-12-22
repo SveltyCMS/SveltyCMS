@@ -3,7 +3,7 @@
  * @description Server-side license gate for Live Preview bridge APIs only.
  */
 
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement, isEntitled } from "@src/utils/entitlement-registry";
 import { error } from "@sveltejs/kit";
 import type { LicenseStatus } from "@src/utils/license-manager";
 import { EDITABLE_WEBSITE_PLUGIN_ID } from "./license-gate";
@@ -13,7 +13,8 @@ const LICENSE_MESSAGE =
 
 /** Checks license/trial without throwing. */
 export async function getEditableWebsiteLicenseStatus(): Promise<LicenseStatus> {
-  return checkExtensionLicense("plugin", EDITABLE_WEBSITE_PLUGIN_ID);
+  const { status } = await checkEntitlement("plugin", EDITABLE_WEBSITE_PLUGIN_ID);
+  return status;
 }
 
 /**
@@ -22,7 +23,7 @@ export async function getEditableWebsiteLicenseStatus(): Promise<LicenseStatus> 
  */
 export async function requireEditableWebsiteLicense(): Promise<LicenseStatus> {
   const status = await getEditableWebsiteLicenseStatus();
-  if (!status.active) {
+  if (!isEntitled(status)) {
     throw error(403, LICENSE_MESSAGE);
   }
   return status;

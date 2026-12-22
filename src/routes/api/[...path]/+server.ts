@@ -302,6 +302,8 @@ export const _handler = async (event: RequestEvent) => {
       const sessionResult = await adapter.auth.getSessionTokenData(sessionId as DatabaseId);
 
       let resolvedUser: User | null = null;
+      let resolvedAmr: string[] | undefined;
+      let resolvedMfaVerifiedAt: string | undefined;
       if (sessionResult?.success && sessionResult.data) {
         const expiresAt = new Date(sessionResult.data.expiresAt).getTime();
         if (!Number.isNaN(expiresAt) && expiresAt > Date.now()) {
@@ -309,12 +311,16 @@ export const _handler = async (event: RequestEvent) => {
             suppressErrorLog: true,
           });
           resolvedUser = userResult.success ? userResult.data : null;
+          resolvedAmr = Array.isArray(sessionResult.data.amr) ? sessionResult.data.amr : undefined;
+          resolvedMfaVerifiedAt = sessionResult.data.mfaVerifiedAt;
         }
       }
 
       if (resolvedUser) {
         user = resolvedUser;
         locals.user = resolvedUser;
+        locals.sessionAmr = locals.sessionAmr ?? resolvedAmr;
+        locals.mfaVerifiedAt = locals.mfaVerifiedAt ?? resolvedMfaVerifiedAt;
         tenantId = locals.tenantId || resolvedUser.tenantId || null;
         locals.tenantId = tenantId;
       }

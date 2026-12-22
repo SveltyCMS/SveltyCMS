@@ -25,6 +25,8 @@ interface MockPageDataShape {
   layoutUser: MockPageUser;
   isAdmin: boolean;
   authorNames?: Record<string, string>;
+  canPublish?: boolean;
+  canDeleteContent?: boolean;
 }
 
 const mockPageData = vi.hoisted(() => ({
@@ -152,6 +154,26 @@ describe("HeaderEdit (mobile showMore & authorship)", () => {
     const enabledToggle = rendered.target.querySelector<HTMLButtonElement>('[role="switch"]');
     expect(enabledToggle).not.toBeNull();
     expect(enabledToggle).toBeEnabled();
+  });
+
+  it("enables publish for a role-based editor when the server resolves canPublish", async () => {
+    // Regression: user.permissions only carries direct grants; the Editor role's
+    // content:publish grant arrives through the layout's server-resolved flag.
+    mockPageData.data = {
+      ...mockPageData.data,
+      user: { ...mockPageData.data.user, permissions: [] },
+      layoutUser: { ...mockPageData.data.layoutUser, permissions: [] },
+      canPublish: true,
+    };
+    configureMobileEdit();
+
+    rendered = renderComponent(HeaderEdit);
+    await settle();
+    await click(rendered.target.querySelector<HTMLButtonElement>('button[aria-label="Show more"]'));
+
+    const toggle = rendered.target.querySelector<HTMLButtonElement>('[role="switch"]');
+    expect(toggle).not.toBeNull();
+    expect(toggle).toBeEnabled();
   });
 
   it("truncates non-current user UUIDs and resolves the current user name", async () => {

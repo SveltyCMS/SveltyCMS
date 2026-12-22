@@ -348,7 +348,10 @@ It provides the following functionality:
 											class="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-surface-300 dark:hover:bg-surface-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) shrink-0"
 											aria-label={access_roles_drag_aria({ name: role.name })}
 										>
-											<iconify-icon icon="mdi:drag-vertical" width={20} aria-hidden="true"
+											<iconify-icon
+												icon="mdi:drag-vertical"
+												width={20}
+												aria-hidden="true"
 											></iconify-icon>
 										</button>
 

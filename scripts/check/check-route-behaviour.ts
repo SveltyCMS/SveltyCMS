@@ -713,6 +713,9 @@ export function extractAssertions(snippet: string): Assertion[] {
 
 /** A shape/value assertion, not a DOM-visibility one. */
 export function hasShapeAssertion(snippet: string): boolean {
+  // Shared admin-gate helper performs the admin load + result assertion; its
+  // own body (tests/unit/utils/page-server-gate.ts) asserts the 403 and shape.
+  if (/\bexpectAdminGate\s*\(/.test(snippet)) return true;
   return extractAssertions(snippet).some((a) => {
     if (!SHAPE_MATCHERS.has(a.matcher)) return false;
     if (SHAPE_SPECIFIC_MATCHERS.has(a.matcher)) return true;
@@ -727,6 +730,8 @@ const STATUS_4XX_5XX = String.raw`(?:4\d{2}|5\d{2})`;
 
 /** A non-2xx outcome or a blocked/rejected action. */
 export function hasFailureSignal(snippet: string): boolean {
+  // Shared admin-gate helper asserts non-admin loads reject with 403.
+  if (/\bexpectAdminGate\s*\(/.test(snippet)) return true;
   const patterns: RegExp[] = [
     /\.rejects\b/,
     /\.toThrow\b/,

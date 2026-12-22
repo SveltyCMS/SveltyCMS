@@ -328,7 +328,10 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 						aria-label={syssettings_select_group()}
 						class="flex size-9 max-sm:size-10 shrink-0 items-center justify-center rounded-(--admin-radius-input) border border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-muted) transition-colors hover:text-(--admin-text-body)"
 					>
-						<iconify-icon icon="mdi:help-circle-outline" width="18" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:help-circle-outline"
+							width="18"
+							aria-hidden="true"
 						></iconify-icon>
 					</button>
 				</Tooltip>
@@ -406,7 +409,9 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 							</strong>
 							<div class="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1">
 								<span>{syssettings_configure_following()}</span>
-								{#each availableGroups.filter( (g) => needsConfigIds.has(g.id) ) as group, i (group.id)}
+								{#each
+									availableGroups.filter((g) => needsConfigIds.has(g.id)) as group, i (group.id)
+								}
 									<a
 										href={`/config/system-settings?group=${group.id}`}
 										data-preload="hover"
@@ -460,7 +465,10 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 									<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
 										<div>
 											<h3 class="text-sm font-semibold flex items-center gap-1.5">
-												<iconify-icon icon="mdi:tools" width="16" class="text-warning-500"
+												<iconify-icon
+													icon="mdi:tools"
+													width="16"
+													class="text-warning-500"
 												></iconify-icon>
 												<span>Cache Rebuild & Schema Sync</span>
 											</h3>
@@ -654,7 +662,10 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 							data-testid="system-settings-check-structure"
 							class="w-full sm:w-auto"
 						>
-							<iconify-icon icon="mdi:refresh" width="16" class={isMigrating ? 'animate-spin' : ''}
+							<iconify-icon
+								icon="mdi:refresh"
+								width="16"
+								class={isMigrating ? 'animate-spin' : ''}
 							></iconify-icon>
 							<span>{syssettings_check_structure()}</span>
 						</Button>

@@ -14,6 +14,7 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { isAdmin } from "@src/databases/auth/constants";
 import { invalidatePermissionCache, isMfaRequiredForUser } from "@src/databases/auth/permissions";
+import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import { resolveExistingRoleWithWarning } from "@src/databases/auth/role-resolution";
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
@@ -384,6 +385,20 @@ export async function handleOidcLoginCallback(
     throw new AppError("Account is blocked", 403, "ACCOUNT_BLOCKED");
   }
 
+  // Role-mandated MFA (or an enrolled second factor) cannot be satisfied by an
+  // OIDC assertion — fail closed before reusing or minting any session.
+  const mfaPolicy = await resolveLoginMfaPolicy(user, {
+    roles: installedRoles,
+    tenantId,
+  });
+  if (mfaPolicy.requires2FA) {
+    raise(
+      403,
+      "Multi-factor authentication is required for your role. Sign in with a password and TOTP instead.",
+      "MFA_REQUIRED",
+    );
+  }
+
   // Create session via adapter Auth (user_id contract used by relational/mongo auth).
   // One session per user per device: reuse an existing non-rotated session from
   // this device (exact user-agent match), mirroring AuthNamespace.login dedup.
@@ -394,6 +409,7 @@ export async function handleOidcLoginCallback(
     getPrivateSettingSync("SESSION_DEVICE_POLICY") || "single-per-device",
   );
   let sessionId: string;
+  let sessionAmr: string[];
   const existingDeviceSession = await (async () => {
     if (
       skipSessionReuse ||
@@ -420,13 +436,21 @@ export async function handleOidcLoginCallback(
   })();
   if (existingDeviceSession) {
     sessionId = String((existingDeviceSession as any)._id);
+    const storedAmr = (existingDeviceSession as { amr?: unknown }).amr;
+    const hasStoredAmr =
+      Array.isArray(storedAmr) &&
+      storedAmr.length > 0 &&
+      storedAmr.every((method) => typeof method === "string");
+    sessionAmr = hasStoredAmr ? (storedAmr as string[]) : ["pwd"];
   } else {
+    sessionAmr = ["oidc"];
     const sessionRes = await auth.createSession({
       user_id: user._id as any,
       tenantId: tenantId as any,
       expires: new Date(Date.now() + 86_400_000).toISOString() as any,
       userAgent,
       ipAddress,
+      amr: sessionAmr,
     });
     if (!sessionRes?.success || !sessionRes.data) {
       const sessionErrMsg = sessionRes && "message" in sessionRes ? sessionRes.message : undefined;
@@ -471,7 +495,7 @@ export async function handleOidcLoginCallback(
   // Bind the existing token to the new session (keep the raw value so an open
   // tab that loaded the login page keeps a valid header).
   bindCsrfToSession(cookies, isSecure, sessionId, { rebind: true });
-  primeSessionMemoryCache(sessionId, user, tenantId);
+  primeSessionMemoryCache(sessionId, user, tenantId, sessionAmr);
 
   return new Response(null, {
     status: 302,

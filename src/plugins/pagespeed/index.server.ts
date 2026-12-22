@@ -7,7 +7,7 @@
  * - Premium tier: bulk, scheduled, and historical tracking require a license
  */
 
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import type { IDBAdapter } from "@databases/db-interface";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { raise } from "@utils/error-handling";
@@ -60,8 +60,8 @@ export async function beforeSave(
   data: Record<string, unknown>,
 ) {
   if (data._pagespeedBulk || data._pagespeedScheduled || data._pagespeedHistorical) {
-    const licenseStatus = await checkExtensionLicense("plugin", "pagespeed");
-    if (!licenseStatus.active && !licenseStatus.hasLicense) {
+    const { entitled } = await checkEntitlement("plugin", "pagespeed");
+    if (!entitled) {
       raise(
         403,
         "Bulk, scheduled, and historical PageSpeed features require a premium license. Single-page analysis remains free.",

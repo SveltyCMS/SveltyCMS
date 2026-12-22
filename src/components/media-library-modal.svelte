@@ -106,7 +106,12 @@
 		() => allowedTypes.join(','),
 		async (typesKey, signal): Promise<(MediaBase | MediaImage)[]> => {
 			const typesQuery = typesKey ? `&types=${encodeURIComponent(typesKey)}` : '';
-			const response = await fetch(`/api/media?limit=100&recursive=true${typesQuery}`, { signal });
+			// The picker opens on demand after uploads/edits elsewhere in the app; bypass
+			// both the HTTP and server-side list caches so it always reflects the stored asset.
+			const response = await fetch(
+				`/api/media?limit=100&recursive=true${typesQuery}&bypassCache=true`,
+				{ signal, cache: 'no-store' }
+			);
 			if (!response.ok) {
 				throw new Error(`HTTP ${response.status}`);
 			}
@@ -318,120 +323,125 @@
 
 {#if standalone || modalState.active}
 	<div
-		class="modal-media-library flex min-h-[78vh] w-full min-w-0 flex-1 self-stretch flex-col bg-(--admin-bg-overlay) p-3 shadow-xl sm:p-4 lg:min-h-[82vh]"
+		class="modal-media-library flex h-full min-h-0 w-full min-w-0 flex-1 flex-col bg-(--admin-bg-overlay) p-3 sm:p-4"
 		data-testid="media-library-modal"
 	>
 		<header class="flex-none border-b border-surface-500/30 pb-3 mb-4 dark:border-surface-600">
-			<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-				<div class="min-w-0">
-					<h2 class="text-lg font-bold text-tertiary-500 dark:text-primary-500 sm:text-xl">
-						Media Library
-					</h2>
-					<p class="mt-0.5 text-xs text-(--admin-text-muted)" aria-live="polite">
-						{#if filteredFiles.length === files.length}
-							{files.length === 1
-								? mediagallery_picker_asset_single({ count: files.length })
-								: mediagallery_picker_asset_plural({ count: files.length })}
-						{:else}
-							{mediagallery_picker_filtered_count({
-								count: filteredFiles.length,
-								total: files.length
-							})}
-						{/if}
-						{#if selectedFiles.size > 0}
-							· {mediagallery_selected_count({ count: selectedFiles.size })}
-						{/if}
-					</p>
-				</div>
-
-				<div class="flex flex-wrap items-center gap-2">
-					<!-- Density: keeps the picker usable on a laptop without forcing 300px tiles. -->
-					<div
-						class="flex items-center gap-1 rounded border border-(--admin-border-default) p-0.5"
-						role="group"
-						aria-label={mediagallery_density_group()}
-					>
-						<Button
-							variant="ghost"
-							type="button"
-							onclick={() => (density = 'compact')}
-							aria-pressed={density === 'compact'}
-							aria-label={mediagallery_density_compact()}
-							title={mediagallery_density_compact()}
-							class="h-7 w-7 min-w-0 rounded p-0! {density === 'compact'
-								? 'bg-surface-500/20'
-								: ''}"
-						>
-							<iconify-icon icon="mdi:view-grid-outline" width="15"></iconify-icon>
-						</Button>
-						<Button
-							variant="ghost"
-							type="button"
-							onclick={() => (density = 'comfortable')}
-							aria-pressed={density === 'comfortable'}
-							aria-label={mediagallery_density_comfortable()}
-							title={mediagallery_density_comfortable()}
-							class="h-7 w-7 min-w-0 rounded p-0! {density === 'comfortable'
-								? 'bg-surface-500/20'
-								: ''}"
-						>
-							<iconify-icon icon="mdi:view-grid" width="15"></iconify-icon>
-						</Button>
-						<Button
-							variant="ghost"
-							type="button"
-							onclick={() => (density = 'large')}
-							aria-pressed={density === 'large'}
-							aria-label={mediagallery_density_large()}
-							title={mediagallery_density_large()}
-							class="h-7 w-7 min-w-0 rounded p-0! {density === 'large' ? 'bg-surface-500/20' : ''}"
-						>
-							<iconify-icon icon="mdi:image-size-select-large" width="15"></iconify-icon>
-						</Button>
+			<div class="flex flex-col gap-3">
+				<!-- Title/count and controls stack until md so the heading can never be squeezed
+				     underneath the upload tabs on narrow windows. -->
+				<div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+					<div class="min-w-0">
+						<h2 class="text-lg font-bold text-tertiary-500 dark:text-primary-500 sm:text-xl">
+							Media Library
+						</h2>
+						<p class="mt-0.5 text-xs text-(--admin-text-muted)" aria-live="polite">
+							{#if filteredFiles.length === files.length}
+								{files.length === 1
+									? mediagallery_picker_asset_single({ count: files.length })
+									: mediagallery_picker_asset_plural({ count: files.length })}
+							{:else}
+								{mediagallery_picker_filtered_count({
+									count: filteredFiles.length,
+									total: files.length
+								})}
+							{/if}
+							{#if selectedFiles.size > 0}
+								· {mediagallery_selected_count({ count: selectedFiles.size })}
+							{/if}
+						</p>
 					</div>
 
-					<div class="flex flex-wrap gap-2">
-						{#if canUploadMedia}
-							<Button
-								variant="tertiary"
-								onclick={() => (activeTab = 'local')}
-								aria-pressed={activeTab === 'local'}
-								class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab === 'local'
-									? ''
-									: 'preset-outlined-surface-500'}"
-							>
-								Local Upload
-							</Button>
-						{/if}
-						<Button
-							variant="tertiary"
-							onclick={() => (activeTab = 'library')}
-							aria-pressed={activeTab === 'library' || !canUploadMedia}
-							class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab ===
-								'library' || !canUploadMedia
-								? ''
-								: 'preset-outlined-surface-500'}"
+					<div class="flex flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
+						<!-- Density: keeps the picker usable on a laptop without forcing 300px tiles. -->
+						<div
+							class="flex shrink-0 items-center gap-1 rounded border border-(--admin-border-default) p-0.5"
+							role="group"
+							aria-label={mediagallery_density_group()}
 						>
-							Library
-						</Button>
-						{#if canUploadMedia}
+							<Button
+								variant="ghost"
+								type="button"
+								onclick={() => (density = 'compact')}
+								aria-pressed={density === 'compact'}
+								aria-label={mediagallery_density_compact()}
+								title={mediagallery_density_compact()}
+								class="h-7 w-7 min-w-0 rounded p-0! {density === 'compact'
+									? 'bg-surface-500/20'
+									: ''}"
+							>
+								<iconify-icon icon="mdi:view-grid-outline" width="15"></iconify-icon>
+							</Button>
+							<Button
+								variant="ghost"
+								type="button"
+								onclick={() => (density = 'comfortable')}
+								aria-pressed={density === 'comfortable'}
+								aria-label={mediagallery_density_comfortable()}
+								title={mediagallery_density_comfortable()}
+								class="h-7 w-7 min-w-0 rounded p-0! {density === 'comfortable'
+									? 'bg-surface-500/20'
+									: ''}"
+							>
+								<iconify-icon icon="mdi:view-grid" width="15"></iconify-icon>
+							</Button>
+							<Button
+								variant="ghost"
+								type="button"
+								onclick={() => (density = 'large')}
+								aria-pressed={density === 'large'}
+								aria-label={mediagallery_density_large()}
+								title={mediagallery_density_large()}
+								class="h-7 w-7 min-w-0 rounded p-0! {density === 'large'
+									? 'bg-surface-500/20'
+									: ''}"
+							>
+								<iconify-icon icon="mdi:image-size-select-large" width="15"></iconify-icon>
+							</Button>
+						</div>
+
+						<div class="flex min-w-0 flex-wrap items-center gap-2">
+							{#if canUploadMedia}
+								<Button
+									variant="tertiary"
+									onclick={() => (activeTab = 'local')}
+									aria-pressed={activeTab === 'local'}
+									class="whitespace-nowrap px-3 text-sm {activeTab === 'local'
+										? ''
+										: 'preset-outlined-surface-500'}"
+								>
+									Local Upload
+								</Button>
+							{/if}
 							<Button
 								variant="tertiary"
-								onclick={() => (activeTab = 'remote')}
-								aria-pressed={activeTab === 'remote'}
-								class="flex-1 whitespace-nowrap px-3 text-sm sm:flex-initial {activeTab === 'remote'
+								onclick={() => (activeTab = 'library')}
+								aria-pressed={activeTab === 'library' || !canUploadMedia}
+								class="whitespace-nowrap px-3 text-sm {activeTab === 'library' || !canUploadMedia
 									? ''
 									: 'preset-outlined-surface-500'}"
 							>
-								Remote Upload
+								Library
 							</Button>
-						{/if}
+							{#if canUploadMedia}
+								<Button
+									variant="tertiary"
+									onclick={() => (activeTab = 'remote')}
+									aria-pressed={activeTab === 'remote'}
+									class="whitespace-nowrap px-3 text-sm {activeTab === 'remote'
+										? ''
+										: 'preset-outlined-surface-500'}"
+								>
+									Remote Upload
+								</Button>
+							{/if}
+						</div>
 					</div>
 				</div>
 
 				<!-- Search, type filter and bulk selection -->
-				<div class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-					<label class="relative block w-full min-w-0 sm:max-w-xs">
+				<div class="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+					<label class="relative block w-full min-w-0 md:max-w-xs">
 						<span class="sr-only">{mediagallery_picker_search_aria()}</span>
 						<iconify-icon
 							icon="ic:outline-search"
@@ -473,7 +483,7 @@
 						type="button"
 						onclick={toggleSelectAll}
 						disabled={filteredFiles.length === 0}
-						class="shrink-0 whitespace-nowrap"
+						class="shrink-0 self-start whitespace-nowrap md:self-auto"
 						data-testid="media-library-select-all"
 					>
 						{allVisibleSelected
@@ -513,7 +523,10 @@
 						class="flex h-full items-center justify-center text-center text-tertiary-500 dark:text-primary-500"
 					>
 						<div>
-							<iconify-icon icon="bi:exclamation-circle-fill" width={24} class="mb-2"
+							<iconify-icon
+								icon="bi:exclamation-circle-fill"
+								width={24}
+								class="mb-2"
 							></iconify-icon>
 							<p class="text-lg">{mediagallery_no_media()}</p>
 						</div>

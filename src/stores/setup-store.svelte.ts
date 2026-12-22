@@ -32,14 +32,7 @@ import {
 } from "../routes/setup/setup.remote";
 
 // --- Types ---
-export type SupportedDbType =
-  | "mongodb"
-  | "mongodb+srv"
-  | "postgresql"
-  | "mysql"
-  | "mariadb"
-  | "sqlite"
-  | "";
+export type SupportedDbType = "mongodb" | "mongodb+srv" | "postgresql" | "mariadb" | "sqlite" | "";
 export type ValidationErrors = Record<string, string>;
 
 export interface PasswordRequirements {

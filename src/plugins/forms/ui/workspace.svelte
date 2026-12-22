@@ -181,8 +181,9 @@
 					handler, which stores submissions in the target collection.
 				</p>
 				<p class="mt-3 rounded border border-warning-500/40 bg-warning-500/10 p-3 text-sm">
-					The target collection must set <code class="font-semibold">formEnabled: true</code> in its schema.
-					Without that opt-in the endpoint returns 404, and only schema-declared fields are accepted.
+					The target collection must set <code class="font-semibold">formEnabled: true</code> in its
+					schema. Without that opt-in the endpoint returns 404, and only schema-declared fields are
+					accepted.
 				</p>
 			</AdminCard>
 
@@ -207,7 +208,8 @@
 							data-preload="hover"
 						>
 							{FORMS_DEFINITIONS_COLLECTION}
-						</a> collection.
+						</a>
+						collection.
 					</p>
 				{:else}
 					<div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="Form definitions">
@@ -258,7 +260,8 @@
 
 							{#if embedSnippet}
 								<pre
-									class="overflow-x-auto rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-3 text-xs"><code
+									class="overflow-x-auto rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-3 text-xs"
+								><code
 										>{embedSnippet}</code
 									></pre>
 							{:else}

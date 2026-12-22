@@ -1,6 +1,6 @@
 /**
  * @file tests/unit/api/media-security.test.ts
- * @description Unit tests for Media API security hardening (Tenant Isolation & IDOR protection).
+ * @description Unit tests for Media API security hardening (tenant isolation, auth gates, IDOR protection, and multipart handling).
  */
 
 import { hashShareToken } from "@src/utils/media/sharing";
@@ -127,7 +127,7 @@ import {
 
 import { dbAdapter } from "@src/databases/db";
 
-import { createMockRequestEvent } from "../utils/mock-event";
+import { callApiDispatcher, createMockRequestEvent, mockFormData } from "../utils/mock-event";
 
 const mediaIdHandler = {
   GET: (event: any) => {
@@ -487,6 +487,40 @@ describe("Media API Security Unit Tests", () => {
 
       expect(mockMediaService.deleteMedia).toHaveBeenCalledWith("media-1", tenantId);
     });
+
+    it("rejects media delete without media:delete permission", async () => {
+      const event = createMockRequestEvent({
+        method: "DELETE",
+        path: "media/m1",
+        user: { _id: "editor-1", role: "editor", isAdmin: false },
+        tenantId,
+        roles: [{ _id: "editor", name: "Editor", isAdmin: false, permissions: [] }],
+      });
+
+      await expect(callApiDispatcher("DELETE", event)).rejects.toMatchObject({
+        status: 403,
+        code: "FORBIDDEN",
+      });
+      expect(mockMediaService.deleteMedia).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("POST /api/media/upload", () => {
+    it("rejects unauthenticated media upload access", async () => {
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "media/upload",
+        user: null,
+        tenantId,
+        roles: [],
+      });
+
+      await expect(callApiDispatcher("POST", event)).rejects.toMatchObject({
+        status: 401,
+        code: "UNAUTHORIZED",
+      });
+      expect(mockMediaService.saveMedia).not.toHaveBeenCalled();
+    });
   });
 
   describe("POST /api/media/process (batch)", () => {
@@ -605,6 +639,27 @@ describe("Media API Security Unit Tests", () => {
         null,
         false,
       );
+    });
+
+    it("accepts a formData shim (get/getAll/has) and reports success", async () => {
+      const file = new File(["test content"], "test.jpg", { type: "image/jpeg" });
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "media/process",
+        formData: mockFormData({ processType: "save", files: [file] }),
+        user,
+        tenantId,
+        roles,
+        dbAdapter,
+        headers: { "content-type": "multipart/form-data" },
+      });
+
+      const response = await callApiDispatcher("POST", event);
+
+      expect(response.status).toBe(200);
+      const result = (await response.json()) as { success?: boolean };
+      expect(result.success).toBe(true);
+      expect(mockMediaService.saveMedia).toHaveBeenCalledTimes(1);
     });
   });
 });

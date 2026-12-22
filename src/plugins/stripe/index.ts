@@ -25,8 +25,8 @@ import { logger } from "@utils/logger";
 import { definePlugin } from "../define-plugin";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 export const stripePlugin = definePlugin({
@@ -130,11 +130,11 @@ export const stripePlugin = definePlugin({
   hooks: {
     beforeSave: async (context, _collection, data) => {
       if (import.meta.env.SSR) {
-        const { checkExtensionLicense } = await loadLicenseManagerModule();
-        const status = await checkExtensionLicense("plugin", "stripe");
+        const { checkEntitlement } = await loadEntitlementModule();
+        const { entitled } = await checkEntitlement("plugin", "stripe");
 
         // Premium features require a license
-        if (!status.active && !status.hasLicense) {
+        if (!entitled) {
           // Strip premium fields — keep free tier (one-time payments only)
           delete data._stripeSubscriptionPlan;
           delete data._stripeInvoiceSettings;

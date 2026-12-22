@@ -13,7 +13,10 @@ const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"
 
 import type { RequestEvent } from "@sveltejs/kit";
 import type { ISODateString, DatabaseId } from "@src/content/types";
+import type { User } from "@src/databases/auth/types";
 import { auth, dbInitPromise } from "@src/databases/db";
+import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
+import { signPending2faToken } from "@src/utils/server/pending-2fa-token.server";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
 import { getClientIp } from "@utils/hook-utils";
 import { sendMail } from "@utils/email.server";
@@ -136,6 +139,17 @@ export async function sendMagicLinkForEmail(
   };
 }
 
+export type VerifyMagicLinkResult =
+  | { success: true; redirectPath: string; requires2FA?: false }
+  | { success: false; requires2FA?: false; message: string }
+  | {
+      success: false;
+      requires2FA: true;
+      userId: string;
+      pending2faToken: string;
+      message: string;
+    };
+
 /**
  * Verifies a magic link token, consumes it, creates a session, and sets the session cookie.
  * Called from the login page load function when magic_token query param is present.
@@ -161,7 +175,7 @@ export async function verifyMagicLink({
   /** Resolved client address for the audit trail (falls back to 0.0.0.0). */
   getClientAddress?: () => string;
   userLanguage?: string;
-}) {
+}): Promise<VerifyMagicLinkResult> {
   await dbInitPromise;
   if (!auth) return { success: false, message: "Authentication system unavailable." };
 
@@ -188,10 +202,25 @@ export async function verifyMagicLink({
       };
     }
 
-    // Success! Create session
+    // A magic link proves the email inbox, not a second factor. Enrolled or
+    // role-mandated MFA users must complete the interactive TOTP challenge via
+    // verify2FA instead of receiving a full session here (CWE-288).
+    const policy = await resolveLoginMfaPolicy(user as User);
+    if (policy.requires2FA) {
+      return {
+        success: false,
+        requires2FA: true,
+        userId: String(user._id),
+        pending2faToken: signPending2faToken(String(user._id)),
+        message: "2FA required",
+      };
+    }
+
+    // Success! Create session with an explicit non-MFA AMR (magic link is not a second factor)
     const session = await auth.createSession({
       user_id: user._id as DatabaseId,
       expires: dateToISODateString(new Date(Date.now() + 24 * 60 * 60 * 1000)),
+      amr: ["otp"],
     });
     const sessionCookie = auth.createSessionCookie(session._id as DatabaseId, isSecure);
     cookies.set(sessionCookie.name, sessionCookie.value, {

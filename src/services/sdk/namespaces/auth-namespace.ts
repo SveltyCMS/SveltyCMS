@@ -30,6 +30,7 @@ import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import {
   invalidatePermissionCache,
   isAcceptablePermissionId,
+  isMfaRequiredForUser,
 } from "@src/databases/auth/permissions";
 import { sessionTtlMs, isAdmin } from "@src/databases/auth/constants";
 import {
@@ -731,6 +732,17 @@ export class AuthNamespace {
         return { user, session: null };
       }
 
+      // Role-mandated MFA must always require the second factor — no harness
+      // exception, and enrollment state is irrelevant to the requirement.
+      if (typeof auth.getAllRoles === "function") {
+        const loginRoles = await auth.getAllRoles(
+          tenantId ? { tenantId: tenantId as DatabaseId } : withSystemScope("auth-bootstrap"),
+        );
+        if (isMfaRequiredForUser(user, Array.isArray(loginRoles) ? loginRoles : [])) {
+          return { user, session: null };
+        }
+      }
+
       // Device dedup (SESSION_DEVICE_POLICY):
       //   single-per-device (default) — reuse the existing session from this device
       //   single-per-user            — reuse ANY existing non-rotated session
@@ -779,6 +791,8 @@ export class AuthNamespace {
         userAgent: sessionMeta?.userAgent,
         deviceId: sessionMeta?.deviceId,
         ipAddress: sessionMeta?.ipAddress,
+        // Password was the only factor proven on this path.
+        amr: ["pwd"],
       });
 
       if (!sessionResult.success) {

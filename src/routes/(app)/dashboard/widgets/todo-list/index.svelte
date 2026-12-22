@@ -119,9 +119,11 @@
 							size="sm"
 							onclick={() => toggleTodo(todo.id)}
 							class="flex items-center gap-2 text-start flex-1"
-							aria-label={todo.done
-								? widget_todo_mark_open({ text: todo.text })
-								: widget_todo_mark_done({ text: todo.text })}
+							aria-label={
+								todo.done
+									? widget_todo_mark_open({ text: todo.text })
+									: widget_todo_mark_done({ text: todo.text })
+							}
 						>
 							<iconify-icon
 								icon={todo.done ? 'mdi:check-circle' : 'mdi:checkbox-blank-circle-outline'}
@@ -129,9 +131,11 @@
 								class={todo.done ? 'text-success-500' : 'text-(--admin-text-muted)'}
 							></iconify-icon>
 							<span
-								class={todo.done
-									? 'line-through text-(--admin-text-muted)'
-									: 'text-(--admin-text-muted) font-medium'}
+								class={
+									todo.done
+										? 'line-through text-(--admin-text-muted)'
+										: 'text-(--admin-text-muted) font-medium'
+								}
 							>
 								{todo.text}
 							</span>

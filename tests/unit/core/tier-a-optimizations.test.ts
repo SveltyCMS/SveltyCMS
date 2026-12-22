@@ -2,10 +2,9 @@
  * @file tests/unit/core/tier-a-optimizations.test.ts
  * @description Unit tests for Tier A architectural performance optimizations.
  *
- * Features tested:
+ * Features:
  * - Dual logical and physical table schema registration in relational-utils
- * - Token resolution triage gate behavior
- * - Heap sampling ratio caching
+ * - User-aware cache key derivation and GraphQL read-operation detection
  */
 
 import { describe, it, expect } from "vitest";
@@ -15,6 +14,7 @@ import {
   getTableJsonColumns,
   convertDatesToISO,
 } from "@src/databases/core/relational-utils";
+import { getUserCacheId, buildUserCacheKey, isGraphqlReadOperation } from "@utils/hook-utils";
 
 describe("Tier A Optimizations — Dual Schema Registration", () => {
   it("should register the raw key and the canonical collection_* variant", () => {
@@ -54,8 +54,6 @@ describe("Tier A Optimizations — Dual Schema Registration", () => {
     expect(converted.createdAt).toBe("2026-08-05T12:00:00.000Z");
   });
 });
-
-import { getUserCacheId, buildUserCacheKey, isGraphqlReadOperation } from "@utils/hook-utils";
 
 describe("Tier A Optimizations — User-Aware Turbo & Dispatcher Cache Keys", () => {
   it("should resolve user ID cleanly from _id or id properties", () => {
@@ -97,15 +95,5 @@ describe("Tier A Optimizations — User-Aware Turbo & Dispatcher Cache Keys", ()
     expect(isGraphqlReadOperation("not valid graphql {")).toBe(false);
     expect(isGraphqlReadOperation('mutation { createPost(title: "x") { id } }')).toBe(false);
     expect(isGraphqlReadOperation("subscription { entryUpdated }")).toBe(false);
-  });
-});
-
-describe("Tier A Optimizations — Token Resolution Triage Gate", () => {
-  it("should detect absence of website token placeholders", () => {
-    const cleanPayload = JSON.stringify({ success: true, data: { title: "Standard Post" } });
-    const tokenPayload = JSON.stringify({ success: true, data: { siteName: "{{site.name}}" } });
-
-    expect(cleanPayload.includes("{{")).toBe(false);
-    expect(tokenPayload.includes("{{")).toBe(true);
   });
 });

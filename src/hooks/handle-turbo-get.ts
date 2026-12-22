@@ -384,6 +384,8 @@ export const handleTurboGet: Handle = async ({ event, resolve }) => {
   locals.tenantId = turboCtx.tenantId;
   locals.isAdmin = turboCtx.isAdmin;
   locals.session_id = sessionId as DatabaseId;
+  locals.sessionAmr = turboCtx.amr;
+  locals.mfaVerifiedAt = turboCtx.mfaVerifiedAt;
   (locals as { __turboAuth?: boolean }).__turboAuth = true;
 
   // 🧪 Always re-apply the per-request test-mode tenant override: the turbo

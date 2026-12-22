@@ -185,7 +185,11 @@ Pintura-style fine-tune dock — compact pills, inline accent slider, aligned ro
 		<div
 			class="inline-flex flex-[0_0_auto] gap-0.5 items-center h-auto min-h-0 p-0.5 bg-(--editor-chrome-elevated) border border-(--editor-chrome-border) rounded-full shrink-0"
 		>
-			{#each getAdjustmentsByCategory(activeCategory as 'basic' | 'tone' | 'color' | 'detail') as adj (adj.key)}
+			{#each
+				getAdjustmentsByCategory(
+					activeCategory as 'basic' | 'tone' | 'color' | 'detail'
+				) as adj (adj.key)
+			}
 				{const adjConfig = $derived(getAdjustmentConfig(adj.key))}
 				{const hasChange = $derived((adjustments?.[adj.key] ?? 0) !== 0)}
 				<button

@@ -75,9 +75,8 @@
 			<Section>
 				<Heading as="h1">
 					<center>
-						Welcome to <strong>
-							Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>
-						</strong>
+						Welcome to
+						<strong>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span></strong>
 					</center>
 				</Heading>
 				<Text>
@@ -94,9 +93,8 @@
 				</Link>
 
 				<Text>
-					Thank you for choosing <strong>
-						Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>
-					</strong>!
+					Thank you for choosing
+					<strong>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span></strong>!
 				</Text>
 
 				<!-- CTA Button -->

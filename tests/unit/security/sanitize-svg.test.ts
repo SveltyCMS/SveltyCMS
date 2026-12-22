@@ -5,14 +5,16 @@
  * The scrubber is now a parser-based allowlist (`sanitizeSvgMarkup`). Covers:
  * - script / foreignObject / iframe / object / embed removal
  * - malformed no-space tag variants `<script/src=…>` and bare `<script/>`
- * - event handlers (including post-quote injection)
+ * - nested script reconstruction (`<scr<script>ipt>`) neutralized
+ * - event handlers (including post-quote, single-quoted, and unquoted injection)
  * - javascript:/data: href removal; same-document `#id` references preserved
  * - CDATA / processing-instruction / DOCTYPE neutralization
  * - round-trip of camelCase attributes (`viewBox`) and `xlink:href="#…"`
+ * - MAX_SVG_BYTES export and multi-megabyte padded payload sanitization
  */
 
 import { describe, it, expect } from "vitest";
-import { sanitizeSvg } from "@src/utils/media/media-service.server";
+import { sanitizeSvg, MAX_SVG_BYTES } from "@src/utils/media/media-service.server";
 import { sanitizeSvgMarkup } from "@src/utils/sanitize-html.server";
 
 describe("sanitizeSvg — dangerous tags", () => {
@@ -20,6 +22,8 @@ describe("sanitizeSvg — dangerous tags", () => {
     expect(sanitizeSvg("<svg><script>alert(1)</script></svg>")).toBe("<svg></svg>");
     expect(sanitizeSvg("<svg><script src=x>alert(1)</script></svg>")).toBe("<svg></svg>");
     expect(sanitizeSvg("<svg><iframe src='https://evil'></iframe></svg>")).toBe("<svg></svg>");
+    expect(sanitizeSvg('<svg><object data="evil.swf"></object></svg>')).toBe("<svg></svg>");
+    expect(sanitizeSvg('<svg><embed src="evil.svg"/></svg>')).toBe("<svg></svg>");
   });
 
   it("strips the no-space tag-name bypass <script/src=…>", () => {
@@ -30,7 +34,15 @@ describe("sanitizeSvg — dangerous tags", () => {
 
   it("strips bare self-closing <script/>", () => {
     expect(sanitizeSvg("<svg><script/></svg>")).toBe("<svg></svg>");
+    expect(sanitizeSvg('<svg><script src="evil.js"/></svg>')).toBe("<svg></svg>");
     expect(sanitizeSvg("<svg><script/>alert(1)</svg>")).toBe("<svg>alert(1)</svg>");
+  });
+
+  it("neutralizes nested script tag reconstruction", () => {
+    const input = "<svg><scr<script>ipt>alert(1)</scr</script>ipt></svg>";
+    const result = sanitizeSvg(input);
+    expect(result).not.toContain("<script");
+    expect(result).toContain("<svg");
   });
 
   it("strips foreignObject content (no HTML re-entry)", () => {
@@ -65,9 +77,26 @@ describe("sanitizeSvg — event handlers", () => {
     expect(out).toContain('href="#icon"');
   });
 
+  it("strips single-quoted and unquoted handlers", () => {
+    expect(sanitizeSvg("<svg onmouseover='evil()'></svg>")).not.toContain("onmouseover");
+    expect(sanitizeSvg("<svg onload=alert(1)></svg>")).not.toContain("onload");
+  });
+
+  it("strips onerror handlers", () => {
+    expect(sanitizeSvg('<svg><img onerror="alert(1)" href="x"/></svg>')).not.toContain("onerror");
+  });
+
   it("does not mangle harmless SVG content", () => {
     const input = '<svg><text x="1" y="2">hi</text></svg>';
     expect(sanitizeSvg(input)).toBe(input);
+  });
+
+  it("preserves attributes that only look like event handlers", () => {
+    const out = sanitizeSvg(
+      '<svg><text font-family="monospace" font-size="14">online</text></svg>',
+    );
+    expect(out).toContain("online");
+    expect(out).toContain('font-family="monospace"');
   });
 });
 
@@ -79,6 +108,17 @@ describe("sanitizeSvg — protocol / markup vectors", () => {
     expect(
       sanitizeSvg('<svg><use href="data:text/html;base64,PHNjcmlwdD4="/></svg>'),
     ).not.toContain("data:");
+  });
+
+  it("drops plain javascript: hrefs and data: URLs carrying script markup", () => {
+    const jsHref = sanitizeSvg('<svg><a href="javascript:alert(1)">click</a></svg>');
+    expect(jsHref).not.toContain("javascript:");
+    expect(jsHref).not.toContain("href=");
+    const dataHref = sanitizeSvg(
+      '<svg><a href="data:text/html,<script>alert(1)</script>">click</a></svg>',
+    );
+    expect(dataHref).not.toContain("data:");
+    expect(dataHref).not.toContain("<script");
   });
 
   it("keeps same-document references and viewBox (no mangling)", () => {
@@ -126,5 +166,21 @@ describe("sanitizeSvg — protocol / markup vectors", () => {
   it("sanitizeSvgMarkup is the shared implementation", () => {
     const input = '<svg><script>alert(1)</script><rect width="1"/></svg>';
     expect(sanitizeSvg(input)).toBe(sanitizeSvgMarkup(input));
+  });
+});
+
+describe("sanitizeSvg — size cap", () => {
+  it("exports MAX_SVG_BYTES so oversized SVGs cannot skip sanitization", () => {
+    // 5 MiB cap: files above this never take the unsanitized streaming path
+    expect(MAX_SVG_BYTES).toBe(5 * 1024 * 1024);
+  });
+
+  it("still strips scripts from multi-megabyte padded payloads below the cap", () => {
+    const padding = "<!-- " + "x".repeat(100_000) + " -->";
+    const input = `<svg xmlns="http://www.w3.org/2000/svg">${padding}<script>alert(1)</script><circle r="1"/></svg>`;
+    const result = sanitizeSvg(input);
+    expect(result).not.toContain("<script");
+    expect(result).not.toContain("alert");
+    expect(result).toContain("circle");
   });
 });

@@ -2,8 +2,10 @@
  * @file tests/unit/services/media-manipulation.test.ts
  * @description Sharp pipeline integration tests for MediaService.manipulateMedia.
  *
- * Uses real Sharp + real test image to validate rotation, crop, filters,
- * and error handling. File I/O is mocked; DB adapter is mocked.
+ * Covers behaviors unique to this suite: fractional focal point storage,
+ * save-as-new upload, error propagation, and that filter/watermark/annotation
+ * operations persist the manipulated buffer and metadata. Pixel-level operation
+ * parity lives in media-manipulation-parity.test.ts.
  *
  * ⚠️ Isolated from the main media-service.test.ts to avoid mock bleeding
  * from vi.clearAllMocks() called in other test suites.
@@ -11,6 +13,7 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createMediaRecord } from "@tests/unit/services/media-manipulation-fixture";
 
 // ── Module-level mocks (hoisted by Vitest) ──
 
@@ -52,18 +55,7 @@ describe("MediaService — Sharp Pipeline", () => {
   });
 
   function mockRecord(overrides: Record<string, unknown> = {}) {
-    return {
-      _id: "img-test",
-      filename: "testthumb.png",
-      path: "global/testthumb.png",
-      mimeType: "image/png",
-      size: testBuffer.length,
-      hash: "abc123",
-      url: "/files/global/testthumb.png",
-      metadata: {},
-      access: "public",
-      ...overrides,
-    };
+    return createMediaRecord(testBuffer.length, overrides);
   }
 
   function mockUpdateOk() {
@@ -77,79 +69,21 @@ describe("MediaService — Sharp Pipeline", () => {
     });
   }
 
-  // ── Basic operations ──
+  function expectOverwritePersisted() {
+    const saved = storageMock.saveFile.mock.calls.at(-1);
+    expect(saved?.[0]).toBeInstanceOf(Buffer);
+    expect(saved?.[0].byteLength).toBeGreaterThan(0);
 
-  it("rotates an image 90 degrees", async () => {
-    (mockDbAdapter.crud.findOne as any).mockResolvedValue({
-      success: true,
-      data: mockRecord(),
+    const payload = mockDbAdapter.crud.update.mock.calls.at(-1)?.[2];
+    expect(payload).toMatchObject({
+      updatedBy: "user-1",
+      metadata: expect.any(Object),
     });
-    mockUpdateOk();
-    mockFinalFindOne();
-
-    const result = await mediaService.manipulateMedia(
-      "img-test",
-      { rotation: 90, saveBehavior: "overwrite" },
-      "user-1",
-    );
-
-    expect(result).toBeDefined();
-    expect(result._id).toBeDefined();
-  });
-
-  it("crops an image to a rectangle", async () => {
-    (mockDbAdapter.crud.findOne as any).mockResolvedValue({
-      success: true,
-      data: mockRecord(),
-    });
-    mockUpdateOk();
-    mockFinalFindOne();
-
-    const result = await mediaService.manipulateMedia(
-      "img-test",
-      {
-        crop: { x: 10, y: 10, width: 50, height: 50 },
-        saveBehavior: "overwrite",
-      },
-      "user-1",
-    );
-
-    expect(result).toBeDefined();
-  });
-
-  it("applies brightness and contrast filters", async () => {
-    (mockDbAdapter.crud.findOne as any).mockResolvedValue({
-      success: true,
-      data: mockRecord(),
-    });
-    mockUpdateOk();
-    mockFinalFindOne();
-
-    const result = await mediaService.manipulateMedia(
-      "img-test",
-      { filters: { brightness: 30, contrast: 10 }, saveBehavior: "overwrite" },
-      "user-1",
-    );
-
-    expect(result).toBeDefined();
-  });
-
-  it("flips horizontally and vertically", async () => {
-    (mockDbAdapter.crud.findOne as any).mockResolvedValue({
-      success: true,
-      data: mockRecord(),
-    });
-    mockUpdateOk();
-    mockFinalFindOne();
-
-    const result = await mediaService.manipulateMedia(
-      "img-test",
-      { flipH: true, flipV: true, saveBehavior: "overwrite" },
-      "user-1",
-    );
-
-    expect(result).toBeDefined();
-  });
+    expect(payload.hash).toEqual(expect.any(String));
+    expect(payload.path).toContain("testthumb");
+    expect(payload.path).toMatch(/\.png$/);
+    expect(saved?.[1]).toBe(payload.path);
+  }
 
   it("stores a fractional focal point as a 0-100 percent", async () => {
     mockUpdateOk();
@@ -188,6 +122,10 @@ describe("MediaService — Sharp Pipeline", () => {
 
     expect(result).toBeDefined();
     expect(result._id).toBe("img-new");
+    expect(mockDbAdapter.media.files.upload).toHaveBeenCalledWith(
+      expect.objectContaining({ originalId: "img-test", createdBy: "user-1" }),
+      expect.any(Object),
+    );
   });
 
   // ── Error handling ──
@@ -226,9 +164,9 @@ describe("MediaService — Sharp Pipeline", () => {
     ).rejects.toThrow("Database error");
   });
 
-  // ── Advanced ──
+  // ── Advanced filters & composites persist through the write path ──
 
-  it("handles sepia + grayscale filters", async () => {
+  it("persists sepia, grayscale and temperature filter edits", async () => {
     (mockDbAdapter.crud.findOne as any).mockResolvedValue({
       success: true,
       data: mockRecord(),
@@ -245,30 +183,11 @@ describe("MediaService — Sharp Pipeline", () => {
       "user-1",
     );
 
-    expect(result).toBeDefined();
+    expect(result._id).toBe("img-test");
+    expectOverwritePersisted();
   });
 
-  it("handles crop with circle shape", async () => {
-    (mockDbAdapter.crud.findOne as any).mockResolvedValue({
-      success: true,
-      data: mockRecord(),
-    });
-    mockUpdateOk();
-    mockFinalFindOne();
-
-    const result = await mediaService.manipulateMedia(
-      "img-test",
-      {
-        crop: { x: 0, y: 0, width: 100, height: 100, shape: "circle" },
-        saveBehavior: "overwrite",
-      },
-      "user-1",
-    );
-
-    expect(result).toBeDefined();
-  });
-
-  it("handles watermark text overlay", async () => {
+  it("persists a text watermark overlay", async () => {
     (mockDbAdapter.crud.findOne as any).mockResolvedValue({
       success: true,
       data: mockRecord(),
@@ -295,10 +214,11 @@ describe("MediaService — Sharp Pipeline", () => {
       "user-1",
     );
 
-    expect(result).toBeDefined();
+    expect(result._id).toBe("img-test");
+    expectOverwritePersisted();
   });
 
-  it("handles annotations (rect + line + text)", async () => {
+  it("persists rect, line and text annotations", async () => {
     (mockDbAdapter.crud.findOne as any).mockResolvedValue({
       success: true,
       data: mockRecord(),
@@ -341,6 +261,7 @@ describe("MediaService — Sharp Pipeline", () => {
       "user-1",
     );
 
-    expect(result).toBeDefined();
+    expect(result._id).toBe("img-test");
+    expectOverwritePersisted();
   });
 });

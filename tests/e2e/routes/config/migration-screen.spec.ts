@@ -13,8 +13,8 @@
  */
 
 import { test, expect, type Page } from "../../fixtures";
-import { loginAsAdmin, waitForHydration } from "../../helpers/auth";
-import { enablePlugin } from "../../helpers/api";
+import { loginAsAdmin, loginAsEditor, waitForHydration } from "../../helpers/auth";
+import { enablePlugin, prepareTestUser } from "../../helpers/api";
 import { dismissCookieConsent, seedCookieConsent } from "../../helpers/cookie-consent";
 
 async function openMigrationWorkspace(page: Page): Promise<void> {
@@ -70,5 +70,25 @@ test.describe("Migration screen", () => {
     await expect(page.getByRole("button", { name: /start import/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /run dry run/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /rollback/i })).toHaveCount(0);
+  });
+
+  test("an Editor sees an access-denied message instead of a blank workspace", async ({ page }) => {
+    await seedCookieConsent(page);
+    await prepareTestUser(page, "editor");
+    await loginAsEditor(page, "/config?plugin=smart-importer");
+    await waitForHydration(page);
+    await dismissCookieConsent(page);
+
+    await expect(page.getByTestId("plugin-workspace")).toBeVisible({ timeout: 25_000 });
+    const denied = page.getByTestId("plugin-workspace-access-denied");
+    await expect(denied).toBeVisible({ timeout: 15_000 });
+    await expect(denied).toContainText(/access denied/i);
+    await expect(denied).toContainText(/smart ai-driven migration pro/i);
+    await expect(denied).toContainText(/admin or developer/i);
+    await expect(page.locator("#migration-file-input")).toHaveCount(0);
+
+    await denied.getByRole("link", { name: /back to configuration/i }).click();
+    await expect(page).not.toHaveURL(/[?&]plugin=/);
+    await expect(page.getByTestId("plugin-workspace")).toHaveCount(0);
   });
 });

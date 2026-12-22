@@ -11,8 +11,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createMockEvent, mockResolve } from "./test-utils";
 
 // The master secret is resolved once per process and cached at module scope, so
@@ -171,38 +172,82 @@ describe("handleTestIsolation", () => {
   });
 });
 
-describe("handleTestIsolation — master-secret resolution", () => {
-  it("falls back to the shared e2e secret file when TEST_API_SECRET is unset", async () => {
-    // resolveMasterSecret reads tests/e2e/.auth/test-secret.txt, which is gitignored
-    // (absent on a fresh CI checkout). Seed it here so the fallback path runs
-    // deterministically instead of depending on a leftover file on the dev machine.
-    const secretPath = join(process.cwd(), "tests", "e2e", ".auth", "test-secret.txt");
-    const fileSecret = "unit-test-isolation-file-secret";
-    const existed = existsSync(secretPath);
-    const previous = existed ? readFileSync(secretPath, "utf8") : undefined;
-    mkdirSync(dirname(secretPath), { recursive: true });
-    writeFileSync(secretPath, fileSecret);
+async function writeTempSecret(secret: string): Promise<{ tempDir: string; secretPath: string }> {
+  const tempDir = await mkdtemp(join(tmpdir(), "sveltycms-test-isolation-"));
+  const secretPath = join(tempDir, "test-secret.txt");
+  await writeFile(secretPath, secret, "utf8");
+  return { tempDir, secretPath };
+}
 
-    // Reload the module so resolveMasterSecret re-runs with a clean cache.
-    vi.resetModules();
-    dbControl.initWorkerConnection = vi.fn(async () => {});
-    const original = process.env.TEST_API_SECRET;
-    delete process.env.TEST_API_SECRET;
+describe("handleTestIsolation — master-secret resolution", () => {
+  it("falls back to the configured secret file when TEST_API_SECRET is unset", async () => {
+    const fileSecret = "unit-test-isolation-file-secret";
+    const { tempDir, secretPath } = await writeTempSecret(fileSecret);
     try {
+      vi.stubEnv("TEST_API_SECRET", "");
+      vi.stubEnv("TEST_API_SECRET_FILE", secretPath);
+      // Reload the module so resolveMasterSecret re-runs with a clean cache.
+      vi.resetModules();
+      dbControl.initWorkerConnection = vi.fn(async () => {});
       const fresh = await import("@src/hooks/handle-test-isolation");
-      const event = workerEvent("/dashboard", {
-        index: "2",
-        secret: fileSecret,
-      });
+      const event = workerEvent("/dashboard", { index: "2", secret: fileSecret });
 
       await fresh.handleTestIsolation({ event, resolve: mockResolve });
 
       expect(dbControl.initWorkerConnection).toHaveBeenCalledWith("2");
     } finally {
-      if (original !== undefined) process.env.TEST_API_SECRET = original;
-      if (existed && previous !== undefined) writeFileSync(secretPath, previous);
-      else rmSync(secretPath, { force: true });
+      vi.unstubAllEnvs();
       vi.resetModules();
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps TEST_API_SECRET authoritative over TEST_API_SECRET_FILE", async () => {
+    const fileSecret = "file-only-secret";
+    const envSecret = "env-authoritative-secret";
+    const { tempDir, secretPath } = await writeTempSecret(fileSecret);
+    try {
+      vi.stubEnv("TEST_API_SECRET", envSecret);
+      vi.stubEnv("TEST_API_SECRET_FILE", secretPath);
+      vi.resetModules();
+      dbControl.initWorkerConnection = vi.fn(async () => {});
+      const fresh = await import("@src/hooks/handle-test-isolation");
+
+      const fileEvent = workerEvent("/dashboard", { index: "6", secret: fileSecret });
+      await fresh.handleTestIsolation({ event: fileEvent, resolve: mockResolve });
+      expect(dbControl.initWorkerConnection).not.toHaveBeenCalled();
+
+      const envEvent = workerEvent("/dashboard", { index: "6", secret: envSecret });
+      await fresh.handleTestIsolation({ event: envEvent, resolve: mockResolve });
+      expect(dbControl.initWorkerConnection).toHaveBeenCalledWith("6");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores TEST_API_SECRET_FILE in production", async () => {
+    const fileSecret = "production-override-must-not-be-honored";
+    const { tempDir, secretPath } = await writeTempSecret(fileSecret);
+    try {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("TEST_MODE", "true");
+      vi.stubEnv("ALLOW_TEST_MODE_IN_PROD", "true");
+      vi.stubEnv("TEST_API_SECRET", "");
+      vi.stubEnv("TEST_API_SECRET_FILE", secretPath);
+      vi.resetModules();
+      dbControl.initWorkerConnection = vi.fn(async () => {});
+      const fresh = await import("@src/hooks/handle-test-isolation");
+      const event = workerEvent("/dashboard", { index: "8", secret: fileSecret });
+
+      await fresh.handleTestIsolation({ event, resolve: mockResolve });
+
+      expect(dbControl.initWorkerConnection).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+      await rm(tempDir, { recursive: true, force: true });
     }
   });
 });

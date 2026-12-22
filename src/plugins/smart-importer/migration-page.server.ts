@@ -31,7 +31,10 @@ import { detectJsonFormat } from "@plugins/smart-importer/json-detect";
 import { detectWordPressContentTypes } from "@plugins/smart-importer/parsers/wordpress";
 import {
   inferTargetCollectionFromMigration,
+  inferTargetCollectionsForContentTypes,
+  normalizeContentTypeTargets,
   resolveTargetCollection,
+  type ExistingCollectionRef,
 } from "@plugins/smart-importer/infer-collection";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -242,10 +245,43 @@ export const actions = {
       }
 
       const normalizedContentTypes = [...new Set(contentTypes)].filter(Boolean);
-      const suggestedTargetCollection = inferTargetCollectionFromMigration({
+
+      // Look up installed collections so WordPress pages land in the existing
+      // `pages` collection instead of being merged with posts.
+      let existingCollections: ExistingCollectionRef[] = [];
+      try {
+        const { contentSystem } = await loadContentModule();
+        const tenantId = locals.tenantId ?? null;
+        if (!contentSystem.isInitializedForTenant(tenantId)) {
+          await contentSystem.initialize(tenantId);
+        }
+        const collections = await contentSystem.getCollections(tenantId);
+        existingCollections = Array.isArray(collections)
+          ? collections.map(
+              (collection: { _id?: unknown; name?: unknown; path?: unknown; slug?: unknown }) => ({
+                _id: collection._id,
+                name: collection.name,
+                path: collection.path,
+                slug: collection.slug,
+              }),
+            )
+          : [];
+      } catch (err) {
+        logger.debug("[Migration] Existing collection lookup skipped:", err);
+      }
+
+      const contentTypeTargets = inferTargetCollectionsForContentTypes({
         format,
         contentTypes: normalizedContentTypes,
+        existingCollections,
       });
+      const primaryType = normalizedContentTypes[0];
+      const suggestedTargetCollection =
+        (primaryType && contentTypeTargets[primaryType]) ||
+        inferTargetCollectionFromMigration({
+          format,
+          contentTypes: normalizedContentTypes,
+        });
 
       return {
         success: true,
@@ -254,6 +290,7 @@ export const actions = {
         fieldMappings,
         contentTypes: normalizedContentTypes,
         contentTypeCounts,
+        contentTypeTargets,
         mediaCount,
         skippedCount,
         suggestedTargetCollection,
@@ -283,6 +320,7 @@ export const actions = {
     const file = data.get("file") as File | null;
     const format = data.get("format") as string;
     const contentTypesRaw = data.get("contentTypes") as string | null;
+    const contentTypeTargets = normalizeContentTypeTargets(data.get("contentTypeTargets"));
     const importOptionsRaw = data.get("importOptions") as string | null;
     const targetCollection = resolveTargetFromForm(data, format);
     const mappingsRaw = data.get("mappings") as string | null;
@@ -346,6 +384,7 @@ export const actions = {
         dryRun: true,
         format,
         collectionId,
+        contentTypeTargets,
         estimatedItems: prepared.envelope.entries.length,
         importReport: prepared.envelope.importReport,
         filterReport: prepared.filterReport,
@@ -444,6 +483,7 @@ export const actions = {
     const file = data.get("file") as File | null;
     const format = data.get("format") as string;
     const contentTypesRaw = data.get("contentTypes") as string | null;
+    const contentTypeTargetsRaw = data.get("contentTypeTargets") as string | null;
     const importOptionsRaw = data.get("importOptions") as string | null;
     const mappingsRaw = data.get("mappings") as string | null;
     const importMedia = data.get("importMedia") === "true";
@@ -467,6 +507,7 @@ export const actions = {
         licenseTier: license.tier,
         tenantId: locals.tenantId ?? null,
         contentTypesRaw,
+        contentTypeTargetsRaw,
         importOptionsRaw,
         mappingsRaw,
         importMedia,

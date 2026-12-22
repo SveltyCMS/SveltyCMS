@@ -149,11 +149,9 @@ Renders grouped content in a read-only display format with collapsible functiona
 			<div
 				class="rounded border border-surface-500/30 bg-surface-500/10 p-4 dark:border-surface-500/40 dark:bg-surface-900"
 			>
-				<pre class="whitespace-pre-wrap font-mono text-sm text-(--admin-text-body)">{JSON.stringify(
-						value,
-						null,
-						2
-					)}</pre>
+				<pre class="whitespace-pre-wrap font-mono text-sm text-(--admin-text-body)">{
+					JSON.stringify(value, null, 2)
+				}</pre>
 			</div>
 		{:else}
 			<div class="flex items-center justify-center px-4 py-6">

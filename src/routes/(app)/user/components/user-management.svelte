@@ -1058,11 +1058,13 @@
 						<th
 							class="{SMART_TABLE_TH} relative cursor-pointer hover:bg-surface-500/10 dark:hover:bg-surface-800"
 							style={smartTable.getColumnWidthStyle(colKey)}
-							aria-sort={sorting.sortedBy === header.key
-								? sorting.isSorted === 1
-									? 'ascending'
-									: 'descending'
-								: 'none'}
+							aria-sort={
+								sorting.sortedBy === header.key
+									? sorting.isSorted === 1
+										? 'ascending'
+										: 'descending'
+									: 'none'
+							}
 							onclick={() => smartTable.setSort(colKey)}
 						>
 							<div class="flex items-center justify-center gap-1">
@@ -1123,9 +1125,9 @@
 											size="sm"
 											type="button"
 											onclick={() => isUser(row) && toggleUserBlocked(row)}
-											aria-label={row.blocked
-												? useradmin_click_unblock_user()
-												: useradmin_click_block_user()}
+											aria-label={
+												row.blocked ? useradmin_click_unblock_user() : useradmin_click_block_user()
+											}
 											class="h-auto! p-0!"
 										>
 											<Badge preset="tonal" color={row.blocked ? 'error' : 'success'} size="sm">
@@ -1141,9 +1143,11 @@
 												event.stopPropagation();
 												if (isToken(row)) toggleTokenBlocked(row);
 											}}
-											aria-label={row.blocked
-												? useradmin_click_unblock_token()
-												: useradmin_click_block_token()}
+											aria-label={
+												row.blocked
+													? useradmin_click_unblock_token()
+													: useradmin_click_block_token()
+											}
 											class="h-auto! p-0!"
 										>
 											<Badge preset="tonal" color={row.blocked ? 'error' : 'success'} size="sm">
@@ -1155,11 +1159,13 @@
 									<!-- Centred under its header like every other column -->
 									<div class="flex justify-center">
 										<Avatar
-											src={currentUser && isUser(row) && row._id === currentUser._id
-												? normalizeAvatarUrl(currentUser.avatar ?? '/Default_User.svg')
-												: isUser(row) && header.key === 'avatar'
-													? normalizeAvatarUrl(row.avatar)
-													: '/Default_User.svg'}
+											src={
+												currentUser && isUser(row) && row._id === currentUser._id
+													? normalizeAvatarUrl(currentUser.avatar ?? '/Default_User.svg')
+													: isUser(row) && header.key === 'avatar'
+														? normalizeAvatarUrl(row.avatar)
+														: '/Default_User.svg'
+											}
 											initials="Usr"
 											size="size-9"
 											class="rounded-full shadow-sm ring-2 ring-(--admin-border-default)"
@@ -1167,11 +1173,13 @@
 									</div>
 								{:else if header.key === 'role'}
 									<Role
-										value={isUser(row) && header.key === 'role'
-											? row.role
-											: isToken(row) && header.key === 'role'
-												? (row.role ?? '')
-												: ''}
+										value={
+											isUser(row) && header.key === 'role'
+												? row.role
+												: isToken(row) && header.key === 'role'
+													? (row.role ?? '')
+													: ''
+										}
 										{roles}
 									/>
 								{:else if header.key === '_id'}

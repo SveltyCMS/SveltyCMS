@@ -326,9 +326,11 @@ export class ReplicaRouterAdapter implements IDBAdapter {
     };
 
     this.tracker = new ReadYourWritesTracker();
-    const nodes = replicas.map(
-      (rep, idx) => new ReplicaNode(`replica-${idx + 1}`, rep, this.config),
-    );
+    const nodes = replicas.map((rep, idx) => {
+      const candidate = rep as unknown as { markAsReadReplica?: () => void };
+      if (typeof candidate.markAsReadReplica === "function") candidate.markAsReadReplica();
+      return new ReplicaNode(`replica-${idx + 1}`, rep, this.config);
+    });
     this.pool = new ReplicaPool(nodes, this.config.loadBalancing);
 
     // Build routed namespaces
@@ -391,7 +393,6 @@ export class ReplicaRouterAdapter implements IDBAdapter {
     const tenantId = (options?.tenantId as string | undefined) ?? null;
 
     if (this.tracker.hasRecentWrite(tenantId, clientId, this.config.readYourWritesWindowMs)) {
-      this._rywHits++;
       return true;
     }
 
@@ -420,40 +421,50 @@ export class ReplicaRouterAdapter implements IDBAdapter {
       const clientId =
         options?.clientId || ctx?.clientId || (options?.sessionToken as string | undefined);
       const tenantId = (options?.tenantId as string | undefined) ?? null;
-      const writeLsn = !isPinnedOrStrong
+      const rywRequired =
+        this.config.enabled &&
+        !isPinnedOrStrong &&
+        this.tracker.hasRecentWrite(tenantId, clientId, this.config.readYourWritesWindowMs);
+      const writeLsn = rywRequired
         ? this.tracker.getRecentWriteLsn(tenantId, clientId, this.config.readYourWritesWindowMs)
         : null;
+      const lsnReplica = rywRequired ? this.pool.selectReplica() : null;
+      const waitFn = (
+        lsnReplica?.adapter as unknown as {
+          waitForReplicaLsn?: (lsn: string, timeoutMs?: number) => Promise<boolean>;
+        }
+      )?.waitForReplicaLsn;
+      const waitAttempted = Boolean(writeLsn && lsnReplica && typeof waitFn === "function");
 
-      if (writeLsn) {
-        const lsnReplica = this.pool.selectReplica();
-        const waitFn = (
-          lsnReplica?.adapter as unknown as {
-            waitForReplicaLsn?: (lsn: string, timeoutMs?: number) => Promise<boolean>;
-          }
-        )?.waitForReplicaLsn;
-        if (lsnReplica && typeof waitFn === "function") {
-          const synced = await waitFn
-            .call(lsnReplica.adapter, writeLsn, this.config.readYourWritesWindowMs)
-            .catch(() => false);
-          if (synced) {
-            lsnReplica.activeQueries++;
-            try {
-              const result = await executeFn(lsnReplica.adapter);
-              lsnReplica.activeQueries--;
-              if (result.success) {
-                lsnReplica.recordSuccess();
-                this._replicaReads++;
-                return result;
-              }
-            } catch {
-              lsnReplica.activeQueries--;
+      if (waitAttempted && writeLsn && lsnReplica && waitFn) {
+        const synced = await waitFn
+          .call(lsnReplica.adapter, writeLsn, this.config.readYourWritesWindowMs)
+          .catch(() => false);
+        if (synced) {
+          lsnReplica.activeQueries++;
+          try {
+            const result = await executeFn(lsnReplica.adapter);
+            lsnReplica.activeQueries--;
+            if (result.success) {
+              lsnReplica.recordSuccess();
+              this._replicaReads++;
+              this._rywHits++;
+              return result;
             }
+          } catch {
+            lsnReplica.activeQueries--;
           }
         }
       }
 
       this._primaryReads++;
-      return executeFn(this.primary);
+      const primaryResult = await executeFn(this.primary);
+      // Non-PG19 engines (no WAIT FOR LSN) satisfy RYW by pinning to the primary;
+      // count only successful reads. PG19 wait failures fall back to primary silently.
+      if (rywRequired && !waitAttempted && primaryResult.success) {
+        this._rywHits++;
+      }
+      return primaryResult;
     }
 
     const replica = this.pool.selectReplica();

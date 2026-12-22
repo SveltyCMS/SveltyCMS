@@ -6,7 +6,7 @@ order: 5
 icon: "mdi:shield-lock"
 author: "SveltyCMS Team"
 created: "2026-05-14"
-updated: "2026-12-05"
+updated: "2026-12-22"
 tags:
   - "security"
   - "auth"
@@ -244,16 +244,22 @@ To ensure optimal throughput and prevent performance bottlenecks, SveltyCMS main
 
 SveltyCMS enforces mandatory multi-factor authentication on a per-role basis:
 
-- **Per-Role Mandate (`Role.mfaRequired`)**: When `mfaRequired: true`, users assigned to this role must complete interactive 2FA enrollment and verification before accessing protected system resources.
+- **Per-Role Mandate (`Role.mfaRequired`)**: When `mfaRequired: true`, users assigned to this role must complete interactive 2FA enrollment **and** prove an interactive second factor for the session before accessing protected resources.
+- **Interactive AMR gate**: `checkMfaRequirement` (pages, API and `/_app/remote`), `_checkEndpointPermission`, and the warm `__turboAuth` path require an interactive AMR — `mfa` (TOTP/backup code) or `webauthn` (passkey) — for role-mandated MFA. `pwd`, `trusted_device` and `otp` alone no longer satisfy the mandate: ordinary paths return `403 MFA_REQUIRED` and high-privilege trusted-device requests return `403 STEP_UP_MFA_REQUIRED`.
 - **Session AMR Tracking (RFC 8176)**: Sessions capture Authentication Methods References:
-  - `amr: ["pwd"]` — Password authentication only.
-  - `amr: ["pwd", "mfa"]` — Interactive 2FA verified (TOTP, hardware passkey/WebAuthn, backup code).
+  - `amr: ["pwd"]` — Password authentication only (the default).
+  - `amr: ["pwd", "mfa"]` — Interactive TOTP or backup-code 2FA verified.
+  - `amr: ["webauthn"]` — Passkey/WebAuthn login (also satisfies role-mandated MFA) with `mfaVerifiedAt`.
+  - `amr: ["otp"]` (magic link / token login), `["oidc"]`, `["saml"]`, `["oauth"]` — truthful non-MFA login markers; never `mfa`.
   - `mfaVerifiedAt` — ISO timestamp recording when second-factor elevation occurred.
-- **Persisted on every engine**: `amr` (JSON/JSONB) and `mfaVerifiedAt` are real `auth_sessions` columns on all four adapters — declared in the system schema spec, materialised by the Drizzle schemas (SQLite/PostgreSQL/MariaDB) and Mongo's `SessionSchema`. An existing SQL table that predates the columns receives them on the next boot. Before the columns existed, the SQL adapters accepted and dropped both fields on write, so MFA elevation survived a reload only on Mongo.
-- **Endpoint Gate Enforcement**: In `_checkEndpointPermission`, requests made under a mandatory-MFA role that carry non-MFA sessions (`amr: ["pwd"]` or `amr: ["pwd", "trusted_device"]`) are immediately rejected with HTTP 403 `MFA_REQUIRED`.
+- **No inferred AMR**: `Auth.createSession` no longer fabricates `mfa` from `is2FAEnabled`; the default is `["pwd"]`, and explicit AMR plus `mfaVerifiedAt` are normalized and persisted. `session-manager` also defaults to `["pwd"]`.
+- **Persisted and reloaded on every engine**: `amr` (JSON/JSONB) and `mfaVerifiedAt` are real `auth_sessions` columns on all four adapters — declared in the system schema spec, materialised by the Drizzle schemas (SQLite/PostgreSQL/MariaDB) and Mongo's `SessionSchema`. An existing SQL table that predates the columns receives them on the next boot. DB session revalidation reloads the persisted `amr`/`mfaVerifiedAt` so MFA proof survives restarts and multi-process deployment.
+- **Endpoint Gate Enforcement**: In `_checkEndpointPermission`, requests made under a mandatory-MFA role that carry a non-interactive session are rejected with HTTP 403 `MFA_REQUIRED`; `handle-turbo-get.ts` hydrates `locals.sessionAmr`/`locals.mfaVerifiedAt` and applies the same gate before serving a warm `__turboAuth` response. The public remote-function transport is gated for authenticated callers too (auth-bootstrap remote calls are exempt).
+- **Login flows**: Magic-link `verifyMagicLink` consumes the token then resolves enrollment **or** role `mfaRequired`; a required second factor returns `{ success: false, requires2FA: true, userId, pending2faToken }` (signed, short-lived) with no session or cookie, and `verify2FA` mints the session with `amr: ["pwd", "mfa"]`. Non-MFA magic-link sessions use `["otp"]`. Passkey sessions use explicit `["webauthn"]` + `mfaVerifiedAt`. OIDC/SAML/OAuth/token-login set truthful non-MFA AMR and fail closed (`403 MFA_REQUIRED`) for role-mandated users who cannot satisfy the local second factor. API/SDK password login enforces role-mandated MFA alongside enrollment.
 - **Exempt Routes**: Self-service 2FA setup/verification (`/api/auth/2fa/*`) and session teardown (`/api/auth/logout`) remain accessible so users can authenticate their factor or safely log out.
 - **Trusted-Device Override**: Device-level trust (`__Host-2fa-trusted-device`) is unconditionally disabled for any user assigned to a role with `mfaRequired: true`. Interactive second factor is required on every login.
 - **Rotation preserves the proof**: token rotation copies `amr` and `mfaVerifiedAt` onto the new session row, so a renewed cookie keeps its MFA claim — and a password-only session cannot acquire one by rotating.
+- **Regression gates**: the red-team corpus (`tests/security-corpus/cases.json`) pins the `role-mfa-session` and `login-second-factor` targets; mutation seams (`scripts/test/mutate-core.ts`) mutate the MFA policy predicates in `src/databases/auth/mfa-policy.ts`.
 
 ---
 

@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectAdminGate, makePageLocals } from "../utils/page-server-gate";
 
 vi.mock("@src/databases/auth/permissions", () => ({
   hasPermissionWithRoles: vi.fn((user: any, perm: string, roles: any[]) => {
@@ -23,43 +24,33 @@ describe("system-settings +page.server load", () => {
     vi.clearAllMocks();
   });
 
-  it("allows admin", async () => {
-    const data: any = await load({
-      locals: {
+  it("allows admin and throws 403 without permission", async () => {
+    vi.mocked(hasPermissionWithRoles).mockReturnValue(false);
+    const data = (await expectAdminGate(load, {
+      event: { url: new URL("http://localhost/config/system-settings") },
+      adminLocals: {
         user: { _id: { toString: () => "u1" }, email: "a@b.co", role: "admin" },
-        isAdmin: true,
-        roles: [],
       },
-      url: new URL("http://localhost/config/system-settings"),
-    } as any);
+      nonAdminLocals: {
+        user: { _id: { toString: () => "u3" }, email: "v@b.co", role: "viewer" },
+        roles: [{ permissions: ["collection:read"] }],
+      },
+    })) as { isAdmin: boolean; user: { _id: string } };
     expect(data.isAdmin).toBe(true);
     expect(data.user._id).toBe("u1");
   });
 
   it("allows non-admin with config:settings", async () => {
     vi.mocked(hasPermissionWithRoles).mockReturnValue(true);
-    const data: any = await load({
-      locals: {
+    const data = (await load({
+      locals: makePageLocals({
+        admin: false,
         user: { _id: { toString: () => "u2" }, email: "e@b.co", role: "editor" },
-        isAdmin: false,
         roles: [{ permissions: ["config:settings"] }],
-      },
+      }),
       url: new URL("http://localhost/config/system-settings"),
-    } as any);
+    } as unknown as Parameters<typeof load>[0])) as { isAdmin: boolean; user: { _id: string } };
     expect(data.isAdmin).toBe(false);
     expect(data.user._id).toBe("u2");
-  });
-
-  it("throws 403 without permission", async () => {
-    vi.mocked(hasPermissionWithRoles).mockReturnValue(false);
-    await expect(
-      load({
-        locals: {
-          user: { _id: { toString: () => "u3" }, email: "v@b.co", role: "viewer" },
-          isAdmin: false,
-          roles: [{ permissions: ["collection:read"] }],
-        },
-      } as any),
-    ).rejects.toMatchObject({ status: 403 });
   });
 });

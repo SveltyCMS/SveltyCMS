@@ -153,11 +153,13 @@ Displays detailed SEO analysis results in a modal overlay.
 									{/if}
 								</div>
 								<Badge
-									variant={suggestion.type === 'error'
-										? 'error'
-										: suggestion.type === 'warning'
-											? 'warning'
-											: 'primary'}
+									variant={
+										suggestion.type === 'error'
+											? 'error'
+											: suggestion.type === 'warning'
+												? 'warning'
+												: 'primary'
+									}
 									size="sm"
 								>
 									{suggestion.type}
@@ -168,7 +170,9 @@ Displays detailed SEO analysis results in a modal overlay.
 				</div>
 			{:else}
 				<div class="card border-s-4 border-success-500 bg-success-500/10 p-4 flex items-center">
-					<iconify-icon icon="mdi:check-circle" class="text-2xl me-2 text-success-500"
+					<iconify-icon
+						icon="mdi:check-circle"
+						class="text-2xl me-2 text-success-500"
 					></iconify-icon>
 					<span class="text-success-600 dark:text-success-400 font-medium">
 						{seo_analysis_all_clear()}

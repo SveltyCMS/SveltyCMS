@@ -11,6 +11,7 @@
  * | library tile click does not select / confirm                  | select → confirm round-trip     |
  * | saved media not shown in the entry list                       | reload + list `<img>` assertion |
  * | "Failed to load folders" toast on the gallery                 | folder-tree smoke               |
+ * | narrow picker header overlaps upload tabs / count text        | narrow-viewport layout check    |
  *
  * The collection fixture is seeded through `POST /api/testing`
  * (`create-collection`); the asset is uploaded through the real gallery input
@@ -131,6 +132,58 @@ test.describe("Media widget + picker", () => {
 
     await expect(page.getByText("Media Root").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText("Failed to load folders")).toHaveCount(0);
+  });
+
+  test("picker header stacks without overlap on a narrow viewport", async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 800 });
+    const { collectionId } = await seedMediaCollection(page);
+    await openCreateForm(page, collectionId);
+
+    const addMedia = page.getByRole("button", { name: /add media|change media/i }).first();
+    await expect(addMedia).toBeVisible({ timeout: 25_000 });
+    await addMedia.click();
+
+    const modal = page.getByTestId("media-library-modal");
+    await expect(modal).toBeVisible({ timeout: 20_000 });
+
+    const heading = modal.getByRole("heading", { name: "Media Library" });
+    const countLine = modal.locator("header p").first();
+    const localUpload = modal.getByRole("button", { name: /^local upload$/i });
+    const libraryTab = modal.getByRole("button", { name: /^library$/i });
+    const remoteUpload = modal.getByRole("button", { name: /^remote upload$/i });
+
+    for (const control of [heading, countLine, localUpload, libraryTab, remoteUpload]) {
+      await expect(control).toBeVisible({ timeout: 10_000 });
+    }
+
+    const boxes = await Promise.all(
+      [heading, countLine, localUpload, libraryTab, remoteUpload].map(async (el) => ({
+        box: await el.boundingBox(),
+      })),
+    );
+    const [headingBox, countBox, localBox, libraryBox, remoteBox] = boxes.map((entry) => {
+      expect(entry.box, "element must have layout box").not.toBeNull();
+      return entry.box!;
+    });
+
+    const overlaps = (a: typeof headingBox, b: typeof headingBox) =>
+      a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+
+    for (const [label, box] of [
+      ["heading", headingBox],
+      ["asset count", countBox],
+    ] as const) {
+      for (const [controlLabel, controlBox] of [
+        ["Local Upload", localBox],
+        ["Library", libraryBox],
+        ["Remote Upload", remoteBox],
+      ] as const) {
+        expect(
+          overlaps(box, controlBox),
+          `${label} must not overlap ${controlLabel} on a narrow viewport`,
+        ).toBe(false);
+      }
+    }
   });
 
   test("media picked in the library persists to the entry list", async ({ page }) => {

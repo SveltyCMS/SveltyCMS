@@ -28,6 +28,10 @@ import type {
 } from "../db-interface";
 import { normalizeSortDirection } from "../core/page-utils";
 import { nowISODateString } from "@utils/date";
+import {
+  sanitizeAggregationPipeline,
+  sanitizeMongoQuery,
+} from "@src/utils/security/mongo-sanitize";
 
 /**
  * Direction of the LAST key of a Mongo sort object. Object key order is
@@ -42,6 +46,7 @@ function lastSortKeyDirection(sort: Record<string, 1 | -1>): 1 | -1 {
 
 export class MongoQueryBuilder<T extends BaseEntity> implements QueryBuilder<T> {
   private readonly model: Model<T>;
+  private readonly mapQuery?: (query: Record<string, unknown>) => Record<string, unknown>;
   private query: Record<string, unknown> = {};
   private readonly sortOptions: Record<string, 1 | -1> = {};
   private limitValue?: number;
@@ -71,8 +76,12 @@ export class MongoQueryBuilder<T extends BaseEntity> implements QueryBuilder<T> 
     direction: "asc" | "desc";
   }> = [];
 
-  constructor(model: Model<T>) {
+  constructor(
+    model: Model<T>,
+    mapQuery?: (query: Record<string, unknown>) => Record<string, unknown>,
+  ) {
     this.model = model;
+    this.mapQuery = mapQuery;
   }
 
   /** Lean docs are plain objects — stamp ISO dates in place (no per-row spread). */
@@ -88,10 +97,11 @@ export class MongoQueryBuilder<T extends BaseEntity> implements QueryBuilder<T> 
 
   where(conditions: Partial<T> | ((item: T) => boolean)): this {
     if (typeof conditions === "function") {
-      // For function-based conditions, we need to convert to MongoDB query
-      // This is a simplified approach - for complex functions, consider using aggregation
-      logger.warn("Function-based where conditions have limited MongoDB support");
-      return this;
+      // Function predicates cannot be translated to a MongoDB filter or evaluated
+      // server-side — fail loudly instead of silently dropping the condition.
+      throw new Error(
+        "MongoQueryBuilder.where() does not support function predicates; use field conditions or aggregation",
+      );
     }
     // Merge conditions into the existing query
     this.query = { ...this.query, ...conditions };
@@ -223,31 +233,47 @@ export class MongoQueryBuilder<T extends BaseEntity> implements QueryBuilder<T> 
     return this;
   }
 
+  private mergeFieldCondition(
+    target: Record<string, unknown>,
+    field: string,
+    condition: Record<string, unknown>,
+  ): void {
+    if (target[field] === undefined) {
+      target[field] = condition;
+      return;
+    }
+    // Repeated conditions on the same field (e.g. where + whereIn) must AND,
+    // never overwrite: `{ status: 'a' }` + `whereIn('status', [...])` used to lose
+    // the first predicate.
+    const existingAnd = target.$and;
+    if (Array.isArray(existingAnd)) {
+      existingAnd.push({ [field]: condition });
+    } else {
+      target.$and = [{ [field]: condition }];
+    }
+  }
+
   private buildQuery(): Record<string, unknown> {
-    const finalQuery = { ...this.query };
+    const finalQuery: Record<string, unknown> = { ...this.query };
 
     // Apply whereIn conditions
     this.inConditions.forEach(({ field, values }) => {
-      finalQuery[field as string] = { $in: values };
+      this.mergeFieldCondition(finalQuery, field as string, { $in: values });
     });
 
     // Apply whereNotIn conditions
     this.notInConditions.forEach(({ field, values }) => {
-      finalQuery[field as string] = { $nin: values };
+      this.mergeFieldCondition(finalQuery, field as string, { $nin: values });
     });
 
     // Apply whereBetween conditions
     this.betweenConditions.forEach(({ field, min, max }) => {
-      finalQuery[field as string] = { $gte: min, $lte: max };
+      this.mergeFieldCondition(finalQuery, field as string, { $gte: min, $lte: max });
     });
 
     // Apply null/not null conditions
     this.nullConditions.forEach(({ field, isNull }) => {
-      if (isNull) {
-        finalQuery[field as string] = { $eq: null };
-      } else {
-        finalQuery[field as string] = { $ne: null };
-      }
+      this.mergeFieldCondition(finalQuery, field as string, isNull ? { $eq: null } : { $ne: null });
     });
 
     // Apply text search
@@ -261,14 +287,22 @@ export class MongoQueryBuilder<T extends BaseEntity> implements QueryBuilder<T> 
         const searchConditions = this.searchQuery.fields.map((field) => ({
           [field as string]: { $regex: escapedQuery, $options: "i" },
         }));
-        finalQuery.$or = searchConditions;
+        if (finalQuery.$or !== undefined) {
+          const existingAnd = Array.isArray(finalQuery.$and) ? finalQuery.$and : [];
+          existingAnd.push({ $or: searchConditions });
+          finalQuery.$and = existingAnd;
+        } else {
+          finalQuery.$or = searchConditions;
+        }
       } else {
         // Full text search if available
         finalQuery.$text = { $search: this.searchQuery.query };
       }
     }
 
-    return finalQuery;
+    // Every query builder path is sanitized (and adapter-translated when wired)
+    // before the raw driver or Mongoose sees it.
+    return this.mapQuery ? this.mapQuery(finalQuery) : sanitizeMongoQuery(finalQuery);
   }
 
   private buildProjection(): Record<string, number> | undefined {
@@ -429,7 +463,7 @@ export class MongoQueryBuilder<T extends BaseEntity> implements QueryBuilder<T> 
 
       // Handle group by queries using aggregation
       if (this.groupByField) {
-        const pipeline = [
+        const pipeline = sanitizeAggregationPipeline([
           { $match: query },
           {
             $group: {
@@ -437,7 +471,7 @@ export class MongoQueryBuilder<T extends BaseEntity> implements QueryBuilder<T> 
               items: { $push: "$$ROOT" },
             },
           },
-        ];
+        ]);
         const results = await this.model.aggregate(pipeline);
         const flatResults = results.flatMap((group) => group.items);
         const meta = this.buildQueryMeta(startTime);

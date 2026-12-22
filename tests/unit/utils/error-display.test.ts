@@ -24,6 +24,16 @@ describe("resolveErrorDisplay", () => {
     }
   });
 
+  it("offers reload only for retryable failures, never a 404", () => {
+    expect(resolveErrorDisplay(404, "Not Found").showRetry).toBe(false);
+    for (const status of [400, 401, 403]) {
+      expect(resolveErrorDisplay(status, "x").showRetry, `status ${status}`).toBe(false);
+    }
+    for (const status of [429, 500, 502, 503]) {
+      expect(resolveErrorDisplay(status, "x").showRetry, `status ${status}`).toBe(true);
+    }
+  });
+
   it("maps common statuses to their recovery copy", () => {
     expect(resolveErrorDisplay(404, "Not Found").title).toMatch(/not found/i);
     expect(resolveErrorDisplay(403, "Forbidden").title).toBe("Access Denied");

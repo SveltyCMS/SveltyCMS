@@ -208,6 +208,11 @@ export async function parseMultipartStream(
               );
             });
             activeFilePromises.add(filePromise);
+            // Drop the settled promise (and its partInfo/pushStream references)
+            // so a long-lived server does not retain every uploaded file.
+            void filePromise.finally(() => {
+              activeFilePromises.delete(filePromise);
+            });
 
             state = {
               tag: "body-file",

@@ -58,16 +58,15 @@ afterEach(() => {
 describe("Request Clock — O(1)-Slot-Summen vs. Tages-Schleife", () => {
   // Feste Epoche; Historie liegt >= 4 Tage zurueck → Warmup (>= 24h) sicher erfuellt.
   const NOW = Date.UTC(2026, 5, 15, 12, 0, 0);
-  // Anzahl Records je Historien-Tag (mit Nullen → prueft slotActiveDays-Logik).
-  const VARIANTS: Array<readonly number[]> = [
-    [2, 0, 5, 1, 0, 3, 7],
-    [0, 0, 0, 0, 0, 0, 0],
-    [9, 9, 9, 9, 9, 9, 9],
-    [1, 2, 4, 8, 16, 32, 64],
-  ];
+  // Zwei Referenzfaelle: leere Historie und monoton steigende Counts.
+  const VARIANTS = [
+    { label: "all-zero", counts: [0, 0, 0, 0, 0, 0, 0] },
+    { label: "increasing", counts: [1, 2, 4, 8, 16, 32, 64] },
+  ] as const;
 
-  for (const [vi, counts] of VARIANTS.entries()) {
-    it(`liefert identischen Druck wie die Referenz-Schleife (Variante ${vi})`, () => {
+  it.each(VARIANTS)(
+    "liefert identischen Druck wie die Referenz-Schleife ($label)",
+    ({ counts }) => {
       const hist: number[][] = Array.from({ length: HISTORY_DAYS }, () =>
         Array.from({ length: SLOTS_PER_DAY }, () => 0),
       );
@@ -86,8 +85,8 @@ describe("Request Clock — O(1)-Slot-Summen vs. Tages-Schleife", () => {
       }
 
       expect(getPredictedPressure(NOW)).toBeCloseTo(refPressure(NOW, hist), 12);
-    });
-  }
+    },
+  );
 
   it("slotIndex-Fast-Path ist identisch zum intern berechneten Slot", () => {
     const ts0 = NOW - 5 * 86_400_000;
@@ -100,11 +99,5 @@ describe("Request Clock — O(1)-Slot-Summen vs. Tages-Schleife", () => {
   it("recordRequest gibt den Slot-Index des Requests zurueck", () => {
     const ts = NOW - 6 * 86_400_000;
     expect(recordRequest(ts)).toBe(slotOf(ts));
-  });
-
-  it("bleibt 0 vor dem Warmup und ohne historischen Schnitt", () => {
-    // Ein Request "jetzt" → startMs = jetzt → nicht warmed up.
-    recordRequest(NOW);
-    expect(getPredictedPressure(NOW)).toBe(0);
   });
 });

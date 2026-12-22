@@ -1,0 +1,296 @@
+/**
+ * @file tests/unit/auth/magic-link-mfa-bypass.test.ts
+ * @description Regression tests for CWE-288/287 login MFA gating.
+ *
+ * ### Features:
+ * - Token (`isToken`) login issues a pending-2FA challenge instead of a session
+ *   for MFA-enrolled and role-mandated users
+ * - Token login for a plain user mints an explicit non-MFA `["otp"]` session
+ * - Passkey login mints a `["webauthn"]` session with `mfaVerifiedAt`
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { signIn, verifyPasskeyAuth } from "@src/routes/login/auth.remote";
+import { auth } from "@src/databases/db";
+import { verifyPending2faToken } from "@src/utils/server/pending-2fa-token.server";
+import {
+  consumeWebAuthnChallenge,
+  verifyAuthenticationResponse,
+  findAuthenticatorByCredentialId,
+} from "@src/databases/auth/webauthn/webauthn-service";
+
+const testEnv = vi.hoisted(() => {
+  const cookies = {
+    get: vi.fn(),
+    set: vi.fn(),
+    delete: vi.fn(),
+  };
+  return {
+    cookies,
+    event: {
+      request: { url: "http://localhost/login", headers: new Headers() },
+      url: new URL("http://localhost/login"),
+      cookies,
+      locals: {} as Record<string, unknown>,
+      setHeaders: vi.fn(),
+    },
+  };
+});
+
+vi.mock("$app/environment", () => ({ dev: true, browser: false }));
+
+vi.mock("$app/server", () => ({
+  command: (_access: string, fn: Function) => fn,
+  query: (_access: string, fn: Function) => fn,
+  getRequestEvent: () => testEnv.event,
+}));
+
+vi.mock("@src/databases/db", () => ({
+  auth: {
+    checkUser: vi.fn(),
+    createToken: vi.fn(),
+    consumeToken: vi.fn(),
+    createSession: vi.fn(),
+    createSessionCookie: vi.fn(),
+    updateUserAttributes: vi.fn().mockResolvedValue({ success: true }),
+    updateSessionAmr: vi.fn().mockResolvedValue(undefined),
+    getAllRoles: vi.fn().mockResolvedValue([]),
+    getUserById: vi.fn(),
+  },
+  dbInitPromise: Promise.resolve(),
+  dbAdapter: {
+    system: {
+      preferences: {
+        get: vi.fn().mockResolvedValue({ success: false, data: null }),
+      },
+    },
+    auth: {},
+  },
+  getDb: vi.fn(),
+  getDbInitPromise: vi.fn().mockResolvedValue(null),
+  isDbConnected: vi.fn().mockReturnValue(true),
+}));
+
+vi.mock("@src/databases/auth/webauthn/webauthn-service", () => ({
+  consumeWebAuthnChallenge: vi.fn(),
+  verifyAuthenticationResponse: vi.fn(),
+  findAuthenticatorByCredentialId: vi.fn(),
+  resolveRpId: vi.fn(() => "localhost"),
+}));
+
+vi.mock("@src/services/core/settings-service", () => ({
+  getPrivateSettingSync: vi.fn((key: string) => {
+    if (key === "JWT_SECRET_KEY") return "test-jwt-secret";
+    if (key === "SESSION_TTL_HOURS") return 24;
+    return false;
+  }),
+  getPublicSetting: vi.fn().mockResolvedValue("SveltyCMS Test"),
+  getUntypedSetting: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock("@src/services/security/audit-service", () => ({
+  auditLogService: { log: vi.fn().mockResolvedValue(undefined) },
+  AuditEventType: {
+    USER_LOGIN: "user_login",
+    MAGIC_LINK_REQUESTED: "magic_link_requested",
+    MAGIC_LINK_SUCCESS: "magic_link_success",
+  },
+}));
+
+vi.mock("@src/services/observability/telemetry-service", () => ({
+  telemetryService: { checkUpdateStatus: vi.fn().mockResolvedValue(undefined) },
+}));
+
+vi.mock("@src/stores/global-settings.svelte", () => ({
+  publicEnv: {
+    SITE_NAME: "SveltyCMS Test",
+    HOST_PROD: "https://test.sveltycms.com",
+  },
+}));
+
+vi.mock("@utils/email.server", () => ({
+  sendMail: vi.fn().mockResolvedValue({ success: true }),
+}));
+
+vi.mock("@utils/hook-utils", () => ({
+  getClientIp: vi.fn().mockReturnValue("127.0.0.1"),
+  isAdmin: vi.fn().mockReturnValue(false),
+}));
+
+vi.mock("@utils/server/collection-utils.server", () => ({
+  getCachedFirstCollectionPath: vi.fn().mockResolvedValue("/config/collectionbuilder"),
+}));
+
+const originalTestMode = process.env.TEST_MODE;
+
+describe("isToken login MFA gating", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.TEST_MODE = "true";
+    testEnv.event.locals = {};
+    (auth.getAllRoles as any).mockResolvedValue([]);
+    (auth.consumeToken as any).mockResolvedValue({ status: true });
+    (auth.createSessionCookie as any).mockReturnValue({
+      name: "session_id",
+      value: "sess-token",
+      attributes: {},
+    });
+  });
+
+  afterEach(() => {
+    if (originalTestMode === undefined) delete process.env.TEST_MODE;
+    else process.env.TEST_MODE = originalTestMode;
+  });
+
+  it("challenges instead of minting a session for an enrolled 2FA user", async () => {
+    const user = {
+      _id: "user-token-2fa",
+      email: "token-2fa@test.com",
+      role: "user",
+      is2FAEnabled: true,
+      tenantId: null,
+    };
+    (auth.checkUser as any).mockResolvedValue(user);
+
+    const result = (await signIn({
+      email: "token-2fa@test.com",
+      password: "magic-token",
+      isToken: true,
+    })) as any;
+
+    expect(result).toMatchObject({
+      success: false,
+      requires2FA: true,
+      userId: "user-token-2fa",
+      pending2faToken: expect.any(String),
+      message: "2FA required",
+    });
+    expect(verifyPending2faToken(result.pending2faToken, "user-token-2fa")).toBe(true);
+    expect(auth.createSession).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("challenges instead of minting a session when the role mandates MFA", async () => {
+    const user = {
+      _id: "user-token-role",
+      email: "token-role@test.com",
+      role: "editor-mfa",
+      is2FAEnabled: false,
+      tenantId: null,
+    };
+    (auth.checkUser as any).mockResolvedValue(user);
+    (auth.getAllRoles as any).mockResolvedValue([
+      { _id: "editor-mfa", name: "Editor", permissions: [], mfaRequired: true },
+    ]);
+
+    const result = (await signIn({
+      email: "token-role@test.com",
+      password: "magic-token",
+      isToken: true,
+    })) as any;
+
+    expect(result).toMatchObject({
+      success: false,
+      requires2FA: true,
+      userId: "user-token-role",
+      pending2faToken: expect.any(String),
+      message: "2FA required",
+    });
+    expect(auth.createSession).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("mints an explicit non-MFA otp session for a plain user", async () => {
+    const user = {
+      _id: "user-token-plain",
+      email: "token-plain@test.com",
+      role: "user",
+      is2FAEnabled: false,
+      tenantId: null,
+    };
+    (auth.checkUser as any).mockResolvedValue(user);
+    (auth.createSession as any).mockResolvedValue({ _id: "sess-token-plain" });
+
+    const result = (await signIn({
+      email: "token-plain@test.com",
+      password: "magic-token",
+      isToken: true,
+    })) as any;
+
+    expect(result.success).toBe(true);
+    expect(auth.createSession).toHaveBeenCalledTimes(1);
+    const sessionArgs = (auth.createSession as any).mock.calls[0][0];
+    expect(sessionArgs.amr).toEqual(["otp"]);
+    expect(sessionArgs.amr).not.toContain("mfa");
+  });
+});
+
+describe("verifyPasskeyAuth session AMR", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.TEST_MODE = "true";
+    testEnv.event.locals = {};
+    (auth.getAllRoles as any).mockResolvedValue([]);
+    (auth.createSessionCookie as any).mockReturnValue({
+      name: "session_id",
+      value: "sess-passkey",
+      attributes: {},
+    });
+    (auth.createSession as any).mockResolvedValue({ _id: "sess-passkey" });
+  });
+
+  afterEach(() => {
+    if (originalTestMode === undefined) delete process.env.TEST_MODE;
+    else process.env.TEST_MODE = originalTestMode;
+  });
+
+  it("mints a webauthn session with mfaVerifiedAt", async () => {
+    const user = {
+      _id: "user-passkey",
+      email: "passkey@test.com",
+      role: "user",
+      permissions: [],
+      is2FAEnabled: false,
+      tenantId: "tenant-1",
+      authenticators: [
+        {
+          credentialID: "cred-1",
+          credentialPublicKey: "key",
+          counter: 1,
+          credentialDeviceType: "singleDevice",
+          credentialBackedUp: false,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    };
+    const stored = user.authenticators[0];
+    (auth.checkUser as any).mockResolvedValue(user);
+    (consumeWebAuthnChallenge as any).mockResolvedValue({ userId: "user-passkey" });
+    (findAuthenticatorByCredentialId as any).mockReturnValue(stored);
+    (verifyAuthenticationResponse as any).mockReturnValue({ verified: true, newCounter: 2 });
+
+    const clientDataJSON = Buffer.from(
+      JSON.stringify({ challenge: "challenge-abc", type: "webauthn.get" }),
+    ).toString("base64url");
+
+    const result = (await verifyPasskeyAuth({
+      email: "passkey@test.com",
+      assertion: {
+        id: "cred-1",
+        rawId: "cred-1",
+        type: "public-key",
+        response: {
+          authenticatorData: "AAAA",
+          clientDataJSON,
+          signature: "sig",
+        },
+      },
+    })) as any;
+
+    expect(result.success).toBe(true);
+    expect(auth.createSession).toHaveBeenCalledTimes(1);
+    const sessionArgs = (auth.createSession as any).mock.calls[0][0];
+    expect(sessionArgs.amr).toEqual(["webauthn"]);
+    expect(typeof sessionArgs.mfaVerifiedAt).toBe("string");
+  });
+});

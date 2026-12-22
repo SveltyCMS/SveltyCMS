@@ -1522,8 +1522,10 @@ class ResponseCacheService {
         }
         this.staleL1.delete(fullKey);
         this.putEntry(store, fullKey, entry);
-        this.enforceL1Capacity(store, MAX_L1_ENTRIES);
+        // Index before enforcement: `enforceL1Capacity` unindexes every evicted
+        // key, including this entry when it alone exceeds the tier budget.
         this.indexKey(fullKey, key, tenantId);
+        this.enforceL1Capacity(store, MAX_L1_ENTRIES);
         return entry;
       }
       // A superseded body must not stay in L2 where a later read could refill it.
@@ -1567,8 +1569,8 @@ class ResponseCacheService {
       const max = store === this.pointL1 ? MAX_POINT_L1_ENTRIES : MAX_L1_ENTRIES;
       this.staleL1.delete(fullKey);
       this.putEntry(store, fullKey, entry);
-      this.enforceL1Capacity(store, max);
       this.indexKey(fullKey, key, tenantId);
+      this.enforceL1Capacity(store, max);
       return entry;
     }
     if (entry) this.dropSupersededL2(key, tenantId);
@@ -1616,8 +1618,8 @@ class ResponseCacheService {
         this.swrRevalidating.delete(fullKey);
       }
       this.putEntry(store, fullKey, entry);
-      this.enforceL1Capacity(store, max);
       this.indexKey(fullKey, key, tenantId, slot ?? undefined);
+      this.enforceL1Capacity(store, max);
     }
 
     // High-cardinality per-entry GETs stay in the bounded FIFO localL1 only —
@@ -1679,12 +1681,12 @@ class ResponseCacheService {
     entry.expiresAt = Date.now() + ttlMs;
     entry.stale = false;
     this.putEntry(this.pointL1, fullKey, entry);
-    this.enforceL1Capacity(this.pointL1, MAX_POINT_L1_ENTRIES);
     if (meta?.collection && meta?.entryId) {
       this.indexPointKey(fullKey, tenantId, meta.collection, meta.entryId);
     } else {
       this.indexKey(fullKey, key, tenantId);
     }
+    this.enforceL1Capacity(this.pointL1, MAX_POINT_L1_ENTRIES);
   }
 
   /**
@@ -1715,12 +1717,12 @@ class ResponseCacheService {
       ...(byteLength !== undefined ? { byteLength } : {}),
     };
     this.putEntry(this.pointL1, fullKey, entry);
-    this.enforceL1Capacity(this.pointL1, MAX_POINT_L1_ENTRIES);
     if (meta?.collection && meta?.entryId) {
       this.indexPointKey(fullKey, tenantId, meta.collection, meta.entryId);
     } else {
       this.indexKey(fullKey, key, tenantId);
     }
+    this.enforceL1Capacity(this.pointL1, MAX_POINT_L1_ENTRIES);
   }
 
   /**

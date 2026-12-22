@@ -45,9 +45,9 @@ SessionSchema.index({ rotated: 1 });
 export class SessionAdapter {
   private _SessionModel: Model<Session> | null = null;
   /**
-   * Wired by AuthModule from the adapter capabilities. Standalone MongoDB has no
-   * transactions (the adapter reports `supportsTransactions: false`), so rotation
-   * degrades to sequential writes instead of throwing from `startSession()`.
+   * Wired by AuthModule from the adapter capabilities (detected at connect via
+   * `hello`). Standalone MongoDB has no transactions, so rotation degrades to
+   * sequential writes instead of throwing from `startSession()`.
    */
   private useTransactions = false;
   private warnedNoTransaction = false;
@@ -270,17 +270,35 @@ export class SessionAdapter {
     }
   }
 
-  async getSessionTokenData(
-    sessionId: DatabaseId,
-  ): Promise<DatabaseResult<{ expiresAt: ISODateString; user_id: DatabaseId } | null>> {
+  async getSessionTokenData(sessionId: DatabaseId): Promise<
+    DatabaseResult<{
+      expiresAt: ISODateString;
+      user_id: DatabaseId;
+      amr?: string[];
+      mfaVerifiedAt?: ISODateString;
+    } | null>
+  > {
     try {
       const session = await this.SessionModel.findById(sessionId).lean();
       if (!session) return { success: true, data: null };
+      const rawAmr = (session as { amr?: unknown }).amr;
+      const amr = Array.isArray(rawAmr)
+        ? rawAmr.filter((value): value is string => typeof value === "string" && value.length > 0)
+        : undefined;
+      const rawMfaVerifiedAt = (session as { mfaVerifiedAt?: unknown }).mfaVerifiedAt;
+      const mfaVerifiedAt =
+        rawMfaVerifiedAt instanceof Date
+          ? (rawMfaVerifiedAt.toISOString() as ISODateString)
+          : typeof rawMfaVerifiedAt === "string" && rawMfaVerifiedAt.length > 0
+            ? (rawMfaVerifiedAt as ISODateString)
+            : undefined;
       return {
         success: true,
         data: {
           expiresAt: new Date(session.expires).toISOString() as ISODateString,
           user_id: session.user_id as DatabaseId,
+          ...(amr && amr.length > 0 ? { amr } : {}),
+          ...(mfaVerifiedAt ? { mfaVerifiedAt } : {}),
         },
       };
     } catch (err) {
@@ -297,7 +315,8 @@ export class SessionAdapter {
     expiresAt: ISODateString,
     tenantId?: string,
   ): Promise<DatabaseResult<string>> {
-    const session = this.useTransactions ? await mongoose.startSession() : null;
+    const sessionHost = this.SessionModel.db;
+    const session = this.useTransactions ? await sessionHost.startSession() : null;
     if (session) {
       session.startTransaction();
     } else if (!this.warnedNoTransaction) {

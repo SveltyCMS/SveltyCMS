@@ -91,4 +91,21 @@ describe("NegativeCacheManager", () => {
     cache.clear();
     expect(cache.isNegativeHit("tenant:t:doc:1")).toBe(false);
   });
+
+  it("dispose stops the rotation interval and clears retained state", () => {
+    const cache = create();
+    cache.recordMiss("tenant:t:doc:1");
+    const internals = cache as unknown as {
+      rotationTimer: ReturnType<typeof setInterval> | null;
+    };
+    expect(internals.rotationTimer).not.toBeNull();
+
+    cache.dispose();
+
+    expect(internals.rotationTimer).toBeNull();
+    expect(cache.isNegativeHit("tenant:t:doc:1")).toBe(false);
+    // dispose is idempotent
+    cache.dispose();
+    expect(internals.rotationTimer).toBeNull();
+  });
 });

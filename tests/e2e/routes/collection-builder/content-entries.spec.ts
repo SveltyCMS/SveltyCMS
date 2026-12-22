@@ -9,7 +9,7 @@
  * | edit saves are lost / list not refreshed           | edit round-trip test (reload + API) |
  * | delete shows a toast but nothing is removed        | archive round-trip (reload + absent) |
  * | entry-list search input cannot be typed into       | search typing + filtered outcome |
- * | error boundary actions should be outline           | 404 recovery-action test |
+ * | 404 offers only the dashboard recovery action      | 404 recovery-action test |
  *
  * The collection fixture is seeded through `POST /api/testing`
  * (`create-collection`) — the builder UI chrome itself is covered by
@@ -354,7 +354,7 @@ test.describe("Collection entries (edit / delete / search / error boundary)", ()
     });
   });
 
-  test("error boundary: 404 recovery actions render and navigate", async ({ page }) => {
+  test("error boundary: 404 shows only the dashboard recovery action", async ({ page }) => {
     const missing = `missing${Date.now().toString(36)}`;
     const response = await page.goto(`/en/collection/${missing}`, {
       waitUntil: "domcontentloaded",
@@ -365,22 +365,18 @@ test.describe("Collection entries (edit / delete / search / error boundary)", ()
     await expect(page.getByText(/HTTP 404/)).toBeVisible({ timeout: 15_000 });
 
     const dashboard = page.getByRole("link", { name: /go to dashboard/i }).first();
-    const reload = page.getByRole("button", { name: /reload view/i }).first();
-    const back = page.getByRole("button", { name: /go back/i }).first();
 
-    // The dashboard action is the page's primary recovery action; Reload/Back
-    // stay outline. (A filled dashboard action was an intentional UX change.)
+    // The dashboard action is the page's primary recovery action.
     await expect(dashboard, "Go to Dashboard action").toBeVisible({ timeout: 10_000 });
     await expect(dashboard, "Go to Dashboard must be primary").toHaveClass(
       /preset-filled-primary-500/,
     );
-    for (const [label, button] of [
-      ["Reload View", reload],
-      ["Go Back", back],
-    ] as const) {
-      await expect(button, `${label} action`).toBeVisible({ timeout: 10_000 });
-      await expect(button, `${label} must be outline`).toHaveClass(/preset-outlined-surface-500/);
-    }
+
+    // Reloading a missing URL only repeats the 404; browser history already has
+    // its own Back control. Retry stays reserved for 5xx/429 failures
+    // (unit-covered in tests/unit/utils/error-display.test.ts).
+    await expect(page.getByRole("button", { name: /reload view/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /go back/i })).toHaveCount(0);
 
     // 404 keeps the "page moved" helper; the copy is hidden for other statuses
     // (unit-covered in tests/unit/utils/error-display.test.ts).

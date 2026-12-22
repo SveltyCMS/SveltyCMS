@@ -38,8 +38,7 @@ import {
 } from "./relational-utils";
 
 function encodePreferenceValue(adapterType: string, value: unknown): unknown {
-  const usesNativeJson =
-    adapterType === "mariadb" || adapterType === "mysql" || adapterType === "postgresql";
+  const usesNativeJson = adapterType === "mariadb" || adapterType === "postgresql";
 
   if (usesNativeJson) {
     return value;
@@ -591,9 +590,8 @@ export class RelationalSystemModule implements ISystemAdapter {
         // changed), which reported "not claimed" for every successful claim — both
         // consumers (`jobQueue.executeJob`, `scheduler.executeScheduledJob`) treat
         // missing data as "another consumer owns it" and silently dropped EVERY
-        // background job. Dialects without UPDATE … RETURNING (MariaDB/MySQL) use
-        // the affected-row count instead.
-        if (this.adapter.type !== "mariadb" && this.adapter.type !== "mysql") {
+        // background job. MariaDB uses the affected-row count instead.
+        if (this.adapter.type !== "mariadb") {
           const rows = await (updateQuery as any).returning(
             this.adapter.getPhysicalSelection(this.schema.sveltyJobs),
           );

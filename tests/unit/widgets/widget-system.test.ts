@@ -20,10 +20,11 @@ vi.mock("@src/services/json-render/catalog", () => ({
 }));
 import { registerForJsonRender } from "@src/services/json-render/catalog";
 
-import { boolean, minLength, number, object, string } from "valibot";
+import { boolean, minLength, number, object, pipe, safeParse, string } from "valibot";
 import { createWidget, type FieldConfig, type WidgetConfig } from "@widgets/widget-factory";
 
 vi.mock("@src/paraglide/messages", async () => (await import("./test-utils")).WIDGET_MESSAGES);
+import { getSchema } from "./test-utils";
 
 describe("Widget System - Factory Pattern", () => {
   describe("createWidget Function", () => {
@@ -54,8 +55,9 @@ describe("Widget System - Factory Pattern", () => {
       expect(widget.Name).toBe("FullWidget");
       expect(widget.Icon).toBe("mdi:test");
       expect(widget.Description).toBe("A test widget");
-      expect(widget.__inputComponentPath).toBe("/test/Input.svelte");
-      expect(widget.__displayComponentPath).toBe("/test/Display.svelte");
+      const field = widget({ label: "Test" });
+      expect(field.widget.inputComponentPath).toBe("/test/Input.svelte");
+      expect(field.widget.displayComponentPath).toBe("/test/Display.svelte");
     });
 
     test("should support function-based validation schema", () => {
@@ -333,44 +335,19 @@ describe("Widget System - Factory Pattern", () => {
 
 describe("Widget System - Validation Schemas", () => {
   describe("Schema Types", () => {
-    test("should support string schema", () => {
-      const widget = createWidget({
-        Name: "StringWidget",
-        validationSchema: string(),
-      });
+    test("preserves static schemas by identity on the field's widget definition", () => {
+      const schemas = [
+        ["StringWidget", string()],
+        ["NumberWidget", number()],
+        ["BooleanWidget", boolean()],
+        ["ObjectWidget", object({ title: string(), count: number(), active: boolean() })],
+      ] as const;
 
-      expect(widget).toBeDefined();
-    });
-
-    test("should support number schema", () => {
-      const widget = createWidget({
-        Name: "NumberWidget",
-        validationSchema: number(),
-      });
-
-      expect(widget).toBeDefined();
-    });
-
-    test("should support boolean schema", () => {
-      const widget = createWidget({
-        Name: "BooleanWidget",
-        validationSchema: boolean(),
-      });
-
-      expect(widget).toBeDefined();
-    });
-
-    test("should support object schema", () => {
-      const widget = createWidget({
-        Name: "ObjectWidget",
-        validationSchema: object({
-          title: string(),
-          count: number(),
-          active: boolean(),
-        }),
-      });
-
-      expect(widget).toBeDefined();
+      for (const [name, schema] of schemas) {
+        const widget = createWidget({ Name: name, validationSchema: schema });
+        const field = widget({ label: "Test" });
+        expect(field.widget.validationSchema).toBe(schema);
+      }
     });
   });
 
@@ -394,24 +371,27 @@ describe("Widget System - Validation Schemas", () => {
       expect(typeof optionalField.widget.validationSchema).toBe("function");
     });
 
-    test("should access field properties in schema function", () => {
+    test("passes field properties to the dynamic validation schema function", () => {
       const widget = createWidget({
         Name: "CaptureWidget",
-        validationSchema: (field: any) => {
-          // Field instance is passed to schema function
-          return field.required ? minLength(1) : string();
+        validationSchema: (field: { required?: boolean }) => {
+          return field.required ? pipe(string(), minLength(1)) : string();
         },
       });
 
-      widget({
+      const requiredField = widget({
         label: "Test",
         db_fieldName: "test",
-        customProp: "value",
+        required: true,
+      });
+      const optionalField = widget({
+        label: "Test",
+        db_fieldName: "test",
+        required: false,
       });
 
-      // Schema function should receive field instance
-      // We can't directly call it here, but we can verify it exists
-      expect(widget).toBeDefined();
+      expect(safeParse(getSchema(requiredField), "").success).toBe(false);
+      expect(safeParse(getSchema(optionalField), "").success).toBe(true);
     });
   });
 });
@@ -425,7 +405,9 @@ describe("Widget System - Component Paths", () => {
         validationSchema: string(),
       });
 
-      expect(widget.__inputComponentPath).toBe("/widgets/test/Input.svelte");
+      const field = widget({ label: "Test" });
+      expect(field.widget.inputComponentPath).toBe("/widgets/test/Input.svelte");
+      expect(field.widget.displayComponentPath).toBe("");
     });
 
     test("should support Display component path", () => {
@@ -435,7 +417,9 @@ describe("Widget System - Component Paths", () => {
         validationSchema: string(),
       });
 
-      expect(widget.__displayComponentPath).toBe("/widgets/test/Display.svelte");
+      const field = widget({ label: "Test" });
+      expect(field.widget.inputComponentPath).toBe("");
+      expect(field.widget.displayComponentPath).toBe("/widgets/test/Display.svelte");
     });
 
     test("should support both component paths", () => {
@@ -446,8 +430,9 @@ describe("Widget System - Component Paths", () => {
         validationSchema: string(),
       });
 
-      expect(widget.__inputComponentPath).toBe("/widgets/test/Input.svelte");
-      expect(widget.__displayComponentPath).toBe("/widgets/test/Display.svelte");
+      const field = widget({ label: "Test" });
+      expect(field.widget.inputComponentPath).toBe("/widgets/test/Input.svelte");
+      expect(field.widget.displayComponentPath).toBe("/widgets/test/Display.svelte");
     });
 
     test("should handle missing component paths", () => {
@@ -456,8 +441,9 @@ describe("Widget System - Component Paths", () => {
         validationSchema: string(),
       });
 
-      expect(widget.__inputComponentPath).toBe("");
-      expect(widget.__displayComponentPath).toBe("");
+      const field = widget({ label: "Test" });
+      expect(field.widget.inputComponentPath).toBe("");
+      expect(field.widget.displayComponentPath).toBe("");
     });
   });
 });

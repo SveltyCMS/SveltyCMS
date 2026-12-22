@@ -5,13 +5,14 @@
  *
  * Features:
  * - CommonJS loader for environments requiring a CJS entry (Plesk / Phusion Passenger)
- * - Container-aware startup defaults (PORT, HOST, BODY_SIZE_LIMIT)
- * - Container-aware V8 heap cap: V8 sizes its default old-space against the HOST's
+ * - Hardware-aware startup defaults (PORT, HOST, BODY_SIZE_LIMIT)
+ * - Hardware-aware V8 heap cap: V8 sizes its default old-space against the HOST's
  *   RAM and ignores cgroups, so inside a container it never feels pressure and RSS
- *   balloons. Node exposes no in-process API to change it (`v8.setHeapLimits` is
- *   absent, and `v8.setFlagsFromString('--max-old-space-size=…')` does not move
- *   `heap_size_limit` — both verified), so the cap is applied by re-executing with
- *   the flag, forwarding signals, and exiting with the child's status.
+ *   balloons; on bare-metal hosts (macOS has no cgroup) the derived 0.5 × RAM cap
+ *   also overrides V8's oversized default. Node exposes no in-process API to change
+ *   it (`v8.setHeapLimits` is absent, and `v8.setFlagsFromString('--max-old-space-size=…')`
+ *   does not move `heap_size_limit` — both verified), so the cap is applied by
+ *   re-executing with the flag, forwarding signals, and exiting with the child's status.
  * - Applies `UV_THREADPOOL_SIZE` before the loop starts (libuv reads it once, so a
  *   runtime assignment is a no-op — measured)
  * - Direct execution of the compiled SvelteKit production server
@@ -40,9 +41,10 @@ if (
 /* ─────────────────────── effective-memory detection ───────────────────────
  * The memory the OS actually allows THIS process. `process.constrainedMemory()`
  * reports 0 when unconstrained under Node but the HOST TOTAL under Bun, so a
- * limit at/above the host total is not treated as a constraint. Returns 0 when
- * unconstrained — every rule below then leaves the historical defaults alone,
- * because capping a 64 GB box at a container's budget would be a regression.
+ * limit at/above the host total is not treated as a constraint. When no cgroup
+ * limit applies (bare metal, notably macOS) the host total is the effective
+ * limit — the documented 0.5 × RAM heap cap must apply there too, because V8's
+ * host-derived default is not bounded by `NODE_HEAP_MB`.
  */
 function effectiveMemoryMb() {
   const explicit = Number(process.env.HARDWARE_MEM_LIMIT_MB);
@@ -51,7 +53,8 @@ function effectiveMemoryMb() {
     typeof process.constrainedMemory === "function" ? process.constrainedMemory() : 0;
   const hostTotal = os.totalmem();
   if (constrained > 0 && constrained < hostTotal * 0.95) return constrained / 1048576;
-  return 0;
+  const hostMb = Math.round(hostTotal / 1048576);
+  return hostMb > 0 ? hostMb : 0;
 }
 
 const limitMb = effectiveMemoryMb();
@@ -60,7 +63,8 @@ const limitMb = effectiveMemoryMb();
  * V8 old-space cap. Rule: 0.5 × the effective limit, clamped [128, 4096] MB — the
  * SAME ratio the hardware profile derives (`NODE_HEAP_RATIO` in
  * `src/utils/hardware-profile.ts`; the unit suite pins the six documented values
- * so the two cannot drift). `NODE_HEAP_MB` overrides.
+ * so the two cannot drift). `NODE_HEAP_MB` overrides, including on hosts
+ * without a cgroup.
  */
 function desiredHeapMb() {
   const explicit = Number(process.env.NODE_HEAP_MB);
@@ -104,16 +108,16 @@ function startServer() {
   });
 }
 
-/* ───────────────────────── container-aware heap cap ─────────────────────────
- * Deliberately skipped when:
+/* ─────────────────────────── hardware-aware heap cap ───────────────────────
+ * Applies the profile's 0.5 × effective-memory cap on containers AND bare metal
+ * (macOS/Windows have no cgroup). Deliberately skipped when:
  *  - the operator already set a heap flag (`NODE_OPTIONS` or `execArgv`),
  *  - `SVELTY_NO_HEAP_CAP=1`,
- *  - the process is UNCONSTRAINED (bare metal: V8's default is right),
  *  - we are running under Phusion Passenger, which owns the process lifecycle and
  *    does not expect an exec'd child,
  *  - we already re-executed (loop guard).
  */
-const heapMb = limitMb ? desiredHeapMb() : 0;
+const heapMb = desiredHeapMb();
 const hasHeapFlag =
   /--max[-_]old[-_]space[-_]size/.test(process.env.NODE_OPTIONS || "") ||
   process.execArgv.some((arg) => arg.startsWith("--max-old-space-size"));
@@ -136,7 +140,7 @@ if (heapMb > 0 && !hasHeapFlag && !underPassenger && !optedOut && !alreadyReexec
     __filename,
   ];
   console.error(
-    `[SveltyCMS] Container heap cap: re-exec with --max-old-space-size=${heapMb} --max-semi-space-size=${semiSpaceMb} ` +
+    `[SveltyCMS] Heap cap: re-exec with --max-old-space-size=${heapMb} --max-semi-space-size=${semiSpaceMb} ` +
       `(limit ${Math.round(limitMb)}MB, body ceiling ${Math.round(desiredBodyLimitBytes() / 1048576)}MB). ` +
       `Set NODE_HEAP_MB or SVELTY_NO_HEAP_CAP=1 to override.`,
   );

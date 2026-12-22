@@ -811,7 +811,6 @@ describe("collection read lane list trimming and compression gate", () => {
     // Identity HIT does not trigger background compression, even above STASH_MIN_BYTES.
     const hitRes = await tryCollectionReadLane({ event: makeReq(), resolve });
     expect(hitRes.headers.get("X-Cache")).toBe("TURBO-HIT");
-    await new Promise((r) => setTimeout(r, 30));
 
     // A returning caller that negotiates gzip triggers background compression for gzip only.
     const gzipWarmRes = await tryCollectionReadLane({

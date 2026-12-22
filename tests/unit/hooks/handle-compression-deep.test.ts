@@ -748,11 +748,11 @@ describe("handleCompression — Tier 2 Web Streams fallback when node:zlib is un
 
     const edgeMod = await import("@src/hooks/handle-compression");
     // Wait for eager initNativeModules() catch/finally to settle
-    await new Promise((r) => setTimeout(r, 20));
-
-    expect(edgeMod.hasNativeCompression()).toBe(false);
-    expect(edgeMod.hasAsyncZstd()).toBe(false);
-    expect(edgeMod.getCmsZstdDictionary()).toBeNull();
+    await vi.waitFor(() => {
+      expect(edgeMod.hasNativeCompression()).toBe(false);
+      expect(edgeMod.hasAsyncZstd()).toBe(false);
+      expect(edgeMod.getCmsZstdDictionary()).toBeNull();
+    });
     expect(edgeMod.compressSync("hello".repeat(100), "gzip")).toBeNull();
     expect(await edgeMod.compressAsync("hello".repeat(100), "gzip")).toBeNull();
     expect(await edgeMod.compressZstd("hello".repeat(100))).toBeNull();

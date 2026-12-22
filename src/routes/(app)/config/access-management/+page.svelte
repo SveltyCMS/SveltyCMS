@@ -192,17 +192,29 @@
 		<div data-testid="access-mgmt-tabs" class="-mt-3 sm:-mt-1 shrink-0 px-2">
 			<Tabs.List class="overflow-x-auto">
 				<Tabs.Trigger value="0" data-testid="access-tab-permissions">
-					<iconify-icon icon="mdi:shield-lock-outline" width="18" height="18" aria-hidden="true"
+					<iconify-icon
+						icon="mdi:shield-lock-outline"
+						width="18"
+						height="18"
+						aria-hidden="true"
 					></iconify-icon>
 					{system_permission()}
 				</Tabs.Trigger>
 				<Tabs.Trigger value="1" data-testid="access-tab-roles">
-					<iconify-icon icon="mdi:account-group" width="18" height="18" aria-hidden="true"
+					<iconify-icon
+						icon="mdi:account-group"
+						width="18"
+						height="18"
+						aria-hidden="true"
 					></iconify-icon>
 					{system_roles()}
 				</Tabs.Trigger>
 				<Tabs.Trigger value="2" data-testid="access-tab-admin">
-					<iconify-icon icon="mdi:account-cog" width="18" height="18" aria-hidden="true"
+					<iconify-icon
+						icon="mdi:account-cog"
+						width="18"
+						height="18"
+						aria-hidden="true"
 					></iconify-icon>
 					{access_tab_admin()}
 				</Tabs.Trigger>
@@ -221,7 +233,11 @@
 					onpointerenter={() => void loadSsoProviders()}
 					onfocus={() => void loadSsoProviders()}
 				>
-					<iconify-icon icon="mdi:shield-key-outline" width="18" height="18" aria-hidden="true"
+					<iconify-icon
+						icon="mdi:shield-key-outline"
+						width="18"
+						height="18"
+						aria-hidden="true"
 					></iconify-icon>
 					{access_tab_sso()}
 				</Tabs.Trigger>
@@ -231,7 +247,11 @@
 					onpointerenter={() => void loadAccessMatrix()}
 					onfocus={() => void loadAccessMatrix()}
 				>
-					<iconify-icon icon="mdi:table-lock" width="18" height="18" aria-hidden="true"
+					<iconify-icon
+						icon="mdi:table-lock"
+						width="18"
+						height="18"
+						aria-hidden="true"
 					></iconify-icon>
 					{access_tab_matrix()}
 				</Tabs.Trigger>
@@ -244,7 +264,7 @@
 						class="ms-auto hidden shrink-0 self-center whitespace-nowrap px-2 text-xs text-(--admin-text-muted) lg:inline"
 						data-testid="access-permissions-admin-hint"
 					>
-						<span class="font-extrabold text-error-500" aria-hidden="true"> * </span>
+						<span class="font-extrabold text-error-500" aria-hidden="true">*</span>
 						<span class="font-semibold text-tertiary-600 dark:text-primary-400">
 							{adminRole.name}
 						</span>

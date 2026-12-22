@@ -329,4 +329,46 @@ describe("content SSE debounced flush", () => {
 
     harness.abort();
   });
+
+  it("cancelling the response body releases the wildcard listener and timers", async () => {
+    vi.useFakeTimers();
+    const listenersBefore = eventBus.listenerCount("*");
+    const abortController = new AbortController();
+    const removeAbortSpy = vi.spyOn(abortController.signal, "removeEventListener");
+    const event = {
+      request: {
+        method: "GET",
+        headers: new Headers(),
+        signal: abortController.signal,
+      },
+      locals: { user: TEST_USER, roles: [] },
+      url: new URL("http://localhost/api/events"),
+    } as unknown as RequestEvent;
+
+    const response = await handleContentEventsStream(event, TEST_TENANT);
+    expect(eventBus.listenerCount("*")).toBe(listenersBefore + 1);
+
+    const reader = response.body!.getReader();
+    // Consume the startup frames so the next read only observes buffered events.
+    await reader.read();
+    await reader.read();
+
+    const wildcard = eventBus.listeners("*").at(-1) as (payload: SseEventPayload) => void;
+    wildcard({
+      event: "content:update",
+      data: { version: 77, collection: "*", tenantId: TEST_TENANT },
+    });
+    await flushAuthorization();
+    // Keep-alive + pending 32ms flush timer.
+    expect(vi.getTimerCount()).toBe(2);
+
+    await reader.cancel("client disconnected");
+
+    expect(eventBus.listenerCount("*")).toBe(listenersBefore);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(removeAbortSpy).toHaveBeenCalledWith("abort", expect.any(Function));
+
+    abortController.abort();
+    expect(eventBus.listenerCount("*")).toBe(listenersBefore);
+  });
 });

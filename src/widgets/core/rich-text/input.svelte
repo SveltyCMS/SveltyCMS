@@ -192,6 +192,7 @@
 		const { default: MediaLibraryModal } = await loadMediaLibraryModal();
 		showModal({
 			component: MediaLibraryModal,
+			props: { size: 'fullscreen' },
 			response: (files: MediaFile[] | undefined) => {
 				if (files && files.length > 0) {
 					// Insert the first selected image
@@ -664,7 +665,10 @@
 													class={mirrorDirIcon(btn.icon)}
 												></iconify-icon>
 											{/if}
-											<iconify-icon icon="mdi:chevron-down" width="12" aria-hidden="true"
+											<iconify-icon
+												icon="mdi:chevron-down"
+												width="12"
+												aria-hidden="true"
 											></iconify-icon>
 										</Button>
 									</SystemTooltip>
@@ -683,7 +687,10 @@
 											? 'bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/20 dark:text-primary-400'
 											: ''}"
 									>
-										<iconify-icon icon="mdi:{btn.icon}" width="18" class={mirrorDirIcon(btn.icon)}
+										<iconify-icon
+											icon="mdi:{btn.icon}"
+											width="18"
+											class={mirrorDirIcon(btn.icon)}
 										></iconify-icon>
 									</Button>
 								</SystemTooltip>
@@ -769,7 +776,20 @@
 						</button>
 
 						<div class="mb-2 grid grid-cols-5 gap-1">
-							{#each ['#000000', '#4b5563', '#9ca3af', '#ffffff', '#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7'] as color (color)}
+							{#each
+								[
+									'#000000',
+									'#4b5563',
+									'#9ca3af',
+									'#ffffff',
+									'#ef4444',
+									'#f97316',
+									'#eab308',
+									'#22c55e',
+									'#3b82f6',
+									'#a855f7'
+								] as color (color)
+							}
 								<button
 									class="w-8 h-8 rounded-full border border-surface-500/30 dark:border-surface-600 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
 									style="background-color: {color};"
@@ -789,7 +809,10 @@
 								<div
 									class="absolute inset-0 flex items-center justify-center bg-linear-to-r from-error-500 via-success-500 to-tertiary-500 opacity-90 group-hover:opacity-100 transition-opacity"
 								>
-									<iconify-icon icon="mdi:palette" class="text-white drop-shadow-md" width="18"
+									<iconify-icon
+										icon="mdi:palette"
+										class="text-white drop-shadow-md"
+										width="18"
 									></iconify-icon>
 								</div>
 								<input
@@ -935,7 +958,8 @@
 			oninput={(e) => {
 				const content = (e.target as HTMLTextAreaElement).value;
 				editor?.commands.setContent(content, { emitUpdate: true });
-			}}></textarea>
+			}}
+		></textarea>
 	{/if}
 
 	<!-- Error -->

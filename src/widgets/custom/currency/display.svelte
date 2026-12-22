@@ -54,7 +54,10 @@ Renders: "1.234,56 €" (German) or "$1,234.56" (US) based on system language
 	class="currency-display inline-flex items-center gap-1.5 font-semibold text-(--admin-text-body)"
 >
 	{#if typeof value === 'number'}
-		<iconify-icon icon="mdi:currency-eur" width="16" class="text-(--admin-text-muted)"
+		<iconify-icon
+			icon="mdi:currency-eur"
+			width="16"
+			class="text-(--admin-text-muted)"
 		></iconify-icon>
 
 		{#if field.prefix}

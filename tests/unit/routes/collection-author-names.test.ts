@@ -9,6 +9,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 const h = vi.hoisted(() => ({
   find: vi.fn(),
@@ -58,23 +59,26 @@ const SCHEMA = {
 
 function makeEvent(tenantId = "tenant-1") {
   return {
-    locals: {
-      user: {
-        _id: "viewer-1",
-        username: "ada-editor",
-        email: "ada@example.com",
-        role: "editor",
+    ...createMockRequestEvent({
+      url: "http://localhost/en/collection/posts",
+      locals: {
+        user: {
+          _id: "viewer-1",
+          username: "ada-editor",
+          email: "ada@example.com",
+          role: "editor",
+        },
+        isAdmin: true,
+        roles: [],
+        tenantId,
+        cms: {
+          collections: { find: h.find },
+          auth: { getUserById: h.getUserById },
+        },
       },
-      isAdmin: true,
-      roles: [],
-      tenantId,
-      cms: {
-        collections: { find: h.find },
-        auth: { getUserById: h.getUserById },
-      },
-    },
+      bypass: false,
+    }),
     params: { language: "en", collection: "collection/posts" },
-    url: new URL("http://localhost/en/collection/posts"),
   } as never;
 }
 

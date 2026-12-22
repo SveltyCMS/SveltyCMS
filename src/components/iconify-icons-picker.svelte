@@ -760,12 +760,14 @@ Advanced icon picker with search, pagination, and favorites.
 						placeholder="All Libraries (Global Search)"
 						allowEmptySelection={true}
 						disabled={isLoadingLibraries}
-						options={!librariesLoaded
-							? [{ value: DEFAULT_LIBRARY, label: 'Loading libraries...' }]
-							: sortedLibraries.map(([prefix, library]) => ({
-									value: prefix,
-									label: `${library.name} (${prefix}) — ${formatNumber(library.total)} icons`
-								}))}
+						options={
+							!librariesLoaded
+								? [{ value: DEFAULT_LIBRARY, label: 'Loading libraries...' }]
+								: sortedLibraries.map(([prefix, library]) => ({
+										value: prefix,
+										label: `${library.name} (${prefix}) — ${formatNumber(library.total)} icons`
+									}))
+						}
 					/>
 				</div>
 			{/if}
@@ -836,7 +838,10 @@ Advanced icon picker with search, pagination, and favorites.
 										class="absolute inset-e-0 top-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 p-0! min-w-0"
 										aria-label="Remove from favorites"
 									>
-										<iconify-icon icon="mdi:close-circle" width="16" class="text-error-500"
+										<iconify-icon
+											icon="mdi:close-circle"
+											width="16"
+											class="text-error-500"
 										></iconify-icon>
 									</Button>
 								{/if}
@@ -882,11 +887,13 @@ Advanced icon picker with search, pagination, and favorites.
 						in:fade={{ duration: prefersReducedMotion ? 0 : 200 }}
 					>
 						<iconify-icon
-							icon={activeTab === 'favorites'
-								? 'mdi:heart-outline'
-								: activeTab === 'recent'
-									? 'mdi:history'
-									: 'mdi:magnify'}
+							icon={
+								activeTab === 'favorites'
+									? 'mdi:heart-outline'
+									: activeTab === 'recent'
+										? 'mdi:history'
+										: 'mdi:magnify'
+							}
 							width="48"
 							class="text-surface-400"
 							aria-hidden="true"

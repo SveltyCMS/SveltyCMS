@@ -18,8 +18,61 @@
 
 export interface LivePreviewOptions {
   onUpdate: (data: Record<string, unknown>) => void;
+  /** Trusted CMS parent origin for inbound message validation. */
   origin?: string;
+  /**
+   * Outbound postMessage target origin. Defaults to the trusted origin, then to
+   * the detected parent origin, and only falls back to `"*"` for the bootstrap
+   * readiness signal when the parent origin cannot be determined.
+   */
+  targetOrigin?: string;
   visualEditing?: boolean;
+}
+
+/** Normalize an absolute http(s) origin; returns `null` for `"*"`, `"null"`, or garbage. */
+export function normalizePreviewOrigin(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "*" || trimmed === "null") return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the embedding parent origin from inside the preview frame.
+ *
+ * Same-origin parents can be read directly; cross-origin parents throw on
+ * `window.parent.location`, so fall back to Chromium's `ancestorOrigins` and
+ * then the document referrer (sent as an origin by `strict-origin-when-cross-origin`).
+ */
+export function resolvePreviewParentOrigin(): string | null {
+  if (typeof window === "undefined" || window.parent === window) return null;
+
+  try {
+    const direct = normalizePreviewOrigin(window.parent.location?.origin);
+    if (direct) return direct;
+  } catch {
+    // Cross-origin parent — reading its location throws; use browser hints instead.
+  }
+
+  const ancestors = (window.location as Location & { ancestorOrigins?: ArrayLike<string> })
+    .ancestorOrigins;
+  if (ancestors && ancestors.length > 0) {
+    const fromAncestor = normalizePreviewOrigin(ancestors[0]);
+    if (fromAncestor) return fromAncestor;
+  }
+
+  if (typeof document !== "undefined" && document.referrer) {
+    const fromReferrer = normalizePreviewOrigin(document.referrer);
+    if (fromReferrer) return fromReferrer;
+  }
+
+  return null;
 }
 
 export interface VerificationResult {
@@ -37,11 +90,17 @@ export interface VerificationResult {
 export function createLivePreviewListener(options: LivePreviewOptions): {
   destroy: () => void;
 } {
-  const { onUpdate, origin, visualEditing = false } = options;
+  const { onUpdate, origin, targetOrigin, visualEditing = false } = options;
+  const trustedOrigin = normalizePreviewOrigin(origin);
+  // Never address the frame's own origin blindly: when the CMS editor lives on a
+  // different origin the browser drops the message silently. Use an explicit
+  // target, else the trusted CMS origin, else the actual embedding origin.
+  const outboundOrigin =
+    normalizePreviewOrigin(targetOrigin) ?? trustedOrigin ?? resolvePreviewParentOrigin() ?? "*";
 
   function handleMessage(event: MessageEvent) {
     // 🛡️ Security: Enforce strict origin checking to prevent postMessage spoofing/hijacking
-    if (origin && event.origin !== origin) return;
+    if (trustedOrigin && event.origin !== trustedOrigin) return;
     if (!event.data?.type?.startsWith("svelty:")) return;
 
     if (event.data.type === "svelty:update" && event.data.data) {
@@ -90,7 +149,7 @@ export function createLivePreviewListener(options: LivePreviewOptions): {
             type: e.type === "click" ? "svelty:field:click" : "svelty:field:hover",
             fieldName,
           },
-          origin || "*",
+          outboundOrigin,
         );
       }
     };
@@ -106,7 +165,7 @@ export function createLivePreviewListener(options: LivePreviewOptions): {
 
   window.addEventListener("message", handleMessage);
   if (window.parent !== window) {
-    window.parent.postMessage({ type: "svelty:init", version: "1.2.0" }, origin || "*");
+    window.parent.postMessage({ type: "svelty:init", version: "1.2.0" }, outboundOrigin);
   }
 
   return {

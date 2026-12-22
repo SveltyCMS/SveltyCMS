@@ -260,11 +260,11 @@ Features:
 
 	<Modal
 		bind:open={show}
-		size="lg"
+		size="md"
 		dialogClass="tag-editor-dialog max-md:flex-col max-md:justify-end max-md:items-stretch max-md:p-0"
 		headerClass="max-md:px-4 max-md:py-3"
 		contentClass="max-md:flex-none max-md:overflow-y-auto max-md:p-0 md:p-5"
-		class="tag-editor-modal w-full max-w-lg max-md:m-0 max-md:h-auto max-md:max-h-[90dvh] max-md:w-full max-md:max-w-none max-md:shrink-0 max-md:rounded-none max-md:border-0 max-md:border-t max-md:shadow-2xl"
+		class="tag-editor-modal max-md:m-0 max-md:h-auto max-md:max-h-[90dvh] max-md:w-full max-md:max-w-none max-md:shrink-0 max-md:rounded-none max-md:border-0 max-md:border-t max-md:shadow-2xl"
 		onclose={close}
 	>
 		{#snippet header()}
@@ -295,7 +295,7 @@ Features:
 					>
 						{formatMimeType(activeFile.mimeType)}
 						{#if pendingCount > 0 || savedCount > 0}
-							<span class="text-(--admin-text-muted)"> · </span>
+							<span class="text-(--admin-text-muted)">·</span>
 							<span class="text-tertiary-600 dark:text-primary-400">
 								{pendingCount + savedCount} tags
 							</span>

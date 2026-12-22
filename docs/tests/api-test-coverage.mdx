@@ -19,16 +19,16 @@ API testing in SveltyCMS covers the REST and GraphQL endpoints, ensuring correct
 
 ### Test Locations
 
-| Category              | Test File(s)                                                                    |
-| --------------------- | ------------------------------------------------------------------------------- |
-| API Dispatcher        | `tests/unit/api/*.test.ts`, `tests/unit/hooks/api-requests.test.ts`             |
-| API unit helpers      | `tests/unit/utils/mock-event.ts` (`invokeApi`) — [docs](./api-unit-helpers.mdx) |
-| Media Security        | `tests/unit/api/media-security.test.ts`                                         |
-| Unit API suites       | `tests/unit/api/*.test.ts` (prefer `invokeApi` over per-file mock events)       |
-| Hook Defense-in-Depth | `tests/unit/hooks/defense-in-depth.test.ts`                                     |
-| Setup API Routes      | `tests/unit/hooks/setup.test.ts`                                                |
-| Black-box HTTP API    | `tests/integration/api/*.test.ts`                                               |
-| E2E API Coverage      | `tests/e2e/routes/config/`, `tests/e2e/routes/system/`                          |
+| Category              | Test File(s)                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| API Dispatcher        | `tests/unit/api/*.test.ts`, `tests/unit/hooks/api-requests.test.ts`                                    |
+| API unit helpers      | `tests/unit/utils/mock-event.ts` (`invokeApi`) — [docs](./api-unit-helpers.mdx)                        |
+| Media Security        | `tests/unit/api/media-security.test.ts`                                                                |
+| Unit API suites       | `tests/unit/api/*.test.ts` (prefer `invokeApi` over per-file mock events)                              |
+| Hook Defense-in-Depth | `tests/unit/hooks/handle-security.test.ts`, `tests/unit/hooks/setup-and-system-handler-guards.test.ts` |
+| Setup API Routes      | `tests/unit/hooks/setup.test.ts`                                                                       |
+| Black-box HTTP API    | `tests/integration/api/*.test.ts`                                                                      |
+| E2E API Coverage      | `tests/e2e/routes/config/`, `tests/e2e/routes/system/`                                                 |
 
 > **Note**: API test coverage documentation is actively being expanded. See the [Test Status dashboard](./test-status.mdx), [Hook Test Coverage](./hook-test-coverage.mdx), and [E2E Coverage Matrix](./e2e-coverage-matrix.mdx) for route-level detail.
 

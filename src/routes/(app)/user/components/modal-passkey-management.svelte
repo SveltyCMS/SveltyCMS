@@ -298,7 +298,10 @@ Features:
 									</span>
 									{#if auth.credentialBackedUp}
 										<span class="inline-flex items-center gap-0.5 text-success-500">
-											<iconify-icon icon="mdi:check-circle-outline" width={12} aria-hidden="true"
+											<iconify-icon
+												icon="mdi:check-circle-outline"
+												width={12}
+												aria-hidden="true"
 											></iconify-icon>
 											{userpasskey_synced()}
 										</span>
@@ -314,7 +317,10 @@ Features:
 							loading={isRevoking === auth.credentialID}
 							onclick={() => handleRevokePasskey(auth.credentialID)}
 						>
-							<iconify-icon icon="mdi:trash-can-outline" width={16} aria-hidden="true"
+							<iconify-icon
+								icon="mdi:trash-can-outline"
+								width={16}
+								aria-hidden="true"
 							></iconify-icon>
 							{userpasskey_revoke()}
 						</Button>

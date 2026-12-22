@@ -5,6 +5,7 @@
  * Features:
  * - Driver-level ISO 8601 timestamp string passthrough avoiding Date allocation
  * - Idle connection pool timeout resolution with Dockerfile parity
+ * - Centralized prepared-statement (`DATABASE_PREPARE`) option resolution
  * - Connection-level startup parameter resolution (synchronous_commit, work_mem, JIT)
  * - Deterministic NAMEDATALEN=63 index name hashing and truncation
  */
@@ -39,6 +40,29 @@ export const PG_TEXT_DATE_TYPES = {
 export function pgIdleTimeout(override?: unknown): number {
   const raw = Number(override ?? process.env.DATABASE_IDLE_TIMEOUT ?? 30);
   return Number.isFinite(raw) && raw >= 0 ? raw : 30;
+}
+
+function parsePrepareValue(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "false" || normalized === "0") return false;
+  if (normalized === "true" || normalized === "1") return true;
+  return undefined;
+}
+
+/**
+ * Centralized `prepare` option resolution for every PostgreSQL pool (shared,
+ * replica, and per-tenant). Explicit configuration wins; otherwise
+ * `DATABASE_PREPARE=false` / `0` disables server-side prepared statements
+ * (PgBouncer transaction pooling). Defaults to `true`.
+ */
+export function pgPrepareEnabled(override?: unknown): boolean {
+  const explicit = parsePrepareValue(override);
+  if (explicit !== undefined) return explicit;
+  const fromEnv = parsePrepareValue(process.env.DATABASE_PREPARE);
+  return fromEnv ?? true;
 }
 
 /**

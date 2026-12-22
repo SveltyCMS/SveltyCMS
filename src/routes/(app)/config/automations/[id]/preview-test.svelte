@@ -110,7 +110,9 @@ token reference stay out of the initial chunk.
 
 <div class="p-6 space-y-6" transition:fade>
 	<h3 class="h3 font-bold flex items-center gap-2">
-		<iconify-icon icon="mdi:eye-outline" class="text-tertiary-500 dark:text-primary-500"
+		<iconify-icon
+			icon="mdi:eye-outline"
+			class="text-tertiary-500 dark:text-primary-500"
 		></iconify-icon>
 		{automation_preview_test()}
 	</h3>
@@ -215,11 +217,13 @@ token reference stay out of the initial chunk.
 			>
 				<div class="flex items-center gap-2 mb-3">
 					<iconify-icon
-						icon={testResult.status === 'success'
-							? 'mdi:check-circle'
-							: testResult.status === 'failure'
-								? 'mdi:close-circle'
-								: 'mdi:skip-next-circle'}
+						icon={
+							testResult.status === 'success'
+								? 'mdi:check-circle'
+								: testResult.status === 'failure'
+									? 'mdi:close-circle'
+									: 'mdi:skip-next-circle'
+						}
 						class={[
 							'text-xl',
 							testResult.status === 'success' && 'text-success-600',
@@ -236,11 +240,13 @@ token reference stay out of the initial chunk.
 					<div class="py-2 border-t border-(--admin-border-default)">
 						<div class="flex items-center gap-2 text-sm mb-1">
 							<iconify-icon
-								icon={opResult.status === 'success'
-									? 'mdi:check'
-									: opResult.status === 'failure'
-										? 'mdi:close'
-										: 'mdi:skip-next'}
+								icon={
+									opResult.status === 'success'
+										? 'mdi:check'
+										: opResult.status === 'failure'
+											? 'mdi:close'
+											: 'mdi:skip-next'
+								}
 								class={[
 									opResult.status === 'success' && 'text-success-600',
 									opResult.status === 'failure' && 'text-error-600',
@@ -267,12 +273,9 @@ token reference stay out of the initial chunk.
 							<summary class="cursor-pointer hover:opacity-100">
 								{automation_show_details()}
 							</summary>
-							<pre
-								class="bg-surface-900 text-surface-100 p-2 rounded mt-1 overflow-auto max-h-32">{JSON.stringify(
-									opResult,
-									null,
-									2
-								)}</pre>
+							<pre class="bg-surface-900 text-surface-100 p-2 rounded mt-1 overflow-auto max-h-32">{
+								JSON.stringify(opResult, null, 2)
+							}</pre>
 						</details>
 					</div>
 				{/each}
@@ -290,16 +293,20 @@ token reference stay out of the initial chunk.
 				<div class="rounded border border-surface-500/20 bg-surface-500/10 p-3 text-xs">
 					<div class="flex items-center gap-2 mb-1">
 						<iconify-icon
-							icon={run.status === 'success'
-								? 'mdi:check-circle'
-								: run.status === 'failure'
-									? 'mdi:close-circle'
-									: 'mdi:skip-next-circle'}
-							class={run.status === 'success'
-								? 'text-success-600'
-								: run.status === 'failure'
-									? 'text-error-600'
-									: 'text-warning-600'}
+							icon={
+								run.status === 'success'
+									? 'mdi:check-circle'
+									: run.status === 'failure'
+										? 'mdi:close-circle'
+										: 'mdi:skip-next-circle'
+							}
+							class={
+								run.status === 'success'
+									? 'text-success-600'
+									: run.status === 'failure'
+										? 'text-error-600'
+										: 'text-warning-600'
+							}
 						></iconify-icon>
 						<span class="font-bold uppercase">{run.status}</span>
 						<span class="opacity-50">{formatRelativeDate(run.timestamp)}</span>

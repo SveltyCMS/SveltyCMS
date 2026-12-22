@@ -216,7 +216,7 @@ export class MongoDBAdapter extends MongoAdapterCore implements IDBAdapter {
     // operation (find/count/updateMany/deleteMany) silently ran against an empty
     // collection while `crud.*` worked. Resolve exactly like MongoCrudModule._getRepo.
     const model = this._getOrCreateModel(normalizeCollectionName(collection));
-    return new MongoQueryBuilder<T>(model as any);
+    return new MongoQueryBuilder<T>(model as any, (query) => this.mapQuery(query));
   }
 
   async transaction<T>(
@@ -225,7 +225,7 @@ export class MongoDBAdapter extends MongoAdapterCore implements IDBAdapter {
     if (!this.capabilities.supportsTransactions) {
       return {
         success: false,
-        message: "Transactions disabled — MongoDB requires a replica set",
+        message: "Transactions disabled — MongoDB requires a replica set or sharded cluster",
         error: {
           code: "TRANSACTIONS_DISABLED",
           message: "MongoDB standalone does not support transactions",
@@ -237,7 +237,8 @@ export class MongoDBAdapter extends MongoAdapterCore implements IDBAdapter {
 
   /**
    * Placeholder for cleanup maintenance.
-   * MongoDB handles this automatically via TTL indexes.
+   * MongoDB handles this automatically via the TTL indexes provisioned at connect
+   * (`auth_tokens.expires`, `auth_sessions.expires`).
    */
   public async cleanupExpiredData(): Promise<DatabaseResult<{ sessions: number; tokens: number }>> {
     return { success: true, data: { sessions: 0, tokens: 0 } };

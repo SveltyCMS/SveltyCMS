@@ -841,7 +841,10 @@ Professional free-form canvas with:
 					aria-label={workflows_add_transition()}
 					class="h-10 min-w-10 px-2.5 sm:px-3 flex items-center justify-center gap-1.5 whitespace-nowrap"
 				>
-					<iconify-icon icon="mdi:arrow-decision-outline" width="18" aria-hidden="true"
+					<iconify-icon
+						icon="mdi:arrow-decision-outline"
+						width="18"
+						aria-hidden="true"
 					></iconify-icon>
 					<span class="hidden xl:inline">{workflows_add_transition()}</span>
 				</Button>
@@ -976,8 +979,9 @@ Professional free-form canvas with:
 							size="sm"
 						/>
 						<p class="text-[11px] text-(--admin-text-muted)">
-							<!-- copy:ignore --> While on, an entry of this collection can only be published once its
-							workflow reaches a final state. Admins keep an override.
+							<!-- copy:ignore -->
+							While on, an entry of this collection can only be published once its workflow reaches
+							a final state. Admins keep an override.
 						</p>
 					</div>
 				</div>
@@ -1005,8 +1009,8 @@ Professional free-form canvas with:
 						id="wf-grid-bg"
 						class="pointer-events-none absolute inset-0 opacity-[0.45] dark:opacity-[0.35]"
 						style="background-image: radial-gradient(circle, currentColor 1px, transparent 1px); background-size: {22 *
-							zoom}px {22 *
-							zoom}px; background-position: {panX}px {panY}px; color: var(--color-surface-400);"
+						zoom}px {22 *
+						zoom}px; background-position: {panX}px {panY}px; color: var(--color-surface-400);"
 					></div>
 
 					<!-- Transform layer for zoom and pan -->
@@ -1053,9 +1057,11 @@ Professional free-form canvas with:
 									hoveredConnectorId === link.id
 										? 'stroke-primary-500'
 										: 'stroke-surface-400/80 dark:stroke-surface-500'}"
-									marker-end={link.selected || hoveredConnectorId === link.id
-										? 'url(#wf-arrow-active)'
-										: 'url(#wf-arrow)'}
+									marker-end={
+										link.selected || hoveredConnectorId === link.id
+											? 'url(#wf-arrow-active)'
+											: 'url(#wf-arrow)'
+									}
 								/>
 							{/each}
 
@@ -1479,8 +1485,8 @@ Professional free-form canvas with:
 										<!-- copy:ignore -->
 										<p class="text-[11px] opacity-50">
 											Who may run this step. Select several for "one of these roles"; select none to
-											allow anyone holding <code>workflow:transition</code>.<!-- copy:ignore --> Admins
-											always may.
+											allow anyone holding <code>workflow:transition</code>.<!-- copy:ignore -->
+											Admins always may.
 										</p>
 										<div class="flex flex-wrap gap-3">
 											{#each roleOptions as role (role.value)}
@@ -1492,7 +1498,8 @@ Professional free-form canvas with:
 														title={`Allow role ${role.label}`}
 														checked={transitionAllowsRole(trans, role.value)}
 														onchange={(event) =>
-															toggleTransitionRole(trans, role.value, event.currentTarget.checked)}
+															toggleTransitionRole(trans, role.value, event.currentTarget.checked)
+														}
 													/>
 													{role.label}
 												</label>
@@ -1583,28 +1590,32 @@ Professional free-form canvas with:
 												class="px-1 py-0.5 rounded bg-surface-500/10 dark:bg-surface-800 font-mono"
 											>
 												Del
-											</kbd> Delete
+											</kbd>
+											Delete
 										</p>
 										<p class="truncate">
 											<kbd
 												class="px-1 py-0.5 rounded bg-surface-500/10 dark:bg-surface-800 font-mono"
 											>
 												Esc
-											</kbd> Deselect
+											</kbd>
+											Deselect
 										</p>
 										<p class="truncate">
 											<kbd
 												class="px-1 py-0.5 rounded bg-surface-500/10 dark:bg-surface-800 font-mono"
 											>
 												Arrows
-											</kbd> Nudge
+											</kbd>
+											Nudge
 										</p>
 										<p class="truncate">
 											<kbd
 												class="px-1 py-0.5 rounded bg-surface-500/10 dark:bg-surface-800 font-mono"
 											>
 												Alt+Drag
-											</kbd> Pan
+											</kbd>
+											Pan
 										</p>
 									</div>
 								</div>

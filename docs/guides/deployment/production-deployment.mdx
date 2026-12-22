@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:rocket-launch"
 author: "SveltyCMS Team"
 created: "2025-10-30"
-updated: "2026-12-21"
+updated: "2026-12-22"
 tags:
   - "production"
   - "deployment"
@@ -54,7 +54,7 @@ Before starting, ensure you have:
 - SSL certificate (Let's Encrypt recommended)
 - Node.js **24.22.3+** installed (or Bun **1.3.12+**)
   - Security floor for **CVE-2026-111497** (Node's bundled Brotli decoder, out-of-bounds write → RCE). Node compiles its own Brotli into the binary, so updating a system brotli (e.g. nginx/Plesk) does **not** patch `node:zlib`. `bun run check` and CI fail below this version.
-- Supported database engine (2-generation active window, boot-enforced): **SQLite 3.51+ (3.54.1 bundled)**, **PostgreSQL 18.0+ (18.7 / 19.0)**, **MariaDB 11.4 LTS+ (11.4 LTS / 13.2; Oracle MySQL 8 is not supported)**, or **MongoDB 8.0+ (8.0 / 9.0)** — see the [Database Engine Compatibility Matrix](../../reference/database/index.mdx#-supported-database-engine-versions-latest-optimizations-20262027). Older majors boot only with `SVELTY_ALLOW_LEGACY_DB=1` for a one-off import; remove the flag before serving traffic.
+- Supported database engine (2-generation active window, boot-enforced, no legacy bypass): **SQLite 3.51+ (3.54.1 bundled)**, **PostgreSQL 18.0+ (18.7 / 19.0)**, **MariaDB 11.4 LTS+ (11.4 LTS / 13.2; Oracle MySQL 8 is not supported)**, or **MongoDB 8.0+ (8.0 / 9.0.10+)** — see the [Database Engine Compatibility Matrix](../../reference/database/index.mdx#-supported-database-engine-versions-latest-optimizations-20262027). Older majors are refused at connect.
 - Redis 6+ installed (optional L2 cache & Pub/Sub invalidation)
 - Nginx installed
 
@@ -668,48 +668,44 @@ export const GET: RequestHandler = async () => {
 
 ### Prometheus Metrics Endpoint
 
-**File**: `src/routes/api/[...path]/handlers/system.ts`
+**Endpoint**: `GET /api/system/metrics` (served through the system dispatcher in
+`src/routes/api/[...path]/handlers/system.ts` by
+`src/routes/api/[...path]/handlers/system/system-metrics.ts`).
 
+The route returns the Prometheus text exposition produced by
+`metricsService.exportPrometheus()` (`src/services/observability/metrics-service.ts`):
+
+- `Content-Type: text/plain; version=0.0.4; charset=utf-8`
+- `Cache-Control: no-store`
+- `GET` only — other methods are rejected with `405 Method Not Allowed`
+
+> [!IMPORTANT]
+> **Authentication**: this endpoint is not public. The API dispatcher requires an
+> authenticated caller with `system:read` for `GET /api/system/*`, and the handler
+> additionally requires an **admin** session/credential because per-tenant request
+> counters carry tenant labels. Unauthenticated callers receive `401`; non-admin
+> callers receive `403`. Use an admin session cookie or an admin-api website token
+> (`Authorization: Bearer <token>`). The legacy `GET /api/metrics` route returns
+> telemetry update-status JSON — it is not a Prometheus endpoint.
+
+Example scrape configuration (`prometheus.yml`):
+
+```yaml
+scrape_configs:
+  - job_name: sveltycms
+    scheme: https
+    metrics_path: /api/system/metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/sveltycms-admin-token
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["your-domain.com"]
 ```
-import { metricsService } from "@src/services/metrics-service";
-import type { RequestHandler } from "./$types";
 
-export const GET: RequestHandler = async () => {
-  const metrics = metricsService.getReport();
-
-  // Convert to Prometheus format
-  const prometheus = [
-    `# HELP sveltycms_requests_total Total HTTP requests`,
-    `# TYPE sveltycms_requests_total counter`,
-    `sveltycms_requests_total ${metrics.requests.total}`,
-    ``,
-    `# HELP sveltycms_errors_total Total errors`,
-    `# TYPE sveltycms_errors_total counter`,
-    `sveltycms_errors_total ${metrics.requests.errors}`,
-    ``,
-    `# HELP sveltycms_cache_hits_total Cache hit count`,
-    `# TYPE sveltycms_cache_hits_total counter`,
-    `sveltycms_cache_hits_total ${metrics.cache.hits}`,
-    ``,
-    `# HELP sveltycms_cache_misses_total Cache miss count`,
-    `# TYPE sveltycms_cache_misses_total counter`,
-    `sveltycms_cache_misses_total ${metrics.cache.misses}`,
-    ``,
-    `# HELP sveltycms_security_violations_total Security violation count by type`,
-    `# TYPE sveltycms_security_violations_total counter`,
-    `sveltycms_security_violations_total{type="rate_limit"} ${metrics.security.rateLimitViolations}`,
-    `sveltycms_security_violations_total{type="firewall"} ${metrics.security.firewallBlocks}`,
-    `sveltycms_security_violations_total{type="auth_failure"} ${metrics.security.authFailures}`,
-  ].join("\n");
-
-  return new Response(prometheus, {
-    headers: {
-      "Content-Type": "text/plain; version=0.0.4",
-      "Cache-Control": "no-cache",
-    },
-  });
-};
-```
+Keep the credential file readable only by the Prometheus user (`chmod 600`), and
+consider restricting `/api/system/metrics` to the monitoring network at the reverse
+proxy. Tenant labels are escaped by `exportPrometheus()` before emission.
 
 ### Nginx Monitoring
 
@@ -945,7 +941,7 @@ k6 run load-test.js
 - [ ] Save PM2 state: `pm2 save`
 - [ ] Enable PM2 startup: `pm2 startup`
 - [ ] Test health endpoint: `curl https://your-domain.com/api/health`
-- [ ] Test metrics endpoint: `curl https://your-domain.com/api/metrics`
+- [ ] Test metrics endpoint: `curl -H "Authorization: Bearer <admin-api-token>" https://your-domain.com/api/system/metrics`
 - [ ] Verify static assets load (check DevTools Network tab)
 - [ ] Test login functionality
 - [ ] Monitor logs: `pm2 logs sveltycms`

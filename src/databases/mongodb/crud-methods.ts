@@ -45,6 +45,8 @@ import {
 import { logger } from "@utils/logger";
 import { applyLookupStatus, parseIdLookup } from "../core/query-primitives";
 import { PUBLISHED_STATUS_LIST } from "@utils/security/publication-policy";
+import { normalizeWriteConcern, type NormalizedWriteConcern } from "./connection-options";
+import { sanitizeAggregationPipeline } from "@src/utils/security/mongo-sanitize";
 
 /**
  * Native `collection.findOne` may return a BSON ObjectId `_id`. Stringify so
@@ -71,8 +73,11 @@ function toMongoSortSpec(sort: unknown): Record<string, 1 | -1> {
   const out: Record<string, 1 | -1> = {};
   if (!sort) return out;
   if (typeof sort === "string") {
-    const desc = sort.startsWith("-");
-    out[desc ? sort.slice(1) : sort] = desc ? -1 : 1;
+    for (const token of sort.trim().split(/\s+/)) {
+      if (!token) continue;
+      const desc = token.startsWith("-");
+      out[desc ? token.slice(1) : token] = desc ? -1 : 1;
+    }
     return out;
   }
   if (Array.isArray(sort)) {
@@ -164,6 +169,25 @@ function coerceFilterDates(model: unknown, filter: Record<string, unknown>): voi
   walk(filter);
 }
 
+/**
+ * Deep-clones aggregation pipeline stages so tenant injection and date coercion
+ * never mutate the caller-owned pipeline (including nested `$lookup`/`$facet`
+ * sub-pipelines).
+ */
+function clonePipelineValue<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  if (value instanceof Date) return new Date(value.getTime()) as unknown as T;
+  if (value instanceof RegExp) return new RegExp(value.source, value.flags) as unknown as T;
+  if (Array.isArray(value)) {
+    return value.map((item) => clonePipelineValue(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    out[key] = clonePipelineValue(nested);
+  }
+  return out as T;
+}
+
 export interface MongoQueryMapper {
   mapQuery(query: Record<string, unknown>): unknown;
 }
@@ -186,10 +210,9 @@ type MongoReadOptions = {
   readPreference?: NonNullable<NonNullable<BaseQueryOptions["hints"]>["mongo"]>["readPreference"];
 };
 
-type RawWriteOptions = Pick<
-  NonNullable<Parameters<Model<BaseEntity>["collection"]["updateMany"]>[2]>,
-  "writeConcern"
->;
+type RawWriteOptions = {
+  writeConcern?: NormalizedWriteConcern;
+};
 
 export class MongoCrudMethods<T extends BaseEntity> {
   public readonly model: Model<T>;
@@ -218,14 +241,12 @@ export class MongoCrudMethods<T extends BaseEntity> {
   }
 
   private buildBulkOptions(options: BaseQueryOptions): mongoose.MongooseBulkWriteOptions {
-    const bulkOptions: mongoose.MongooseBulkWriteOptions & { w?: unknown } = {
-      ordered: options.ordered ?? options.hints?.mongo?.ordered ?? false,
-    };
+    const ordered = options.ordered ?? options.hints?.mongo?.ordered ?? false;
     const writeConcern = this.resolveWriteConcern(options);
-    if (writeConcern !== undefined) {
-      bulkOptions.w = writeConcern;
-    }
-    return bulkOptions;
+    return {
+      ordered,
+      ...(writeConcern ? { writeConcern } : {}),
+    } as mongoose.MongooseBulkWriteOptions;
   }
 
   /**
@@ -233,6 +254,122 @@ export class MongoCrudMethods<T extends BaseEntity> {
    * logging and falling back to the Mongoose model on driver error (unless
    * `shouldFallback` opts to rethrow, e.g. duplicate-key errors on `insertOne`).
    */
+  /**
+   * Shared date coercion for every read/aggregate filter path. Mongo stores most
+   * date-ish fields as ISO strings, so JS `Date` filters must be converted once
+   * after `mapQuery` (see `coerceFilterDates`).
+   */
+  private coerceFilterDates(filter: Record<string, unknown>): Record<string, unknown> {
+    coerceFilterDates(this.model, filter);
+    return filter;
+  }
+
+  /** Recursively coerces `$match` filters inside aggregation pipelines (including nested stages). */
+  private coercePipelineDates(pipeline: unknown[]): void {
+    for (const stage of pipeline) {
+      if (!stage || typeof stage !== "object" || Array.isArray(stage)) continue;
+      const record = stage as Record<string, unknown>;
+      const match = record.$match;
+      if (match && typeof match === "object" && !Array.isArray(match)) {
+        this.coerceFilterDates(match as Record<string, unknown>);
+      }
+      const lookup = record.$lookup;
+      if (lookup && typeof lookup === "object" && !Array.isArray(lookup)) {
+        const nested = (lookup as { pipeline?: unknown }).pipeline;
+        if (Array.isArray(nested)) this.coercePipelineDates(nested);
+      }
+      const union = record.$unionWith;
+      if (union && typeof union === "object" && !Array.isArray(union)) {
+        const nested = (union as { pipeline?: unknown }).pipeline;
+        if (Array.isArray(nested)) this.coercePipelineDates(nested);
+      }
+      const facet = record.$facet;
+      if (facet && typeof facet === "object" && !Array.isArray(facet)) {
+        for (const branch of Object.values(facet as Record<string, unknown>)) {
+          if (Array.isArray(branch)) this.coercePipelineDates(branch);
+        }
+      }
+    }
+  }
+
+  /**
+   * Deep-clones an aggregation pipeline, injects the mandatory tenant/soft-delete
+   * `$match` into the pipeline and every nested `$lookup.pipeline`,
+   * `$unionWith.pipeline` and `$facet` sub-pipeline, coerces dates and runs the
+   * aggregation sanitizer (blocking `$where`/`$function`/`$accumulator`).
+   */
+  private prepareAggregationPipeline(
+    pipeline: unknown[],
+    tenantFilter: Record<string, unknown>,
+  ): AggregationStage[] {
+    const securePipeline = clonePipelineValue(pipeline as AggregationStage[]);
+
+    const inject = (stages: AggregationStage[]): void => {
+      for (const stage of stages) {
+        if (!stage || typeof stage !== "object") continue;
+
+        const lookup = stage.$lookup;
+        if (lookup && typeof lookup === "object" && !Array.isArray(lookup)) {
+          const lookupRecord = lookup as { pipeline?: unknown };
+          if (Array.isArray(lookupRecord.pipeline)) {
+            lookupRecord.pipeline.unshift({ $match: clonePipelineValue(tenantFilter) });
+            inject(lookupRecord.pipeline as AggregationStage[]);
+          }
+        }
+
+        const union = stage.$unionWith;
+        if (typeof union === "string") {
+          stage.$unionWith = {
+            coll: union,
+            pipeline: [{ $match: clonePipelineValue(tenantFilter) }],
+          };
+        } else if (union && typeof union === "object" && !Array.isArray(union)) {
+          const unionRecord = union as { coll?: string; pipeline?: unknown };
+          if (Array.isArray(unionRecord.pipeline)) {
+            unionRecord.pipeline.unshift({ $match: clonePipelineValue(tenantFilter) });
+            inject(unionRecord.pipeline as AggregationStage[]);
+          } else {
+            stage.$unionWith = {
+              ...unionRecord,
+              pipeline: [{ $match: clonePipelineValue(tenantFilter) }],
+            };
+          }
+        }
+
+        const facet = stage.$facet;
+        if (facet && typeof facet === "object" && !Array.isArray(facet)) {
+          for (const branch of Object.values(facet as Record<string, unknown>)) {
+            if (Array.isArray(branch)) {
+              branch.unshift({ $match: clonePipelineValue(tenantFilter) });
+              inject(branch as AggregationStage[]);
+            }
+          }
+        }
+      }
+    };
+
+    inject(securePipeline);
+    securePipeline.unshift({ $match: clonePipelineValue(tenantFilter) });
+    this.coercePipelineDates(securePipeline);
+    return sanitizeAggregationPipeline(securePipeline);
+  }
+
+  /** Resolves `allowDiskUse` (default true for MongoDB 8/9 memory-cap safety). */
+  private resolveAllowDiskUse(options: BaseQueryOptions): boolean {
+    const hint = (options as { allowDiskUse?: unknown }).allowDiskUse;
+    if (typeof hint === "boolean") return hint;
+    const mongoHint = (options.hints?.mongo as { allowDiskUse?: unknown } | undefined)
+      ?.allowDiskUse;
+    if (typeof mongoHint === "boolean") return mongoHint;
+    const raw = process.env.MONGODB_ALLOW_DISK_USE;
+    if (raw === undefined || raw.trim() === "") return true;
+    const normalized = raw.trim().toLowerCase();
+    if (["false", "0", "off", "no"].includes(normalized)) return false;
+    if (["true", "1", "on", "yes"].includes(normalized)) return true;
+    logger.warn(`[MongoDB] Invalid MONGODB_ALLOW_DISK_USE="${raw}" — defaulting to true.`);
+    return true;
+  }
+
   private async withNativeCollection<R>(
     op: string,
     isAvailable: () => boolean,
@@ -283,34 +420,26 @@ export class MongoCrudMethods<T extends BaseEntity> {
   /**
    * Resolve MongoDB writeConcern: explicit per-query hint wins; falls back to
    * MONGO_WRITE_CONCERN / MONGODB_WRITE_CONCERN environment variable (e.g. 1, 0, "majority").
+   * Always normalized to `{ w, j, wtimeout }` for Mongoose bulk options and raw driver paths.
    */
-  private resolveWriteConcern(options?: BaseQueryOptions): unknown {
+  private resolveWriteConcern(options?: BaseQueryOptions): NormalizedWriteConcern | undefined {
     const explicit = options?.hints?.mongo?.writeConcern;
-    if (explicit !== undefined) return explicit;
+    if (explicit !== undefined) return normalizeWriteConcern(explicit);
     const env = process.env.MONGO_WRITE_CONCERN || process.env.MONGODB_WRITE_CONCERN;
-    if (!env) return undefined;
-    const num = Number(env);
-    return Number.isFinite(num) ? num : env;
+    if (!env || env.trim() === "") return undefined;
+    const trimmed = env.trim();
+    const num = Number(trimmed);
+    return normalizeWriteConcern(Number.isFinite(num) ? num : trimmed);
   }
 
   /**
    * Builds native MongoDB driver command options (`writeConcern`) for raw
    * `this.model.collection.*` calls, handling both scalar (`1`, `"majority"`)
-   * and object (`{ w, wtimeout, j }`) hints.
+   * and object (`{ w, wtimeout, j }`) hints through the shared normalizer.
    */
   private rawWriteOptions(options?: BaseQueryOptions): RawWriteOptions {
     const writeConcern = this.resolveWriteConcern(options);
-    if (writeConcern === undefined) return {};
-    if (typeof writeConcern === "object" && writeConcern !== null) {
-      return {
-        writeConcern: writeConcern as RawWriteOptions["writeConcern"],
-      };
-    }
-    return {
-      writeConcern: {
-        w: writeConcern as NonNullable<RawWriteOptions["writeConcern"]>["w"],
-      },
-    };
+    return writeConcern ? { writeConcern } : {};
   }
 
   /**
@@ -486,6 +615,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
           includeDeleted: options.includeDeleted,
         }),
       );
+      this.coerceFilterDates(filter);
       // Wire Plane publication guarantee: express it in the query (see `requirePublished`).
       if (options.requirePublished === true) filter.status = { $in: PUBLISHED_STATUS_LIST };
 
@@ -533,6 +663,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
+      this.coerceFilterDates(secureQuery);
 
       // 🚀 DRIVER FAST PATH: Batch lookup by _id directly via collection.find()
       if (
@@ -713,20 +844,52 @@ export class MongoCrudMethods<T extends BaseEntity> {
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
-
-      let streamQuery = this.model
-        .find(secureQuery, options.fields?.join(" ") || "")
-        .sort(options.sort || {})
-        .skip(options.offset ?? 0)
-        .lean();
-      // No silent 1000-row cap — exports and scans must stream until exhausted
-      // unless the caller passed an explicit limit.
-      if (typeof options.limit === "number" && options.limit > 0) {
-        streamQuery = streamQuery.limit(options.limit);
-      }
-      const cursor = streamQuery.cursor();
+      this.coerceFilterDates(secureQuery);
 
       const mapDates = (doc: unknown) => this.mapDates(doc) as T;
+      const allowDiskUse = this.resolveAllowDiskUse(options);
+      const batchSize = options.hints?.batchSize;
+      const maxTimeMS = options.hints?.maxExecutionTime;
+      const rawCollection = this.model.collection as
+        | {
+            find?: (
+              filter: Record<string, unknown>,
+              options?: Record<string, unknown>,
+            ) => AsyncIterable<unknown>;
+          }
+        | undefined;
+
+      let cursor: AsyncIterable<unknown>;
+      if (rawCollection && typeof rawCollection.find === "function") {
+        const projection = options.fields?.length
+          ? Object.fromEntries(options.fields.map((field) => [field, 1]))
+          : undefined;
+        const sortSpec = options.sort ? toMongoSortSpec(options.sort) : undefined;
+        cursor = rawCollection.find(secureQuery, {
+          allowDiskUse,
+          ...(projection ? { projection } : {}),
+          ...(sortSpec && Object.keys(sortSpec).length > 0 ? { sort: sortSpec } : {}),
+          ...(options.offset && options.offset > 0 ? { skip: options.offset } : {}),
+          ...(typeof options.limit === "number" && options.limit > 0
+            ? { limit: options.limit }
+            : {}),
+          ...(typeof batchSize === "number" && batchSize > 0 ? { batchSize } : {}),
+          ...(typeof maxTimeMS === "number" && maxTimeMS > 0 ? { maxTimeMS } : {}),
+        });
+      } else {
+        let streamQuery = this.model
+          .find(secureQuery, options.fields?.join(" ") || "")
+          .sort(options.sort || {})
+          .skip(options.offset ?? 0)
+          .lean();
+        // No silent 1000-row cap — exports and scans must stream until exhausted
+        // unless the caller passed an explicit limit.
+        if (typeof options.limit === "number" && options.limit > 0) {
+          streamQuery = streamQuery.limit(options.limit);
+        }
+        cursor = streamQuery.cursor() as unknown as AsyncIterable<unknown>;
+      }
+
       const generator = async function* () {
         for await (const doc of cursor) {
           yield mapDates(doc);
@@ -786,14 +949,9 @@ export class MongoCrudMethods<T extends BaseEntity> {
         async () => {
           const mongooseDoc = new this.model(doc);
           const saveOptions: mongoose.SaveOptions = {};
-          if (typeof writeConcern === "string" || typeof writeConcern === "number") {
-            saveOptions.w = writeConcern;
-          } else if (writeConcern && typeof writeConcern === "object") {
-            const wc = writeConcern as { w?: string | number; wtimeout?: number; j?: boolean };
-            if (wc.w !== undefined) saveOptions.w = wc.w;
-            if (wc.wtimeout !== undefined) saveOptions.wtimeout = wc.wtimeout;
-            if (wc.j !== undefined) saveOptions.j = wc.j;
-          }
+          if (writeConcern?.w !== undefined) saveOptions.w = writeConcern.w;
+          if (writeConcern?.wtimeout !== undefined) saveOptions.wtimeout = writeConcern.wtimeout;
+          if (writeConcern?.j !== undefined) saveOptions.j = writeConcern.j;
           const result = await mongooseDoc.save(saveOptions);
           return this.mapDates(result.toObject() as T);
         },
@@ -1040,8 +1198,8 @@ export class MongoCrudMethods<T extends BaseEntity> {
       // in the model schema — dynamic fields were silently not written. SQL adapters
       // store them in the JSON `data` blob instead of discarding them.
       const writeConcern = this.resolveWriteConcern(options);
-      if (writeConcern !== undefined) {
-        updateOptions.w = writeConcern;
+      if (writeConcern) {
+        updateOptions.writeConcern = writeConcern;
       }
       const {
         _id,
@@ -1124,8 +1282,8 @@ export class MongoCrudMethods<T extends BaseEntity> {
         cloneUpdate: false,
       };
       const writeConcern = this.resolveWriteConcern(options);
-      if (writeConcern !== undefined) {
-        findOptions.w = writeConcern;
+      if (writeConcern) {
+        findOptions.writeConcern = writeConcern;
       }
 
       const updated = await this.withNativeCollection<unknown>(
@@ -1196,8 +1354,8 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
       const deleteOptions: Record<string, unknown> = {};
       const writeConcern = this.resolveWriteConcern(options);
-      if (writeConcern !== undefined) {
-        deleteOptions.w = writeConcern;
+      if (writeConcern) {
+        deleteOptions.writeConcern = writeConcern;
       }
 
       if (permanent) {
@@ -1310,8 +1468,8 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
       const deleteOptions: Record<string, unknown> = {};
       const writeConcern = this.resolveWriteConcern(options);
-      if (writeConcern !== undefined) {
-        deleteOptions.w = writeConcern;
+      if (writeConcern) {
+        deleteOptions.writeConcern = writeConcern;
       }
 
       if (permanent) {
@@ -1505,6 +1663,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
+      this.coerceFilterDates(secureQuery);
       const count = await this.withNativeCollection(
         "countDocuments",
         () => typeof this.model.collection?.countDocuments === "function",
@@ -1578,25 +1737,33 @@ export class MongoCrudMethods<T extends BaseEntity> {
             bypassSafeQuery: options.bypassSafeQuery,
           }),
         );
+        this.coerceFilterDates(secureQuery);
 
         // Full multi-key sort — `_id` tiebreaker included — so tie groups order
         // exactly like the two-query path (mongoose consumes the same spec).
+        // `$sort` lives inside the data branch so the total count does not sort.
         const mongoSort = toMongoSortSpec(sortOpt);
 
         const skipCount = options.offset && options.offset > 0 ? options.offset : 0;
-        const pipeline: Record<string, unknown>[] = [{ $match: secureQuery }];
+        const dataBranch: Record<string, unknown>[] = [];
         if (Object.keys(mongoSort).length > 0) {
-          pipeline.push({ $sort: mongoSort });
+          dataBranch.push({ $sort: mongoSort });
         }
-        pipeline.push({
-          $facet: {
-            data: [{ $skip: skipCount }, { $limit: pageSize + 1 }],
-            total: [{ $count: "count" }],
+        dataBranch.push({ $skip: skipCount }, { $limit: pageSize + 1 });
+        const pipeline: Record<string, unknown>[] = [
+          { $match: secureQuery },
+          {
+            $facet: {
+              data: dataBranch,
+              total: [{ $count: "count" }],
+            },
           },
-        });
+        ];
+        sanitizeAggregationPipeline(pipeline);
 
         const facetRes = (await this.model
           .aggregate(pipeline as unknown as mongoose.PipelineStage[])
+          .allowDiskUse(this.resolveAllowDiskUse(options))
           .exec()) as Array<{ data?: unknown[]; total?: Array<{ count?: number }> }>;
         if (Array.isArray(facetRes) && facetRes.length > 0) {
           const rawDocs = facetRes[0].data || [];
@@ -1672,6 +1839,7 @@ export class MongoCrudMethods<T extends BaseEntity> {
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
+      this.coerceFilterDates(secureQuery);
       const doc = await this.model.findOne(secureQuery, { _id: 1 }).lean().exec();
       return { success: true, data: !!doc };
     } catch (error) {
@@ -1694,35 +1862,16 @@ export class MongoCrudMethods<T extends BaseEntity> {
           bypassSafeQuery: options.bypassSafeQuery,
         }),
       );
+      this.coerceFilterDates(filter);
 
-      const securePipeline: AggregationStage[] = [...(pipeline as AggregationStage[])];
+      // Deep-clone first (never mutate the caller's pipeline), then inject the
+      // mandatory filter into the pipeline and nested $lookup/$unionWith/$facet
+      // sub-pipelines, coerce dates and reject forbidden stages.
+      const securePipeline = this.prepareAggregationPipeline(pipeline, filter);
 
-      // Inject mandatory filter (e.g. tenantId) at the start of the pipeline
-      securePipeline.unshift({ $match: filter });
-
-      // Scan for $lookup or $unionWith stages and inject the same filter to prevent cross-tenant bypass
-      for (const stage of securePipeline) {
-        if (stage.$lookup?.pipeline) {
-          stage.$lookup.pipeline.unshift({ $match: filter });
-        }
-        if (stage.$unionWith && typeof stage.$unionWith === "object") {
-          if (stage.$unionWith.pipeline) {
-            stage.$unionWith.pipeline.unshift({ $match: filter });
-          } else {
-            // Convert simple union to pipeline with match
-            const coll = stage.$unionWith.coll;
-            stage.$unionWith = {
-              coll,
-              pipeline: [{ $match: filter }],
-            };
-          }
-        }
-      }
-
-      // 🚀 PERFORMANCE: Use allowDiskUse:false to force in-memory pipeline (faster for small datasets)
       const result = (await this.model
         .aggregate(securePipeline as unknown as mongoose.PipelineStage[])
-        .allowDiskUse(false)
+        .allowDiskUse(this.resolveAllowDiskUse(options))
         .exec()) as R[];
       return { success: true, data: result };
     } catch (error) {
@@ -1751,14 +1900,16 @@ export class MongoCrudMethods<T extends BaseEntity> {
       const now = nowISODateString();
       const ops = items.map((item) => {
         const itemData = item.data as Record<string, unknown>;
+        const itemFilter = this.mapQuery(
+          safeQuery(item.query, options.tenantId as string, {
+            systemScope: options.systemScope,
+            bypassSafeQuery: options.bypassSafeQuery,
+          }),
+        );
+        this.coerceFilterDates(itemFilter);
         return {
           updateOne: {
-            filter: this.mapQuery(
-              safeQuery(item.query, options.tenantId as string, {
-                systemScope: options.systemScope,
-                bypassSafeQuery: options.bypassSafeQuery,
-              }),
-            ),
+            filter: itemFilter,
 
             update: {
               $set: (() => {
@@ -1815,28 +1966,32 @@ export class MongoCrudMethods<T extends BaseEntity> {
       if (updates.length === 0) return { success: true, data: { modifiedCount: 0 } };
 
       const now = nowISODateString();
-      const ops = updates.map((update) => ({
-        updateOne: {
-          filter: this.mapQuery(
-            safeQuery(update.query, options.tenantId as string, {
-              systemScope: options.systemScope,
-              bypassSafeQuery: options.bypassSafeQuery,
-            }),
-          ),
-          update: {
-            $set: (() => {
-              // Never write _id / createdAt back through $set on a bulk update.
-              const d: Record<string, unknown> = {
-                ...(update.data as Record<string, unknown>),
-                updatedAt: now,
-              };
-              delete d._id;
-              delete d.createdAt;
-              return d;
-            })(),
+      const ops = updates.map((update) => {
+        const updateFilter = this.mapQuery(
+          safeQuery(update.query, options.tenantId as string, {
+            systemScope: options.systemScope,
+            bypassSafeQuery: options.bypassSafeQuery,
+          }),
+        );
+        this.coerceFilterDates(updateFilter);
+        return {
+          updateOne: {
+            filter: updateFilter,
+            update: {
+              $set: (() => {
+                // Never write _id / createdAt back through $set on a bulk update.
+                const d: Record<string, unknown> = {
+                  ...(update.data as Record<string, unknown>),
+                  updatedAt: now,
+                };
+                delete d._id;
+                delete d.createdAt;
+                return d;
+              })(),
+            },
           },
-        },
-      }));
+        };
+      });
 
       const result = await this.model.bulkWrite(
         ops as unknown as Parameters<Model<T>["bulkWrite"]>[0],

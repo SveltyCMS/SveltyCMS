@@ -19,7 +19,7 @@
  *   `safeFetch` (egress guard: redirect/timeout/size limits).
  */
 
-import { checkExtensionLicense } from "@utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import { getPublicSettingSync, setPublicSetting } from "@src/services/core/settings-service";
 import { isSiteStarterEnabled } from "@src/services/site/site-config.server";
 import { publicEntryUrl } from "./sitemap-builder";
@@ -98,8 +98,8 @@ export async function notifyIndexNowOnPublish(context: IndexNowPublishContext): 
   try {
     if (!isPublishedStatus(document)) return;
 
-    const license = await checkExtensionLicense("widget", "seo");
-    if (!license.active && !license.hasLicense) return;
+    const { entitled } = await checkEntitlement("widget", "seo");
+    if (!entitled) return;
 
     const origin = getPublicSettingSync("HOST_PROD");
     if (!origin || !/^https?:\/\//i.test(origin)) return;

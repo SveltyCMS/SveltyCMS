@@ -26,6 +26,7 @@ import { generateUUID } from "@utils/native-utils";
 import { lazyModule } from "@utils/lazy-module";
 import type { Schema } from "@src/content/types";
 import { normalizePayloadForSchema } from "./schema-aware";
+import { resolveEntryTargetCollection } from "./infer-collection";
 import type {
   SNCEnvelope,
   SNCEntry,
@@ -350,6 +351,12 @@ export interface IngestionOptions {
    * from `contentSystem.getCollection`.
    */
   targetSchema?: Schema | null;
+  /**
+   * Per-content-type destination collections (e.g. `{ post: "post", page: "pages" }`).
+   * Entries whose source type appears here are written to that collection instead
+   * of the run's primary `targetCollection`.
+   */
+  contentTypeTargets?: Record<string, string>;
   /**
    * Schema resolution seam (defaults to `contentSystem.getCollection`); tests
    * inject a resolver to avoid wiring up the content store.
@@ -774,14 +781,23 @@ export async function executeUCPIngestion(
   const resolveStubs = options.resolveStubs !== false;
   const tenantId = options.tenantId ?? null;
 
-  // Resolve the target schema once (not per entry) for schema-aware payload
+  // Resolve each destination schema once (not per entry) for schema-aware payload
   // reconciliation. Tests inject `options.resolveTargetSchema` / `targetSchema`.
   const resolveSchema = options.resolveTargetSchema ?? resolveTargetCollectionSchema;
-  const targetSchema =
-    options.targetSchema !== undefined
-      ? options.targetSchema
-      : ((await resolveSchema(targetCollection, tenantId)) ?? null);
+  const schemaByCollection = new Map<string, Schema | null>();
+  if (options.targetSchema !== undefined) {
+    schemaByCollection.set(targetCollection, options.targetSchema);
+  }
+  const getTargetSchema = async (collectionId: string): Promise<Schema | null> => {
+    if (!schemaByCollection.has(collectionId)) {
+      schemaByCollection.set(collectionId, (await resolveSchema(collectionId, tenantId)) ?? null);
+    }
+    return schemaByCollection.get(collectionId) ?? null;
+  };
+  // Pre-resolve the primary schema once so single-target imports keep one lookup.
+  await getTargetSchema(targetCollection);
   const invalidateCache = options.invalidateCollectionCache ?? invalidateImportedCollectionCache;
+  const touchedCollections = new Set<string>();
 
   const { ordered, cycles } = await orderEntriesForIngestion(envelope.entries);
   if (cycles.length > 0) {
@@ -819,26 +835,37 @@ export async function executeUCPIngestion(
     const chunk = ordered.slice(i, i + batchSize);
     const prepared: Array<{
       entry: SNCEntry;
+      collection: string;
       payload: Record<string, unknown>;
     }> = [];
 
     for (const entry of chunk) {
       try {
+        const entryCollection = resolveEntryTargetCollection(
+          entry,
+          targetCollection,
+          options.contentTypeTargets,
+        );
+        const entrySchema = await getTargetSchema(entryCollection);
         const preparedPayload = await prepareEntryPayload(
           dbAdapter,
           entry,
           mappings,
           envelope.sourcePlatform,
           envelope.transactionToken,
-          targetCollection,
+          entryCollection,
           options,
           mirroredPaths,
           resolveStubs,
-          targetSchema,
+          entrySchema,
         );
         mediaMirrored += preparedPayload.mirroredCount;
         mediaFailed += preparedPayload.failedCount;
-        prepared.push({ entry, payload: preparedPayload.payload });
+        prepared.push({
+          entry,
+          collection: entryCollection,
+          payload: preparedPayload.payload,
+        });
       } catch (err) {
         recordFailure(entry, err);
         await pushToDlq(dbAdapter, envelope.transactionToken, entry, err);
@@ -847,20 +874,26 @@ export async function executeUCPIngestion(
     }
 
     // Bulk insert appends, which is only correct when the caller explicitly asked
-    // for an append-only run. The default is a replace keyed on `_externalId`,
-    // which needs one lookup per entry — that is the price of not duplicating.
+    // for an append-only run and every row in the batch shares one destination
+    // collection. The default is a replace keyed on `_externalId`, which needs
+    // one lookup per entry — that is the price of not duplicating.
+    const bulkCollection = prepared[0]?.collection;
+    const sameCollection =
+      bulkCollection !== undefined && prepared.every((p) => p.collection === bulkCollection);
     const canBulk =
       useBulk &&
       !options.overwrite &&
       options.replaceExisting === false &&
       prepared.length >= BULK_INSERT_THRESHOLD &&
+      sameCollection &&
       prepared.every(({ entry }) => !entry.parentExternalId);
 
     if (canBulk) {
       const { bulkInsert } = await loadPerformanceModule();
       const payloads = prepared.map((p) => p.payload);
-      const { count } = await bulkInsert(dbAdapter, targetCollection, payloads, {});
+      const { count } = await bulkInsert(dbAdapter, bulkCollection!, payloads, {});
       imported += count;
+      touchedCollections.add(bulkCollection!);
       const bulkFailed = payloads.length - count;
       failed += bulkFailed;
 
@@ -882,12 +915,13 @@ export async function executeUCPIngestion(
 
       emitProgress(prepared.at(-1)?.entry.title ?? "Batch complete");
     } else {
-      for (const { entry, payload } of prepared) {
+      for (const { entry, collection, payload } of prepared) {
         try {
-          await persistEntry(dbAdapter, targetCollection, entry, payload, options);
+          await persistEntry(dbAdapter, collection, entry, payload, options);
           // Translation rows are ordinary creates for lifecycle purposes: they
           // replace on re-import and are enrolled in the workflow.
-          await persistEntryTranslations(dbAdapter, targetCollection, entry, payload, options);
+          await persistEntryTranslations(dbAdapter, collection, entry, payload, options);
+          touchedCollections.add(collection);
           imported++;
         } catch (err) {
           recordFailure(entry, err);
@@ -900,10 +934,17 @@ export async function executeUCPIngestion(
     // Raw CRUD writes bypass the SDK post-write invalidation — bump the epoch
     // and clear the tenant-scoped collection cache so imported rows show up
     // immediately instead of after the list SWR window (~1 min).
-    await invalidateCache(targetCollection, tenantId);
+    for (const collectionId of touchedCollections.size > 0
+      ? touchedCollections
+      : new Set([targetCollection])) {
+      await invalidateCache(collectionId, tenantId);
+    }
 
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
+
+  const ledgerCollections =
+    touchedCollections.size > 0 ? [...touchedCollections] : [targetCollection];
 
   // Create ledger record
   try {
@@ -911,6 +952,7 @@ export async function executeUCPIngestion(
       transactionToken: envelope.transactionToken,
       sourcePlatform: envelope.sourcePlatform,
       targetCollection,
+      targetCollections: ledgerCollections,
       timestamp: nowISODateString(),
       importedCount: imported,
       mirroredAssetPaths: mirroredPaths,
@@ -921,7 +963,9 @@ export async function executeUCPIngestion(
 
   // Successful import: invalidate once more so the final batch's rows are visible
   // even when the loop above was empty or a background enqueue took over.
-  await invalidateCache(targetCollection, tenantId);
+  for (const collectionId of ledgerCollections) {
+    await invalidateCache(collectionId, tenantId);
+  }
 
   if (onProgress) {
     onProgress({
@@ -958,10 +1002,17 @@ export async function rollbackTransaction(
     return false;
   }
 
-  // 1. Purge draft documents
-  await dbAdapter.crud.deleteMany(ledger.targetCollection, {
-    _transactionToken: transactionToken,
-  });
+  // 1. Purge draft documents across every destination collection (multi-type imports).
+  const collections =
+    Array.isArray(ledger.targetCollections) && ledger.targetCollections.length > 0
+      ? [...new Set(ledger.targetCollections)]
+      : [ledger.targetCollection];
+  for (const collectionId of collections) {
+    if (!collectionId) continue;
+    await dbAdapter.crud.deleteMany(collectionId, {
+      _transactionToken: transactionToken,
+    });
+  }
 
   // 2. Remove mirrored assets (best-effort via media adapter delete)
   for (const path of ledger.mirroredAssetPaths) {

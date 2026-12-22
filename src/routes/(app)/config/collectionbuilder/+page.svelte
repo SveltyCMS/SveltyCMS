@@ -803,7 +803,11 @@ None (TreeView has its own keyboard navigation)
 	titleBorderless={true}
 >
 	{#snippet subtitle()}
-		{#if pendingPresetId !== null || pendingDuplicates.length > 0 || Object.keys(nodesToSave).length > 0}
+		{#if
+			pendingPresetId !== null ||
+			pendingDuplicates.length > 0 ||
+			Object.keys(nodesToSave).length > 0
+		}
 			<div
 				class="inline-flex items-center gap-1.5 rounded-full border border-warning-500/30 bg-warning-500/10 px-3 py-1 text-xs font-medium text-warning-500 dark:text-warning-400"
 				role="status"
@@ -821,7 +825,12 @@ None (TreeView has its own keyboard navigation)
 		{/if}
 	{/snippet}
 
-	{#if currentConfig.length > 0 || pendingPresetId !== null || pendingDuplicates.length > 0 || Object.keys(nodesToSave).length > 0}
+	{#if
+		currentConfig.length > 0 ||
+		pendingPresetId !== null ||
+		pendingDuplicates.length > 0 ||
+		Object.keys(nodesToSave).length > 0
+	}
 		<div class="flex min-h-0 flex-1 flex-col gap-2 sm:gap-4 pb-2">
 			<div
 				class="shrink-0 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-center"
@@ -957,7 +966,10 @@ None (TreeView has its own keyboard navigation)
 							aria-label="Collection Builder instructions"
 							class="flex size-7 max-sm:min-h-10 max-sm:min-w-10 shrink-0 items-center justify-center rounded border border-(--admin-border-default) bg-(--admin-bg-input) text-(--admin-text-muted)"
 						>
-							<iconify-icon icon="mdi:help-circle-outline" width="16" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:help-circle-outline"
+								width="16"
+								aria-hidden="true"
 							></iconify-icon>
 						</button>
 					</Tooltip>
@@ -999,15 +1011,19 @@ None (TreeView has its own keyboard navigation)
 					variant="primary"
 					data-testid="save-structure-button"
 					onclick={() => handleSave()}
-					disabled={isLoading ||
+					disabled={
+						isLoading ||
 						(pendingPresetId === null &&
 							pendingDuplicates.length === 0 &&
-							Object.keys(nodesToSave).length === 0)}
-					title={pendingPresetId === null &&
-					pendingDuplicates.length === 0 &&
-					Object.keys(nodesToSave).length === 0
-						? builder_tip_save_no_changes()
-						: builder_tip_save_changes()}
+							Object.keys(nodesToSave).length === 0)
+					}
+					title={
+						pendingPresetId === null &&
+						pendingDuplicates.length === 0 &&
+						Object.keys(nodesToSave).length === 0
+							? builder_tip_save_no_changes()
+							: builder_tip_save_changes()
+					}
 					aria-keyshortcuts="mod+s"
 					size="md"
 					class="w-full sm:w-auto justify-center gap-1.5 px-4"

@@ -9,7 +9,11 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
-import { MemoryGovernor, type MemorySnapshot } from "@src/services/system/memory-governor";
+import {
+  guardedConstrainedBytes,
+  MemoryGovernor,
+  type MemorySnapshot,
+} from "@src/services/system/memory-governor";
 
 const MB = 1024 * 1024;
 
@@ -110,6 +114,24 @@ describe("MemoryGovernor — triggers", () => {
     expect(h.log.mock.calls[0][0]).toContain("live-set");
   });
 
+  it("does not double-count arrayBuffers in the live-set ratio", async () => {
+    const h = createHarness();
+    // Node's `external` already includes `arrayBuffers`: live = 20 + 360 = 380 MB
+    // (below 70 % of 576 MB), whereas adding arrayBuffers again gave 680 MB and
+    // fired live-set at half the real threshold.
+    h.setSnapshot({
+      rss: 420 * MB,
+      heapUsed: 20 * MB,
+      external: 360 * MB,
+      arrayBuffers: 300 * MB,
+    });
+    h.advance(2_000);
+
+    await h.governor.tick();
+
+    expect(h.gc).not.toHaveBeenCalled();
+  });
+
   it("fires on RSS against a container limit, independent of heap", async () => {
     const h = createHarness({ releasePerPass: 200 * MB });
     // Constrained to 512 MB → pressure above 384 MB; heap is nowhere near its limit.
@@ -172,6 +194,17 @@ describe("MemoryGovernor — triggers", () => {
     await h.governor.tick();
 
     expect(h.gc).not.toHaveBeenCalled();
+  });
+});
+
+describe("guardedConstrainedBytes", () => {
+  it("treats Node's 0 and Bun's host-total report as unconstrained", () => {
+    expect(guardedConstrainedBytes(0, 65536 * MB)).toBe(0);
+    expect(guardedConstrainedBytes(8192 * MB, 8192 * MB)).toBe(0);
+  });
+
+  it("keeps a real cgroup limit below the host total", () => {
+    expect(guardedConstrainedBytes(1024 * MB, 8192 * MB)).toBe(1024 * MB);
   });
 });
 

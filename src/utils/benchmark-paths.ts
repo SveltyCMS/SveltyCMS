@@ -32,16 +32,36 @@ export interface BenchmarkWorkspace {
   compiled: string;
 }
 
+/** Optional sandbox roots for tests/fixtures; omission keeps the production paths. */
+export interface BenchmarkWorkspaceRoots {
+  compiledRoot?: string;
+  collectionsRoot?: string;
+}
+
+function resolveWorkspaceRoots(options: BenchmarkWorkspaceRoots = {}): {
+  compiledRoot: string;
+  collectionsRoot: string;
+} {
+  return {
+    compiledRoot: options.compiledRoot ?? BENCHMARK_COMPILED_DIR,
+    collectionsRoot: options.collectionsRoot ?? BENCHMARK_COLLECTIONS_DIR,
+  };
+}
+
 /** 🛡️ Sanitizes workspace name to prevent path traversal via `../` */
-export function getBenchmarkWorkspace(name: string): BenchmarkWorkspace {
+export function getBenchmarkWorkspace(
+  name: string,
+  options: BenchmarkWorkspaceRoots = {},
+): BenchmarkWorkspace {
   const safe = path
     .basename(name)
     .replace(/[^a-z0-9_-]/gi, "_")
     .toLowerCase();
+  const { compiledRoot, collectionsRoot } = resolveWorkspaceRoots(options);
   return {
     name: safe,
-    source: path.join(BENCHMARK_COLLECTIONS_DIR, safe),
-    compiled: path.join(BENCHMARK_COMPILED_DIR, safe),
+    source: path.join(collectionsRoot, safe),
+    compiled: path.join(compiledRoot, safe),
   };
 }
 
@@ -57,22 +77,32 @@ export function isBenchmarkRelativePath(relativePath: string): boolean {
   return normalized === "test-collections" || normalized.startsWith("test-collections/");
 }
 
-export async function prepareBenchmarkCompiledWorkspace(name: string): Promise<BenchmarkWorkspace> {
-  const ws = getBenchmarkWorkspace(name);
+export async function prepareBenchmarkCompiledWorkspace(
+  name: string,
+  options: BenchmarkWorkspaceRoots = {},
+): Promise<BenchmarkWorkspace> {
+  const ws = getBenchmarkWorkspace(name, options);
   await fs.mkdir(path.dirname(ws.compiled), { recursive: true });
   await fs.rm(ws.compiled, { recursive: true, force: true }).catch(() => {});
   await fs.mkdir(ws.compiled, { recursive: true });
   return ws;
 }
 
-export async function cleanupBenchmarkCompiledWorkspace(name: string): Promise<void> {
-  const ws = getBenchmarkWorkspace(name);
-  if (paths.isSafe(BENCHMARK_COMPILED_DIR, ws.compiled)) {
+export async function cleanupBenchmarkCompiledWorkspace(
+  name: string,
+  options: BenchmarkWorkspaceRoots = {},
+): Promise<void> {
+  const ws = getBenchmarkWorkspace(name, options);
+  const { compiledRoot } = resolveWorkspaceRoots(options);
+  if (paths.isSafe(compiledRoot, ws.compiled)) {
     await fs.rm(ws.compiled, { recursive: true, force: true }).catch(() => {});
   }
 }
 
-export async function cleanupAllBenchmarkWorkspaces(): Promise<number> {
+export async function cleanupAllBenchmarkWorkspaces(
+  options: BenchmarkWorkspaceRoots = {},
+): Promise<number> {
+  const { compiledRoot, collectionsRoot } = resolveWorkspaceRoots(options);
   let removed = 0;
   // Windows holds transient locks on files a concurrent worker (or a lingering
   // server/probe process) is still touching: `fs.rm` then throws
@@ -92,26 +122,20 @@ export async function cleanupAllBenchmarkWorkspaces(): Promise<number> {
       }
     }
   }
-  if (
-    paths.isSafe(BENCHMARK_COMPILED_DIR, BENCHMARK_COMPILED_DIR) ||
-    BENCHMARK_COMPILED_DIR.includes("test")
-  ) {
+  if (paths.isSafe(compiledRoot, compiledRoot) || compiledRoot.includes("test")) {
     try {
-      const entries = await fs.readdir(BENCHMARK_COMPILED_DIR);
+      const entries = await fs.readdir(compiledRoot);
       for (const entry of entries) {
         if (entry.startsWith(".loader-test-")) continue;
-        await safeRemove(path.join(BENCHMARK_COMPILED_DIR, entry));
+        await safeRemove(path.join(compiledRoot, entry));
       }
     } catch {
-      await fs.mkdir(BENCHMARK_COMPILED_DIR, { recursive: true }).catch(() => {});
+      await fs.mkdir(compiledRoot, { recursive: true }).catch(() => {});
     }
   }
-  if (
-    paths.isSafe(BENCHMARK_COLLECTIONS_DIR, BENCHMARK_COLLECTIONS_DIR) ||
-    BENCHMARK_COLLECTIONS_DIR.includes("test")
-  ) {
-    await safeRemove(BENCHMARK_COLLECTIONS_DIR);
-    await fs.mkdir(BENCHMARK_COLLECTIONS_DIR, { recursive: true }).catch(() => {});
+  if (paths.isSafe(collectionsRoot, collectionsRoot) || collectionsRoot.includes("test")) {
+    await safeRemove(collectionsRoot);
+    await fs.mkdir(collectionsRoot, { recursive: true }).catch(() => {});
   }
   return removed;
 }

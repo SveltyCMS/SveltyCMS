@@ -9,6 +9,7 @@
  * - Caps never undercut the functional minimums (workers ≥2, pool ≥4, …)
  */
 
+import os from "node:os";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   classifyMemoryTier,
@@ -142,8 +143,18 @@ describe("deriveRssTargetMb", () => {
     expect(deriveRssTargetMb(mb(2048), true, 0.75)).toBe(1536);
   });
 
-  it("is 0 on an unconstrained host (the governor derives from the heap limit)", () => {
-    expect(deriveRssTargetMb(mb(65536), false, 0.75)).toBe(0);
+  it("is a bounded fallback on an unconstrained host", () => {
+    // 8 GB Mac: heap cap 4096 → min(1.25 × 4096, 0.75 × 8192) = 5120 MB — bounded
+    // well below host RAM (never the ~94 % a totalmem-sized target produced).
+    expect(deriveRssTargetMb(mb(8192), false, 0.75)).toBe(5120);
+    // Large host: bounded by the 4096 MB heap cap, not by host RAM.
+    expect(deriveRssTargetMb(mb(65536), false, 0.75)).toBe(5120);
+    // Small bare-metal host: min(160, 192) = 160 MB.
+    expect(deriveRssTargetMb(mb(256), false, 0.75)).toBe(160);
+  });
+
+  it("bounds the unconstrained fallback by an explicit heap limit", () => {
+    expect(deriveRssTargetMb(mb(8192), false, 0.75, 1024)).toBe(1280);
   });
 
   it("clamps the ratio to a sane band", () => {
@@ -246,5 +257,98 @@ describe("cgroup-aware CPU budgets", () => {
     expect(profile.tier).toBe("large");
     expect(profile.threadPoolSize).toBeGreaterThan(4);
     expect(profile.gzipLevel).toBe(9);
+  });
+});
+
+describe("bare-metal macOS-like host (no cgroup)", () => {
+  afterEach(() => {
+    delete process.env.HARDWARE_MEM_LIMIT_MB;
+    delete process.env.NODE_HEAP_MB;
+    vi.restoreAllMocks();
+  });
+
+  it("caps the heap and derives a sane RSS target from an 8 GB host", async () => {
+    // Node on macOS has no cgroup: constrainedMemory() returns 0.
+    vi.spyOn(os, "totalmem").mockReturnValue(mb(8192));
+    vi.spyOn(process, "constrainedMemory").mockReturnValue(0);
+    const profile = await loadProfile();
+
+    expect(profile.effectiveMemoryBytes).toBe(mb(8192));
+    expect(profile.memTier).toBe("xlarge");
+    // Documented 0.5 × RAM cap applies on bare metal too (clamped at 4096).
+    expect(profile.nodeHeapMb).toBe(4096);
+    expect(profile.rssTargetMb).toBe(5120);
+    expect(profile.rssTargetMb).toBeLessThan(8192 * 0.75);
+  });
+
+  it("honors NODE_HEAP_MB without a cgroup and bounds RSS by it", async () => {
+    process.env.NODE_HEAP_MB = "1024";
+    vi.spyOn(os, "totalmem").mockReturnValue(mb(8192));
+    vi.spyOn(process, "constrainedMemory").mockReturnValue(0);
+    const profile = await loadProfile();
+
+    expect(profile.effectiveMemoryBytes).toBe(mb(8192));
+    expect(profile.nodeHeapMb).toBe(1024);
+    expect(profile.rssTargetMb).toBe(1280);
+  });
+});
+
+describe("physical cores", () => {
+  afterEach(() => {
+    delete process.env.HARDWARE_CPU_CORES;
+    delete process.env.HARDWARE_PHYSICAL_CORES;
+    delete process.env.HARDWARE_MEM_LIMIT_MB;
+    vi.restoreAllMocks();
+  });
+
+  it("does not halve Apple Silicon even logical cores (no SMT)", async () => {
+    vi.spyOn(os, "platform").mockReturnValue("darwin");
+    vi.spyOn(os, "arch").mockReturnValue("arm64");
+    vi.spyOn(os, "availableParallelism").mockReturnValue(8);
+    const profile = await loadProfile();
+
+    expect(profile.cores).toBe(8);
+    expect(profile.physicalCores).toBe(8);
+    expect(profile.budgetPhysicalCores).toBe(6);
+  });
+
+  it("clamps HARDWARE_PHYSICAL_CORES to logical cores", async () => {
+    process.env.HARDWARE_CPU_CORES = "4";
+    process.env.HARDWARE_PHYSICAL_CORES = "16";
+    const profile = await loadProfile();
+
+    expect(profile.cores).toBe(4);
+    expect(profile.physicalCores).toBe(4);
+  });
+});
+
+describe("SQLite low-RAM safety", () => {
+  afterEach(() => {
+    delete process.env.HARDWARE_MEM_LIMIT_MB;
+    delete process.env.SQLITE_MMAP_SIZE;
+    delete process.env.SQLITE_TEMP_STORE;
+  });
+
+  it("uses FILE temp store and caps mmap below 8 GB", async () => {
+    for (const size of [256, 1024, 4096, 8191]) {
+      process.env.HARDWARE_MEM_LIMIT_MB = String(size);
+      const profile = await loadProfile();
+      expect(profile.sqliteTempStore, `${size}MB`).toBe("FILE");
+      expect(profile.sqliteMmapSizeBytes, `${size}MB`).toBeLessThanOrEqual(128 * MB);
+    }
+  });
+
+  it("keeps MEMORY temp store and the 512 MB mmap on >=8 GB hosts", async () => {
+    process.env.HARDWARE_MEM_LIMIT_MB = "8192";
+    const profile = await loadProfile();
+    expect(profile.sqliteTempStore).toBe("MEMORY");
+    expect(profile.sqliteMmapSizeBytes).toBe(512 * MB);
+  });
+
+  it("honors the SQLITE_TEMP_STORE override", async () => {
+    process.env.HARDWARE_MEM_LIMIT_MB = "4096";
+    process.env.SQLITE_TEMP_STORE = "MEMORY";
+    const profile = await loadProfile();
+    expect(profile.sqliteTempStore).toBe("MEMORY");
   });
 });

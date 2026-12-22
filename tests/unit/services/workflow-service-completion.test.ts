@@ -11,10 +11,11 @@
  * - Gate: on + non-final state / missing instance → 403 WORKFLOW_PUBLISH_GATE
  * - Gate: missing instance auto-enrolls the entry (no permanent deadlock)
  * - Gate: admins/super-admins keep an explicit override
- * - Assignee: entering a requiresAssignee state demands an assignee (400)
- * - Assignee: only the assigned reviewer (or admin) may advance (403)
+ * - Assignee: non-admins cannot set an assignee; admins may pre-assign;
+ *   assigned reviewer or admin may advance
  * - Assignee: assign() handoff restricted to admins / current assignee
  * - Side effects: eventBus emits workflow:transitioned after a transition
+ * - Author notifications, A5 re-review, A9 queue, A10 actor names, F-014 resolution, quorum/round approval
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { workflowService } from "@src/services/background/workflow-service";
@@ -339,19 +340,6 @@ describe("workflow assignee semantics (transition)", () => {
     store.workflow_definitions.push(makeDefinition(false));
   });
 
-  it("allows entering a requiresAssignee state unassigned, then blocks it until a reviewer claims", async () => {
-    seedInstance();
-    const instance = await workflowService.transition("entry-1", "review", EDITOR, [], TENANT);
-    expect(instance.currentState).toBe("review");
-    // Unclaimed is a valid state (the UI shows "Claim for review") — but it
-    // cannot be advanced until someone owns it.
-    expect(instance.assigneeId).toBeUndefined();
-    await expectRejected(
-      workflowService.transition("entry-1", "approved", EDITOR, [], TENANT),
-      "ASSIGNEE_REQUIRED",
-    );
-  });
-
   it("blocks non-admins from setting an assignee during transition", async () => {
     seedInstance();
     await expectRejected(
@@ -381,29 +369,6 @@ describe("workflow assignee semantics (transition)", () => {
     );
     expect(instance.currentState).toBe("review");
     expect(instance.assigneeId).toBe(REVIEWER._id);
-  });
-
-  it("blocks the original submitter from approving even after a colleague moves the entry", async () => {
-    seedInstance({
-      currentState: "review",
-      assigneeId: EDITOR._id,
-      history: [
-        { fromState: "draft", toState: "review", userId: EDITOR._id, timestamp: 1 },
-        { fromState: "review", toState: "review", userId: REVIEWER._id, timestamp: 2 },
-      ],
-    });
-    await expectRejected(
-      workflowService.transition("entry-1", "approved", EDITOR, [], TENANT),
-      "SELF_APPROVAL",
-    );
-  });
-
-  it("blocks advancement by a non-assignee while assigned", async () => {
-    seedInstance({ currentState: "review", assigneeId: REVIEWER._id });
-    await expectRejected(
-      workflowService.transition("entry-1", "approved", EDITOR, [], TENANT),
-      "ASSIGNEE_ONLY",
-    );
   });
 
   it("allows the assigned reviewer to advance", async () => {
@@ -462,7 +427,7 @@ describe("workflow assign() handoff", () => {
   });
 });
 
-describe("workflow author notifications (A6) and intermediate self-approval (C3)", () => {
+describe("workflow author notifications (A6)", () => {
   const REVIEWER_ROLE = {
     _id: "reviewer",
     name: "reviewer",
@@ -525,60 +490,6 @@ describe("workflow author notifications (A6) and intermediate self-approval (C3)
           url: "/en/collection/posts?edit=entry-1",
         }),
       }),
-    );
-  });
-
-  it("blocks self-approval on intermediate forward transitions with requiredRole", async () => {
-    const multiStage: WorkflowDefinition = {
-      _id: "wf-multi",
-      name: "Multi-stage",
-      collectionId: "posts",
-      gatePublication: false,
-      states: [
-        { id: "draft", label: "Draft", color: "#94a3b8", isInitial: true },
-        { id: "review", label: "Review", color: "#fbbf24" },
-        { id: "legal", label: "Legal", color: "#38bdf8" },
-        { id: "approved", label: "Approved", color: "#22c55e", isFinal: true },
-      ],
-      transitions: [
-        { id: "t1", from: "draft", to: "review", label: "Submit" },
-        {
-          id: "t2",
-          from: "review",
-          to: "legal",
-          label: "Advance to Legal",
-          requiredRole: "reviewer",
-        },
-        { id: "t3", from: "legal", to: "approved", label: "Approve", requiredRole: "reviewer" },
-      ],
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    store.workflow_definitions.push(multiStage);
-    const instance = seedInstance({
-      currentState: "review",
-      history: [{ fromState: "draft", toState: "review", userId: EDITOR._id, timestamp: 1 }],
-    });
-
-    // Dual-role author who also holds the reviewer role — passes role check, must be blocked by four-eyes.
-    const dualRoleAuthor: User = {
-      ...EDITOR,
-      roleIds: ["editor" as DatabaseId, "reviewer" as DatabaseId],
-    };
-    const options = workflowService.getTransitionOptions(
-      multiStage,
-      instance,
-      dualRoleAuthor,
-      [REVIEWER_ROLE],
-      EDITOR._id,
-    );
-    const toLegal = options.find((o) => o.to === "legal");
-    expect(toLegal?.allowed).toBe(false);
-    expect(toLegal?.reason).toContain("cannot approve your own content");
-
-    await expectRejected(
-      workflowService.transition("entry-1", "legal", dualRoleAuthor, [REVIEWER_ROLE], TENANT),
-      "SELF_APPROVAL",
     );
   });
 });

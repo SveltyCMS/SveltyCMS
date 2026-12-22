@@ -53,7 +53,7 @@ async function pingAdapter(adapter: IDBAdapter): Promise<number> {
     if (conn?.db) await conn.db.admin().command({ ping: 1 });
   } else if (type === "postgresql" && (adapter as any).sql) {
     await (adapter as any).sql`SELECT 1`;
-  } else if ((type === "mariadb" || type === "mysql") && (adapter as any).pool) {
+  } else if (type === "mariadb" && (adapter as any).pool) {
     await (adapter as any).pool.query("SELECT 1");
   } else if (type === "sqlite" && (adapter as any)._sqlite) {
     (adapter as any)._sqlite.prepare("SELECT 1").get();
@@ -176,7 +176,7 @@ export function bindAdapterResilienceHooks(adapter: IDBAdapter): void {
     return;
   }
 
-  if (type === "mariadb" || type === "mysql") {
+  if (type === "mariadb") {
     const pool = (adapter as any).pool;
     if (pool?.on) {
       pool.on("error", (err: Error) => {

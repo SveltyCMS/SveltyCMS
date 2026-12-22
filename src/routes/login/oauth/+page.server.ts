@@ -33,6 +33,7 @@ import { safeRedirect } from "@utils/security/safe-redirect";
 import { saveAvatarImage } from "@utils/media/media-storage.server";
 // Auth
 import { isSecureCookieContext } from "@src/databases/auth/constants";
+import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import type { Actions, PageServerLoad } from "./$types";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -369,6 +370,15 @@ async function handleGoogleUser(
   if (user.blocked) {
     throw error(403, "Your account has been suspended. Please contact an administrator.");
   }
+  // Role-mandated MFA (or an enrolled second factor) cannot be satisfied by an
+  // OAuth identity assertion — fail closed before creating a session or cookie.
+  const mfaPolicy = await resolveLoginMfaPolicy(user);
+  if (mfaPolicy.requires2FA) {
+    throw error(
+      403,
+      "Multi-factor authentication is required for your role. Sign in with a password and TOTP instead.",
+    );
+  }
   // Create User Session and set cookie
   if (!auth) {
     throw new Error("Auth system not initialized");
@@ -377,6 +387,7 @@ async function handleGoogleUser(
   const session = await auth.createSession({
     user_id: user._id,
     expires: expiresAt.toISOString() as ISODateString,
+    amr: ["oauth"],
   });
   const isSecure =
     url.protocol === "https:" ||

@@ -125,7 +125,14 @@ Pintura-style crop bottom dock — pill buttons, horizontal scroll, no card chro
 			role="group"
 			aria-label="Crop pixels"
 		>
-			{#each [{ key: 'x', field: 'x', value: crop.x, min: 0 }, { key: 'y', field: 'y', value: crop.y, min: 0 }, { key: 'w', field: 'width', value: crop.width, min: 1 }, { key: 'h', field: 'height', value: crop.height, min: 1 }] as field (field.key)}
+			{#each
+				[
+					{ key: 'x', field: 'x', value: crop.x, min: 0 },
+					{ key: 'y', field: 'y', value: crop.y, min: 0 },
+					{ key: 'w', field: 'width', value: crop.width, min: 1 },
+					{ key: 'h', field: 'height', value: crop.height, min: 1 }
+				] as field (field.key)
+			}
 				<label class="flex items-center gap-1" for="{fieldId}-{field.key}">
 					<span class="text-[10px] font-normal text-(--editor-chrome-text) opacity-60 lowercase">
 						{field.key}
@@ -139,7 +146,8 @@ Pintura-style crop bottom dock — pill buttons, horizontal scroll, no card chro
 							updateCropField(
 								field.field as 'x' | 'y' | 'width' | 'height',
 								(e.currentTarget as HTMLInputElement).value
-							)}
+							)
+						}
 						class="w-14 h-7 px-1 text-[11px] text-(--editor-chrome-text) text-center bg-(--editor-chrome-elevated) border border-transparent rounded outline-none focus-visible:border-(--editor-chrome-border) [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]"
 					/>
 				</label>

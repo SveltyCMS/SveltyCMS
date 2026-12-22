@@ -270,6 +270,12 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       : null;
 
     const canWriteMedia = hasPagePermission(locals, "media:write");
+    // Effective role-derived content capabilities. The client user payload only
+    // carries direct user-level grants; role grants (e.g. the built-in Editor's
+    // `content:publish`) live on the role rows, so the UI must receive the
+    // resolved capability instead of inspecting `user.permissions`.
+    const canPublish = hasPagePermission(locals, "content:publish");
+    const canDeleteContent = hasPagePermission(locals, "content:delete");
     // Attribution lookups (`GET /api/user/:id`) are `user:read`-gated. A reviewer
     // or author does not hold that grant, so the right sidebar must not probe a
     // co-author's record and eat a 403 on every entry open.
@@ -284,6 +290,8 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       tenantId,
       isAdmin: !!locals.isAdmin,
       canWriteMedia,
+      canPublish,
+      canDeleteContent,
       canReadUsers,
       pendingWidgets,
       inboxUnread,
@@ -343,6 +351,8 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       tenantId,
       isAdmin: !!locals.isAdmin,
       canWriteMedia: !!locals.isAdmin,
+      canPublish: !!locals.isAdmin,
+      canDeleteContent: !!locals.isAdmin,
       canReadUsers: false,
       user: fallbackUser,
       layoutUser: fallbackUser,

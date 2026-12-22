@@ -768,7 +768,10 @@ Provides an organized interface for navigating hierarchical content structures.
 							aria-label={collections_clear_filters()}
 							class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-transparent bg-surface-500/10 p-0! text-(--admin-text-muted) transition-all hover:bg-surface-500/20"
 						>
-							<iconify-icon icon="mdi:filter-remove-outline" width="16" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:filter-remove-outline"
+								width="16"
+								aria-hidden="true"
 							></iconify-icon>
 						</Button>
 					</SystemTooltip>
@@ -954,7 +957,8 @@ Provides an organized interface for navigating hierarchical content structures.
 				Manage Tags
 			</h3>
 			<p class="text-xs text-(--admin-text-muted) mb-4">
-				Tags for <span class="font-semibold text-tertiary-500 dark:text-primary-500">
+				Tags for
+				<span class="font-semibold text-tertiary-500 dark:text-primary-500">
 					{activeCollectionLabelForTagging}
 				</span>
 			</p>

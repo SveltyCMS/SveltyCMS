@@ -209,7 +209,8 @@
 				ui.toggle(
 					'leftSidebar',
 					window.innerWidth >= 768 && window.innerWidth < 1024 ? 'collapsed' : 'full'
-				)}
+				)
+			}
 			aria-label="Open Sidebar"
 			class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full! border border-surface-500/30 p-0! min-w-0 hover:bg-surface-500/10 max-md:mt-0.5 max-md:justify-self-start dark:border-surface-500/40 dark:hover:bg-surface-500/20 {ui
 				.state.leftSidebar === 'hidden'

@@ -68,11 +68,11 @@ export const authUsers = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    emailIdx: index("email_idx").on(table.email),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    emailTenantUnique: unique("email_tenant_unique").on(table.email, table.tenantId),
-  }),
+  (table) => [
+    index("email_idx").on(table.email),
+    index("tenant_idx").on(table.tenantId),
+    unique("email_tenant_unique").on(table.email, table.tenantId),
+  ],
 );
 
 // Auth Sessions Table
@@ -90,11 +90,11 @@ export const authSessions = mysqlTable(
     mfaVerifiedAt: datetime("mfaVerifiedAt", { fsp: 3 }),
     ...timestamps,
   },
-  (table) => ({
-    userIdx: index("user_idx").on(table.user_id),
-    expiresIdx: index("expires_idx").on(table.expires),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    index("user_idx").on(table.user_id),
+    index("expires_idx").on(table.expires),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Auth Tokens Table
@@ -114,12 +114,12 @@ export const authTokens = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    tokenIdx: index("token_idx").on(table.token),
-    userIdx: index("user_idx").on(table.user_id),
-    expiresIdx: index("expires_idx").on(table.expires),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    index("token_idx").on(table.token),
+    index("user_idx").on(table.user_id),
+    index("expires_idx").on(table.expires),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Roles Table
@@ -137,10 +137,7 @@ export const roles = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: index("name_idx").on(table.name),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [index("name_idx").on(table.name), index("tenant_idx").on(table.tenantId)],
 );
 
 // Content Nodes Table (Pages/Collections)
@@ -171,20 +168,15 @@ export const contentNodes = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    parentIdx: index("parent_idx").on(table.parentId),
-    nodeTypeIdx: index("nodeType_idx").on(table.nodeType),
-    statusIdx: index("status_idx").on(table.status),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
+  (table) => [
+    index("parent_idx").on(table.parentId),
+    index("nodeType_idx").on(table.nodeType),
+    index("status_idx").on(table.status),
+    index("tenant_idx").on(table.tenantId),
     // Hierarchy navigation twin of the PG children index (single scan, no sort).
-    childrenIdx: index("children_idx").on(
-      table.tenantId,
-      table.parentId,
-      table.position,
-      table._id,
-    ),
-    pathTenantUnique: unique("path_tenant_unique").on(table.path, table.tenantId),
-  }),
+    index("children_idx").on(table.tenantId, table.parentId, table.position, table._id),
+    unique("path_tenant_unique").on(table.path, table.tenantId),
+  ],
 );
 
 // Content Drafts Table
@@ -201,21 +193,21 @@ export const contentDrafts = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    contentIdx: index("content_idx").on(table.contentId),
-    authorIdx: index("author_idx").on(table.authorId),
-    statusIdx: index("status_idx").on(table.status),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
+  (table) => [
+    index("content_idx").on(table.contentId),
+    index("author_idx").on(table.authorId),
+    index("status_idx").on(table.status),
+    index("tenant_idx").on(table.tenantId),
     // Autosave lookup: (tenantId, collectionId, authorId) + updatedAt DESC.
-    collectionAuthorIdx: index("tenant_collection_author_idx").on(
+    index("tenant_collection_author_idx").on(
       table.tenantId,
       table.collectionId,
       table.authorId,
       table.updatedAt,
     ),
     // Latest-draft lookup twin of the PG composite (index-order scan).
-    latestIdx: index("latest_idx").on(table.contentId, table.version),
-  }),
+    index("latest_idx").on(table.contentId, table.version),
+  ],
 );
 
 // Content Revisions Table
@@ -231,14 +223,14 @@ export const contentRevisions = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    contentIdx: index("content_idx").on(table.contentId),
-    versionIdx: index("version_idx").on(table.version),
-    authorIdx: index("author_idx").on(table.authorId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
+  (table) => [
+    index("content_idx").on(table.contentId),
+    index("version_idx").on(table.version),
+    index("author_idx").on(table.authorId),
+    index("tenant_idx").on(table.tenantId),
     // Unique per-document revision number twin of the PG composite.
-    contentVersionUnique: unique("content_version_unique").on(table.contentId, table.version),
-  }),
+    unique("content_version_unique").on(table.contentId, table.version),
+  ],
 );
 
 // Content Relations Table (generic many-to-many junction)
@@ -256,25 +248,25 @@ export const contentRelations = mysqlTable(
     metadata: json("metadata"),
     ...timestamps,
   },
-  (table) => ({
-    uniqueEdge: unique("content_relations_unique").on(
+  (table) => [
+    unique("content_relations_unique").on(
       table.tenantId,
       table.sourceCollection,
       table.fieldName,
       table.sourceId,
       table.targetId,
     ),
-    sourceIdx: index("content_relations_source_idx").on(
+    index("content_relations_source_idx").on(
       table.tenantId,
       table.sourceCollection,
       table.sourceId,
     ),
-    targetIdx: index("content_relations_target_idx").on(
+    index("content_relations_target_idx").on(
       table.tenantId,
       table.targetCollection,
       table.targetId,
     ),
-  }),
+  ],
 );
 
 // Themes Table
@@ -292,11 +284,11 @@ export const themes = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: unique("themes_name_tenant_unique").on(table.name, table.tenantId),
-    activeIdx: index("active_idx").on(table.isActive),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("themes_name_tenant_unique").on(table.name, table.tenantId),
+    index("active_idx").on(table.isActive),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Widgets Table
@@ -311,11 +303,11 @@ export const widgets = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: unique("name_unique").on(table.name),
-    activeIdx: index("active_idx").on(table.isActive),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("name_unique").on(table.name),
+    index("active_idx").on(table.isActive),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Media Items Table
@@ -339,20 +331,16 @@ export const mediaItems = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    hashIdx: index("hash_idx").on(table.hash),
-    folderIdx: index("folder_idx").on(table.folderId),
-    createdByIdx: index("created_by_idx").on(table.createdBy),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
+  (table) => [
+    index("hash_idx").on(table.hash),
+    index("folder_idx").on(table.folderId),
+    index("created_by_idx").on(table.createdBy),
+    index("tenant_idx").on(table.tenantId),
     // 🚀 Media gallery: WHERE tenantId = ? AND folderId = ? ORDER BY updatedAt DESC LIMIT 101
-    // No DESC here: MariaDB <10.8 ignores index direction and InnoDB scans ASC indexes backwards.
-    tenantFolderUpdatedIdx: index("tenant_folder_updated_idx").on(
-      table.tenantId,
-      table.folderId,
-      table.updatedAt,
-    ),
-    tenantUpdatedIdx: index("tenant_updated_idx").on(table.tenantId, table.updatedAt),
-  }),
+    // No DESC here: InnoDB can scan the ASC index backwards for the ORDER BY updatedAt DESC.
+    index("tenant_folder_updated_idx").on(table.tenantId, table.folderId, table.updatedAt),
+    index("tenant_updated_idx").on(table.tenantId, table.updatedAt),
+  ],
 );
 
 // System Virtual Folders Table
@@ -370,12 +358,12 @@ export const systemVirtualFolders = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    pathIdx: unique("path_unique").on(table.path),
-    parentIdx: index("parent_idx").on(table.parentId),
-    typeIdx: index("type_idx").on(table.type),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("path_unique").on(table.path),
+    index("parent_idx").on(table.parentId),
+    index("type_idx").on(table.type),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // System Preferences Table
@@ -391,12 +379,12 @@ export const systemPreferences = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    keyIdx: unique("system_preferences_key_tenant_unique").on(table.key, table.tenantId),
-    scopeIdx: index("scope_idx").on(table.scope),
-    userIdx: index("user_idx").on(table.userId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-  }),
+  (table) => [
+    unique("system_preferences_key_tenant_unique").on(table.key, table.tenantId),
+    index("scope_idx").on(table.scope),
+    index("user_idx").on(table.userId),
+    index("tenant_idx").on(table.tenantId),
+  ],
 );
 
 // Audit Logs Table
@@ -428,13 +416,13 @@ export const auditLogs = mysqlTable(
     chainScope: varchar("chainScope", { length: 36 }),
     ...timestamps,
   },
-  (table) => ({
-    timestampIdx: index("timestamp_idx").on(table.timestamp),
-    eventTypeIdx: index("event_type_idx").on(table.eventType),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
+  (table) => [
+    index("timestamp_idx").on(table.timestamp),
+    index("event_type_idx").on(table.eventType),
+    index("tenant_idx").on(table.tenantId),
     // Tenant-scoped recent-log pagination twin of the PG composite.
-    tenantTimestampIdx: index("tenant_timestamp_idx").on(table.tenantId, table.timestamp),
-  }),
+    index("tenant_timestamp_idx").on(table.tenantId, table.timestamp),
+  ],
 );
 
 // Outbox Events Table — Transactional Outbox Pattern
@@ -455,16 +443,16 @@ export const sveltyOutbox = mysqlTable(
     lastError: text("lastError"),
     ...timestamps,
   },
-  (table) => ({
-    statusIdx: index("outbox_status_idx").on(table.status),
-    tenantIdx: index("outbox_tenant_idx").on(table.tenantId),
-    eventTypeIdx: index("outbox_event_type_idx").on(table.eventType),
-    createdAtIdx: index("outbox_created_at_idx").on(table.createdAt),
+  (table) => [
+    index("outbox_status_idx").on(table.status),
+    index("outbox_tenant_idx").on(table.tenantId),
+    index("outbox_event_type_idx").on(table.eventType),
+    index("outbox_created_at_idx").on(table.createdAt),
     // 🚀 POLLING COMPOSITE: MariaDB has no partial indexes; (status, createdAt)
     // serves the poller's WHERE status='pending' ORDER BY createdAt ASC LIMIT n
     // in index order — the twin of the PG/SQLite partial indexes.
-    pendingIdx: index("outbox_pending_idx").on(table.status, table.createdAt),
-  }),
+    index("outbox_pending_idx").on(table.status, table.createdAt),
+  ],
 );
 
 // Background Jobs Table
@@ -484,14 +472,14 @@ export const sveltyJobs = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    statusIdx: index("job_status_idx").on(table.status),
-    nextRunIdx: index("job_next_run_idx").on(table.nextRunAt),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
+  (table) => [
+    index("job_status_idx").on(table.status),
+    index("job_next_run_idx").on(table.nextRunAt),
+    index("tenant_idx").on(table.tenantId),
     // 🚀 POLLING COMPOSITE: the scheduler's WHERE status='pending' AND
     // nextRunAt <= now() ORDER BY nextRunAt ASC rides this index in order.
-    runnableIdx: index("svelty_jobs_runnable_idx").on(table.status, table.nextRunAt),
-  }),
+    index("svelty_jobs_runnable_idx").on(table.status, table.nextRunAt),
+  ],
 );
 
 // Website Tokens Table
@@ -507,12 +495,12 @@ export const websiteTokens = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    tokenIdx: unique("token_unique").on(table.token),
-    nameIdx: index("name_idx").on(table.name),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    tenantNameIdx: index("tenant_name_idx").on(table.tenantId, table.name),
-  }),
+  (table) => [
+    unique("token_unique").on(table.token),
+    index("name_idx").on(table.name),
+    index("tenant_idx").on(table.tenantId),
+    index("tenant_name_idx").on(table.tenantId, table.name),
+  ],
 );
 
 // Plugin: PageSpeed Results Table
@@ -532,12 +520,12 @@ export const pluginPagespeedResults = mysqlTable(
       .default(sql`CURRENT_TIMESTAMP`),
     ...timestamps,
   },
-  (table) => ({
-    entryIdx: index("entry_idx").on(table.entryId),
-    collectionIdx: index("collection_idx").on(table.collectionId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    deviceIdx: index("device_idx").on(table.device),
-  }),
+  (table) => [
+    index("entry_idx").on(table.entryId),
+    index("collection_idx").on(table.collectionId),
+    index("tenant_idx").on(table.tenantId),
+    index("device_idx").on(table.device),
+  ],
 );
 
 // Plugin States Table
@@ -552,11 +540,11 @@ export const pluginStates = mysqlTable(
     updatedBy: varchar("updatedBy", { length: 36 }),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_idx").on(table.pluginId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    pluginTenantUnique: unique("plugin_tenant_unique").on(table.pluginId, table.tenantId),
-  }),
+  (table) => [
+    index("plugin_idx").on(table.pluginId),
+    index("tenant_idx").on(table.tenantId),
+    unique("plugin_tenant_unique").on(table.pluginId, table.tenantId),
+  ],
 );
 
 // Plugin Storage Table
@@ -570,15 +558,12 @@ export const pluginStorage = mysqlTable(
     data: json("data").notNull(),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_storage_plugin_idx").on(table.plugin),
-    collectionIdx: index("plugin_storage_collection_idx").on(table.collectionName),
-    tenantIdx: index("plugin_storage_tenant_idx").on(table.tenantId),
-    pluginCollectionIdx: index("plugin_storage_plugin_collection_idx").on(
-      table.plugin,
-      table.collectionName,
-    ),
-  }),
+  (table) => [
+    index("plugin_storage_plugin_idx").on(table.plugin),
+    index("plugin_storage_collection_idx").on(table.collectionName),
+    index("plugin_storage_tenant_idx").on(table.tenantId),
+    index("plugin_storage_plugin_collection_idx").on(table.plugin, table.collectionName),
+  ],
 );
 
 // Plugin Migrations Table
@@ -595,15 +580,11 @@ export const pluginMigrations = mysqlTable(
       .default(sql`CURRENT_TIMESTAMP`),
     ...timestamps,
   },
-  (table) => ({
-    pluginIdx: index("plugin_idx").on(table.pluginId),
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    pluginMigrationUnique: unique("plugin_migration_unique").on(
-      table.pluginId,
-      table.migrationId,
-      table.tenantId,
-    ),
-  }),
+  (table) => [
+    index("plugin_idx").on(table.pluginId),
+    index("tenant_idx").on(table.tenantId),
+    unique("plugin_migration_unique").on(table.pluginId, table.migrationId, table.tenantId),
+  ],
 );
 
 // Tenants Table
@@ -630,10 +611,7 @@ export const tenants = mysqlTable(
     settings: json("settings").default({}),
     ...timestamps,
   },
-  (table) => ({
-    nameIdx: index("tenant_name_idx").on(table.name),
-    ownerIdx: index("tenant_owner_idx").on(table.ownerId),
-  }),
+  (table) => [index("tenant_name_idx").on(table.name), index("tenant_owner_idx").on(table.ownerId)],
 );
 
 // Redirects Materialized View Table
@@ -650,11 +628,11 @@ export const redirectsMV = mysqlTable(
     metadata: json("metadata"),
     ...timestamps,
   },
-  (table) => ({
-    tenantIdx: index("tenant_idx").on(table.tenantId),
-    activeIdx: index("active_idx").on(table.active),
-    lookupIdx: index("idx_redirects_mv_lookup").on(table.tenantId, table.source, table.active),
-  }),
+  (table) => [
+    index("tenant_idx").on(table.tenantId),
+    index("active_idx").on(table.active),
+    index("idx_redirects_mv_lookup").on(table.tenantId, table.source, table.active),
+  ],
 );
 
 // Auth API Keys Table
@@ -676,12 +654,12 @@ export const authApiKeys = mysqlTable(
     tenantId: tenantField(),
     ...timestamps,
   },
-  (table) => ({
-    hashIdx: unique("hash_unique").on(table.hash),
-    userIdx: index("api_key_user_idx").on(table.userId),
-    tenantIdx: index("api_key_tenant_idx").on(table.tenantId),
-    tenantHashIdx: index("tenant_hash_idx").on(table.tenantId, table.hash),
-  }),
+  (table) => [
+    unique("hash_unique").on(table.hash),
+    index("api_key_user_idx").on(table.userId),
+    index("api_key_tenant_idx").on(table.tenantId),
+    index("tenant_hash_idx").on(table.tenantId, table.hash),
+  ],
 );
 
 // Workflow Definitions Table
@@ -698,10 +676,10 @@ export const workflowDefinitions = mysqlTable(
     transitions: json("transitions").notNull().default([]),
     ...timestamps,
   },
-  (table) => ({
-    tenantIdx: index("workflow_def_tenant_idx").on(table.tenantId),
-    collectionIdx: index("workflow_def_collection_idx").on(table.collectionId),
-  }),
+  (table) => [
+    index("workflow_def_tenant_idx").on(table.tenantId),
+    index("workflow_def_collection_idx").on(table.collectionId),
+  ],
 );
 
 // Workflow Instances Table
@@ -717,10 +695,10 @@ export const workflowInstances = mysqlTable(
     history: json("history").notNull().default([]),
     ...timestamps,
   },
-  (table) => ({
-    tenantIdx: index("workflow_inst_tenant_idx").on(table.tenantId),
-    entryIdx: index("workflow_inst_entry_idx").on(table.entryId),
-  }),
+  (table) => [
+    index("workflow_inst_tenant_idx").on(table.tenantId),
+    index("workflow_inst_entry_idx").on(table.entryId),
+  ],
 );
 
 // Messages Table (inbox: system notifications + direct messages)
@@ -741,21 +719,15 @@ export const messages = mysqlTable(
     metadata: json("metadata").notNull().default({}),
     ...timestamps,
   },
-  (table) => ({
-    recipientUserReadIdx: index("messages_recipient_user_read_idx").on(
-      table.recipientUserId,
-      table.readAt,
-    ),
-    recipientRoleReadIdx: index("messages_recipient_role_read_idx").on(
-      table.recipientRoleId,
-      table.readAt,
-    ),
-    tenantCreatedIdx: index("messages_tenant_created_idx").on(table.tenantId, table.createdAt),
+  (table) => [
+    index("messages_recipient_user_read_idx").on(table.recipientUserId, table.readAt),
+    index("messages_recipient_role_read_idx").on(table.recipientRoleId, table.readAt),
+    index("messages_tenant_created_idx").on(table.tenantId, table.createdAt),
     // One row per (tenant, dedupeKey). MariaDB has no partial index and no NULLS
     // NOT DISTINCT: scoped keys are enforced, the NULL-tenant case falls back to
     // the pre-insert check in deliver().
-    dedupeUniqueIdx: uniqueIndex("messages_dedupe_unique_idx").on(table.tenantId, table.dedupeKey),
-  }),
+    uniqueIndex("messages_dedupe_unique_idx").on(table.tenantId, table.dedupeKey),
+  ],
 );
 
 // Export all tables as a schema object for Drizzle

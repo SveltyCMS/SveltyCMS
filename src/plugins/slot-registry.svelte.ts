@@ -116,3 +116,48 @@ class SlotRegistry {
 }
 
 export const slotRegistry = new SlotRegistry();
+
+export type PluginWorkspaceAccessStatus = "allowed" | "denied" | "unavailable";
+
+export interface PluginWorkspaceAccess {
+  status: PluginWorkspaceAccessStatus;
+  /** Role names declared by the matching workspace slots (empty if unrestricted). */
+  requiredRoles: string[];
+}
+
+/**
+ * Resolve whether the active plugin workspace can render for this actor.
+ *
+ * Distinguishes a missing workspace (unknown or disabled plugin) from an RBAC
+ * denial so the overlay can tell the user why it is empty instead of painting a
+ * blank shell. Mirrors the same matching rules `<Slot>` uses: slots must belong
+ * to the active plugin (or have no plugin id) and pass their `condition`; then
+ * `slotAllowedForActor` decides access.
+ */
+export function resolvePluginWorkspaceAccess(
+  pluginId: string | null | undefined,
+  actor: SlotActor | null | undefined,
+): PluginWorkspaceAccess {
+  if (!pluginId) return { status: "unavailable", requiredRoles: [] };
+
+  const candidates = slotRegistry.getSlots("plugin_workspace").filter((slot) => {
+    if (slot.pluginId && slot.pluginId !== pluginId) return false;
+    return !slot.condition || slot.condition({ activePluginId: pluginId });
+  });
+  if (candidates.length === 0) return { status: "unavailable", requiredRoles: [] };
+
+  const requiredRoles: string[] = [];
+  const seen = new Set<string>();
+  for (const slot of candidates) {
+    for (const raw of slot.permissions ?? []) {
+      const value = typeof raw === "string" ? raw.trim() : String(raw).trim();
+      const key = value.toLowerCase();
+      if (!value || seen.has(key)) continue;
+      seen.add(key);
+      requiredRoles.push(value);
+    }
+  }
+
+  const allowed = candidates.some((slot) => slotAllowedForActor(slot.permissions, actor));
+  return { status: allowed ? "allowed" : "denied", requiredRoles };
+}

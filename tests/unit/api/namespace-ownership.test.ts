@@ -199,7 +199,7 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   user: ["tests/unit/api/user.test.ts", "tests/integration/api/user.test.ts"],
   gdpr: ["tests/unit/api/gdpr.test.ts", "tests/unit/services/gdpr-service.test.ts"],
   permission: [
-    "tests/unit/api/config-permissions.test.ts",
+    "tests/unit/api/authz-bypass-guard.test.ts",
     "tests/integration/api/permissions.test.ts",
   ],
   "get-tokens-provided": ["tests/unit/api/token.test.ts"],
@@ -212,17 +212,13 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   search: ["tests/integration/api/search.test.ts"],
   events: ["tests/unit/api/event-security.test.ts"],
   graphql: [
-    "tests/unit/api/graphql-security.test.ts",
+    "tests/unit/graphql/graphql-server.test.ts",
     "tests/unit/graphql/multi-tenancy-isolation.test.ts",
     "tests/integration/api/graphql.test.ts",
   ],
 
   // Media
-  media: [
-    "tests/unit/api/media-security.test.ts",
-    "tests/unit/api/media-security-critical.test.ts",
-    "tests/integration/api/media.test.ts",
-  ],
+  media: ["tests/unit/api/media-security.test.ts", "tests/integration/api/media.test.ts"],
 
   // System
   system: ["tests/integration/api/system.test.ts"],
@@ -237,7 +233,7 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   telemetry: ["tests/integration/api/telemetry.test.ts"],
   security: ["tests/unit/api/security.test.ts", "tests/integration/api/security.test.ts"],
   database: ["tests/integration/databases/contract.test.ts"],
-  version: ["tests/unit/api/version.test.ts", "tests/integration/api/version.test.ts"],
+  version: ["tests/unit/services/version.test.ts", "tests/integration/api/version.test.ts"],
   "system-jobs": [
     "tests/unit/api/automation-security.test.ts",
     "tests/integration/api/config-admin-surface.test.ts",
@@ -251,7 +247,7 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
     "tests/integration/api/config-admin-surface.test.ts",
   ],
   ai: [
-    "tests/unit/api/ai-security.test.ts",
+    "tests/unit/api/ai-chat.test.ts",
     "tests/unit/services/ai-service.test.ts",
     "tests/unit/api/ai-permissions.test.ts",
   ],
@@ -277,7 +273,7 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   // Utility
   cache: ["tests/integration/api/cache.test.ts"],
   marketplace: ["tests/integration/api/marketplace.test.ts"],
-  "version-check": ["tests/unit/api/version.test.ts"],
+  "version-check": ["tests/unit/services/version.test.ts"],
   "send-mail": ["tests/integration/api/mail.test.ts"],
   trash: [
     "tests/unit/api/bulk-delete-guard.test.ts",
@@ -296,10 +292,7 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   scim: ["tests/unit/api/scim.test.ts", "tests/unit/api/dispatcher-security-matrix.test.ts"],
 
   // Data operations
-  config: [
-    "tests/unit/api/config-permissions.test.ts",
-    "tests/integration/api/config-sync.test.ts",
-  ],
+  config: ["tests/unit/api/config-handler.test.ts", "tests/integration/api/config-sync.test.ts"],
   config_sync: ["tests/integration/api/config-sync.test.ts"],
   "config-sync": ["tests/integration/api/config-sync.test.ts"],
   "content-export": ["tests/unit/api/export-import-security.test.ts"],

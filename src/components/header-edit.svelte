@@ -66,11 +66,16 @@ Features:
 
 	let canWrite = $derived(currentCollection?.permissions?.[user?.role]?.write !== false);
 	let canCreate = $derived(currentCollection?.permissions?.[user?.role]?.create !== false);
-	let canDelete = $derived(currentCollection?.permissions?.[user?.role]?.delete !== false);
+	let canDelete = $derived(
+		currentCollection?.permissions?.[user?.role]?.delete !== false &&
+			(page.data as { canDeleteContent?: boolean }).canDeleteContent !== false
+	);
 	let canPublish = $derived(
 		isAdmin ||
-			(Array.isArray(user?.permissions) &&
-				(user.permissions as string[]).includes('content:publish'))
+			(typeof (page.data as { canPublish?: boolean }).canPublish === 'boolean'
+				? (page.data as { canPublish?: boolean }).canPublish === true
+				: Array.isArray(user?.permissions) &&
+					(user.permissions as string[]).includes('content:publish'))
 	);
 
 	// --- Local mutable state ---
@@ -466,11 +471,11 @@ Features:
 
 <header
 	class={[
-		'sticky top-0 z-20 flex h-14 w-full items-center justify-between border-b border-(--admin-border-default) bg-(--admin-bg-page) px-2 py-1',
+		'sticky top-0 z-20 grid h-14 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-(--admin-border-default) bg-(--admin-bg-page) px-2 py-1',
 		showMore && 'border-b-0'
 	]}
 >
-	<div class="flex min-w-0 flex-1 items-center gap-1.5">
+	<div class="flex min-w-0 items-center gap-1.5">
 		{#if ui.state.leftSidebar === 'hidden'}
 			<Button
 				variant="ghost"
@@ -503,17 +508,17 @@ Features:
 		{/if}
 	</div>
 
-	{#if ['edit', 'create'].includes(currentMode)}
-		<div class="hidden min-w-0 shrink items-center justify-center px-2 sm:flex">
+	<div class="hidden min-w-0 items-center justify-center px-2 sm:flex">
+		{#if ['edit', 'create'].includes(currentMode)}
 			<span
 				class="truncate whitespace-nowrap text-xs font-medium text-error-500 dark:text-error-400"
 			>
 				{form_required()}
 			</span>
-		</div>
-	{/if}
+		{/if}
+	</div>
 
-	<div class="flex shrink-0 items-center gap-1.5">
+	<div class="flex min-w-0 items-center justify-end justify-self-end gap-1.5">
 		{#if !isDesktop}
 			<svelte:boundary>
 				{const { default: TranslationStatus } = await loadTranslationStatus()}
@@ -640,13 +645,15 @@ Features:
 			class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-(--admin-text-muted)"
 		>
 			<p>
-				Created by: <span class="font-semibold text-(--admin-text-body)">
+				Created by:
+				<span class="font-semibold text-(--admin-text-body)">
 					{getDisplayName(currentEntry?.createdBy)}
 				</span>
 			</p>
 			{#if currentEntry?.updatedBy}
 				<p>
-					Last updated by: <span class="font-semibold text-(--admin-text-body)">
+					Last updated by:
+					<span class="font-semibold text-(--admin-text-body)">
 						{getDisplayName(currentEntry?.updatedBy)}
 					</span>
 				</p>

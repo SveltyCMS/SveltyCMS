@@ -328,7 +328,10 @@
 													data-testid="trash-clear-selection"
 													aria-label={clear_search()}
 												>
-													<iconify-icon icon="mdi:close" width="16" aria-hidden="true"
+													<iconify-icon
+														icon="mdi:close"
+														width="16"
+														aria-hidden="true"
 													></iconify-icon>
 												</Button>
 											{/if}
@@ -396,11 +399,13 @@
 										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'content'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'content'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"
@@ -419,11 +424,13 @@
 										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'collection'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'collection'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"
@@ -442,11 +449,13 @@
 										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'deletedAt'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'deletedAt'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"
@@ -465,11 +474,13 @@
 										</th>
 										<th
 											class="{SMART_TABLE_TH} text-center"
-											aria-sort={sortField === 'deletedBy'
-												? sortOrder === 'asc'
-													? 'ascending'
-													: 'descending'
-												: 'none'}
+											aria-sort={
+												sortField === 'deletedBy'
+													? sortOrder === 'asc'
+														? 'ascending'
+														: 'descending'
+													: 'none'
+											}
 										>
 											<button
 												type="button"
@@ -524,7 +535,8 @@
 																item.collectionId,
 																item._id,
 																item.title || item.name || item._id
-															)}
+															)
+														}
 														loading={restoringId === item._id}
 														disabled={restoringId !== null}
 														size="sm"

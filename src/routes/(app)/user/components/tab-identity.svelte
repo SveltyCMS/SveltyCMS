@@ -231,7 +231,11 @@ Features:
 					<span
 						class="flex h-8 w-full items-center gap-1.5 rounded border border-primary-500/30 bg-primary-500/10 px-3 text-xs font-bold uppercase tracking-wide text-(--admin-text-body) dark:text-primary-400"
 					>
-						<iconify-icon icon={roleDisplay.icon} width={16} class="shrink-0" aria-hidden="true"
+						<iconify-icon
+							icon={roleDisplay.icon}
+							width={16}
+							class="shrink-0"
+							aria-hidden="true"
 						></iconify-icon>
 						<span class="min-w-0 flex-1 truncate text-start">{roleDisplay.name}</span>
 						<SystemTooltip title={helpTitle('role')} triggerClass="shrink-0">

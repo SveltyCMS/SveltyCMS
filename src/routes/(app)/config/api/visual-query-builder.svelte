@@ -378,8 +378,9 @@
 					</button>
 				</div>
 
-				<pre
-					class="p-3 rounded bg-surface-900 text-xs font-mono text-surface-100 overflow-x-auto">{generatedGraphql}</pre>
+				<pre class="p-3 rounded bg-surface-900 text-xs font-mono text-surface-100 overflow-x-auto">{
+					generatedGraphql
+				}</pre>
 			</div>
 		</AdminCard>
 
@@ -400,9 +401,7 @@
 							</Badge>
 						{/if}
 						{#if executeDuration !== null}
-							<Badge variant="surface" size="sm">
-								{executeDuration}ms
-							</Badge>
+							<Badge variant="surface" size="sm">{executeDuration}ms</Badge>
 						{/if}
 						{#if executeResponse}
 							<button

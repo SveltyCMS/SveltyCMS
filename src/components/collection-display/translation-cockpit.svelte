@@ -336,7 +336,8 @@ Features:
 						{translation_cockpit_content_readiness()}
 					</h4>
 					<p class="text-xs text-(--admin-text-muted)">
-						Tracking {summary.translatableFieldsCount} translatable fields across {activeLocales.length}
+						Tracking {summary.translatableFieldsCount} translatable fields across
+						{activeLocales.length}
 						active languages.
 					</p>
 				</div>
@@ -459,7 +460,10 @@ Features:
 										onclick={() => handleAutoTranslateLanguage(locale)}
 									>
 										{#if isThisTranslating}
-											<iconify-icon icon="mdi:loading" class="animate-spin" width="14"
+											<iconify-icon
+												icon="mdi:loading"
+												class="animate-spin"
+												width="14"
 											></iconify-icon>
 										{:else}
 											<iconify-icon icon="mdi:auto-fix" width="14"></iconify-icon>
@@ -496,7 +500,10 @@ Features:
 										aria-label="{translation_cockpit_jump_field()} {fieldName}"
 									>
 										<span>{fieldName}</span>
-										<iconify-icon icon="mdi:arrow-top-right" width="10" aria-hidden="true"
+										<iconify-icon
+											icon="mdi:arrow-top-right"
+											width="10"
+											aria-hidden="true"
 										></iconify-icon>
 									</button>
 								{/each}

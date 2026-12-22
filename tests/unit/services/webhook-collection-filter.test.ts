@@ -66,10 +66,18 @@ function makeWebhook(partial: Partial<Webhook> = {}): Webhook {
 async function triggerAndFlush(
   payload: unknown,
   event: WebhookEvent = "entry:create",
+  expectedDispatches = 1,
 ): Promise<void> {
   await webhookService.trigger(event, payload, TENANT);
-  // `trigger` is deliberately fire-and-forget; wait for `_dispatch` to settle.
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  if (expectedDispatches > 0) {
+    await vi.waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledTimes(expectedDispatches);
+    });
+  } else {
+    // `trigger` is deliberately fire-and-forget. Its mocked async chain resolves
+    // through microtasks only, so drain them instead of sleeping on a timer.
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  }
 }
 
 function servedWebhook(): Webhook {
@@ -105,7 +113,7 @@ describe("WebhookService collection filter", () => {
       data: [makeWebhook({ collection: "posts" })],
     });
 
-    await triggerAndFlush({ collection: "pages", id: "entry-1" });
+    await triggerAndFlush({ collection: "pages", id: "entry-1" }, "entry:create", 0);
 
     expect(mockDispatch).not.toHaveBeenCalled();
   });
@@ -116,7 +124,7 @@ describe("WebhookService collection filter", () => {
       data: [makeWebhook({ collection: "*" }), makeWebhook({ id: "hook-2" })],
     });
 
-    await triggerAndFlush({ collection: "pages", id: "entry-1" });
+    await triggerAndFlush({ collection: "pages", id: "entry-1" }, "entry:create", 2);
 
     expect(mockDispatch).toHaveBeenCalledTimes(2);
   });

@@ -96,7 +96,7 @@ export async function estimateSqlTableRows(
       return extractEstimateNumber(rows, "n");
     }
 
-    if (dbType === "mariadb" || dbType === "mysql") {
+    if (dbType === "mariadb") {
       const rows = await ctx.raw.execute(
         `SELECT TABLE_ROWS AS n FROM information_schema.TABLES
          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1`,

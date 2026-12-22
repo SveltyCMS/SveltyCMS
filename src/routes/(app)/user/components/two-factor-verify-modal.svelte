@@ -193,10 +193,12 @@ This modal provides verification of 2FA codes for various operations like disabl
 		<Button
 			variant="tertiary"
 			onclick={submitCode}
-			disabled={!code.trim() ||
+			disabled={
+				!code.trim() ||
 				isVerifying ||
 				(!useBackupCode && code.length !== 6) ||
-				(useBackupCode && code.length < 8)}
+				(useBackupCode && code.length < 8)
+			}
 			class="flex-1"
 		>
 			{#if isVerifying}

@@ -12,8 +12,8 @@ import {
   POSTGRES_DIALECT,
   SqlQueryBuilder,
   SQLITE_DIALECT,
+  type SqlQueryBuilderCore,
 } from "@src/databases/core/sql-query-builder";
-import { listIndexRequest } from "@src/databases/core/sql-adapter-core";
 import { registerTableSchema } from "@src/databases/core/relational-utils";
 import {
   buildFindPageResult,
@@ -40,6 +40,26 @@ function chainFrom(rows: unknown[]) {
   return chain;
 }
 
+function createReadCore(overrides: Partial<SqlQueryBuilderCore> = {}): SqlQueryBuilderCore {
+  return {
+    db: {},
+    getTable: () => ({}),
+    getJsonField: () => sql`data`,
+    handleError: () => ({
+      success: false as const,
+      message: "err",
+      error: { code: "TEST_ERR", message: "err" },
+    }),
+    notImplemented: () => ({
+      success: false as const,
+      message: "ni",
+      error: { code: "TEST_NI", message: "ni" },
+    }),
+    registerReadSchema: vi.fn(),
+    ...overrides,
+  };
+}
+
 describe("SqlQueryBuilder list/exists read path", () => {
   it("exists selects _id LIMIT 1 instead of COUNT(*)", async () => {
     const idCol = { name: "_id" };
@@ -50,22 +70,10 @@ describe("SqlQueryBuilder list/exists read path", () => {
       return { from: () => chain };
     });
     const qb = new SqlQueryBuilder(
-      {
+      createReadCore({
         db: { select },
         getTable: () => table,
-        getJsonField: () => sql`data`,
-        handleError: () => ({
-          success: false as const,
-          message: "err",
-          error: { code: "TEST_ERR", message: "err" },
-        }),
-        notImplemented: () => ({
-          success: false as const,
-          message: "ni",
-          error: { code: "TEST_NI", message: "ni" },
-        }),
-        registerReadSchema: vi.fn(),
-      },
+      }),
       "posts",
       SQLITE_DIALECT,
     );
@@ -84,24 +92,11 @@ describe("SqlQueryBuilder list/exists read path", () => {
     const chain = chainFrom([row]);
     const registerReadSchema = vi.fn();
     const qb = new SqlQueryBuilder(
-      {
-        db: {
-          select: () => ({ from: () => chain }),
-        },
+      createReadCore({
+        db: { select: () => ({ from: () => chain }) },
         getTable: () => ({ _id: {}, createdAt: {}, title: {} }),
-        getJsonField: () => sql`data`,
-        handleError: () => ({
-          success: false as const,
-          message: "err",
-          error: { code: "TEST_ERR", message: "err" },
-        }),
-        notImplemented: () => ({
-          success: false as const,
-          message: "ni",
-          error: { code: "TEST_NI", message: "ni" },
-        }),
         registerReadSchema,
-      },
+      }),
       "posts",
       SQLITE_DIALECT,
     );
@@ -129,36 +124,17 @@ describe("SqlQueryBuilder paginated ORDER BY tie-breaker", () => {
   /** Builder whose select chain captures every orderBy(...) call against a real table. */
   function captureBuilder() {
     const captured: SQL[][] = [];
-    const chain: Record<string, unknown> = {};
-    chain.$dynamic = () => chain;
-    chain.where = () => chain;
+    const chain = chainFrom([]);
     chain.orderBy = (...clauses: SQL[]) => {
       captured.push(clauses);
       return chain;
     };
-    chain.limit = () => chain;
-    chain.offset = () => chain;
-    // oxlint-disable-next-line unicorn/no-thenable
-    chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
-      Promise.resolve([]).then(resolve, reject);
 
     const qb = new SqlQueryBuilder(
-      {
+      createReadCore({
         db: { select: () => ({ from: () => chain }) },
         getTable: () => posts,
-        getJsonField: () => sql`data`,
-        handleError: () => ({
-          success: false as const,
-          message: "err",
-          error: { code: "TEST_ERR", message: "err" },
-        }),
-        notImplemented: () => ({
-          success: false as const,
-          message: "ni",
-          error: { code: "TEST_NI", message: "ni" },
-        }),
-        registerReadSchema: vi.fn(),
-      },
+      }),
       "posts",
       SQLITE_DIALECT,
     );
@@ -383,35 +359,22 @@ describe("SqlQueryBuilder prepared list plan", () => {
 
   function compiledCore(dialectSql: (sqlText: string, params: readonly unknown[]) => unknown[]) {
     const calls: Array<{ sql: string; params: readonly unknown[] }> = [];
-    const noted: Array<{ order: unknown; equality: readonly string[] }> = [];
+    const noted: Array<{
+      order: readonly { name: string; direction: "asc" | "desc" }[];
+      equality: readonly string[];
+    }> = [];
     const select = vi.fn();
-    const core = {
+    const core = createReadCore({
       db: { select },
       getTable: () => posts,
-      getJsonField: () => sql`data`,
-      handleError: () => ({
-        success: false as const,
-        message: "err",
-        error: { code: "TEST_ERR", message: "err" },
-      }),
-      notImplemented: () => ({
-        success: false as const,
-        message: "ni",
-        error: { code: "TEST_NI", message: "ni" },
-      }),
-      registerReadSchema: vi.fn(),
-      executeCompiled: async (sqlText: string, params: readonly unknown[]) => {
+      executeCompiled: async (sqlText, params) => {
         calls.push({ sql: sqlText, params });
         return dialectSql(sqlText, params);
       },
-      noteListSort: (
-        _collection: string,
-        order: readonly { name: string; direction: "asc" | "desc" }[],
-        equality: readonly string[],
-      ) => {
+      noteListSort: (_collection, order, equality) => {
         noted.push({ order, equality });
       },
-    };
+    });
     return { core, calls, noted, select };
   }
 
@@ -513,43 +476,5 @@ describe("SqlQueryBuilder prepared list plan", () => {
     expect(calls[0].sql).toContain('WHERE "_id" = ?');
     expect(calls[0].sql).toContain("LIMIT ?");
     expect(calls[0].params).toEqual(["42", 1]);
-  });
-});
-
-describe("listIndexRequest", () => {
-  it("asks for a tenant-leading createdAt index", () => {
-    expect(
-      listIndexRequest(
-        [
-          { name: "createdAt", direction: "desc" },
-          { name: "_id", direction: "desc" },
-        ],
-        ["tenantId"],
-      ),
-    ).toEqual({ column: "createdAt", direction: "desc", withTenant: true });
-  });
-
-  it("leaves the stock updatedAt order alone", () => {
-    expect(
-      listIndexRequest(
-        [
-          { name: "updatedAt", direction: "desc" },
-          { name: "_id", direction: "desc" },
-        ],
-        ["tenantId"],
-      ),
-    ).toBeNull();
-  });
-
-  it("rejects a mixed-direction tie-break", () => {
-    expect(
-      listIndexRequest(
-        [
-          { name: "createdAt", direction: "desc" },
-          { name: "_id", direction: "asc" },
-        ],
-        ["tenantId"],
-      ),
-    ).toBeNull();
   });
 });

@@ -31,6 +31,7 @@ export class SseProvider {
   private updateBuffer: Uint8Array[] = [];
   private batchTimeout: ReturnType<typeof setTimeout> | null = null;
   private awarenessThrottleTimeout: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
 
   constructor({ docId, yDoc, tenantId, awareness }: SseProviderOptions) {
     this.docId = docId;
@@ -46,6 +47,8 @@ export class SseProvider {
   private async init() {
     // 1. Fetch initial state (Step 1)
     await this.fetchInitialState();
+    // destroy() may have run while the fetch was in flight.
+    if (this.destroyed) return;
 
     // 2. Setup Upstream (POST with Batching)
     this.doc.on("update", this.handleLocalUpdate);
@@ -58,38 +61,50 @@ export class SseProvider {
   }
 
   private async fetchInitialState() {
+    if (this.destroyed) return;
     this.status = "syncing";
     try {
       const res = await fetch(`/api/collaboration/yjs?docId=${this.docId}`);
+      if (this.destroyed) return;
       const data = await res.json();
+      if (this.destroyed) return;
       if (data.success && data.stateBase64) {
         applyUpdate(this.doc, decodeBase64ToYjs(data.stateBase64), "server");
         this.status = "connected";
       }
     } catch (e) {
+      if (this.destroyed) return;
       logger.error("[SseProvider] Initial sync failed", e);
       this.status = "disconnected";
     }
   }
 
   private connectSSE() {
-    if (this.eventSource) this.eventSource.close();
+    if (this.destroyed) return;
+    if (this.eventSource) {
+      this.eventSource.close();
+      this.eventSource = null;
+    }
 
-    this.eventSource = new EventSource("/api/events");
+    const source = new EventSource("/api/events");
+    this.eventSource = source;
 
-    this.eventSource.onopen = () => {
+    source.onopen = () => {
+      if (this.destroyed) return;
       if (this.status === "disconnected") {
-        this.fetchInitialState(); // Re-sync on reconnect
+        void this.fetchInitialState(); // Re-sync on reconnect
       }
       this.status = "connected";
     };
 
-    this.eventSource.onerror = () => {
+    source.onerror = () => {
+      if (this.destroyed) return;
       this.status = "disconnected";
     };
 
     // Listen specifically for Yjs sync + awareness events
-    this.eventSource.addEventListener("message", (event) => {
+    source.addEventListener("message", (event) => {
+      if (this.destroyed) return;
       try {
         const data = JSON.parse(event.data);
         if (data.docId !== this.docId) return;
@@ -111,19 +126,20 @@ export class SseProvider {
    * GOTCHA #2 FIX: Batch multiple rapid updates into one POST
    */
   private handleLocalUpdate = (update: Uint8Array, origin: any) => {
-    if (origin === "server") return; // Don't loop back server updates
+    if (this.destroyed || origin === "server") return; // Don't loop back server updates
 
     this.updateBuffer.push(update);
 
     if (!this.batchTimeout) {
       this.batchTimeout = setTimeout(() => {
-        this.sendBatchedUpdates();
+        this.batchTimeout = null;
+        void this.sendBatchedUpdates();
       }, 50); // 50ms batch window
     }
   };
 
   private async sendBatchedUpdates() {
-    if (this.updateBuffer.length === 0) return;
+    if (this.destroyed || this.updateBuffer.length === 0) return;
 
     const batched = mergeUpdates(this.updateBuffer);
     this.updateBuffer = [];
@@ -150,15 +166,16 @@ export class SseProvider {
    * arrive with origin "server" and are never re-sent (no echo loop).
    */
   private handleAwarenessUpdate = (event: any) => {
-    if (event?.origin === "server") return; // echo of a remote broadcast
+    if (this.destroyed || event?.origin === "server") return; // echo of a remote broadcast
 
     this.activeUsers = this.awareness.getStates().size;
 
     if (this.awarenessThrottleTimeout) return;
 
     this.awarenessThrottleTimeout = setTimeout(() => {
-      this.sendAwareness();
       this.awarenessThrottleTimeout = null;
+      if (this.destroyed) return;
+      this.sendAwareness();
     }, 100); // Max 10 updates per second
   };
 
@@ -187,10 +204,23 @@ export class SseProvider {
   }
 
   public destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
     this.doc.off("update", this.handleLocalUpdate);
     this.awareness.off("update", this.handleAwarenessUpdate);
-    if (this.eventSource) this.eventSource.close();
-    if (this.batchTimeout) clearTimeout(this.batchTimeout);
-    if (this.awarenessThrottleTimeout) clearTimeout(this.awarenessThrottleTimeout);
+    if (this.eventSource) {
+      this.eventSource.close();
+      this.eventSource = null;
+    }
+    if (this.batchTimeout !== null) {
+      clearTimeout(this.batchTimeout);
+      this.batchTimeout = null;
+    }
+    if (this.awarenessThrottleTimeout !== null) {
+      clearTimeout(this.awarenessThrottleTimeout);
+      this.awarenessThrottleTimeout = null;
+    }
+    this.updateBuffer = [];
+    this.status = "disconnected";
   }
 }

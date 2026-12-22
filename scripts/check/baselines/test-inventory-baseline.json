@@ -2,10 +2,10 @@
   "version": 1,
   "layers": {
     "unit": {
-      "generatedAt": "2026-12-20T20:02:04.941Z",
+      "generatedAt": "2026-12-22T17:33:42.307Z",
       "totals": {
-        "files": 1185,
-        "tests": 11231
+        "files": 1202,
+        "tests": 11222
       },
       "areas": {
         "unit": {
@@ -13,20 +13,20 @@
           "tests": 80
         },
         "unit/api": {
-          "files": 69,
-          "tests": 651
+          "files": 65,
+          "tests": 594
         },
         "unit/auth": {
-          "files": 53,
-          "tests": 538
+          "files": 47,
+          "tests": 519
         },
         "unit/bench": {
           "files": 1,
           "tests": 5
         },
         "unit/benchmarks": {
-          "files": 5,
-          "tests": 46
+          "files": 4,
+          "tests": 44
         },
         "unit/boot": {
           "files": 1,
@@ -38,15 +38,15 @@
         },
         "unit/ci": {
           "files": 8,
-          "tests": 57
+          "tests": 55
         },
         "unit/collaboration": {
           "files": 1,
           "tests": 13
         },
         "unit/collectionbuilder": {
-          "files": 10,
-          "tests": 119
+          "files": 9,
+          "tests": 120
         },
         "unit/commerce": {
           "files": 1,
@@ -62,31 +62,31 @@
         },
         "unit/config": {
           "files": 12,
-          "tests": 67
+          "tests": 68
         },
         "unit/content": {
           "files": 19,
-          "tests": 211
+          "tests": 206
         },
         "unit/core": {
           "files": 11,
-          "tests": 132
+          "tests": 131
         },
         "unit/dashboard": {
-          "files": 7,
-          "tests": 57
+          "files": 8,
+          "tests": 66
         },
         "unit/databases": {
-          "files": 131,
-          "tests": 1055
+          "files": 139,
+          "tests": 1094
         },
         "unit/graphql": {
-          "files": 5,
-          "tests": 49
+          "files": 6,
+          "tests": 74
         },
         "unit/hooks": {
           "files": 55,
-          "tests": 813
+          "tests": 708
         },
         "unit/live": {
           "files": 1,
@@ -94,47 +94,43 @@
         },
         "unit/media": {
           "files": 43,
-          "tests": 439
+          "tests": 419
         },
         "unit/multi-tenancy": {
-          "files": 7,
+          "files": 6,
           "tests": 35
         },
         "unit/params": {
           "files": 1,
           "tests": 3
         },
-        "unit/performance": {
-          "files": 1,
-          "tests": 1
-        },
         "unit/permissions": {
-          "files": 2,
-          "tests": 41
+          "files": 1,
+          "tests": 20
         },
         "unit/plugins": {
-          "files": 88,
-          "tests": 654
+          "files": 89,
+          "tests": 682
         },
         "unit/rate-limit": {
           "files": 11,
-          "tests": 86
+          "tests": 83
         },
         "unit/routes": {
-          "files": 81,
-          "tests": 570
+          "files": 83,
+          "tests": 562
         },
         "unit/scripts": {
-          "files": 90,
-          "tests": 1129
+          "files": 94,
+          "tests": 1172
         },
         "unit/sdk": {
-          "files": 29,
-          "tests": 227
+          "files": 31,
+          "tests": 231
         },
         "unit/security": {
-          "files": 63,
-          "tests": 812
+          "files": 68,
+          "tests": 875
         },
         "unit/server": {
           "files": 3,
@@ -142,11 +138,11 @@
         },
         "unit/services": {
           "files": 126,
-          "tests": 1114
+          "tests": 1126
         },
         "unit/setup": {
-          "files": 10,
-          "tests": 73
+          "files": 12,
+          "tests": 83
         },
         "unit/site": {
           "files": 1,
@@ -154,23 +150,27 @@
         },
         "unit/stores": {
           "files": 14,
-          "tests": 177
+          "tests": 173
         },
         "unit/test-harness": {
-          "files": 4,
-          "tests": 15
+          "files": 5,
+          "tests": 17
+        },
+        "unit/typegen": {
+          "files": 2,
+          "tests": 12
         },
         "unit/user": {
           "files": 7,
-          "tests": 143
+          "tests": 141
         },
         "unit/utils": {
-          "files": 124,
-          "tests": 1122
+          "files": 125,
+          "tests": 1120
         },
         "unit/widgets": {
-          "files": 30,
-          "tests": 313
+          "files": 32,
+          "tests": 307
         },
         "widgets": {
           "files": 18,

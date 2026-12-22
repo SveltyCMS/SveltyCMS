@@ -967,11 +967,10 @@
 			}
 
 			// --- SERVER-SIDE BAKING ---
-			// Editing an existing asset is a versioned, in-place update: force
-			// `overwrite` so the bake preserves metadata and records the previous
-			// file under `metadata.versions` instead of creating a second gallery
-			// tile. (The editor's default `saveBehavior: "new"` duplicated assets
-			// and dropped alt/caption/tags.)
+			// Editing an existing asset replaces it in place: force `overwrite` so
+			// the bake preserves metadata (alt/caption/tags) and helps avoid the
+			// editor's default `saveBehavior: "new"` duplicating assets. Overwrite
+			// keeps no version snapshot — the old file is released, not retained.
 			const response = await fetch(`/api/media/manipulate/${mediaId}`, {
 				method: 'POST',
 				headers: {
@@ -1611,7 +1610,9 @@
 					</Button>
 				{/if}
 
-				<span class="hidden h-4 w-px bg-(--admin-border-default) sm:block" aria-hidden="true"
+				<span
+					class="hidden h-4 w-px bg-(--admin-border-default) sm:block"
+					aria-hidden="true"
 				></span>
 
 				<Button
@@ -1741,7 +1742,10 @@
 							data-testid="media-bulk-move"
 							class="h-8 gap-1.5 px-3 max-sm:min-h-10 max-sm:min-w-10"
 						>
-							<iconify-icon icon="mdi:folder-move-outline" width="16" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:folder-move-outline"
+								width="16"
+								aria-hidden="true"
 							></iconify-icon>
 							<span>Move</span>
 						</Button>
@@ -1877,20 +1881,24 @@
 							data-preload="hover"
 							data-media-drop-target={dropKey}
 							data-testid={`media-breadcrumb-${dropKey}`}
-							aria-label={selectedFiles.size > 0
-								? `Move ${selectedFiles.size} selected to ${item.label}`
-								: `Open folder ${item.label}`}
-							title={selectedFiles.size > 0
-								? `Move selection to ${item.label}`
-								: `Drop media here (or open) — same as sidebar`}
+							aria-label={
+								selectedFiles.size > 0
+									? `Move ${selectedFiles.size} selected to ${item.label}`
+									: `Open folder ${item.label}`
+							}
+							title={
+								selectedFiles.size > 0
+									? `Move selection to ${item.label}`
+									: `Drop media here (or open) — same as sidebar`
+							}
 							{@attach attachDroppable<MediaDragData>(() => dropOptions)}
 							onclick={(e) => handleBreadcrumbActivate(e, folderId, item.label, isLast)}
 						>
 							{#if isDropTarget || selectedFiles.size > 0 || item.icon}
 								<iconify-icon
-									icon={isDropTarget
-										? 'mdi:folder-move-outline'
-										: item.icon || 'mdi:folder-outline'}
+									icon={
+										isDropTarget ? 'mdi:folder-move-outline' : item.icon || 'mdi:folder-outline'
+									}
 									width="16"
 									class="shrink-0 {isDropTarget
 										? 'text-tertiary-600 dark:text-primary-400'
@@ -2167,7 +2175,10 @@
 						aria-pressed={view === 'table'}
 						data-testid="media-view-table"
 					>
-						<iconify-icon icon="mdi:format-list-bulleted" width="16" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:format-list-bulleted"
+							width="16"
+							aria-hidden="true"
 						></iconify-icon>
 					</Button>
 				</div>
@@ -2233,7 +2244,10 @@
 					data-testid="media-gallery-error"
 				>
 					<div class="flex min-w-0 items-center gap-2">
-						<iconify-icon icon="mdi:alert-circle-outline" width="18" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:alert-circle-outline"
+							width="18"
+							aria-hidden="true"
 						></iconify-icon>
 						<span class="font-semibold">{common_error()}:</span>
 						<span class="truncate">{galleryFetchError}</span>

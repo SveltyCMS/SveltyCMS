@@ -17,10 +17,11 @@
  *   `clearAllSessionCaches`)
  */
 
-import type { DatabaseId } from "@src/content/types";
-import { isAdmin } from "@src/databases/auth/constants";
+import type { DatabaseId, ISODateString } from "@src/content/types";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
 import { toSafeSessionUser } from "@src/databases/auth/session-user";
 import type { Role, User } from "@src/databases/auth/types";
+import { nowISODateString } from "@utils/date";
 import { cacheService, SESSION_CACHE_TTL_MS } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
 import {
@@ -208,12 +209,15 @@ export function setSessionInCache(
   }
 }
 
-// Periodic cleanup — guarded against duplicate timers on HMR reload
+// Periodic cleanup — exactly one global timer, and the HMR dispose hook clears it
+// so a reloaded module's old maps are not retained by the prior interval closure.
 const SESSION_CLEANUP_KEY = "__svelty_session_cleanup__";
-if (
-  typeof setInterval !== "undefined" &&
-  !(globalThis as Record<string, unknown>)[SESSION_CLEANUP_KEY]
-) {
+type SessionCleanupTimer = ReturnType<typeof setInterval>;
+const globalScope = globalThis as Record<string, unknown>;
+
+if (typeof globalThis !== "undefined" && typeof globalThis.setInterval === "function") {
+  const existingTimer = globalScope[SESSION_CLEANUP_KEY] as SessionCleanupTimer | undefined;
+  if (existingTimer) clearInterval(existingTimer);
   const sessionCleanupTimer = setInterval(
     () => {
       const now = Date.now();
@@ -241,7 +245,15 @@ if (
   );
   // Never keep the process alive purely for cache housekeeping (clean Ctrl+C exit).
   void (sessionCleanupTimer as { unref?: () => void }).unref?.();
-  (globalThis as Record<string, unknown>)[SESSION_CLEANUP_KEY] = sessionCleanupTimer;
+  globalScope[SESSION_CLEANUP_KEY] = sessionCleanupTimer;
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+      clearInterval(sessionCleanupTimer);
+      if (globalScope[SESSION_CLEANUP_KEY] === sessionCleanupTimer) {
+        delete globalScope[SESSION_CLEANUP_KEY];
+      }
+    });
+  }
 }
 
 /**
@@ -318,6 +330,7 @@ export function clearAllSessionCaches(): void {
   turboAuthCache.clear();
   lastRefreshAttempt.clear();
   lastRotationAttempt.clear();
+  recentRotations.clear();
   lastAnomalyLog.clear();
   negativeSessionCache.clear();
   resetMultiTenantCache();
@@ -369,19 +382,28 @@ export function primeSessionMemoryCache(
   // Credential-free snapshot — the in-memory cache must never hold password
   // hashes, TOTP secrets, backup codes, or reset/refresh tokens.
   const safeUser = toSafeSessionUser(user);
+  // Re-priming an existing session (e.g. profile update) must not silently
+  // downgrade a proven MFA claim or invent one from enrollment.
+  const existing = getSessionFromCache(sessionId, resolvedTenant);
+  const effectiveAmr = amr ?? existing?.amr ?? ["pwd"];
+  const effectiveMfaVerifiedAt =
+    mfaVerifiedAt ??
+    existing?.mfaVerifiedAt ??
+    (hasInteractiveMfaAmr(effectiveAmr) ? (nowISODateString() as ISODateString) : undefined);
   const entry: SessionCacheEntry = {
     user: safeUser,
     timestamp: Date.now(),
     issuedAtMs: Date.now(),
-    amr,
-    mfaVerifiedAt,
+    amr: effectiveAmr,
+    ...(effectiveMfaVerifiedAt ? { mfaVerifiedAt: effectiveMfaVerifiedAt } : {}),
   };
   setSessionInCache(sessionId, entry, resolvedTenant);
   const safeRoles = roles ?? [];
-  const userAdmin = isAdmin(safeUser);
   setTurboAuthContext(sessionId, safeUser, safeRoles, resolvedTenant, undefined, undefined, {
-    amr,
-    mfaVerifiedAt,
-    mfaPolicyKnown: safeRoles.length > 0 || userAdmin,
+    amr: effectiveAmr,
+    mfaVerifiedAt: effectiveMfaVerifiedAt,
+    // A role catalog must actually be loaded before claiming the MFA policy is
+    // known; an empty list (or admin claim alone) would skip role-mandated MFA.
+    mfaPolicyKnown: safeRoles.length > 0,
   });
 }

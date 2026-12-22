@@ -565,7 +565,10 @@
 						data-testid="monitor-link-queue"
 					>
 						{monitor_view_queue()}
-						<iconify-icon icon="mdi:arrow-right" class="rtl:-scale-x-100" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:arrow-right"
+							class="rtl:-scale-x-100"
+							aria-hidden="true"
 						></iconify-icon>
 					</Button>
 				</div>
@@ -715,8 +718,8 @@
 										<Badge size="sm" {...threat}>{incident.threatLevel}</Badge>
 									</div>
 									<p class="truncate text-xs text-(--admin-text-muted)">
-										{monitor_indicators()}: {incident.indicatorCount} · {monitor_actions()}: {incident
-											.responseActions.length > 0
+										{monitor_indicators()}: {incident.indicatorCount} · {monitor_actions()}:
+										{incident.responseActions.length > 0
 											? incident.responseActions.join(', ')
 											: '--'}
 									</p>
@@ -731,7 +734,11 @@
 						{/each}
 					{:else}
 						<div class="py-6 text-center italic text-(--admin-text-muted)">
-							<iconify-icon icon="mdi:shield-check" width="40" class="mb-1" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:shield-check"
+								width="40"
+								class="mb-1"
+								aria-hidden="true"
 							></iconify-icon>
 							<p class="text-xs">{monitor_all_secured()}</p>
 						</div>
@@ -877,11 +884,13 @@
 											<td class="{SMART_TABLE_TD} whitespace-nowrap">
 												<Badge
 													size="sm"
-													variant={log.result === 'success'
-														? 'success'
-														: log.result === 'failure'
-															? 'error'
-															: 'warning'}
+													variant={
+														log.result === 'success'
+															? 'success'
+															: log.result === 'failure'
+																? 'error'
+																: 'warning'
+													}
 												>
 													{log.result}
 												</Badge>
@@ -889,7 +898,11 @@
 											<td
 												class="{SMART_TABLE_TD} hidden max-w-xs align-top text-(--admin-text-muted) md:table-cell"
 											>
-												{#if log.details && typeof log.details === 'object' && Object.keys(log.details).length > 0}
+												{#if
+													log.details &&
+													typeof log.details === 'object' &&
+													Object.keys(log.details).length > 0
+												}
 													<details class="group">
 														<summary
 															class="cursor-pointer select-none truncate rounded text-start text-xs hover:text-(--admin-text-body) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
@@ -901,11 +914,8 @@
 																: ''}
 														</summary>
 														<pre
-															class="mt-1.5 max-h-40 overflow-auto rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-2 font-mono text-[11px] whitespace-pre-wrap text-(--admin-text-body)">{JSON.stringify(
-																log.details,
-																null,
-																2
-															)}</pre>
+															class="mt-1.5 max-h-40 overflow-auto rounded border border-(--admin-border-default) bg-(--admin-bg-chip) p-2 font-mono text-[11px] whitespace-pre-wrap text-(--admin-text-body)"
+															>{JSON.stringify(log.details, null, 2)}</pre>
 													</details>
 												{:else if log.details}
 													<span class="truncate">{String(log.details)}</span>

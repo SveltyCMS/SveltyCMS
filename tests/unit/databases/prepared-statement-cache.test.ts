@@ -1,56 +1,81 @@
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
-
 /**
- * Contract test for the prepared-statement cache the MariaDB adapter relies on.
+ * @file tests/unit/databases/prepared-statement-cache.test.ts
+ * @description Boundary tests for the MariaDB prepared-statement cache budget.
  *
- * The adapter sets `maxPreparedStatements: MARIADB_MAX_PREPARED || 2000` on every
- * mysql2 pool variant (src/databases/mariadb/adapter-core.ts:514,525,548,2276).
- * mysql2 builds that cache in lib/statement_cache.js: a bounded LRU that closes
- * the server-side statement on eviction. If a mysql2 upgrade changed either
- * property, prepared statements would leak or grow unbounded without a failing
- * build — this test pins it.
+ * The MariaDB adapter must pass `maxPreparedStatements` (default 2000, env
+ * `MARIADB_MAX_PREPARED`) to every mysql2 pool it creates so Drizzle's dynamic
+ * collection tables do not exhaust mysql2's 100-statement default. These tests
+ * mock `mysql.createPool` and pin the config passed by the adapter rather than
+ * reaching into mysql2 internals.
  */
-type CacheEntry = { close: () => void };
-type StatementCache = {
-  max: number;
-  size: number;
-  get(key: string): CacheEntry | undefined;
-  set(key: string, value: CacheEntry): unknown;
-  has(key: string): boolean;
-};
 
-const require = createRequire(import.meta.url);
-const createStatementCache = require(
-  resolve(process.cwd(), "node_modules/mysql2/lib/statement_cache.js"),
-) as (limit: number) => StatementCache;
+import { afterEach, describe, expect, it, vi } from "vitest";
+import mysql from "mysql2/promise";
+import { MariaDBAdapter } from "@src/databases/mariadb/mariadb-adapter";
 
-describe("mysql2 statement cache contract", () => {
-  it("evicts the least recently used statement and closes it", () => {
-    const cache = createStatementCache(3);
-    const closed: string[] = [];
-    const entry = (key: string): CacheEntry => ({ close: () => closed.push(key) });
+const ORIGINAL_MAX_PREPARED = process.env.MARIADB_MAX_PREPARED;
 
-    cache.set("a", entry("a"));
-    cache.set("b", entry("b"));
-    cache.set("c", entry("c"));
-    // Touch "a" so "b" becomes the oldest entry.
-    expect(cache.get("a")?.close).toBeTypeOf("function");
-    cache.set("d", entry("d"));
+afterEach(() => {
+  vi.restoreAllMocks();
+  if (ORIGINAL_MAX_PREPARED === undefined) delete process.env.MARIADB_MAX_PREPARED;
+  else process.env.MARIADB_MAX_PREPARED = ORIGINAL_MAX_PREPARED;
+});
 
-    expect(cache.has("b")).toBe(false);
-    expect(closed).toEqual(["b"]);
-    expect(cache.has("a") && cache.has("c") && cache.has("d")).toBe(true);
+function createFakePool(): Record<string, unknown> {
+  const pool: Record<string, unknown> = {};
+  pool.query = vi.fn().mockRejectedValue(new Error("no database"));
+  pool.end = vi.fn().mockResolvedValue(undefined);
+  pool.on = vi.fn(() => pool);
+  return pool;
+}
+
+describe("MariaDB prepared-statement pool budget", () => {
+  it("passes maxPreparedStatements on the connect pool, default 2000 and env-tunable", async () => {
+    const captured: Array<Record<string, unknown>> = [];
+    vi.spyOn(mysql, "createPool").mockImplementation((config) => {
+      captured.push(config as unknown as Record<string, unknown>);
+      return createFakePool() as unknown as mysql.Pool;
+    });
+
+    for (const [envValue, expected] of [
+      [undefined, 2000],
+      ["321", 321],
+    ] as const) {
+      if (envValue === undefined) delete process.env.MARIADB_MAX_PREPARED;
+      else process.env.MARIADB_MAX_PREPARED = envValue;
+
+      const adapter = new MariaDBAdapter();
+      await adapter.connect("mysql://test:test@127.0.0.1:3306/test");
+
+      const config = captured.at(-1);
+      expect(config?.maxPreparedStatements, String(envValue)).toBe(expected);
+    }
   });
 
-  it("accepts the adapter's 2000-entry bound without eviction at 20 entries", () => {
-    const cache = createStatementCache(2000);
-    const close = vi.fn();
-    for (let i = 0; i < 20; i++) cache.set(`q${i}`, { close });
+  it("passes maxPreparedStatements to dedicated tenant pools for URI and object configs", async () => {
+    delete process.env.MARIADB_MAX_PREPARED;
+    const captured: Array<Record<string, unknown>> = [];
+    vi.spyOn(mysql, "createPool").mockImplementation((config) => {
+      captured.push(config as unknown as Record<string, unknown>);
+      return createFakePool() as unknown as mysql.Pool;
+    });
 
-    expect(cache.size).toBe(20);
-    expect(cache.max).toBeGreaterThanOrEqual(20);
-    expect(close).not.toHaveBeenCalled();
+    const adapter = new MariaDBAdapter();
+    try {
+      adapter.setTenantPool("tenant-uri", "mysql://test:test@127.0.0.1:3306/tenant_a");
+      adapter.setTenantPool("tenant-object", {
+        host: "127.0.0.1",
+        user: "test",
+        password: "test",
+        database: "tenant_b",
+      });
+
+      expect(captured).toHaveLength(2);
+      for (const config of captured) {
+        expect(config.maxPreparedStatements).toBe(2000);
+      }
+    } finally {
+      await adapter.closeAllTenantPools();
+    }
   });
 });

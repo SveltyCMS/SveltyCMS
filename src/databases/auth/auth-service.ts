@@ -426,6 +426,7 @@ export class Auth {
       deviceId?: string;
       ipAddress?: string;
       amr?: string[];
+      mfaVerifiedAt?: ISODateString;
       /**
        * Set by token rotation in the auth hook. Rotation is not a new login:
        * the caller retires the predecessor itself (short grace expiry) and the
@@ -436,7 +437,24 @@ export class Auth {
     },
     options?: BaseQueryOptions,
   ): Promise<Session> {
-    const sr = (await this.db.auth.createSession(sessionData, options)) as unknown;
+    // 🛡️ AMR integrity: never infer an interactive second factor from account
+    // enrollment (`is2FAEnabled`). Enrollment is a capability, not proof that a
+    // factor was performed in THIS login. Callers that completed TOTP/WebAuthn
+    // pass explicit `amr` (and `mfaVerifiedAt`); every other login defaults to
+    // the password-only marker.
+    const sessionAmr =
+      Array.isArray(sessionData.amr) && sessionData.amr.length > 0 ? [...sessionData.amr] : ["pwd"];
+    const sessionMfaVerifiedAt =
+      sessionData.mfaVerifiedAt ??
+      (sessionAmr.includes("mfa") || sessionAmr.includes("webauthn")
+        ? (nowISODateString() as ISODateString)
+        : undefined);
+    const normalizedSessionData = {
+      ...sessionData,
+      amr: sessionAmr,
+      ...(sessionMfaVerifiedAt ? { mfaVerifiedAt: sessionMfaVerifiedAt } : {}),
+    };
+    const sr = (await this.db.auth.createSession(normalizedSessionData, options)) as unknown;
     let session: Session | null = null;
     if (
       sr &&
@@ -513,10 +531,8 @@ export class Auth {
           : undefined;
 
     const sessionMetadata = {
-      amr: sessionData.amr ?? (user.is2FAEnabled ? ["pwd", "mfa"] : ["pwd"]),
-      mfaVerifiedAt:
-        (sessionData as any).mfaVerifiedAt ??
-        (sessionData.amr?.includes("mfa") ? (nowISODateString() as ISODateString) : undefined),
+      amr: sessionAmr,
+      ...(sessionMfaVerifiedAt ? { mfaVerifiedAt: sessionMfaVerifiedAt } : {}),
       ...(permMaskHex !== undefined ? { permMask: permMaskHex } : {}),
       // The mask above was resolved from the role rows read moments ago, so it is
       // valid at the CURRENT epoch. Stamping it lets the session skip the
@@ -526,6 +542,8 @@ export class Auth {
     };
     await this.sessionStore.set(session._id, user, sessionData.expires, sessionMetadata);
     session.permMask = permMaskHex;
+    session.amr = sessionAmr;
+    if (sessionMfaVerifiedAt) session.mfaVerifiedAt = sessionMfaVerifiedAt;
 
     // Session device policy (enterprise-configurable):
     //   single-per-device (default) — evict other non-rotated sessions of this
@@ -586,7 +604,8 @@ export class Auth {
     if (rawSession?.success && rawSession.data) {
       const sessionData = rawSession.data as any;
       sessionData.amr = amr;
-      const mfaVerifiedAt = amr.includes("mfa") ? nowISODateString() : undefined;
+      const mfaVerifiedAt =
+        amr.includes("mfa") || amr.includes("webauthn") ? nowISODateString() : undefined;
       if (mfaVerifiedAt) sessionData.mfaVerifiedAt = mfaVerifiedAt;
       // updateSession is adapter-optional (IAuthAdapter has no such method) —
       // widen once so the runtime guard type-checks.
@@ -708,9 +727,12 @@ export class Auth {
     await this.sessionStore.delete(sessionId);
   }
 
-  async getSessionTokenData(
-    sessionId: DatabaseId,
-  ): Promise<{ expiresAt: ISODateString; user_id: DatabaseId } | null> {
+  async getSessionTokenData(sessionId: DatabaseId): Promise<{
+    expiresAt: ISODateString;
+    user_id: DatabaseId;
+    amr?: string[];
+    mfaVerifiedAt?: ISODateString;
+  } | null> {
     const result = await this.db.auth.getSessionTokenData(sessionId);
     if (result?.success) {
       return result.data;

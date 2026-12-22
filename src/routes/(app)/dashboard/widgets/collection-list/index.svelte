@@ -354,7 +354,10 @@ status pills, relative timestamps, and one-click drill-down into the entry edito
 			{:else if listData}
 				<!-- Empty state -->
 				<div class="flex flex-1 flex-col items-center justify-center p-3 text-center" role="status">
-					<iconify-icon icon="mdi:inbox-outline" width={28} class="mb-1.5 text-(--admin-text-muted)"
+					<iconify-icon
+						icon="mdi:inbox-outline"
+						width={28}
+						class="mb-1.5 text-(--admin-text-muted)"
 					></iconify-icon>
 					<p class="text-xs font-medium text-(--admin-text-muted)">{widget_list_no_entries()}</p>
 					<p class="mt-0.5 text-[10px] text-(--admin-text-muted)">{widget_list_appear_created()}</p>

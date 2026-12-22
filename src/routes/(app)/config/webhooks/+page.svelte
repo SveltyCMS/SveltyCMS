@@ -434,7 +434,7 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 				<section class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
 					<div class="space-y-1">
 						<div class="flex items-center gap-1.5">
-							<label for="webhook-name-input" class="text-sm font-semibold"> Webhook Name </label>
+							<label for="webhook-name-input" class="text-sm font-semibold">Webhook Name</label>
 							<Tooltip
 								title="Human-readable identifier for this webhook (e.g., Slack Alerts, Shopify Sync)"
 							>
@@ -453,7 +453,7 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 
 					<div class="space-y-1">
 						<div class="flex items-center gap-1.5">
-							<label for="webhook-url-input" class="text-sm font-semibold"> Payload URL </label>
+							<label for="webhook-url-input" class="text-sm font-semibold">Payload URL</label>
 							<Tooltip
 								title="The HTTPS destination server endpoint that receives POST JSON payloads (HTTP allowed on localhost)"
 							>

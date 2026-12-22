@@ -133,8 +133,8 @@ Part of the Three Pillars Architecture for widget system.
 	datetime={isoString}
 >
 	{#if relativeTime}
-		<span class="me-1 text-tertiary-600 dark:text-primary-500"> {displayText} </span>
-		<span class="text-xs text-(--admin-text-muted)"> ({formattedDate}) </span>
+		<span class="me-1 text-tertiary-600 dark:text-primary-500">{displayText}</span>
+		<span class="text-xs text-(--admin-text-muted)">({formattedDate})</span>
 	{:else}
 		{displayText}
 	{/if}

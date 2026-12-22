@@ -71,6 +71,12 @@ const CURRENT_SCHEMA_VERSION = 1;
 /** Maximum relation traversal depth (safety limit against infinite recursion). */
 const MAX_RELATION_DEPTH = 5;
 
+/** Abandoned import plans expire after 30 minutes. */
+const IMPORT_PLAN_MAX_AGE_MS = 30 * 60 * 1000;
+
+/** Hard cap on retained pending import plans (oldest plans evicted first). */
+const IMPORT_PLAN_MAX_COUNT = 100;
+
 /** Sensitive collection names that must never be exported. */
 const SENSITIVE_COLLECTIONS = new Set([
   "users",
@@ -261,8 +267,37 @@ export interface ImportJobStatus {
  */
 export class ContentPackageService {
   private importPlans: Map<string, ImportPlan> = new Map();
+  private importPlanCreatedAt: Map<string, number> = new Map();
 
   constructor() {}
+
+  /**
+   * Evicts expired import plans and enforces the retention cap. Callers that
+   * never invoke `applyImport` would otherwise retain every plan's full
+   * operation list for the lifetime of the process.
+   */
+  public cleanupImportPlans(maxAgeMs: number = IMPORT_PLAN_MAX_AGE_MS): void {
+    const now = Date.now();
+    for (const [planId] of this.importPlans) {
+      const createdAt = this.importPlanCreatedAt.get(planId);
+      if (createdAt === undefined || now - createdAt > maxAgeMs) {
+        this.deleteImportPlan(planId);
+      }
+    }
+    const excess = this.importPlans.size - IMPORT_PLAN_MAX_COUNT;
+    if (excess <= 0) return;
+    const oldestPlanIds = [...this.importPlans.keys()].sort(
+      (a, b) => (this.importPlanCreatedAt.get(a) ?? 0) - (this.importPlanCreatedAt.get(b) ?? 0),
+    );
+    for (const planId of oldestPlanIds.slice(0, excess)) {
+      this.deleteImportPlan(planId);
+    }
+  }
+
+  private deleteImportPlan(planId: string): void {
+    this.importPlans.delete(planId);
+    this.importPlanCreatedAt.delete(planId);
+  }
 
   // =========================================================================
   // EXPORT: Validate
@@ -825,7 +860,9 @@ export class ContentPackageService {
       userId: options.userId,
     };
 
+    this.cleanupImportPlans();
     this.importPlans.set(planId, plan);
+    this.importPlanCreatedAt.set(planId, Date.now());
 
     logger.info(
       `[ContentPackage] Import plan created: ${planId} — ${summary.create}c / ${summary.update}u / ${summary.skip}s / ${summary.conflict}x`,
@@ -868,6 +905,12 @@ export class ContentPackageService {
         message: `Import plan belongs to another user`,
       };
     }
+
+    // Plans are single-use: consume the retained plan before the gate or write
+    // lane runs so success, failure, and background dispatch all release the
+    // full operations array. Unauthorized tenant/user mismatches above keep the
+    // owner's plan intact.
+    this.deleteImportPlan(planId);
 
     const strategy = options.duplicateStrategy ?? plan.duplicateStrategy;
     const shouldBackground = options.background ?? plan.background;

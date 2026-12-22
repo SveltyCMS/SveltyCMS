@@ -3,11 +3,14 @@
  * @description Unit guard for the partial-update JSON `data` merge helpers.
  *
  * Features:
- * - `jsonPatchNeedsJsMerge` — pins the exactness boundary: `json_patch` /
- *   `JSON_MERGE_PATCH` (RFC 7396) merge nested objects recursively and delete
- *   keys patched with `null`, so exactly those values must take the JS merge
- *   path. Scalars, dates and arrays are replaced identically by both, so they
- *   stay on the zero-read SQL operator path.
+ * - `jsonPatchNeedsJsMerge` / `canMergeJsonPatchInOneStatement` — pins the exactness
+ *   boundary: `json_patch` / `JSON_MERGE_PATCH` (RFC 7396) merge nested objects
+ *   recursively and delete keys patched with `null`, so exactly those values must
+ *   take the JS merge path. Scalars, dates and arrays are replaced identically by
+ *   both, so they stay on the zero-read SQL operator path.
+ * - `jsonMergeWrapperExpression` — the PostgreSQL `jsonb || jsonb` wrapper text.
+ * - `mergeJsonPatchShallow` — overwrites keys and keeps explicit nulls, without
+ *   mutating the stored blob or copying inherited patch keys.
  * - `parseJsonDataBlob` — TEXT vs pre-decoded object vs double-encoded payloads,
  *   with NULL/malformed/non-object input returning null so a merge fails closed.
  * - marker lifecycle — the patch marker is invisible to `Object.keys`, spreads
@@ -17,6 +20,11 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  canMergeJsonPatchInOneStatement,
+  jsonMergeWrapperExpression,
+  mergeJsonPatchShallow,
+} from "@src/databases/core/sql-json-patch";
+import {
   clearJsonDataPatch,
   getJsonDataPatch,
   jsonPatchNeedsJsMerge,
@@ -24,30 +32,77 @@ import {
   setJsonDataPatch,
 } from "@src/databases/core/query-primitives";
 
-describe("jsonPatchNeedsJsMerge — RFC 7396 deviation boundary", () => {
-  it("keeps scalar, date and array patches on the SQL operator path", () => {
-    expect(jsonPatchNeedsJsMerge({})).toBe(false);
-    expect(jsonPatchNeedsJsMerge({ title: "x", views: 3, published: true })).toBe(false);
-    expect(jsonPatchNeedsJsMerge({ tags: ["a", "b"] })).toBe(false);
-    expect(jsonPatchNeedsJsMerge({ tags: [] })).toBe(false);
-    expect(jsonPatchNeedsJsMerge({ when: new Date("2026-09-22T00:00:00.000Z") })).toBe(false);
-    expect(jsonPatchNeedsJsMerge({ blob: new Uint8Array([1, 2]) })).toBe(false);
+describe("jsonMergeWrapperExpression", () => {
+  it("wraps the column in the exact jsonb shallow-merge operator", () => {
+    expect(jsonMergeWrapperExpression(`"data"`)).toEqual({
+      prefix: `COALESCE("data", '{}'::jsonb) || `,
+      suffix: `::jsonb`,
+    });
   });
+});
 
-  it("routes nested objects to the JS merge (json_patch would merge recursively)", () => {
-    expect(jsonPatchNeedsJsMerge({ seo: { title: "a" } })).toBe(true);
-    expect(jsonPatchNeedsJsMerge({ title: "x", seo: { title: "a" } })).toBe(true);
-  });
+describe("RFC 7396 deviation boundary — jsonPatchNeedsJsMerge & one-statement merge", () => {
+  const cases: Array<{ name: string; patch: Record<string, unknown>; needsJs: boolean }> = [
+    { name: "empty patch", patch: {}, needsJs: false },
+    {
+      name: "scalars",
+      patch: { title: "x", views: 3, published: true },
+      needsJs: false,
+    },
+    { name: "array", patch: { tags: ["a", "b"] }, needsJs: false },
+    { name: "empty array", patch: { tags: [] }, needsJs: false },
+    {
+      name: "Date",
+      patch: { when: new Date("2026-09-22T00:00:00.000Z") },
+      needsJs: false,
+    },
+    { name: "Uint8Array", patch: { blob: new Uint8Array([1, 2]) }, needsJs: false },
+    { name: "nested object", patch: { seo: { title: "a" } }, needsJs: true },
+    { name: "mixed scalar + nested", patch: { title: "x", seo: { title: "a" } }, needsJs: true },
+    { name: "explicit null", patch: { relation: null }, needsJs: true },
+    { name: "mixed array + null", patch: { tags: ["a"], relation: null }, needsJs: true },
+  ];
 
-  it("routes explicit nulls to the JS merge (json_patch would delete the key)", () => {
-    expect(jsonPatchNeedsJsMerge({ relation: null })).toBe(true);
-    expect(jsonPatchNeedsJsMerge({ tags: ["a"], relation: null })).toBe(true);
+  it("keeps only scalar/date/array patches on the SQL path and routes nested objects and nulls to JS", () => {
+    for (const { name, patch, needsJs } of cases) {
+      expect(jsonPatchNeedsJsMerge(patch), name).toBe(needsJs);
+      // "subset" dialects (json_patch / JSON_MERGE_PATCH) follow the same boundary;
+      // "operator" dialects (PostgreSQL jsonb ||) merge every patch in SQL.
+      expect(canMergeJsonPatchInOneStatement("subset", patch), `${name} subset`).toBe(!needsJs);
+      expect(canMergeJsonPatchInOneStatement("operator", patch), `${name} operator`).toBe(true);
+    }
   });
 
   it("ignores inherited properties", () => {
     const patch = Object.create({ inherited: { nested: true } }) as Record<string, unknown>;
     patch.views = 1;
     expect(jsonPatchNeedsJsMerge(patch)).toBe(false);
+  });
+});
+
+describe("mergeJsonPatchShallow", () => {
+  it("overwrites patched keys and keeps unmentioned stored keys", () => {
+    expect(
+      mergeJsonPatchShallow({ title: "old", views: 1, tags: ["a"] }, { title: "new", views: 2 }),
+    ).toEqual({ title: "new", views: 2, tags: ["a"] });
+  });
+
+  it("keeps explicit nulls instead of deleting the key", () => {
+    expect(mergeJsonPatchShallow({ relation: { id: "1" } }, { relation: null })).toEqual({
+      relation: null,
+    });
+  });
+
+  it("does not mutate the stored blob and ignores inherited patch keys", () => {
+    const stored = { title: "old" };
+    const patch = Object.create({ inherited: true }) as Record<string, unknown>;
+    patch.title = "new";
+
+    const merged = mergeJsonPatchShallow(stored, patch);
+
+    expect(merged).toEqual({ title: "new" });
+    expect(stored).toEqual({ title: "old" });
+    expect(Object.hasOwn(merged, "inherited")).toBe(false);
   });
 });
 

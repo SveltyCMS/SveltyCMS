@@ -9,6 +9,10 @@
  * - One write per path: in `original` mode the primary output and WebP sidecar share a
  *   path when the primary is itself WebP, and that pair is written once.
  *
+ * - Never upscale at the encoder either: every `resize()` receives `withoutEnlargement`, a
+ *   400px source clamps to the single 200px step, and the map records the encoder's own
+ *   output dimensions when it reports them.
+ *
  * Plus the size ladder contract, the `original`-mode WebP sidecar keys, the alpha
  * fallback and the recorded width/height fallbacks. `sharp` and the storage adapter are
  * mocked (engine + I/O).
@@ -26,6 +30,10 @@ const sharpState = vi.hoisted(() => ({
   },
   /** Widths handed to `resize()`, i.e. the ladder steps actually encoded. */
   resizes: [] as number[],
+  /** Options handed to every `resize()` call — pins the encoder backstop. */
+  resizeOptions: [] as Array<{ width: number; withoutEnlargement?: boolean }>,
+  /** Encoder-reported dimensions; `null` exercises the requested-step fallback. */
+  reported: null as { width: number; height: number; size?: number } | null,
 }));
 
 /** Storage stub — the I/O boundary. */
@@ -34,16 +42,21 @@ const storage = vi.hoisted(() => ({ uploads: [] as string[] }));
 vi.mock("sharp", () => {
   const instance: Record<string, unknown> = {
     metadata: () => Promise.resolve(sharpState.meta),
-    resize: (w: number) => {
+    resize: (w: number, _h: number | null, opts?: { withoutEnlargement?: boolean }) => {
       sharpState.resizes.push(w);
+      sharpState.resizeOptions.push({ width: w, withoutEnlargement: opts?.withoutEnlargement });
       return instance;
     },
-    // Mirrors sharp's `resolveWithObject` shape, minus width/height: the code
-    // under test must fall back to the requested ladder step.
+    // Mirrors sharp's `resolveWithObject` shape. Default has no width/height so the
+    // code under test falls back to the requested step; `sharpState.reported` opts
+    // into encoder-reported dimensions.
     toBuffer: (opts?: { resolveWithObject?: boolean }) =>
       Promise.resolve(
         opts?.resolveWithObject
-          ? { data: Buffer.from("mock-buffer"), info: { size: 42 } }
+          ? {
+              data: Buffer.from("mock-buffer"),
+              info: sharpState.reported ? { size: 42, ...sharpState.reported } : { size: 42 },
+            }
           : Buffer.from("mock-buffer"),
       ),
     webp: () => instance,
@@ -97,6 +110,8 @@ const expectedKeys = (width: number | undefined, withSidecar = false) =>
 beforeEach(() => {
   sharpState.meta = { width: 1920, height: 1080, format: "jpeg", hasAlpha: false };
   sharpState.resizes.length = 0;
+  sharpState.resizeOptions.length = 0;
+  sharpState.reported = null;
   storage.uploads.length = 0;
   settings.format = undefined;
 });
@@ -165,6 +180,23 @@ describe("saveResized — variant ladder", () => {
     expect(sharpState.resizes.sort((a, b) => a - b)).toEqual([200, 600]);
     expect(sharpState.resizes).not.toContain(900);
     expect(sharpState.resizes).not.toContain(1200);
+    // `withoutEnlargement` reaches the encoder on every step, so a metadata mis-read
+    // cannot upscale either.
+    expect(sharpState.resizeOptions).toHaveLength(2);
+    expect(sharpState.resizeOptions.every((call) => call.withoutEnlargement === true)).toBe(true);
+    expect(sharpState.resizeOptions.every((call) => call.width <= 700)).toBe(true);
+  });
+
+  it("clamps a 400px source to the 200px thumbnail step only", async () => {
+    sharpState.meta = { width: 400, height: 300, format: "jpeg" };
+
+    const out = await saveResized(BUFFER, "abc123", "photo", "jpg", "global");
+
+    expect(Object.keys(out)).toEqual(["thumbnail"]);
+    expect(Object.keys(out).sort()).toEqual(expectedKeys(400));
+    expect(storage.uploads).toHaveLength(1);
+    expect(out.thumbnail.width).toBeLessThanOrEqual(400);
+    expect(out.thumbnail.height).toBeLessThanOrEqual(300);
   });
 
   it("keeps the full ladder when the source width is unreadable and falls back to the step width for height", async () => {
@@ -176,6 +208,20 @@ describe("saveResized — variant ladder", () => {
     // No source height → height mirrors the requested width instead of a ratio.
     expect(out.thumbnail.height).toBe(200);
     expect(out.lg.height).toBe(1200);
+  });
+
+  it("reports the encoder's output dimensions instead of the requested ladder step", async () => {
+    sharpState.meta = { width: 400, height: 300, format: "jpeg" };
+    sharpState.reported = { width: 180, height: 135, size: 200 };
+
+    const out = await saveResized(BUFFER, "abc123", "photo", "jpg", "global");
+
+    expect(out.thumbnail).toMatchObject({
+      width: 180,
+      height: 135,
+      size: 200,
+      mimeType: "image/jpeg",
+    });
   });
 });
 

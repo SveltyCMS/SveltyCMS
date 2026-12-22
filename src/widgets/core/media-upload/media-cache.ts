@@ -17,16 +17,29 @@
  * `{ success, data: MediaDoc[] }`.
  */
 
+import { FastLRU } from "@utils/native-utils";
 import type { MediaFile } from "./types";
 
 /** One media document as delivered by the API. */
 export type MediaDoc = Record<string, unknown>;
 
+/** Bounded per-page caches: a long-lived admin tab can mount thousands of
+ * distinct media ids over time, so plain Maps retained every file forever. */
+export const MEDIA_CACHE_MAX_ENTRIES = 500;
+export const MEDIA_DOC_CACHE_MAX_ENTRIES = 1000;
+export const MEDIA_CACHE_TTL_MS = 60_000;
+
 /** Mapped DTO cache shared by the widget and the display pillar. */
-export const mediaCache = new Map<string, MediaFile>();
+export const mediaCache = new FastLRU<string, MediaFile>({
+  max: MEDIA_CACHE_MAX_ENTRIES,
+  ttl: MEDIA_CACHE_TTL_MS,
+});
 
 /** Raw documents, so both pillars keep their own field mapping. */
-const docCache = new Map<string, MediaDoc>();
+const docCache = new FastLRU<string, MediaDoc>({
+  max: MEDIA_DOC_CACHE_MAX_ENTRIES,
+  ttl: MEDIA_CACHE_TTL_MS,
+});
 
 /** Ids waiting for the coalesced request, with their resolvers. */
 let pendingIds = new Set<string>();

@@ -90,7 +90,11 @@
 			if (open) refresh();
 		}}
 	>
-		<iconify-icon icon="mdi:bookmark-outline" width={24} height={24} aria-hidden="true"
+		<iconify-icon
+			icon="mdi:bookmark-outline"
+			width={24}
+			height={24}
+			aria-hidden="true"
 		></iconify-icon>
 		<span class="hidden sm:inline">Views</span>
 		<!-- Reserve the count from sm up. On a phone the control is a square, like the other toolbar buttons. -->

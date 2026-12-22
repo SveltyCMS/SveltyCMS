@@ -323,11 +323,10 @@
 		if (!mediaId || !detail.manipulations) return;
 
 		try {
-			// Editing an existing asset is a versioned, in-place update: force
-			// `overwrite` so the bake preserves metadata and records the previous
-			// file under `metadata.versions` instead of creating a second gallery
-			// tile (the editor's default `saveBehavior: "new"` duplicated assets
-			// and dropped alt/caption/tags).
+			// Editing an existing asset replaces it in place: force `overwrite` so
+			// the bake preserves metadata (alt/caption/tags) and avoids the editor's
+			// default `saveBehavior: "new"` duplicating assets. Overwrite keeps no
+			// version snapshot — the old file is released, not retained.
 			const response = await fetch(`/api/media/manipulate/${encodeURIComponent(mediaId)}`, {
 				method: 'POST',
 				headers: clientJsonHeaders(page.data.csrfToken),
@@ -404,7 +403,7 @@
 <div
 	class={[
 		'min-h-30 rounded border-2 border-dashed border-surface-500/30 p-4 dark:border-surface-600',
-		error && '!border-error-500'
+		error && 'border-error-500!'
 	]}
 >
 	{#if selectedFiles.length > 0}
@@ -449,7 +448,10 @@
 						onclick={openMediaLibrary}
 						aria-label={`Change media for ${file.name}`}
 					>
-						{#if file.type?.startsWith('image/') || (file.thumbnailUrl && !file.thumbnailUrl.endsWith('.pdf'))}
+						{#if
+							file.type?.startsWith('image/') ||
+							(file.thumbnailUrl && !file.thumbnailUrl.endsWith('.pdf'))
+						}
 							<div class="media-widget-checkerboard flex h-30 w-full items-center justify-center">
 								<img
 									src={file.thumbnailUrl}
@@ -546,24 +548,22 @@
 
 {#if showMediaLibrary}
 	<Portal>
-		<div class="fixed inset-0 z-99999 bg-black/70 p-4 backdrop-blur-sm">
-			<div
-				class="flex h-full w-full overflow-hidden rounded border border-(--admin-border-default) bg-(--admin-bg-overlay) shadow-2xl"
-			>
-				<svelte:boundary>
-					{const { default: MediaLibraryModal } = await loadMediaLibraryModal()}
-					<MediaLibraryModal
-						standalone={true}
-						allowedTypes={(field.allowedTypes as string[] | undefined) ?? []}
-						folder={((field as { folder?: string }).folder ??
+		<div class="fixed inset-0 z-99999 flex h-dvh w-screen overflow-hidden bg-(--admin-bg-overlay)">
+			<svelte:boundary>
+				{const { default: MediaLibraryModal } = await loadMediaLibraryModal()}
+				<MediaLibraryModal
+					standalone={true}
+					allowedTypes={(field.allowedTypes as string[] | undefined) ?? []}
+					folder={
+						((field as { folder?: string }).folder ??
 							(collectionName
 								? `collections/${collectionName.toLowerCase()}`
-								: tenantId || 'global')) as string}
-						onConfirm={handleMediaSelection}
-						onClose={closeMediaLibrary}
-					/>
-				</svelte:boundary>
-			</div>
+								: tenantId || 'global')) as string
+					}
+					onConfirm={handleMediaSelection}
+					onClose={closeMediaLibrary}
+				/>
+			</svelte:boundary>
 		</div>
 	</Portal>
 {/if}

@@ -8,6 +8,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import {
+  resolvePluginWorkspaceAccess,
   slotAllowedForActor,
   slotRegistry,
   type SlotActor,
@@ -77,5 +78,63 @@ describe("slotRegistry.getSlotsForActor", () => {
         .getSlotsForActor("config_grid", { isAdmin: true, role: "admin" })
         .map((s) => s.id),
     ).toEqual(["migration"]);
+  });
+});
+
+describe("resolvePluginWorkspaceAccess", () => {
+  beforeEach(() => slotRegistry.clear());
+
+  function workspaceSlot(pluginId: string, permissions?: string[]): PluginSlot {
+    return {
+      id: `${pluginId}-workspace`,
+      pluginId,
+      zone: "plugin_workspace",
+      component: () => Promise.resolve({}),
+      condition: (ctx: { activePluginId?: string }) => ctx?.activePluginId === pluginId,
+      ...(permissions ? { permissions } : {}),
+    };
+  }
+
+  it("reports a role denial for an Editor opening the Smart Importer workspace", () => {
+    slotRegistry.register(workspaceSlot("smart-importer", ["admin", "developer"]));
+
+    expect(resolvePluginWorkspaceAccess("smart-importer", { role: "editor" })).toEqual({
+      status: "denied",
+      requiredRoles: ["admin", "developer"],
+    });
+  });
+
+  it("allows developers and admins while keeping the declared roles", () => {
+    slotRegistry.register(workspaceSlot("smart-importer", ["admin", "developer"]));
+
+    expect(resolvePluginWorkspaceAccess("smart-importer", { role: "developer" }).status).toBe(
+      "allowed",
+    );
+    expect(
+      resolvePluginWorkspaceAccess("smart-importer", { isAdmin: true, role: "editor" }).status,
+    ).toBe("allowed");
+    expect(resolvePluginWorkspaceAccess("smart-importer", null).status).toBe("denied");
+  });
+
+  it("marks unknown plugin ids and missing slots as unavailable", () => {
+    slotRegistry.register(workspaceSlot("smart-importer", ["admin", "developer"]));
+
+    expect(resolvePluginWorkspaceAccess("unknown-plugin", { isAdmin: true })).toEqual({
+      status: "unavailable",
+      requiredRoles: [],
+    });
+    expect(resolvePluginWorkspaceAccess(null, { isAdmin: true })).toEqual({
+      status: "unavailable",
+      requiredRoles: [],
+    });
+  });
+
+  it("allows unrestricted workspaces for non-admins", () => {
+    slotRegistry.register(workspaceSlot("forms"));
+
+    expect(resolvePluginWorkspaceAccess("forms", { role: "editor" })).toEqual({
+      status: "allowed",
+      requiredRoles: [],
+    });
   });
 });

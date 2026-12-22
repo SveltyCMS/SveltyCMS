@@ -28,35 +28,11 @@ import { SessionAdapter, SessionSchema } from "./auth-session";
 import { TokenAdapter, TokenSchema } from "./auth-token";
 import { UserAdapter, UserSchema } from "./auth-user";
 import { ApiKeyAdapter } from "./auth-api-key";
+import { roleSchema } from "./schema";
 
 /** Helper to get or create the Role model idempotently. */
 function getRoleModel(conn: Connection | typeof mongoose) {
-  const schema = new mongoose.Schema<Role>(
-    {
-      _id: { type: String, required: true },
-      tenantId: { type: String, required: true },
-      name: { type: String, required: true },
-      permissions: [{ type: String }],
-      description: String,
-      isNative: { type: Boolean, default: false },
-      isAdmin: { type: Boolean, default: false },
-      mfaRequired: { type: Boolean, default: false },
-      groupName: String,
-      icon: String,
-      color: String,
-      isDeleted: { type: Boolean, default: false },
-    },
-    {
-      _id: false,
-      timestamps: true,
-      collection: "auth_roles",
-    },
-  );
-
-  schema.index({ tenantId: 1 });
-  schema.index({ tenantId: 1, _id: 1 });
-
-  return getOrCreateModel<Role>(conn, "auth_roles", schema as any);
+  return getOrCreateModel<Role>(conn, "auth_roles", roleSchema);
 }
 
 export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements IAuthAdapter {
@@ -83,6 +59,10 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
 
   async setupAuthModels(): Promise<void> {
     const conn = this.activeConnection;
+    // Capabilities are detected at connect time; keep the session adapter in sync.
+    this.sessionAdapter.setTransactionSupport(
+      this.adapter.capabilities?.supportsTransactions === true,
+    );
     this.userAdapter.setModel(conn);
     this.sessionAdapter.setModel(conn);
     this.tokenAdapter.setModel(conn);

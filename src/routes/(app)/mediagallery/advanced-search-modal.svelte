@@ -347,8 +347,8 @@ Structure optimized for LLM integration and AI-powered search.
 					<strong class="font-semibold text-tertiary-600 dark:text-primary-400">
 						Size, dimensions and file types
 					</strong>
-					are applied by the database across the whole library and reset paging. The other criteria narrow
-					the assets already loaded.
+					are applied by the database across the whole library and reset paging. The other criteria
+					narrow the assets already loaded.
 				</p>
 				<!-- Search Presets -->
 				<div class="flex flex-wrap gap-2">

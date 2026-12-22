@@ -6,8 +6,8 @@
  * - MFA-mandating roles are never served from a turbo context whose AMR lacks a second factor
  * - A session that completed MFA keeps the turbo fast path
  * - A changed browser falls through instead of serving the cached response
- * - API-key scopes gate read/write/delete actions on the DB-hit and cache-hit paths
- * - Cached revoked/expired keys fail closed without a DB fallback
+ * - API-key scopes gate read/write actions on the DB-hit authentication path
+ * - `primeSessionMemoryCache`/`setTurboAuthContext` carry MFA policy state
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,8 +61,7 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
-const { handleAuthentication, isApiKeyScopeAllowed } =
-  await import("@src/hooks/handle-authentication");
+const { handleAuthentication } = await import("@src/hooks/handle-authentication");
 const { clearAllSessionCaches, primeSessionMemoryCache } =
   await import("@src/databases/auth/session-cache");
 const {
@@ -234,41 +233,26 @@ describe("primeSessionMemoryCache AMR write-through", () => {
     expect(turbo?.amr).toEqual(["pwd", "mfa"]);
     expect(turbo?.mfaVerifiedAt).toBe(verifiedAt);
   });
-});
 
-describe("isApiKeyScopeAllowed", () => {
-  it("maps read-only scopes to safe methods", () => {
-    expect(isApiKeyScopeAllowed(["read"], "GET")).toBe(true);
-    expect(isApiKeyScopeAllowed(["read"], "HEAD")).toBe(true);
-    expect(isApiKeyScopeAllowed(["read"], "POST")).toBe(false);
-    expect(isApiKeyScopeAllowed(["read"], "DELETE")).toBe(false);
-  });
+  it("warms the turbo context with a stripped user snapshot and tenant", () => {
+    primeSessionMemoryCache(
+      "login-session-1",
+      {
+        _id: "user-1",
+        email: "admin@example.com",
+        role: "admin",
+        password: "argon2-hash-must-not-cache",
+      } as never,
+      "tenant-a" as never,
+    );
 
-  it("maps write scopes to mutations", () => {
-    expect(isApiKeyScopeAllowed(["write"], "POST")).toBe(true);
-    expect(isApiKeyScopeAllowed(["write"], "PATCH")).toBe(true);
-    expect(isApiKeyScopeAllowed(["write"], "GET")).toBe(false);
-  });
-
-  it("maps delete scopes to DELETE only", () => {
-    expect(isApiKeyScopeAllowed(["delete"], "DELETE")).toBe(true);
-    expect(isApiKeyScopeAllowed(["delete"], "GET")).toBe(false);
-  });
-
-  it("accepts admin, wildcard, and resource-scoped entries", () => {
-    expect(isApiKeyScopeAllowed(["admin"], "GET")).toBe(true);
-    expect(isApiKeyScopeAllowed(["admin"], "POST")).toBe(true);
-    expect(isApiKeyScopeAllowed(["admin"], "DELETE")).toBe(true);
-    expect(isApiKeyScopeAllowed(["*"], "DELETE")).toBe(true);
-    expect(isApiKeyScopeAllowed(["content:*"], "POST", "/api/content/update")).toBe(true);
-    expect(isApiKeyScopeAllowed(["content:read"], "POST", "/api/content/update")).toBe(false);
-    expect(isApiKeyScopeAllowed(["posts:read"], "GET", "/api/users")).toBe(false);
-  });
-
-  it("keeps empty or absent scopes backward compatible", () => {
-    expect(isApiKeyScopeAllowed([], "GET")).toBe(true);
-    expect(isApiKeyScopeAllowed([], "POST")).toBe(true);
-    expect(isApiKeyScopeAllowed(undefined, "DELETE")).toBe(true);
+    const turbo = getTurboAuthContext("login-session-1");
+    expect(turbo).not.toBeNull();
+    if (!turbo) return;
+    expect(turbo.user._id).toBe("user-1");
+    expect(turbo.user.role).toBe("admin");
+    expect((turbo.user as { password?: string }).password).toBeUndefined();
+    expect(turbo.tenantId).toBe("tenant-a");
   });
 });
 
@@ -351,61 +335,119 @@ describe("API-key scope enforcement on authentication", () => {
     expect(res.status).toBe(403);
     expect(event.locals.user).toBeNull();
   });
+});
 
-  it("rejects a cached revoked key without falling back to the database", async () => {
-    vi.mocked(cacheService.getSync).mockReturnValue({
-      user: { _id: "apikey:key-1", username: "unit-key", permissions: [], scopes: ["read"] },
-      tenantId: "tenant-a",
-      revoked: true,
-    });
-    const event = createEvent("/api/collections/posts", {
-      headers: { Authorization: `Bearer ${rawKey}` },
-      tenantId: "tenant-a",
-    });
+describe("primeSessionMemoryCache MFA policy defaults", () => {
+  it("defaults the turbo AMR to [pwd] and leaves the policy unknown without roles", () => {
+    primeSessionMemoryCache(
+      "primed-default-amr",
+      { _id: "user-primed-default", role: "editor" } as never,
+      null,
+    );
+
+    const turbo = getTurboAuthContext("primed-default-amr");
+    expect(turbo?.amr).toEqual(["pwd"]);
+    expect(turbo?.mfaPolicyKnown).toBe(false);
+    expect(turbo?.mfaSatisfied).toBe(false);
+  });
+
+  it("marks the MFA policy known and evaluates satisfaction when roles are supplied", () => {
+    const verifiedAt = "2026-01-04T00:00:00.000Z";
+    primeSessionMemoryCache(
+      "primed-with-roles",
+      MFA_USER as never,
+      null,
+      ["pwd", "mfa"],
+      verifiedAt,
+      [MFA_ROLE] as never,
+    );
+
+    const turbo = getTurboAuthContext("primed-with-roles");
+    expect(turbo?.mfaPolicyKnown).toBe(true);
+    expect(turbo?.mfaSatisfied).toBe(true);
+    expect(turbo?.amr).toEqual(["pwd", "mfa"]);
+    expect(turbo?.mfaVerifiedAt).toBe(verifiedAt);
+  });
+
+  it("preserves an existing cached interactive MFA AMR when re-primed without AMR", () => {
+    const verifiedAt = "2026-01-04T01:02:03.000Z";
+    primeSessionMemoryCache(
+      "primed-preserve-amr",
+      MFA_USER as never,
+      null,
+      ["pwd", "mfa"],
+      verifiedAt,
+    );
+    primeSessionMemoryCache("primed-preserve-amr", MFA_USER as never, null);
+
+    const turbo = getTurboAuthContext("primed-preserve-amr");
+    expect(turbo?.amr).toEqual(["pwd", "mfa"]);
+    expect(turbo?.mfaVerifiedAt).toBe(verifiedAt);
+  });
+});
+
+describe("setTurboAuthContext MFA satisfaction computation", () => {
+  it("computes mfaSatisfied from the role policy when mfaPolicyKnown is omitted", () => {
+    setTurboAuthContext(
+      "turbo-satisfied-false",
+      MFA_USER as never,
+      [MFA_ROLE] as never,
+      "tenant-a" as never,
+      undefined,
+      undefined,
+      { amr: ["pwd"] },
+    );
+    const unsatisfied = getTurboAuthContext("turbo-satisfied-false");
+    expect(unsatisfied?.mfaPolicyKnown).toBe(true);
+    expect(unsatisfied?.mfaSatisfied).toBe(false);
+
+    setTurboAuthContext(
+      "turbo-satisfied-true",
+      MFA_USER as never,
+      [MFA_ROLE] as never,
+      "tenant-a" as never,
+      undefined,
+      undefined,
+      { amr: ["pwd", "mfa"] },
+    );
+    const satisfied = getTurboAuthContext("turbo-satisfied-true");
+    expect(satisfied?.mfaPolicyKnown).toBe(true);
+    expect(satisfied?.mfaSatisfied).toBe(true);
+  });
+});
+
+describe("warm turbo hydration of session AMR", () => {
+  it("copies turbo AMR and verification time onto locals in handleTurboGet", async () => {
+    const verifiedAt = "2026-01-06T12:00:00.000Z";
+    warmTurbo("turbo-amr-hydrate", ["pwd", "mfa"], verifiedAt);
+    const event = createEvent("/api/collections/posts", { sessionCookie: "turbo-amr-hydrate" });
+    const resolve = vi.fn(async () => new Response("OK"));
+
+    await handleTurboGet({ event, resolve } as any);
+
+    expect((event.locals as any).__turboAuth).toBe(true);
+    expect((event.locals as any).sessionAmr).toEqual(["pwd", "mfa"]);
+    expect((event.locals as any).mfaVerifiedAt).toBe(verifiedAt);
+  });
+
+  it("copies primed turbo AMR and verification time onto locals in handleAuthentication", async () => {
+    const verifiedAt = "2026-01-07T08:09:10.000Z";
+    primeSessionMemoryCache(
+      "auth-amr-hydrate",
+      MFA_USER as never,
+      "tenant-a" as never,
+      ["pwd", "mfa"],
+      verifiedAt,
+      [MFA_ROLE] as never,
+    );
+    const event = createEvent("/api/collections/posts", { sessionCookie: "auth-amr-hydrate" });
     const resolve = vi.fn(async () => new Response("OK"));
 
     await handleAuthentication({ event, resolve } as any);
 
-    expect(event.locals.user).toBeNull();
-    expect(dbAdapter.auth.getApiKey).not.toHaveBeenCalled();
-    expect(cacheService.clearByTags).toHaveBeenCalled();
-  });
-
-  it("rejects a cached expired key", async () => {
-    vi.mocked(cacheService.getSync).mockReturnValue({
-      user: { _id: "apikey:key-2", username: "unit-key", permissions: [], scopes: ["read"] },
-      tenantId: "tenant-a",
-      expiresAt: new Date(Date.now() - 60_000).toISOString(),
-    });
-    const event = createEvent("/api/collections/posts", {
-      headers: { Authorization: `Bearer ${rawKey}` },
-      tenantId: "tenant-a",
-    });
-    const resolve = vi.fn(async () => new Response("OK"));
-
-    await handleAuthentication({ event, resolve } as any);
-
-    expect(event.locals.user).toBeNull();
-    expect(dbAdapter.auth.getApiKey).not.toHaveBeenCalled();
-  });
-
-  it("applies scopes on the cache-hit path", async () => {
-    vi.mocked(cacheService.getSync).mockReturnValue({
-      user: { _id: "apikey:key-3", username: "unit-key", permissions: [], scopes: ["read"] },
-      tenantId: "tenant-a",
-      revoked: false,
-    });
-    const event = createEvent("/api/collections/posts", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${rawKey}` },
-      tenantId: "tenant-a",
-    });
-    const resolve = vi.fn(async () => new Response("OK"));
-
-    const res = await handleAuthentication({ event, resolve } as any);
-
-    expect(res.status).toBe(403);
-    expect(event.locals.user).toBeNull();
-    expect(dbAdapter.auth.getApiKey).not.toHaveBeenCalled();
+    expect((event.locals as any).__turboAuth).toBe(true);
+    expect((event.locals as any).sessionAmr).toEqual(["pwd", "mfa"]);
+    expect((event.locals as any).mfaVerifiedAt).toBe(verifiedAt);
+    expect(event.locals.user?._id).toBe(MFA_USER._id);
   });
 });

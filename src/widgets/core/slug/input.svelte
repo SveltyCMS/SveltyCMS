@@ -118,9 +118,11 @@
 		/>
 	</div>
 	<SystemTooltip
-		title={!locked
-			? 'Auto-linking active. Click to unlock and edit manually.'
-			: 'Manual override active. Click to re-link with title/source.'}
+		title={
+			!locked
+				? 'Auto-linking active. Click to unlock and edit manually.'
+				: 'Manual override active. Click to re-link with title/source.'
+		}
 	>
 		<Button
 			type="button"

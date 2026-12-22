@@ -360,9 +360,9 @@
 							size="sm"
 							tabindex={-1}
 							onclick={() => (showConfirmPassword = !showConfirmPassword)}
-							aria-label={showConfirmPassword
-								? 'Hide password confirmation'
-								: 'Show password confirmation'}
+							aria-label={
+								showConfirmPassword ? 'Hide password confirmation' : 'Show password confirmation'
+							}
 							class="w-full! h-full! p-0! min-w-0 text-(--admin-text-muted)! hover:text-(--admin-text-body)"
 						>
 							<iconify-icon
@@ -399,7 +399,10 @@
 							: 'border-(--admin-border-default) bg-(--admin-bg-chip) text-(--admin-text-muted)'}"
 					>
 						{#if passwordRequirements.length}
-							<iconify-icon icon="mdi:check-bold" class="h-3.5 w-3.5" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:check-bold"
+								class="h-3.5 w-3.5"
+								aria-hidden="true"
 							></iconify-icon>
 						{/if}
 					</span>
@@ -417,7 +420,10 @@
 							: 'border-(--admin-border-default) bg-(--admin-bg-chip) text-(--admin-text-muted)'}"
 					>
 						{#if passwordRequirements.letter}
-							<iconify-icon icon="mdi:check-bold" class="h-3.5 w-3.5" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:check-bold"
+								class="h-3.5 w-3.5"
+								aria-hidden="true"
 							></iconify-icon>
 						{/if}
 					</span>
@@ -435,7 +441,10 @@
 							: 'border-(--admin-border-default) bg-(--admin-bg-chip) text-(--admin-text-muted)'}"
 					>
 						{#if passwordRequirements.number}
-							<iconify-icon icon="mdi:check-bold" class="h-3.5 w-3.5" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:check-bold"
+								class="h-3.5 w-3.5"
+								aria-hidden="true"
 							></iconify-icon>
 						{/if}
 					</span>
@@ -453,7 +462,10 @@
 							: 'border-(--admin-border-default) bg-(--admin-bg-chip) text-(--admin-text-muted)'}"
 					>
 						{#if passwordRequirements.special}
-							<iconify-icon icon="mdi:check-bold" class="h-3.5 w-3.5" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:check-bold"
+								class="h-3.5 w-3.5"
+								aria-hidden="true"
 							></iconify-icon>
 						{/if}
 					</span>
@@ -472,7 +484,10 @@
 							: 'border-(--admin-border-default) bg-(--admin-bg-chip) text-(--admin-text-muted)'}"
 					>
 						{#if passwordRequirements.match}
-							<iconify-icon icon="mdi:check-bold" class="h-3.5 w-3.5" aria-hidden="true"
+							<iconify-icon
+								icon="mdi:check-bold"
+								class="h-3.5 w-3.5"
+								aria-hidden="true"
 							></iconify-icon>
 						{/if}
 					</span>

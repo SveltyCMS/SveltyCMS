@@ -648,13 +648,15 @@
 							<Select
 								id="sso-default-role"
 								bind:value={formDefaultRole}
-								options={roleOptions.length > 0
-									? roleOptions
-									: [
-											{ value: 'user', label: 'user' },
-											{ value: 'editor', label: 'editor' },
-											{ value: 'admin', label: 'admin' }
-										]}
+								options={
+									roleOptions.length > 0
+										? roleOptions
+										: [
+												{ value: 'user', label: 'user' },
+												{ value: 'editor', label: 'editor' },
+												{ value: 'admin', label: 'admin' }
+											]
+								}
 								aria-label={sso_default_role_aria()}
 							/>
 						</div>
@@ -737,13 +739,15 @@
 										<div class="w-44 shrink-0">
 											<Select
 												bind:value={rule.role}
-												options={roleOptions.length > 0
-													? roleOptions
-													: [
-															{ value: 'user', label: 'user' },
-															{ value: 'editor', label: 'editor' },
-															{ value: 'admin', label: 'admin' }
-														]}
+												options={
+													roleOptions.length > 0
+														? roleOptions
+														: [
+																{ value: 'user', label: 'user' },
+																{ value: 'editor', label: 'editor' },
+																{ value: 'admin', label: 'admin' }
+															]
+												}
 												aria-label={`Target role rule ${i + 1}`}
 											/>
 										</div>
@@ -753,7 +757,10 @@
 											aria-label={`Remove rule ${i + 1}`}
 											class="p-1 text-error-500 hover:bg-error-500/10"
 										>
-											<iconify-icon icon="mdi:delete-outline" width={18} aria-hidden="true"
+											<iconify-icon
+												icon="mdi:delete-outline"
+												width={18}
+												aria-hidden="true"
 											></iconify-icon>
 										</Button>
 									</div>
@@ -877,7 +884,10 @@
 							aria-label={`Delete ${provider.name || provider.id}`}
 							class="text-xs text-error-500 hover:bg-error-500/10"
 						>
-							<iconify-icon icon="mdi:trash-can-outline" width={16} aria-hidden="true"
+							<iconify-icon
+								icon="mdi:trash-can-outline"
+								width={16}
+								aria-hidden="true"
 							></iconify-icon>
 							<span>Delete</span>
 						</Button>

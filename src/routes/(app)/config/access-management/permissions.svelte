@@ -385,11 +385,9 @@ It provides the following functionality:
 					>
 						<th
 							class="{SMART_TABLE_TH} w-2/5 text-start!"
-							aria-sort={sortBy === 'name'
-								? sortOrder === 1
-									? 'ascending'
-									: 'descending'
-								: 'none'}
+							aria-sort={
+								sortBy === 'name' ? (sortOrder === 1 ? 'ascending' : 'descending') : 'none'
+							}
 						>
 							<SystemTooltip
 								title={access_permissions_sort_name_title()}
@@ -408,9 +406,11 @@ It provides the following functionality:
 									{access_permissions_name()}
 									{#if sortBy === 'name' && sortOrder !== 0}
 										<iconify-icon
-											icon={sortOrder === 1
-												? 'material-symbols:arrow-upward-rounded'
-												: 'material-symbols:arrow-downward-rounded'}
+											icon={
+												sortOrder === 1
+													? 'material-symbols:arrow-upward-rounded'
+													: 'material-symbols:arrow-downward-rounded'
+											}
 											width="14"
 											class="shrink-0"
 											aria-hidden="true"
@@ -421,11 +421,9 @@ It provides the following functionality:
 						</th>
 						<th
 							class="{SMART_TABLE_TH} w-1/5"
-							aria-sort={sortBy === 'action'
-								? sortOrder === 1
-									? 'ascending'
-									: 'descending'
-								: 'none'}
+							aria-sort={
+								sortBy === 'action' ? (sortOrder === 1 ? 'ascending' : 'descending') : 'none'
+							}
 						>
 							<SystemTooltip
 								title={access_permissions_sort_action_title()}
@@ -444,9 +442,11 @@ It provides the following functionality:
 									{access_permissions_action()}
 									{#if sortBy === 'action' && sortOrder !== 0}
 										<iconify-icon
-											icon={sortOrder === 1
-												? 'material-symbols:arrow-upward-rounded'
-												: 'material-symbols:arrow-downward-rounded'}
+											icon={
+												sortOrder === 1
+													? 'material-symbols:arrow-upward-rounded'
+													: 'material-symbols:arrow-downward-rounded'
+											}
 											width="14"
 											class="shrink-0"
 											aria-hidden="true"
@@ -478,9 +478,9 @@ It provides the following functionality:
 													size="sm"
 													hideLabel
 													label={`Select all filtered permissions for ${role.name}`}
-													checked={headerState.indeterminate
-														? 'indeterminate'
-														: headerState.checked}
+													checked={
+														headerState.indeterminate ? 'indeterminate' : headerState.checked
+													}
 													onchange={(value) => toggleAllForRole(role._id, value)}
 												/>
 											</span>

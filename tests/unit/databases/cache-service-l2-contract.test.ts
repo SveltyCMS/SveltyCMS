@@ -5,11 +5,11 @@
  * Runs the same assertions against two drivers:
  * 1. **In-memory FakeRedis** (`./fake-redis.ts`) — always on, deterministic,
  *    zero infra. This closes the "Redis L2 path still thin" gap for every run.
- * 2. **Real Redis** — enabled when a Redis is reachable (see `redisUrl` below):
- *    `TEST_REDIS_URL` (CI matrix / local docker) or a running docker container
- *    named `sveltycms-redis` (tests/docker-compose.yml `--profile redis`).
- *    Skipped otherwise — the same 11 assertions already ran against FakeRedis,
- *    and CI/unit jobs must not require infra. Same contract, same expectations.
+ * 2. **Real Redis** — enabled only when `TEST_REDIS_URL` is set (the CI 04-unit
+ *    job sets it; local developers opt in by exporting it). No localhost TCP
+ *    probe is performed, so an unset variable skips this branch immediately.
+ *    Skipped otherwise — the same 13 assertions already ran against FakeRedis,
+ *    and unit jobs must not require infra. Same contract, same expectations.
  *
  * Two `CacheService` instances share one Redis driver per case, simulating two
  * nodes: cross-instance hits, write batching, distributed stampede locks,
@@ -261,46 +261,19 @@ describe("CacheService L2 contract — in-memory FakeRedis (always on)", () => {
 });
 
 /**
- * Real Redis: only when one actually answers on the port.
+ * Real Redis is explicitly env-gated on `TEST_REDIS_URL` only.
  *
- * The probe is a TCP connect, NOT `isDockerRunning()`: that helper returns `true`
- * for every caller the moment `CI=true` (the integration matrix always starts its
- * own profile, so the optimism is correct there), which makes it useless for the
- * only question this suite has — is a Redis listening here?
- *
- * Trusting the flag in a unit job without the service is what caused the previous
- * `process.env.CI !== "true"` guard: the suite would have been enabled, then hung
- * `afterEach` on connect/quit until the 10 s hook timeout. That guard bought the
- * timeout back at the cost of 11 tests that NEVER ran in CI while every developer
- * ran them locally — two different suites under one name. A real probe plus the
- * redis profile started by the CI unit job means both run the same 11 tests, and
- * a machine without Redis still skips honestly instead of failing.
+ * CI's 04-unit job sets `TEST_REDIS_URL` alongside its Redis service container,
+ * so the real branch runs there; local developers opt in by exporting
+ * `TEST_REDIS_URL` (see `scripts/dev/preflight-gate.ts`). When the variable is
+ * unset we skip immediately without probing localhost, so a full local unit run
+ * does not pay a TCP connect timeout on every invocation. The FakeRedis
+ * contract above always runs regardless.
  *
  * `TEST_REDIS_URL` stays authoritative: an operator who pins it gets a loud
  * failure rather than a silent skip.
  */
-const DEFAULT_REDIS_URL = "redis://127.0.0.1:6379";
-
-async function isReachable(url: string, timeoutMs = 500): Promise<boolean> {
-  const { connect } = await import("node:net");
-  const parsed = new URL(url);
-  return new Promise<boolean>((resolve) => {
-    const socket = connect({ host: parsed.hostname, port: Number(parsed.port || 6379) });
-    const done = (reachable: boolean) => {
-      socket.removeAllListeners();
-      socket.destroy();
-      resolve(reachable);
-    };
-    socket.setTimeout(timeoutMs);
-    socket.once("connect", () => done(true));
-    socket.once("timeout", () => done(false));
-    socket.once("error", () => done(false));
-  });
-}
-
-const redisUrl =
-  process.env.TEST_REDIS_URL ||
-  ((await isReachable(DEFAULT_REDIS_URL)) ? DEFAULT_REDIS_URL : undefined);
+const redisUrl = process.env.TEST_REDIS_URL?.trim() || undefined;
 
 /**
  * Dedicated logical DB so this suite's `flushDb()` can never wipe state that
@@ -318,44 +291,41 @@ const redisIsolatedUrl = redisUrl
     })()
   : undefined;
 
-describe.skipIf(!redisUrl)(
-  "CacheService L2 contract — real Redis (TEST_REDIS_URL or Docker)",
-  () => {
-    runL2Contract("real", {
-      makeService: async () => {
-        const { createClient } = await import("redis");
-        const CacheServiceClass = await getCacheServiceClass();
-        // Separate clients for commands vs pub/sub — node-redis requires this.
-        const cmd = createClient({ url: redisIsolatedUrl });
-        const sub = createClient({ url: redisIsolatedUrl });
-        cmd.on("error", () => {});
-        sub.on("error", () => {});
-        await Promise.all([cmd.connect(), sub.connect()]);
-        try {
-          await cmd.flushDb();
-        } catch {}
-        const service = new CacheServiceClass();
-        await service.connectL2ForTest(cmd, sub);
-        // Stash for teardown (avoid shared openClients array races)
-        (service as any).__testClients = [cmd, sub];
-        return service;
-      },
-      teardown: async (service: any) => {
-        const clients: any[] = service?.__testClients ?? [];
-        service.__testClients = [];
-        for (const client of clients) {
-          // disconnect is more reliable than quit under active subscriptions
-          if (client?.isOpen) {
-            await withTimeout(
-              Promise.resolve(
-                typeof client.disconnect === "function" ? client.disconnect() : client.quit(),
-              ),
-              2_000,
-              "redis client close",
-            );
-          }
+describe.skipIf(!redisUrl)("CacheService L2 contract — real Redis (TEST_REDIS_URL)", () => {
+  runL2Contract("real", {
+    makeService: async () => {
+      const { createClient } = await import("redis");
+      const CacheServiceClass = await getCacheServiceClass();
+      // Separate clients for commands vs pub/sub — node-redis requires this.
+      const cmd = createClient({ url: redisIsolatedUrl });
+      const sub = createClient({ url: redisIsolatedUrl });
+      cmd.on("error", () => {});
+      sub.on("error", () => {});
+      await Promise.all([cmd.connect(), sub.connect()]);
+      try {
+        await cmd.flushDb();
+      } catch {}
+      const service = new CacheServiceClass();
+      await service.connectL2ForTest(cmd, sub);
+      // Stash for teardown (avoid shared openClients array races)
+      (service as any).__testClients = [cmd, sub];
+      return service;
+    },
+    teardown: async (service: any) => {
+      const clients: any[] = service?.__testClients ?? [];
+      service.__testClients = [];
+      for (const client of clients) {
+        // disconnect is more reliable than quit under active subscriptions
+        if (client?.isOpen) {
+          await withTimeout(
+            Promise.resolve(
+              typeof client.disconnect === "function" ? client.disconnect() : client.quit(),
+            ),
+            2_000,
+            "redis client close",
+          );
         }
-      },
-    });
-  },
-);
+      }
+    },
+  });
+});

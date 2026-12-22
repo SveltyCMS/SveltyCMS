@@ -59,13 +59,23 @@ describe("Trusted Device Session Elevation & Step-Up Auth", () => {
     }
   });
 
-  it("permits standard content operations for trusted_device sessions", () => {
+  it("rejects standard content operations for trusted_device sessions without an interactive factor", () => {
     expect(() => {
       checkMfaRequirement(userWith2Fa, mfaRole, "/api/collections/posts", true, [
         "pwd",
         "trusted_device",
       ]);
-    }).not.toThrow();
+    }).toThrowError(AppError);
+
+    try {
+      checkMfaRequirement(userWith2Fa, mfaRole, "/api/collections/posts", true, [
+        "pwd",
+        "trusted_device",
+      ]);
+    } catch (err: any) {
+      expect(err.code).toBe("MFA_REQUIRED");
+      expect(err.status).toBe(403);
+    }
   });
 
   it("always permits exempt paths like /user and /logout regardless of AMR level", () => {

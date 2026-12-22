@@ -73,18 +73,6 @@ afterEach(() => {
 });
 
 describe("API Requests Hook Unit Tests", () => {
-  const createMockEvent = (path: string, method = "GET", user: any = null) => {
-    return {
-      url: new URL(`http://localhost${path}`),
-      request: {
-        method,
-        headers: new Map(),
-      },
-      locals: { user },
-      cookies: { get: vi.fn(), set: vi.fn(), delete: vi.fn() },
-    } as unknown as RequestEvent;
-  };
-
   it("should pass through non-api routes", async () => {
     const event = createMockEvent("/admin");
     const resolve = vi.fn().mockResolvedValue(new Response("ok"));
@@ -106,7 +94,7 @@ describe("API Requests Hook Unit Tests", () => {
   });
 
   it("passes through login API routes", async () => {
-    const event = createMockEvent("/api/auth/login", "POST");
+    const event = createMockEvent("/api/auth/login", { method: "POST" });
     const resolve = vi.fn().mockResolvedValue(new Response("logged in"));
 
     const response = await handleApiRequests({ event, resolve } as any);
@@ -116,7 +104,7 @@ describe("API Requests Hook Unit Tests", () => {
   });
 
   it("passes through public setup routes", async () => {
-    const event = createMockEvent("/api/setup", "POST");
+    const event = createMockEvent("/api/setup", { method: "POST" });
     const resolve = vi.fn().mockResolvedValue(new Response("setup"));
 
     const response = await handleApiRequests({ event, resolve } as any);
@@ -216,6 +204,21 @@ describe("serveCachedEntry conditional and compression branches", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-encoding")).toBe("gzip");
     expect(res.headers.get("x-original-size")).toBe("100");
+  });
+
+  it("serves a pre-compressed entry even when originalSize is 0", () => {
+    const res = serveCachedEntry(
+      {
+        compressed: { gzip: Buffer.from("gz-only") },
+        headers: { "content-type": "application/json" },
+      },
+      new Request("http://localhost/api/system/info", {
+        headers: { "accept-encoding": "gzip" },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Encoding")).toBe("gzip");
+    expect(res.headers.get("X-Cache")).toBe("HIT");
   });
 
   it("omits content-length for a bodyless entry", () => {

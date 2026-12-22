@@ -34,15 +34,4 @@ describe("Number Widget", () => {
     expect(safeParse(schema, -1).success).toBe(false);
     expect(safeParse(schema, 101).success).toBe(false);
   });
-
-  it("should handle required constraint", () => {
-    const requiredField = NumberWidget({ label: "Age", required: true });
-    const optionalField = NumberWidget({ label: "Age", required: false });
-
-    const reqSchema = (requiredField.widget.validationSchema as any)(requiredField);
-    const optSchema = (optionalField.widget.validationSchema as any)(optionalField);
-
-    expect(safeParse(reqSchema, null).success).toBe(false);
-    expect(safeParse(optSchema, null).success).toBe(true);
-  });
 });

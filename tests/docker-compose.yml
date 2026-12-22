@@ -9,12 +9,13 @@
 # Stop all: docker compose -f tests/docker-compose.yml --profile '*' down
 #
 # Credentials match official image defaults (see src/utils/test-db-credentials.ts).
-# Uses :latest tags to match local Docker Desktop development setup.
-# CI pins these via db-matrix.ts for reproducibility.
+# Database images are pinned to the supported CMS engine window so local and CI
+# runs exercise the same releases (keep in sync with .github/workflows/db-matrix.ts
+# and the docker-cache job in ci.yml); Redis tracks the latest release.
 
 services:
   mongodb:
-    image: mongo:latest
+    image: mongo:9.0
     container_name: sveltycms-mongodb
     profiles: [mongodb]
     restart: unless-stopped
@@ -36,7 +37,7 @@ services:
       start_period: 15s
 
   mariadb:
-    image: mariadb:latest
+    image: mariadb:13.2
     container_name: sveltycms-mariadb
     profiles: [mariadb]
     restart: unless-stopped

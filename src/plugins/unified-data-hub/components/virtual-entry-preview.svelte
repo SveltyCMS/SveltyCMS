@@ -222,7 +222,8 @@
 						{#if state.meta?.staleness}
 							<p class="mt-2 text-[10px] uppercase tracking-wide text-surface-500">
 								{state.meta.staleness}{#if state.meta.matched !== undefined}
-									· matched {state.meta.matched}{/if}
+									· matched {state.meta.matched}
+								{/if}
 							</p>
 						{/if}
 					{/if}

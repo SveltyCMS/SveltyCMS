@@ -4,10 +4,8 @@
  *
  * Tests:
  * - Screen size detection
- * - Breakpoint boundaries
- * - Common device sizes
+ * - Breakpoint boundaries and common device widths
  * - Edge cases
- * - Tailwind CSS alignment
  * - Enum values
  */
 
@@ -52,17 +50,29 @@ describe("Screen Size Store - Size Detection", () => {
 });
 
 describe("Screen Size Store - Breakpoint Boundaries", () => {
-  it("should correctly handle breakpoint boundaries", () => {
+  it("should correctly handle breakpoint boundaries and common device widths", () => {
+    // Mobile widths
+    expect(getScreenSize(320)).toBe(ScreenSize.XS);
+    expect(getScreenSize(375)).toBe(ScreenSize.XS);
+    expect(getScreenSize(414)).toBe(ScreenSize.XS);
     expect(getScreenSize(639)).toBe(ScreenSize.XS);
+    // Tailwind sm: 640px
     expect(getScreenSize(640)).toBe(ScreenSize.SM);
     expect(getScreenSize(767)).toBe(ScreenSize.SM);
+    // Tailwind md: 768px
     expect(getScreenSize(768)).toBe(ScreenSize.MD);
     expect(getScreenSize(1023)).toBe(ScreenSize.MD);
+    // Tailwind lg: 1024px
     expect(getScreenSize(1024)).toBe(ScreenSize.LG);
     expect(getScreenSize(1279)).toBe(ScreenSize.LG);
+    // Tailwind xl: 1280px
     expect(getScreenSize(1280)).toBe(ScreenSize.XL);
+    expect(getScreenSize(1366)).toBe(ScreenSize.XL);
+    expect(getScreenSize(1440)).toBe(ScreenSize.XL);
     expect(getScreenSize(1535)).toBe(ScreenSize.XL);
+    // Tailwind 2xl: 1536px
     expect(getScreenSize(1536)).toBe(ScreenSize.XXL);
+    expect(getScreenSize(1920)).toBe(ScreenSize.XXL);
   });
 
   it("should handle zero width", () => {
@@ -71,46 +81,6 @@ describe("Screen Size Store - Breakpoint Boundaries", () => {
 
   it("should handle negative width as XS", () => {
     expect(getScreenSize(-1)).toBe(ScreenSize.XS);
-  });
-});
-
-describe("Screen Size Store - Common Device Sizes", () => {
-  it("should match common mobile sizes", () => {
-    expect(getScreenSize(320)).toBe(ScreenSize.XS);
-    expect(getScreenSize(375)).toBe(ScreenSize.XS);
-    expect(getScreenSize(414)).toBe(ScreenSize.XS);
-  });
-
-  it("should match common tablet sizes", () => {
-    expect(getScreenSize(768)).toBe(ScreenSize.MD);
-    expect(getScreenSize(1024)).toBe(ScreenSize.LG);
-  });
-
-  it("should match common desktop sizes", () => {
-    expect(getScreenSize(1280)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1366)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1440)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1920)).toBe(ScreenSize.XXL);
-  });
-});
-
-describe("Screen Size Store - Tailwind CSS Alignment", () => {
-  it("should align with Tailwind breakpoints", () => {
-    // Tailwind sm: 640px
-    expect(getScreenSize(639)).toBe(ScreenSize.XS);
-    expect(getScreenSize(640)).toBe(ScreenSize.SM);
-    // Tailwind md: 768px
-    expect(getScreenSize(767)).toBe(ScreenSize.SM);
-    expect(getScreenSize(768)).toBe(ScreenSize.MD);
-    // Tailwind lg: 1024px
-    expect(getScreenSize(1023)).toBe(ScreenSize.MD);
-    expect(getScreenSize(1024)).toBe(ScreenSize.LG);
-    // Tailwind xl: 1280px
-    expect(getScreenSize(1279)).toBe(ScreenSize.LG);
-    expect(getScreenSize(1280)).toBe(ScreenSize.XL);
-    // Tailwind 2xl: 1536px
-    expect(getScreenSize(1535)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1536)).toBe(ScreenSize.XXL);
   });
 });
 

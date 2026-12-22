@@ -4,9 +4,8 @@
  *
  * Covers:
  * - Sync status detection (in_sync vs changes_detected)
- * - State comparison logic (new, updated, deleted)
+ * - Drift detection for new, updated, and deleted entities
  * - Export and import operations with mock filesystem and DB
- * - Checksum stability
  * - Tenant isolation enforcement
  *
  * Note: ConfigService aggregates 8+ resource types (collections, roles, permissions,
@@ -303,6 +302,7 @@ describe("ConfigService", () => {
       expect(status.status).toBe("changes_detected");
       expect(status.changes.new).toHaveLength(1);
       expect(status.changes.new[0].name).toBe("new-collection");
+      expect(status.changes.new[0].uuid).toBe("col-new");
     });
 
     it("returns changes_detected when there are updated items (different hash)", async () => {
@@ -319,6 +319,7 @@ describe("ConfigService", () => {
 
       expect(status.status).toBe("changes_detected");
       expect(status.changes.updated).toHaveLength(1);
+      expect(status.changes.updated[0].uuid).toBe("col-1");
     });
 
     it("returns changes_detected when there are deleted items (in active but not source)", async () => {
@@ -335,6 +336,7 @@ describe("ConfigService", () => {
       expect(status.status).toBe("changes_detected");
       expect(status.changes.deleted).toHaveLength(1);
       expect(status.changes.deleted[0].name).toBe("stale");
+      expect(status.changes.deleted[0].uuid).toBe("stale-col");
     });
 
     // ── Settings projection (F12) ─────────────────────────────────────────
@@ -405,78 +407,6 @@ describe("ConfigService", () => {
       expect(status.status).toBe("changes_detected");
       expect(status.changes.updated).toHaveLength(1);
       expect(status.changes.updated[0].uuid).toBe("setting:CACHE_TTL_SCHEMA");
-    });
-  });
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // compareStates() — tested indirectly via getStatus
-  // ─────────────────────────────────────────────────────────────────────────
-
-  describe("compareStates()", () => {
-    it("correctly identifies new items (in source but not active)", async () => {
-      const newEntity = makeEntity({ _id: "only-source", name: "only-in-files" });
-      mockGetCollections.mockResolvedValue([newEntity]);
-
-      const status = await service.getStatus("tenant-1");
-      expect(status.changes.new).toHaveLength(1);
-      expect(status.changes.new[0].uuid).toBe("only-source");
-    });
-
-    it("correctly identifies updated items (different hash)", async () => {
-      const src = makeEntity({ _id: "a", name: "same-name", extra: "v1" });
-      const act = makeEntity({ _id: "a", name: "same-name", extra: "v2" });
-      mockGetCollections.mockResolvedValue([src]);
-      mockFindMany.mockImplementation(async (collection: string) => {
-        if (collection === "content_nodes") return { success: true, data: [toContentNode(act)] };
-        return { success: true, data: [] };
-      });
-
-      const status = await service.getStatus("tenant-1");
-      expect(status.changes.updated).toHaveLength(1);
-      expect(status.changes.updated[0].uuid).toBe("a");
-    });
-
-    it("correctly identifies deleted items (in active but not source)", async () => {
-      const act = makeEntity({ _id: "orphan", name: "orphan" });
-      mockGetCollections.mockResolvedValue([]);
-      mockFindMany.mockImplementation(async (collection: string) => {
-        if (collection === "content_nodes") return { success: true, data: [toContentNode(act)] };
-        return { success: true, data: [] };
-      });
-
-      const status = await service.getStatus("tenant-1");
-      expect(status.changes.deleted).toHaveLength(1);
-      expect(status.changes.deleted[0].uuid).toBe("orphan");
-    });
-  });
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Checksum stability
-  // ─────────────────────────────────────────────────────────────────────────
-
-  describe("checksums", () => {
-    it("are stable across repeated calls with same input", async () => {
-      const { createChecksum } = await import("@src/utils/security/checksum");
-
-      const data1 = { name: "test", fields: [{ a: 1 }] };
-      const data2 = { name: "test", fields: [{ a: 1 }] };
-
-      const h1 = await createChecksum(data1);
-      const h2 = await createChecksum(data2);
-
-      expect(h1).toBe(h2);
-    });
-
-    it("produce different hashes when content differs (detects schema drift)", async () => {
-      const { createChecksum } = await import("@src/utils/security/checksum");
-
-      const data1 = { name: "blog", fields: [{ name: "title", type: "text" }] };
-      const data2 = { name: "blog", fields: [{ name: "title", type: "richtext" }] };
-
-      const h1 = await createChecksum(data1);
-      const h2 = await createChecksum(data2);
-
-      expect(h1).not.toBe(h2);
     });
   });
 

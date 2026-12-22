@@ -455,9 +455,11 @@ This component presents a summary of all configuration steps before finalizing t
 						>
 							Country:
 							<SystemTooltip
-								title={isCommerceBlueprint
-									? 'Home country used for regional defaults such as tax rates and address formats.'
-									: 'Home country used for regional defaults such as legal pages and address formats.'}
+								title={
+									isCommerceBlueprint
+										? 'Home country used for regional defaults such as tax rates and address formats.'
+										: 'Home country used for regional defaults such as legal pages and address formats.'
+								}
 							>
 								<HelpIcon ariaLabel="Help for Country" />
 							</SystemTooltip>
@@ -536,8 +538,10 @@ This component presents a summary of all configuration steps before finalizing t
 						>
 							{setup_review_label_default_system_lang?.() || 'Default System Lang'}:
 							<SystemTooltip
-								title={setup_help_default_system_language?.() ||
-									'Primary language for the admin interface.'}
+								title={
+									setup_help_default_system_language?.() ||
+									'Primary language for the admin interface.'
+								}
 							>
 								<HelpIcon ariaLabel="Help for Default System Language" />
 							</SystemTooltip>
@@ -552,8 +556,9 @@ This component presents a summary of all configuration steps before finalizing t
 						>
 							{setup_review_label_system_languages?.() || 'System Languages'}:
 							<SystemTooltip
-								title={setup_help_system_languages?.() ||
-									'Available languages for the admin interface.'}
+								title={
+									setup_help_system_languages?.() || 'Available languages for the admin interface.'
+								}
 							>
 								<HelpIcon ariaLabel="Help for System Languages" />
 							</SystemTooltip>
@@ -568,8 +573,10 @@ This component presents a summary of all configuration steps before finalizing t
 						>
 							{setup_review_label_default_content_lang?.() || 'Default Content Lang'}:
 							<SystemTooltip
-								title={setup_help_default_content_language?.() ||
-									'Primary language for content creation.'}
+								title={
+									setup_help_default_content_language?.() ||
+									'Primary language for content creation.'
+								}
 							>
 								<HelpIcon ariaLabel="Help for Default Content Language" />
 							</SystemTooltip>
@@ -584,8 +591,10 @@ This component presents a summary of all configuration steps before finalizing t
 						>
 							{setup_review_label_content_languages?.() || 'Content Languages'}:
 							<SystemTooltip
-								title={setup_help_content_languages?.() ||
-									'Available languages for content translations.'}
+								title={
+									setup_help_content_languages?.() ||
+									'Available languages for content translations.'
+								}
 							>
 								<HelpIcon ariaLabel="Help for Content Languages" />
 							</SystemTooltip>
@@ -631,8 +640,10 @@ This component presents a summary of all configuration steps before finalizing t
 						>
 							{setup_system_multi_tenant?.() || 'Multi-Tenant Mode'}:
 							<SystemTooltip
-								title={setup_system_multi_tenant_desc?.() ||
-									'Enables support for multiple isolated tenants on a single installation.'}
+								title={
+									setup_system_multi_tenant_desc?.() ||
+									'Enables support for multiple isolated tenants on a single installation.'
+								}
 							>
 								<HelpIcon ariaLabel="Help for Multi-Tenant Mode" />
 							</SystemTooltip>
@@ -648,8 +659,10 @@ This component presents a summary of all configuration steps before finalizing t
 						>
 							{setup_system_demo_mode?.() || 'Demo Mode'}:
 							<SystemTooltip
-								title={setup_system_demo_mode_desc?.() ||
-									'Warning: Creates ephemeral environments for visitors. Data is wiped automatically.'}
+								title={
+									setup_system_demo_mode_desc?.() ||
+									'Warning: Creates ephemeral environments for visitors. Data is wiped automatically.'
+								}
 							>
 								<HelpIcon ariaLabel="Help for Demo Mode" />
 							</SystemTooltip>

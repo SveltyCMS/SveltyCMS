@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import { FederationError } from "@plugins/unified-data-hub/types";
 import { sanitizeConnector } from "@plugins/unified-data-hub/server/connector-registry";
 import { assertVirtualWritePermission } from "@plugins/unified-data-hub/server/permission-engine";
-import { rejectHybridQuery } from "@plugins/unified-data-hub/server/query-planner";
 import {
   decodeSourceCursor,
   encodeSourceCursor,
@@ -42,11 +41,6 @@ describe("Unified Data Hub security", () => {
     const safe = sanitizeConnector(connector);
     expect(safe).not.toHaveProperty("credentials");
     expect(safe.name).toBe("Secret PG");
-  });
-
-  it("rejects hybrid native+virtual filter keys", () => {
-    expect(() => rejectHybridQuery({ "_native.title": "x" })).toThrow(FederationError);
-    expect(() => rejectHybridQuery({ title: "ok" })).not.toThrow();
   });
 
   it("assertVirtualWritePermission requires admin or collection:write", async () => {

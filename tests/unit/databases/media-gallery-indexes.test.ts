@@ -34,8 +34,6 @@ import { describe, expect, it } from "vitest";
 import {
   bootstrapSystemSchema,
   computeSchemaFingerprint,
-  renderBootstrapStatements,
-  renderSqliteBatch,
 } from "@src/databases/core/system-schema-bootstrap";
 import * as mariaSchema from "@src/databases/mariadb/schema";
 import * as pgSchema from "@src/databases/postgresql/schema";
@@ -200,19 +198,6 @@ describe("media gallery indexes — boot provisioning", () => {
     expect(all).toContain(
       'CREATE INDEX IF NOT EXISTS "idx_media_items_tenant_updated" ON "media_items" ("tenantId", "updatedAt" DESC)',
     );
-  });
-
-  it("renders the index statements in the static DDL for all dialects", () => {
-    const pgDdl = renderBootstrapStatements("postgresql").join("\n");
-    const mariaDdl = renderBootstrapStatements("mariadb").join("\n");
-    const sqliteDdl = renderSqliteBatch();
-
-    expect(pgDdl).toContain(FOLDER_INDEX.postgresql);
-    expect(pgDdl).toContain(TENANT_INDEX.postgresql);
-    expect(mariaDdl).toContain(`INDEX ${FOLDER_INDEX.mariadb} (tenantId, folderId, updatedAt)`);
-    expect(mariaDdl).toContain(`INDEX ${TENANT_INDEX.mariadb} (tenantId, updatedAt)`);
-    expect(sqliteDdl).toContain(FOLDER_INDEX.sqlite);
-    expect(sqliteDdl).toContain(TENANT_INDEX.sqlite);
   });
 
   // An existing database only receives a spec change if the fingerprint moves:

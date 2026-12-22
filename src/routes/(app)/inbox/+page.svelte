@@ -154,9 +154,11 @@ eight locale bundles, which is tracked separately from this backbone.
 	{#snippet actions()}
 		<div class="flex items-center gap-2">
 			<span
-				class={unread === 0
-					? 'sr-only'
-					: 'rounded-full border border-primary-500/30 bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-surface-900 dark:bg-primary-900/20 dark:text-surface-100'}
+				class={
+					unread === 0
+						? 'sr-only'
+						: 'rounded-full border border-primary-500/30 bg-primary-500/10 px-2.5 py-1 text-xs font-semibold text-surface-900 dark:bg-primary-900/20 dark:text-surface-100'
+				}
 				role="status"
 				data-testid="inbox-unread-count"
 			>
@@ -432,7 +434,9 @@ eight locale bundles, which is tracked separately from this backbone.
 							<div class="flex flex-wrap items-start justify-between gap-2">
 								<div class="flex min-w-0 items-center gap-2">
 									{#if !message.readAt}
-										<span class="size-2 shrink-0 rounded-full bg-primary-500" aria-hidden="true"
+										<span
+											class="size-2 shrink-0 rounded-full bg-primary-500"
+											aria-hidden="true"
 										></span>
 										<span class="sr-only">Unread</span>
 									{/if}

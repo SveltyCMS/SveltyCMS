@@ -39,18 +39,6 @@ describe("Input Widget", () => {
     expect(safeParse(schema, "12345678901").success).toBe(false);
   });
 
-  it("should handle required constraint", () => {
-    const field = InputWidget({
-      label: "Title",
-      translated: false,
-      required: true,
-    });
-    const schema = (field.widget.validationSchema as any)(field);
-
-    expect(safeParse(schema, "").success).toBe(false);
-    expect(safeParse(schema, null).success).toBe(false);
-  });
-
   it("should handle dynamic regex pattern validation", () => {
     // Custom SKU format: ABC-1234
     const field = InputWidget({

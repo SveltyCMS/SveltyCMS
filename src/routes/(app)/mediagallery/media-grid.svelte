@@ -668,7 +668,10 @@
 						role="alert"
 						data-testid="media-grid-error"
 					>
-						<iconify-icon icon="mdi:alert-circle-outline" width="32" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:alert-circle-outline"
+							width="32"
+							aria-hidden="true"
 						></iconify-icon>
 						<div class="space-y-1">
 							<h3 class="text-base font-semibold">{common_error()}</h3>
@@ -695,7 +698,10 @@
 					data-testid="media-grid-empty"
 				>
 					{#if hasActiveFilters}
-						<iconify-icon icon="mdi:filter-off-outline" width="48" class="text-(--admin-text-muted)"
+						<iconify-icon
+							icon="mdi:filter-off-outline"
+							width="48"
+							class="text-(--admin-text-muted)"
 						></iconify-icon>
 						<div class="space-y-1">
 							<h3 class="text-base font-semibold">{mediagallery_picker_empty_filtered()}</h3>
@@ -878,9 +884,9 @@
 								{#if candidateUrls.length > 0 && !previewFailed}
 									<div
 										class="h-full w-full transition-colors duration-500 {isImage ? '' : 'bg-white'}"
-										style:background-color={isImage
-											? metadataText(file, 'dominantColor') || 'transparent'
-											: undefined}
+										style:background-color={
+											isImage ? metadataText(file, 'dominantColor') || 'transparent' : undefined
+										}
 									>
 										{#if isImage && file.metadata?.placeholder}
 											<img
@@ -899,9 +905,11 @@
 											class="relative h-full w-full pointer-events-none {isImage
 												? 'object-cover'
 												: 'object-contain'}"
-											style:object-position={file.metadata?.focalPoint
-												? `${file.metadata.focalPoint.x}% ${file.metadata.focalPoint.y}%`
-												: 'center'}
+											style:object-position={
+												file.metadata?.focalPoint
+													? `${file.metadata.focalPoint.x}% ${file.metadata.focalPoint.y}%`
+													: 'center'
+											}
 											loading="lazy"
 											decoding="async"
 											draggable="false"
@@ -926,7 +934,10 @@
 												class="preset-tonal-error relative z-20 inline-flex items-center gap-1 rounded-full border border-error-500/30 px-1.5 py-0.5 text-[10px] font-semibold dark:border-error-500/40"
 												title="File missing — open the file details to replace it"
 											>
-												<iconify-icon icon="mdi:file-alert-outline" width="11" aria-hidden="true"
+												<iconify-icon
+													icon="mdi:file-alert-outline"
+													width="11"
+													aria-hidden="true"
 												></iconify-icon>
 												File missing
 											</span>
@@ -950,7 +961,10 @@
 											<span
 												class="inline-flex items-center gap-1 rounded-full bg-warning-500 px-1.5 py-0.5 text-[10px] font-semibold text-surface-950 shadow-sm"
 											>
-												<iconify-icon icon="mdi:progress-clock" width="11" aria-hidden="true"
+												<iconify-icon
+													icon="mdi:progress-clock"
+													width="11"
+													aria-hidden="true"
 												></iconify-icon>
 												Processing
 											</span>
@@ -958,7 +972,10 @@
 											<span
 												class="inline-flex items-center gap-1 rounded-full bg-error-500 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm"
 											>
-												<iconify-icon icon="mdi:alert-circle-outline" width="11" aria-hidden="true"
+												<iconify-icon
+													icon="mdi:alert-circle-outline"
+													width="11"
+													aria-hidden="true"
 												></iconify-icon>
 												Failed
 											</span>
@@ -967,7 +984,10 @@
 											<span
 												class="inline-flex items-center gap-1 rounded-full bg-tertiary-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm dark:bg-primary-500 dark:text-surface-950"
 											>
-												<iconify-icon icon="mdi:link-variant" width="11" aria-hidden="true"
+												<iconify-icon
+													icon="mdi:link-variant"
+													width="11"
+													aria-hidden="true"
 												></iconify-icon>
 												In use
 											</span>
@@ -1016,7 +1036,10 @@
 											}
 										}}
 									>
-										<iconify-icon icon="mdi:download-outline" width={15} aria-hidden="true"
+										<iconify-icon
+											icon="mdi:download-outline"
+											width={15}
+											aria-hidden="true"
 										></iconify-icon>
 									</a>
 								{/if}
@@ -1091,8 +1114,11 @@
 																class="py-1 px-2 text-center font-bold text-tertiary-600 dark:text-primary-400"
 																colspan="4"
 															>
-																{mediagallery_resized_variants()}{#if primaryLabel}{primaryLabel}{#if hasWebp}
-																		+ WebP{/if}{/if}
+																{mediagallery_resized_variants()}{#if primaryLabel}
+																	{primaryLabel}{#if hasWebp}
+																		+ WebP
+																	{/if}
+																{/if}
 															</td>
 														</tr>
 														{#each deriveSizeKeys(file.thumbnails) as sizeKey (sizeKey)}
@@ -1183,9 +1209,11 @@
 									>
 										{#snippet children()}
 											<iconify-icon
-												icon={file.metadata?.tags?.length || file.metadata?.aiTags?.length
-													? 'mdi:tag'
-													: 'mdi:tag-outline'}
+												icon={
+													file.metadata?.tags?.length || file.metadata?.aiTags?.length
+														? 'mdi:tag'
+														: 'mdi:tag-outline'
+												}
 												width={15}
 											></iconify-icon>
 										{/snippet}
@@ -1232,7 +1260,10 @@
 									}}
 								>
 									{#snippet children()}
-										<iconify-icon icon="mdi:download-outline" width={15} aria-hidden="true"
+										<iconify-icon
+											icon="mdi:download-outline"
+											width={15}
+											aria-hidden="true"
 										></iconify-icon>
 									{/snippet}
 								</MediaGridActionTooltip>

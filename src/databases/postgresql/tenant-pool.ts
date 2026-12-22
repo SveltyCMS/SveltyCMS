@@ -12,7 +12,12 @@
 import postgres from "postgres";
 import { logger } from "@utils/logger";
 import type { TenantPoolManager } from "../core/tenant-pool-manager";
-import { PG_TEXT_DATE_TYPES, pgConnectionParameters, pgIdleTimeout } from "./postgres-utils";
+import {
+  PG_TEXT_DATE_TYPES,
+  pgConnectionParameters,
+  pgIdleTimeout,
+  pgPrepareEnabled,
+} from "./postgres-utils";
 
 export interface PostgresTenantPoolContext {
   tenantPools: TenantPoolManager<ReturnType<typeof postgres>>;
@@ -47,6 +52,7 @@ export function getPostgresTenantPool(
     types: PG_TEXT_DATE_TYPES,
     fetch_types: false,
     infer: true,
+    prepare: pgPrepareEnabled(),
     idle_timeout: pgIdleTimeout(),
     keep_alive: 10,
     max_lifetime: 3600,
@@ -83,6 +89,7 @@ export function setPostgresTenantPool(
     types: PG_TEXT_DATE_TYPES,
     fetch_types: false,
     infer: true,
+    prepare: pgPrepareEnabled(),
     idle_timeout: pgIdleTimeout(),
     keep_alive: 10,
     max_lifetime: 3600,

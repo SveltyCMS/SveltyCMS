@@ -644,7 +644,7 @@ export class RelationalMediaModule implements IMediaAdapter {
 // DB-Native JSON Path Conditions for Media Queries
 // ---------------------------------------------------------------------------
 
-export type MediaJsonSqlDialect = "sqlite" | "postgresql" | "mariadb" | "mysql";
+export type MediaJsonSqlDialect = "sqlite" | "postgresql" | "mariadb";
 
 /** Strip `metadata.` prefix; null if not a simple metadata path (no array index). */
 export function metadataRelativePath(path: string): string | null {
@@ -672,7 +672,7 @@ function metadataJsonExtractSql(dialect: MediaJsonSqlDialect, relativePath: stri
     return sql`metadata->>${relativePath}`;
   }
 
-  if (dialect === "mariadb" || dialect === "mysql") {
+  if (dialect === "mariadb") {
     const path = `$.${relativePath}`;
     return sql`JSON_UNQUOTE(JSON_EXTRACT(metadata, ${path}))`;
   }
@@ -691,7 +691,7 @@ function stringCompareSql(
   const lowerVal = value.toLowerCase();
   const containsPattern = `%${escapeLikePattern(lowerVal)}%`;
   const ESCAPE_CHAR = "\\";
-  const skipCast = dialect === "mariadb" || dialect === "mysql";
+  const skipCast = dialect === "mariadb";
   if (skipCast) {
     if (op === "contains") {
       return sql`lower(${extract}) LIKE ${containsPattern} ESCAPE ${ESCAPE_CHAR}`;
@@ -897,7 +897,7 @@ export function resolveMediaJsonSqlDialect(adapter: {
 }): MediaJsonSqlDialect {
   const raw = String(adapter.type || adapter.dialect || "sqlite").toLowerCase();
   if (raw === "postgresql" || raw === "postgres" || raw === "pg") return "postgresql";
-  if (raw === "mariadb" || raw === "mysql") return raw === "mysql" ? "mysql" : "mariadb";
+  if (raw === "mariadb") return "mariadb";
   return "sqlite";
 }
 

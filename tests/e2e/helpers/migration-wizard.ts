@@ -13,10 +13,10 @@ import { enablePlugin } from "./api";
 const WXR_FIXTURE = "tests/e2e/fixtures/sample-wordpress.wxr";
 
 /**
- * The plugin workspace dialog that hosts the migration wizard. Wizard step
- * actions render in place inside the dialog — they are not mirrored into the
- * layout's "Page actions" sticky bar, which lives outside the overlay. Scope
- * interactions to the dialog so role-based lookups stay unambiguous.
+ * The plugin workspace dialog that hosts the migration wizard. Step actions
+ * render inside the dialog: in its page-title header on desktop (`lg+`) and in
+ * a bottom action bar on tablet/mobile. Scope interactions to the dialog so
+ * role-based lookups stay unambiguous.
  */
 export function workspace(page: Page) {
   return page.getByRole("dialog", { name: "Plugin workspace" });

@@ -69,6 +69,8 @@ interface FindOptions {
   prefix?: string;
   sortField?: string;
   sortDirection?: "asc" | "desc";
+  /** Skip the SDK read cache — used by the media picker right after edits. */
+  bypassCache?: boolean;
 }
 
 interface FindByIdOptions {
@@ -120,27 +122,31 @@ export class MediaNamespace {
     this.mediaService = new MediaService(_dbAdapter);
   }
 
-  private invalidateCache(tenantId?: DatabaseId | null, fileId?: string, folderId?: string) {
+  /**
+   * Drop every cached media read for this tenant.
+   *
+   * Folder listings embed the stored rows (size, URL, thumbnails, sort keys), so
+   * a per-asset write must evict list keys as well as the point record —
+   * otherwise the picker keeps serving the pre-edit asset for the 60s LRU TTL.
+   */
+  private invalidateCache(tenantId?: DatabaseId | null) {
     const prefix = `${tenantId ?? "global"}:media:`;
-    if (fileId) {
-      MediaNamespace._requestCache.delete(`${prefix}${fileId}`);
-    }
-    if (folderId) {
-      const folderPrefix = `${prefix}folder:${folderId}`;
-      for (const key of MediaNamespace._requestCache.keys()) {
-        if (key.startsWith(folderPrefix)) MediaNamespace._requestCache.delete(key);
-      }
-    } else if (!fileId) {
-      for (const key of MediaNamespace._requestCache.keys()) {
-        if (key.startsWith(prefix)) MediaNamespace._requestCache.delete(key);
-      }
+    for (const key of MediaNamespace._requestCache.keys()) {
+      if (key.startsWith(prefix)) MediaNamespace._requestCache.delete(key);
     }
   }
 
   // ── Queries ────────────────────────────────────────────────────────────────
 
   async find(options: FindOptions = {}): Promise<DatabaseResult<any>> {
-    const { tenantId, limit = 100, folderId, recursive = false, prefix } = options;
+    const {
+      tenantId,
+      limit = 100,
+      folderId,
+      recursive = false,
+      prefix,
+      bypassCache = false,
+    } = options;
     const sortField = allowMediaSortField(options.sortField);
     const sortDirection = allowMediaSortDirection(options.sortDirection);
 
@@ -150,7 +156,7 @@ export class MediaNamespace {
     }
 
     const cacheKey = `${tenantId ?? "global"}:media:folder:${folderId ?? "root"}:${limit}:${recursive}:${sortField}:${sortDirection}`;
-    if (MediaNamespace._requestCache.has(cacheKey)) {
+    if (!bypassCache && MediaNamespace._requestCache.has(cacheKey)) {
       return MediaNamespace._requestCache.get(cacheKey);
     }
 
@@ -167,7 +173,7 @@ export class MediaNamespace {
         sortDirection,
         prefix,
       );
-      MediaNamespace._requestCache.set(cacheKey, result);
+      if (!bypassCache) MediaNamespace._requestCache.set(cacheKey, result);
       return result;
     }
 
@@ -193,7 +199,7 @@ export class MediaNamespace {
       result.data.items = result.data.items.map(
         (item: any) => this.mediaService.enrichMediaWithUrl(item, prefix) as any,
       );
-      MediaNamespace._requestCache.set(cacheKey, result);
+      if (!bypassCache) MediaNamespace._requestCache.set(cacheKey, result);
     }
 
     return result;
@@ -492,7 +498,7 @@ export class MediaNamespace {
 
       await this.mediaService.updateMedia(mediaId, data, options.tenantId as DatabaseId);
 
-      this.invalidateCache(options.tenantId, mediaId);
+      this.invalidateCache(options.tenantId);
       const updated = await this.findById(mediaId, { tenantId: options.tenantId });
       return updated.success ? (updated.data ?? null) : null;
     });
@@ -510,7 +516,7 @@ export class MediaNamespace {
   ): Promise<DatabaseResult<void>> {
     return safeCall(async () => {
       await this.mediaService.patchMetadata(mediaId, patch, options.tenantId as DatabaseId);
-      this.invalidateCache(options.tenantId, mediaId);
+      this.invalidateCache(options.tenantId);
     });
   }
 
@@ -520,7 +526,7 @@ export class MediaNamespace {
 
       await this.mediaService.deleteMedia(fileId, options.tenantId as DatabaseId);
 
-      this.invalidateCache(options.tenantId, fileId);
+      this.invalidateCache(options.tenantId);
     });
   }
 
@@ -577,6 +583,9 @@ export class MediaNamespace {
         userId,
         tenantId as DatabaseId,
       );
+      // In-place edits rewrite size/URL/thumbnails — every cached list and point
+      // read for this tenant is now stale.
+      this.invalidateCache(tenantId);
       return result;
     });
   }
@@ -587,12 +596,14 @@ export class MediaNamespace {
   ): Promise<DatabaseResult<MediaItem[]>> {
     const { userId, tenantId, ...config } = options;
     return safeCall(async () => {
-      return await this.mediaService.batchProcessImages(
+      const result = await this.mediaService.batchProcessImages(
         ids,
         config,
         userId,
         tenantId as DatabaseId,
       );
+      this.invalidateCache(tenantId);
+      return result;
     });
   }
 
@@ -656,7 +667,7 @@ export class MediaNamespace {
         userId,
         tenantId as DatabaseId,
       );
-      this.invalidateCache(tenantId, mediaId);
+      this.invalidateCache(tenantId);
       return result;
     });
   }
@@ -678,7 +689,7 @@ export class MediaNamespace {
         userId,
         tenantId as DatabaseId,
       );
-      this.invalidateCache(tenantId, mediaId);
+      this.invalidateCache(tenantId);
       return result;
     });
   }

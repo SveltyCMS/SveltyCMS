@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-160 files in the `databases` area.
+162 files in the `databases` area.
 
 | File | Description |
 | :--- | :--- |
@@ -38,6 +38,7 @@ tags:
 | `src/databases/auth/google-auth.ts` | Utility functions for Google and GitHub OAuth. |
 | `src/databases/auth/index.ts` | Barrel entry point for the authentication and authorization subsystem. |
 | `src/databases/auth/magic-link.ts` | Passwordless magic-link token creation and email delivery. |
+| `src/databases/auth/mfa-policy.ts` | Pure MFA policy predicates shared by login flows, session guards and security gates. |
 | `src/databases/auth/permission-bitmask.ts` | 256-bit permission index for SveltyCMS. |
 | `src/databases/auth/permission-catalog.ts` | Canonical permission catalog for SveltyCMS. |
 | `src/databases/auth/permission-constants.ts` | Client-safe permission constants extracted from auth/types.ts. |
@@ -130,6 +131,7 @@ tags:
 | `src/databases/mongodb/auth-user.ts` | MongoDB adapter for user-related operations. |
 | `src/databases/mongodb/batch-module.ts` | Batch operations module for MongoDB. |
 | `src/databases/mongodb/collection-module.ts` | Dynamic model/schema registration and management for MongoDB collections. |
+| `src/databases/mongodb/connection-options.ts` | Pure, validated parsing for MongoDB connection environment variables |
 | `src/databases/mongodb/content-module.ts` | Consolidated Content module for MongoDB. |
 | `src/databases/mongodb/crud-methods.ts` | Generic, reusable CRUD operations for any MongoDB collection. |
 | `src/databases/mongodb/crud-module.ts` | CRUD operations module for MongoDB. |

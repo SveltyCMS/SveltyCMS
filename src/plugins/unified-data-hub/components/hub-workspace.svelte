@@ -273,7 +273,8 @@
 						{ value: 'rest', label: 'REST / OpenAPI' }
 					]}
 				/>
-				{#if connType === 'sqlite'}}
+				{#if connType === 'sqlite'}
+					}
 					<Input
 						label="File path"
 						bind:value={connFilePath}
@@ -415,12 +416,14 @@
 				<Button
 					type="submit"
 					variant="primary"
-					disabled={savingCollection ||
+					disabled={
+						savingCollection ||
 						!vcConnectorId ||
 						((vcPreset === 'sql-table' || vcPreset === 'mongodb-collection') &&
 							(!vcName.trim() ||
 								!vcSlug.trim() ||
-								(vcPreset === 'sql-table' ? !vcTable.trim() : !vcCollection.trim())))}
+								(vcPreset === 'sql-table' ? !vcTable.trim() : !vcCollection.trim())))
+					}
 					aria-label="Save virtual collection"
 					data-testid="udh-save-collection"
 				>
@@ -451,8 +454,7 @@
 		<p class="text-sm text-surface-600 dark:text-surface-400">
 			Read via <code class="text-xs">GET /api/virtual-collections/:slug</code> or
 			<code class="text-xs">cms.virtualCollections.find()</code>. Writable SQL/Mongo connectors
-			support
-			<code class="text-xs">POST/PATCH/DELETE</code> and
+			support <code class="text-xs">POST/PATCH/DELETE</code> and
 			<code class="text-xs">cms.virtualCollections.create/update/delete()</code>.
 		</p>
 	</AdminCard>

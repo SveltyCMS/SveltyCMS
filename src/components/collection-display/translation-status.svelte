@@ -512,7 +512,7 @@ FIXES:
 								<div class="flex-1">
 									<Progress value={percentage} color={getProgressVariant(percentage)} />
 								</div>
-								<span class="min-w-8 text-end text-sm font-semibold"> {percentage}% </span>
+								<span class="min-w-8 text-end text-sm font-semibold">{percentage}%</span>
 							</div>
 						{:else}
 							<span

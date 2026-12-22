@@ -224,7 +224,8 @@ Gross total, VAT, and the trader are on the form before submit.
 					<input type="radio" name="pay" value="cod" bind:group={paymentMethod} /> Cash on delivery
 				</label>
 				<label class="flex items-center gap-2 text-sm">
-					<input type="radio" name="pay" value="bank_transfer" bind:group={paymentMethod} /> Bank transfer
+					<input type="radio" name="pay" value="bank_transfer" bind:group={paymentMethod} /> Bank
+					transfer
 				</label>
 			</fieldset>
 

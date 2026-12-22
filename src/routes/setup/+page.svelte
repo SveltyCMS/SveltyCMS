@@ -505,7 +505,9 @@
 	}
 </script>
 
-<svelte:head><title>SveltyCMS Setup</title></svelte:head>
+<svelte:head>
+	<title>SveltyCMS Setup</title>
+</svelte:head>
 
 <div
 	class="flex h-dvh min-h-0 flex-col overflow-clip bg-(--admin-bg-page) transition-colors"

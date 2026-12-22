@@ -45,23 +45,24 @@ Detection and import share one quote-aware reader (`csv-detect.ts`): quoted cell
 
 ### Import Features (All Tiers)
 
-| #   | Feature                                                                   |
-| :-- | :------------------------------------------------------------------------ |
-| 1   | Auto-detect 36+ CMS platforms + CSV/TSV/Markdown/SQL/API                  |
-| 2   | AI field mapping with confidence scores (🟢 🟡 🔴)                        |
-| 3   | Content type selection (choose what to import)                            |
-| 4   | 7 transform actions: map, split, merge, transform, enrich, relink, filter |
-| 5   | Sample preview — see transformed data before import                       |
-| 6   | Dry-run validation — test without writing                                 |
-| 7   | Batch processing with configurable sizes                                  |
-| 8   | 4 conflict strategies: skip, overwrite, merge, keep_both                  |
-| 9   | AI health score (0-100) with improvement suggestions                      |
-| 10  | Smart defaults — auto-filled collection, mappings, strategy               |
-| 11  | Platform-specific guidance tips                                           |
-| 12  | 5-step visual wizard: Upload → Map → Validate → Import → Review           |
-| 13  | Dead-Letter Queue with inline error correction                            |
-| 14  | Draft-by-Default Airgap — all imports are drafts                          |
-| 15  | Tenant isolation per import                                               |
+| #   | Feature                                                                       |
+| :-- | :---------------------------------------------------------------------------- |
+| 1   | Auto-detect 36+ CMS platforms + CSV/TSV/Markdown/SQL/API                      |
+| 2   | AI field mapping with confidence scores (🟢 🟡 🔴)                            |
+| 3   | Content type selection (choose what to import) + per-type target collection   |
+| 4   | 7 transform actions: map, split, merge, transform, enrich, relink, filter     |
+| 5   | Sample preview — see transformed data before import                           |
+| 6   | Dry-run validation — test without writing                                     |
+| 7   | Batch processing with configurable sizes                                      |
+| 8   | 4 conflict strategies: skip, overwrite, merge, keep_both                      |
+| 9   | AI health score (0-100) with improvement suggestions                          |
+| 10  | Smart defaults — auto-filled collection, mappings, strategy                   |
+| 11  | Platform-specific guidance tips                                               |
+| 12  | 5-step visual wizard: Upload → Map → Validate → Import → Review               |
+| 13  | Dead-Letter Queue with inline error correction                                |
+| 14  | Draft-by-Default Airgap — all imports are drafts (opt out via preserveStatus) |
+| 15  | Tenant isolation per import                                                   |
+| 16  | Per-content-type routing — e.g. WordPress pages → `pages`, posts → `post`     |
 
 ### Pro Tier (Marketplace License)
 

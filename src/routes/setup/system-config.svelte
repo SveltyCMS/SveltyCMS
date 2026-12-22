@@ -876,9 +876,11 @@ Features:
 						bind:value={systemSettings.mediaFolder}
 						type="text"
 						data-1p-ignore
-						placeholder={systemSettings.mediaStorageType === 'local'
-							? setup_system_media_path_placeholder?.() || './mediaFolder'
-							: setup_system_bucket_placeholder?.() || 'my-bucket-name'}
+						placeholder={
+							systemSettings.mediaStorageType === 'local'
+								? setup_system_media_path_placeholder?.() || './mediaFolder'
+								: setup_system_bucket_placeholder?.() || 'my-bucket-name'
+						}
 					/>
 				</div>
 			</div>
@@ -892,12 +894,16 @@ Features:
 					type="button"
 					onclick={() => (showCdn = !cdnExpanded)}
 					aria-expanded={cdnExpanded}
-					aria-label={cdnExpanded
-						? 'Collapse Advanced: Enterprise Scaling (Cloudflare CDN)'
-						: 'Expand Advanced: Enterprise Scaling (Cloudflare CDN)'}
+					aria-label={
+						cdnExpanded
+							? 'Collapse Advanced: Enterprise Scaling (Cloudflare CDN)'
+							: 'Expand Advanced: Enterprise Scaling (Cloudflare CDN)'
+					}
 					class="flex items-center gap-2 p-0! h-auto! min-w-0! text-sm font-medium! text-(--admin-text-body)"
 				>
-					<iconify-icon icon={cdnExpanded ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="18"
+					<iconify-icon
+						icon={cdnExpanded ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+						width="18"
 					></iconify-icon>
 					<iconify-icon
 						icon="mdi:cloud-cog"
@@ -916,7 +922,10 @@ Features:
 						class="ms-auto flex items-center gap-1 rounded border border-warning-500/30 bg-warning-500/10 px-2 py-1 text-[11px] font-normal text-warning-500 dark:border-warning-500/40 dark:bg-warning-900/20 dark:text-warning-400"
 						role="status"
 					>
-						<iconify-icon icon="mdi:information-outline" width="14" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:information-outline"
+							width="14"
+							aria-hidden="true"
 						></iconify-icon>
 						{setup_note_cloud_credentials?.() ||
 							'Cloud storage credentials must be configured in System Settings after setup.'}
@@ -1010,8 +1019,8 @@ Features:
 				</h4>
 				<p class="text-xs text-(--admin-text-muted)">
 					<!-- copy:ignore -->
-					Applied to both the admin panel and the optional site starter. Additional custom or marketplace
-					themes can be installed later in Config → Design System.
+					Applied to both the admin panel and the optional site starter. Additional custom or
+					marketplace themes can be installed later in Config → Design System.
 				</p>
 			</div>
 
@@ -1060,20 +1069,24 @@ Features:
 					onclick={() => (showAdvanced = !showAdvanced)}
 					aria-expanded={showAdvanced}
 					aria-controls="infrastructure-advanced"
-					aria-label={showAdvanced
-						? 'Collapse Advanced: System Infrastructure / Mode'
-						: 'Expand Advanced: System Infrastructure / Mode'}
+					aria-label={
+						showAdvanced
+							? 'Collapse Advanced: System Infrastructure / Mode'
+							: 'Expand Advanced: System Infrastructure / Mode'
+					}
 					class="flex items-center gap-2 p-0! h-auto! min-w-0! text-sm font-medium! text-(--admin-text-body)"
 				>
-					<iconify-icon icon={showAdvanced ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="18"
+					<iconify-icon
+						icon={showAdvanced ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+						width="18"
 					></iconify-icon>
 					<iconify-icon
 						icon="mdi:server-network"
 						width="18"
 						class="text-tertiary-500 dark:text-primary-500"
 					></iconify-icon>
-					{common_advanced()}: {setup_system_infrastructure_mode?.() ||
-						'System Infrastructure / Mode'}
+					{common_advanced()}:
+					{setup_system_infrastructure_mode?.() || 'System Infrastructure / Mode'}
 				</Button>
 			</div>
 
@@ -1087,8 +1100,10 @@ Features:
 						<Checkbox
 							bind:checked={systemSettings.multiTenant}
 							label={setup_system_multi_tenant?.() || 'Multi-Tenant Mode'}
-							description={setup_system_multi_tenant_desc?.() ||
-								'Enables support for multiple isolated tenants...'}
+							description={
+								setup_system_multi_tenant_desc?.() ||
+								'Enables support for multiple isolated tenants...'
+							}
 							variant="card"
 							onchange={(checked) => {
 								if (!checked && systemSettings.demoMode) {

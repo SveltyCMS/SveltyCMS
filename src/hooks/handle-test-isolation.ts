@@ -12,6 +12,7 @@
  * ### Features:
  * - disk-backed master-secret fallback with single fs read per process
  * - in-flight worker init coalescing (one DB init per worker index)
+ * - test-only secret-file path seam (`TEST_API_SECRET_FILE`, ignored in production)
  */
 
 import { testWorkerContext } from "@utils/test-worker-context";
@@ -31,6 +32,23 @@ const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"
 // between tests are not a supported scenario, so the result is cached.
 let cachedMasterSecret: string | null | undefined;
 
+const DEFAULT_TEST_SECRET_FILE = join(process.cwd(), "tests", "e2e", ".auth", "test-secret.txt");
+
+/**
+ * Resolve the fallback secret-file path.
+ *
+ * `TEST_API_SECRET_FILE` is a test-only seam so unit tests do not race on the
+ * shared E2E fixture. It is honored only under TEST_MODE and never in
+ * production, so a deployed process cannot redirect secret loading.
+ */
+function resolveMasterSecretFile(): string {
+  const override = process.env.TEST_API_SECRET_FILE?.trim();
+  if (override && process.env.NODE_ENV !== "production" && resolveTestMode(process.env)) {
+    return override;
+  }
+  return DEFAULT_TEST_SECRET_FILE;
+}
+
 function resolveMasterSecret(): string | null {
   if (cachedMasterSecret !== undefined) return cachedMasterSecret;
   if (process.env.TEST_API_SECRET) {
@@ -38,7 +56,7 @@ function resolveMasterSecret(): string | null {
     return cachedMasterSecret;
   }
   try {
-    const secretPath = join(process.cwd(), "tests", "e2e", ".auth", "test-secret.txt");
+    const secretPath = resolveMasterSecretFile();
     if (existsSync(secretPath)) {
       const fromFile = readFileSync(secretPath, "utf8").trim();
       if (fromFile) {

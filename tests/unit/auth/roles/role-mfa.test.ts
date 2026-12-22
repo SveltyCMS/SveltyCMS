@@ -114,7 +114,7 @@ describe("Per-Role MFA Enforcement & Session AMR", () => {
       }).not.toThrow();
     });
 
-    it("permits users whose role requires MFA when user has 2FA enabled", () => {
+    it("permits users whose role requires MFA only when the session proves an interactive factor", () => {
       const user: Partial<User> = {
         _id: "u5" as any,
         email: "editor@example.com",
@@ -127,9 +127,19 @@ describe("Per-Role MFA Enforcement & Session AMR", () => {
         mfaRequired: true,
       };
 
-      expect(() => {
+      // Enrollment alone is not proof that a second factor was performed.
+      try {
         checkMfaRequirement(user, role, "/api/collections", true);
-        checkMfaRequirement(user, role, "/collections", false);
+        expect.unreachable("Should have thrown 403 AppError");
+      } catch (err: any) {
+        expect(err).toBeInstanceOf(AppError);
+        expect(err.status).toBe(403);
+        expect(err.code).toBe("MFA_REQUIRED");
+      }
+
+      expect(() => {
+        checkMfaRequirement(user, role, "/api/collections", true, ["pwd", "mfa"]);
+        checkMfaRequirement(user, role, "/collections", false, ["webauthn"]);
       }).not.toThrow();
     });
   });

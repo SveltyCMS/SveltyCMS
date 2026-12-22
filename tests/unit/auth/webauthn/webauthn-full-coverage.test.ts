@@ -275,6 +275,30 @@ describe("CBOR decoder full coverage", () => {
     expect(res.value).toBe("ok");
     expect(res.bytesRead).toBe(item.length);
   });
+
+  it("decodes immediate/1-byte/2-byte integers, empty containers/strings, and an offset partial slice", () => {
+    expect(decodeCBOR(Uint8Array.from([0x0a]))).toBe(10);
+    expect(decodeCBOR(Uint8Array.from([0x18, 24]))).toBe(24);
+    expect(decodeCBOR(Uint8Array.from([0x19, 0x01, 0xf4]))).toBe(500);
+    expect(decodeCBOR(Uint8Array.from([0x20]))).toBe(-1);
+    expect(decodeCBOR(Uint8Array.from([0x29]))).toBe(-10);
+    expect(decodeCBOR(Uint8Array.from([0x39, 0x01, 0xf3]))).toBe(-500);
+    expect(decodeCBOR(Uint8Array.from([0x40]))).toEqual(Buffer.from([]));
+    expect(decodeCBOR(Uint8Array.from([0x45, 104, 101, 108, 108, 111]))).toEqual(
+      Buffer.from("hello"),
+    );
+    expect(decodeCBOR(Uint8Array.from([0x60]))).toBe("");
+    expect(decodeCBOR(Uint8Array.from([0x65, 104, 101, 108, 108, 111]))).toBe("hello");
+    expect(decodeCBOR(Uint8Array.from([0x80]))).toEqual([]);
+    expect(decodeCBOR(Uint8Array.from([0x83, 0x01, 0x02, 0x03]))).toEqual([1, 2, 3]);
+    expect(decodeCBOR(Uint8Array.from([0xa0]))).toEqual({});
+    expect(decodeCBOR(Uint8Array.from([0xa1, 0x61, 0x61, 0x01]))).toEqual({ a: 1 });
+
+    const partial = Uint8Array.from([0x01, 0x02, 0x19, 0x01, 0xf4, 0x99]);
+    const result = decodeCBORPartial(partial, 2);
+    expect(result.value).toBe(500);
+    expect(result.bytesRead).toBe(3);
+  });
 });
 
 describe("WebAuthn attestation parsing & signature verification", () => {
@@ -425,6 +449,19 @@ describe("WebAuthn attestation parsing & signature verification", () => {
       coseKeyBytes: okpKey,
     });
     expect(() => parseAuthData(badKtyAuthData)).toThrow("Unsupported COSE key type: 1");
+  });
+
+  it("parses minimal authData without attested credential data", () => {
+    const rpIdHash = createHash("sha256").update("localhost").digest();
+    const buf = Buffer.alloc(37);
+    rpIdHash.copy(buf, 0);
+    buf[32] = 0x01;
+    buf.writeUInt32BE(1, 33);
+
+    const parsed = parseAuthData(buf);
+    expect(parsed.flags).toBe(0x01);
+    expect(parsed.signCount).toBe(1);
+    expect(parsed.rpIdHash.equals(rpIdHash)).toBe(true);
   });
 });
 
@@ -746,6 +783,28 @@ describe("WebAuthn service ceremonies & helpers", () => {
     expect(() =>
       verifyAuthenticationResponse(ok.response, ok.authChallenge, rpId, registered, ""),
     ).toThrow("WebAuthn origin mismatch");
+
+    const foreignOrigin = makeAssertion({ origin: "https://evil.example" });
+    expect(() =>
+      verifyAuthenticationResponse(
+        foreignOrigin.response,
+        foreignOrigin.authChallenge,
+        rpId,
+        registered,
+        origin,
+      ),
+    ).toThrow("WebAuthn origin mismatch");
+
+    const missingUserPresence = makeAssertion({ flags: 0x00 });
+    expect(() =>
+      verifyAuthenticationResponse(
+        missingUserPresence.response,
+        missingUserPresence.authChallenge,
+        rpId,
+        registered,
+        origin,
+      ),
+    ).toThrow("WebAuthn user presence flag missing");
 
     const wrongRp = makeAssertion({ rpIdForHash: "other.example" });
     expect(() =>

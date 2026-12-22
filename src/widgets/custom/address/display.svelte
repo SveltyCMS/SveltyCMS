@@ -81,7 +81,11 @@ Renders: "Main St 123, 12345 Berlin, Germany"
 			{safeValue.country ? countryStore.getCountryName(safeValue.country, uiLang) : ''}
 		</div>
 
-		{#if (field as any).showCoordinates && safeValue.latitude !== undefined && safeValue.longitude !== undefined}
+		{#if
+			(field as any).showCoordinates &&
+			safeValue.latitude !== undefined &&
+			safeValue.longitude !== undefined
+		}
 			<div class="mt-1 flex items-center gap-1 text-[10px] text-surface-400 font-mono italic">
 				<iconify-icon icon="mdi:map-marker-outline" width="10"></iconify-icon>
 				{safeValue.latitude.toFixed(5)}, {safeValue.longitude.toFixed(5)}

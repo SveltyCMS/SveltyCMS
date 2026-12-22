@@ -4,9 +4,10 @@
  *
  * ### Features:
  * - data + total served from ONE aggregate call (no find/countDocuments round trips)
- * - pipeline shape: `$match` → `$sort` (with `_id` tiebreaker) → `$facet { data: [$skip, $limit pageSize+1], total: [$count] }`
+ * - pipeline shape: `$match` → `$facet { data: [$sort (with _id tiebreaker), $skip, $limit pageSize+1], total: [$count] }`
  * - `$match` filter is bit-identical to the two-query countDocuments filter (tenant/status/isDeleted)
  * - offset applied inside the facet; limit+1 hasMore/nextCursor slicing preserved
+ * - allowDiskUse defaults to true (MongoDB 9 memory-cap safety)
  * - two-query fallback for: keyset cursors, metadata estimates, total "none",
  *   projections (`fields`), adapter `hints`, missing `aggregate`, pipeline errors
  */
@@ -19,6 +20,7 @@ import type { DatabaseResult } from "@src/databases/db-interface";
 interface FacetHarness {
   crud: MongoCrudMethods<never>;
   aggregate: ReturnType<typeof vi.fn>;
+  allowDiskUse: ReturnType<typeof vi.fn>;
   facetExec: ReturnType<typeof vi.fn>;
   find: ReturnType<typeof vi.fn>;
   findExec: ReturnType<typeof vi.fn>;
@@ -29,7 +31,13 @@ interface FacetHarness {
 /** Mock model + passthrough adapter — the same seam the upsert-one-rt suite uses. */
 function makeHarness(options: { withoutAggregate?: boolean } = {}): FacetHarness {
   const facetExec = vi.fn();
-  const aggregate = vi.fn().mockReturnValue({ exec: facetExec });
+  const allowDiskUse = vi.fn();
+  const aggregateChain: Record<string, unknown> = { exec: facetExec };
+  aggregateChain.allowDiskUse = (value: boolean) => {
+    allowDiskUse(value);
+    return aggregateChain;
+  };
+  const aggregate = vi.fn().mockReturnValue(aggregateChain);
 
   const findExec = vi.fn();
   const chain: Record<string, unknown> = { exec: findExec };
@@ -53,7 +61,16 @@ function makeHarness(options: { withoutAggregate?: boolean } = {}): FacetHarness
 
   const crud = new MongoCrudMethods<never>(model, { mapQuery: (q: unknown) => q });
 
-  return { crud, aggregate, facetExec, find, findExec, countDocuments, estimatedDocumentCount };
+  return {
+    crud,
+    aggregate,
+    allowDiskUse,
+    facetExec,
+    find,
+    findExec,
+    countDocuments,
+    estimatedDocumentCount,
+  };
 }
 
 function expectSuccess<T>(res: DatabaseResult<T>): T {
@@ -116,14 +133,14 @@ describe("MongoCrudMethods.findPage $facet single round trip", () => {
 
     expect(h.aggregate.mock.calls[0][0]).toEqual([
       { $match: { tenantId: "t1", status: "published", isDeleted: false } },
-      { $sort: { updatedAt: -1, _id: -1 } },
       {
         $facet: {
-          data: [{ $skip: 0 }, { $limit: 3 }],
+          data: [{ $sort: { updatedAt: -1, _id: -1 } }, { $skip: 0 }, { $limit: 3 }],
           total: [{ $count: "count" }],
         },
       },
     ]);
+    expect(h.allowDiskUse).toHaveBeenCalledWith(true);
 
     // limit+1 → hasMore slicing, filtered-set total, keyset cursor on last item.
     expect(page.items.map((r: never) => String((r as { _id?: string })._id))).toEqual(["a", "b"]);
@@ -151,7 +168,8 @@ describe("MongoCrudMethods.findPage $facet single round trip", () => {
       } as never,
     );
 
-    expect(h.aggregate.mock.calls[0][0][1]).toEqual({ $sort: { updatedAt: 1, _id: 1 } });
+    const facet = h.aggregate.mock.calls[0][0][1].$facet as { data: unknown[] };
+    expect(facet.data[0]).toEqual({ $sort: { updatedAt: 1, _id: 1 } });
   });
 
   it("normalizes tuple-array sort specs to the same multi-key $sort", async () => {
@@ -169,7 +187,8 @@ describe("MongoCrudMethods.findPage $facet single round trip", () => {
       } as never,
     );
 
-    expect(h.aggregate.mock.calls[0][0][1]).toEqual({ $sort: { updatedAt: -1, _id: -1 } });
+    const facet = h.aggregate.mock.calls[0][0][1].$facet as { data: unknown[] };
+    expect(facet.data[0]).toEqual({ $sort: { updatedAt: -1, _id: -1 } });
   });
 
   it("applies the caller offset inside the facet data branch", async () => {
@@ -181,8 +200,12 @@ describe("MongoCrudMethods.findPage $facet single round trip", () => {
       { tenantId: "t1", limit: 50, offset: 10, total: "exact", bypassSafeQuery: true } as never,
     );
 
-    const facet = h.aggregate.mock.calls[0][0][2].$facet as { data: unknown[]; total: unknown[] };
-    expect(facet.data).toEqual([{ $skip: 10 }, { $limit: 51 }]);
+    const facet = h.aggregate.mock.calls[0][0][1].$facet as { data: unknown[]; total: unknown[] };
+    expect(facet.data).toEqual([
+      { $sort: { updatedAt: -1, _id: -1 } },
+      { $skip: 10 },
+      { $limit: 51 },
+    ]);
     expect(facet.total).toEqual([{ $count: "count" }]);
   });
 

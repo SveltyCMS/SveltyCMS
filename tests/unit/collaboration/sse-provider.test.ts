@@ -190,6 +190,48 @@ describe("SseProvider", () => {
     expect(() => provider.destroy?.()).not.toThrow();
   });
 
+  it("should not attach listeners or open SSE when destroyed before init finishes", async () => {
+    let resolveFetch: (value: unknown) => void = () => undefined;
+    const pendingResponse = new Promise<unknown>((resolve) => {
+      resolveFetch = resolve;
+    });
+    const fetchSpy = vi.fn().mockReturnValue(pendingResponse);
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    let eventSourceCreated = 0;
+    global.EventSource = function () {
+      eventSourceCreated += 1;
+      return mockEventSource;
+    } as unknown as typeof EventSource;
+
+    const doc = new Y.Doc();
+    const racing = new SseProvider({ docId: "race-doc", yDoc: doc });
+    const docOnSpy = vi.spyOn(doc, "on");
+    const awarenessOnSpy = vi.spyOn(racing.awareness, "on");
+
+    racing.destroy();
+    resolveFetch({
+      ok: true,
+      json: async () => ({ success: true, stateBase64: "base64-initial" }),
+    });
+    for (let i = 0; i < 5; i++) {
+      await Promise.resolve();
+    }
+
+    expect(eventSourceCreated).toBe(0);
+    expect(docOnSpy).not.toHaveBeenCalled();
+    expect(awarenessOnSpy).not.toHaveBeenCalled();
+
+    const postCalls = () =>
+      fetchSpy.mock.calls.filter(
+        ([, opts]) => (opts as { method?: string } | undefined)?.method === "POST",
+      ).length;
+    const postsBefore = postCalls();
+    doc.getArray("content").insert(0, ["after-destroy"]);
+    vi.advanceTimersByTime(200);
+    expect(postCalls()).toBe(postsBefore);
+    expect(racing.status).toBe("disconnected");
+  });
+
   // ── Edge Cases ─────────────────────────────────────────────────────────
 
   it("should not throw on malformed SSE message data", () => {

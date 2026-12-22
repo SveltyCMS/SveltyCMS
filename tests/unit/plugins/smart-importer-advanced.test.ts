@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  * @file tests/unit/plugins/smart-importer-advanced.test.ts
- * @description Tests for advanced features v2.1: stubbing, JSONPath, schema diff, media harvest, cycles, DB streaming.
+ * @description Tests for advanced features v2.1: stubbing, JSONPath, schema diff, media harvest, cycles.
  */
 import { describe, it, expect } from "vitest";
 
@@ -47,27 +47,5 @@ describe("Advanced Features", () => {
     const result = resolveCyclicDependencies(graph);
     expect(result.cyclesDetected.length).toBeGreaterThan(0);
     expect(result.orderedCollections).toContain("D");
-  });
-
-  it("streams database rows via async generator", async () => {
-    const { streamDirectDatabaseConnection } =
-      await import("@plugins/smart-importer/advanced-features");
-    const stream = streamDirectDatabaseConnection(
-      { url: "mock://db", dialect: "sqlite" },
-      "test_table",
-      10,
-    );
-    let totalRows = 0;
-    for await (const batch of stream) {
-      totalRows += batch.length;
-      expect(batch.length).toBeLessThanOrEqual(10);
-    }
-    expect(totalRows).toBeGreaterThan(0);
-  });
-
-  it("runs self-diagnostics successfully", async () => {
-    const { runAdvancedMechanicsDiagnostics } =
-      await import("@plugins/smart-importer/advanced-features");
-    expect(runAdvancedMechanicsDiagnostics()).toBe(true);
   });
 });

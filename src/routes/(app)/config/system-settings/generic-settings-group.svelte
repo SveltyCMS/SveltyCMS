@@ -965,7 +965,8 @@ Handles all field types and validation automatically
 															type="button"
 															class="h-auto! min-w-0! -me-1 p-0.5! rounded-full hover:bg-surface-500/20"
 															onclick={() =>
-																removeLanguage(availableLangsField.key, langCode as string)}
+																removeLanguage(availableLangsField.key, langCode as string)
+															}
 															aria-label={settings_remove_language({ langCode })}
 														>
 															<iconify-icon icon="mdi:close" width="12"></iconify-icon>
@@ -997,15 +998,22 @@ Handles all field types and validation automatically
 												class="mb-2"
 											/>
 											<div class="max-h-48 overflow-auto">
-												{#each iso6391.filter( (lang: { code: string; name: string; native: string }) => {
-														const search = (languageSearch[availableLangsField.key] || '').toLowerCase();
-														const currentValues = (values[availableLangsField.key] as string[]) || [];
-														return !currentValues.includes(lang.code) && (search === '' || lang.name
-																	.toLowerCase()
-																	.includes(search) || lang.native
-																	.toLowerCase()
-																	.includes(search) || lang.code.toLowerCase().includes(search));
-													} ) as lang (lang.code)}
+												{#each
+													iso6391.filter((lang: { code: string; name: string; native: string }) => {
+														const search = (
+															languageSearch[availableLangsField.key] || ''
+														).toLowerCase();
+														const currentValues =
+															(values[availableLangsField.key] as string[]) || [];
+														return (
+															!currentValues.includes(lang.code) &&
+															(search === '' ||
+																lang.name.toLowerCase().includes(search) ||
+																lang.native.toLowerCase().includes(search) ||
+																lang.code.toLowerCase().includes(search))
+														);
+													}) as lang (lang.code)
+												}
 													<Button
 														variant="transparent"
 														size="sm"
@@ -1117,7 +1125,12 @@ Handles all field types and validation automatically
 											<HelpIcon ariaLabel="Field information" />
 										</SystemTooltip>
 									</div>
-									{#if !localesField.readonly && (BUNDLED_SYSTEM_LOCALES as readonly string[]).filter((code) => !((values[localesField.key] as string[]) || []).includes(code)).length > 0}
+									{#if
+										!localesField.readonly &&
+										(BUNDLED_SYSTEM_LOCALES as readonly string[]).filter(
+											(code) => !((values[localesField.key] as string[]) || []).includes(code)
+										).length > 0
+									}
 										<Button
 											variant="primary"
 											size="sm"
@@ -1246,15 +1259,20 @@ Handles all field types and validation automatically
 												class="mb-2"
 											/>
 											<div class="max-h-48 overflow-auto">
-												{#each iso6391.filter( (lang: { code: string; name: string; native: string }) => {
+												{#each
+													iso6391.filter((lang: { code: string; name: string; native: string }) => {
 														const search = (languageSearch[localesField.key] || '').toLowerCase();
 														const currentValues = (values[localesField.key] as string[]) || [];
-														return isCompiledSystemLocale(lang.code) && !currentValues.includes(lang.code) && (search === '' || lang.name
-																	.toLowerCase()
-																	.includes(search) || lang.native
-																	.toLowerCase()
-																	.includes(search) || lang.code.toLowerCase().includes(search));
-													} ) as lang (lang.code)}
+														return (
+															isCompiledSystemLocale(lang.code) &&
+															!currentValues.includes(lang.code) &&
+															(search === '' ||
+																lang.name.toLowerCase().includes(search) ||
+																lang.native.toLowerCase().includes(search) ||
+																lang.code.toLowerCase().includes(search))
+														);
+													}) as lang (lang.code)
+												}
 													<Button
 														variant="transparent"
 														size="sm"
@@ -1410,11 +1428,13 @@ Handles all field types and validation automatically
 							{#if field.type === 'text'}
 								<Input
 									id={field.key}
-									type={field.key.toLowerCase().includes('email') ||
-									field.key === 'SMTP_USER' ||
-									field.label.toLowerCase().includes('email')
-										? 'email'
-										: 'text'}
+									type={
+										field.key.toLowerCase().includes('email') ||
+										field.key === 'SMTP_USER' ||
+										field.label.toLowerCase().includes('email')
+											? 'email'
+											: 'text'
+									}
 									bind:value={values[field.key] as string}
 									placeholder={field.placeholder}
 									required={field.required}
@@ -1588,15 +1608,19 @@ Handles all field types and validation automatically
 												class="mb-2"
 											/>
 											<div class="max-h-48 overflow-auto">
-												{#each iso6391.filter( (lang: { code: string; name: string; native: string }) => {
+												{#each
+													iso6391.filter((lang: { code: string; name: string; native: string }) => {
 														const search = (languageSearch[field.key] || '').toLowerCase();
 														const currentValues = (values[field.key] as string[]) || [];
-														return !currentValues.includes(lang.code) && (search === '' || lang.name
-																	.toLowerCase()
-																	.includes(search) || lang.native
-																	.toLowerCase()
-																	.includes(search) || lang.code.toLowerCase().includes(search));
-													} ) as lang (lang.code)}
+														return (
+															!currentValues.includes(lang.code) &&
+															(search === '' ||
+																lang.name.toLowerCase().includes(search) ||
+																lang.native.toLowerCase().includes(search) ||
+																lang.code.toLowerCase().includes(search))
+														);
+													}) as lang (lang.code)
+												}
 													<Button
 														variant="transparent"
 														size="sm"
@@ -1778,9 +1802,9 @@ Handles all field types and validation automatically
 
 			<!-- Local Group Actions -->
 			<div
-				class={children || !stickyBarEnabled
-					? 'mt-4 border-t border-(--admin-border-default) pt-6'
-					: ''}
+				class={
+					children || !stickyBarEnabled ? 'mt-4 border-t border-(--admin-border-default) pt-6' : ''
+				}
 			>
 				<!-- Children slot (e.g. Repair Cache) rendered outside StickyActions to avoid double-render in global sticky bar -->
 				{#if children}

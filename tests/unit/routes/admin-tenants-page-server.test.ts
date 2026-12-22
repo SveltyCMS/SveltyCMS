@@ -9,6 +9,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makePageLocals } from "../utils/page-server-gate";
 
 const h = vi.hoisted(() => ({
   getDbInitPromise: vi.fn<(force?: boolean, scope?: string) => Promise<void>>(),
@@ -39,7 +40,7 @@ function makeLocals({
   isAdmin = true,
   tenantId = null,
 }: { isAdmin?: boolean; tenantId?: string | null } = {}): App.Locals {
-  return {
+  return makePageLocals({
     user: {
       _id: "user-1",
       email: "admin@example.com",
@@ -48,7 +49,7 @@ function makeLocals({
     },
     isAdmin,
     tenantId,
-  } as unknown as App.Locals;
+  }) as unknown as App.Locals;
 }
 
 function makeLoadEvent(locals: App.Locals): TenantsLoadEvent {

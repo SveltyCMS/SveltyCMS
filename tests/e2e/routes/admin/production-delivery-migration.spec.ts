@@ -33,6 +33,8 @@ interface MediaRecord {
   url?: string;
   path?: string;
   filename?: string;
+  versions?: unknown[];
+  metadata?: { versions?: unknown[] };
 }
 
 interface ContentPackageManifest {
@@ -299,6 +301,10 @@ test.describe("Production Delivery, Media & Migration E2E", () => {
       expect(manipulateJson.success).toBe(true);
       const savedAsset = manipulateJson.data;
       expect(savedAsset?._id, "manipulate response must return saved asset _id").toBeTruthy();
+      expect(
+        savedAsset?.versions ?? savedAsset?.metadata?.versions ?? [],
+        "in-place edit must not retain a version snapshot of the uncropped original",
+      ).toHaveLength(0);
       createdMediaIds.add(String(savedAsset!._id));
 
       await expect(page.getByText(/image processed and saved/i)).toBeVisible({

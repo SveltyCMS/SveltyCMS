@@ -25,7 +25,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import type { ApiKey, DatabaseId, IDBAdapter } from "@databases/db-interface";
 import { generateApiKey, hashApiKey, isValidApiKeyFormat } from "@src/databases/auth/api-keys";
 import { invalidateApiKeyAuth } from "@src/databases/auth/credential-auth-cache";
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import { nowISODateString, toISOString } from "@utils/date";
 import { logger } from "@utils/logger";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
@@ -270,8 +270,8 @@ function isClientOwnedToken(apiKey: ApiKey, client: ResolvedTokenClient): boolea
  * optional `scope`, optional `expires_in`.
  */
 export async function handleWebMcpTokenRequest(event: RequestEvent): Promise<Response> {
-  const license = await checkExtensionLicense("plugin", WEBMCP_PLUGIN_ID);
-  if (!license.active) {
+  const { entitled } = await checkEntitlement("plugin", WEBMCP_PLUGIN_ID);
+  if (!entitled) {
     return oauthError("access_denied", "An active WebMCP license is required to issue tokens", 403);
   }
 
@@ -365,8 +365,8 @@ export async function handleWebMcpTokenRequest(event: RequestEvent): Promise<Res
  * Only tokens owned by the authenticated client in its tenant are revoked.
  */
 export async function handleWebMcpRevokeRequest(event: RequestEvent): Promise<Response> {
-  const license = await checkExtensionLicense("plugin", WEBMCP_PLUGIN_ID);
-  if (!license.active) {
+  const { entitled } = await checkEntitlement("plugin", WEBMCP_PLUGIN_ID);
+  if (!entitled) {
     return oauthError(
       "access_denied",
       "An active WebMCP license is required to revoke tokens",

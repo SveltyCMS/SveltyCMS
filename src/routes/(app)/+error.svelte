@@ -12,7 +12,7 @@ None (reads `page` rune from `$app/state`).
 ### Features:
 - Preserves admin shell (sidebar, navigation, theme) without crashing into full-screen disconnect.
 - Displays HTTP status badge, request path, and contextual error summary.
-- Provides accessible recovery actions (Dashboard, Reload, Go Back).
+- Provides accessible recovery actions (Dashboard, plus Reload for retryable failures).
 - Full WCAG 2.2 AA compliance, RTL logical properties, and status-shade contract conformity.
 -->
 
@@ -22,7 +22,6 @@ None (reads `page` rune from `$app/state`).
 	import AdminPageShell from '@components/admin-page-shell.svelte';
 	import Button from '@components/ui/button.svelte';
 	import {
-		error_goback,
 		error_go_dashboard,
 		error_reload_view,
 		error_title_suffix
@@ -75,23 +74,16 @@ None (reads `page` rune from `$app/state`).
 			<div class="mt-8 flex flex-wrap items-center justify-center gap-3">
 				<Button variant="primary" href="/dashboard">{error_go_dashboard()}</Button>
 
-				<Button
-					variant="outline"
-					onclick={() => {
-						if (typeof window !== 'undefined') window.location.reload();
-					}}
-				>
-					{error_reload_view()}
-				</Button>
-
-				<Button
-					variant="outline"
-					onclick={() => {
-						if (typeof window !== 'undefined') window.history.back();
-					}}
-				>
-					{error_goback()}
-				</Button>
+				{#if errorDisplay.showRetry}
+					<Button
+						variant="outline"
+						onclick={() => {
+							if (typeof window !== 'undefined') window.location.reload();
+						}}
+					>
+						{error_reload_view()}
+					</Button>
+				{/if}
 			</div>
 		</div>
 	</AdminCard>

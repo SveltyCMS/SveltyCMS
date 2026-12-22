@@ -5,8 +5,8 @@
 
 import { createWidget } from "@src/widgets/widget-factory";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 import { literal, nullable, number, object, tuple, type InferInput as ValibotInput } from "valibot";
@@ -90,9 +90,9 @@ const GeolocationWidget = createWidget<GeolocationProps>({
   modifyRequest: async ({ data, type }: any) => {
     if (type === "POST" || type === "PATCH") {
       if (import.meta.env.SSR) {
-        const { checkExtensionLicense } = await loadLicenseManagerModule();
-        const status = await checkExtensionLicense("widget", "geolocation");
-        if (!status.active && !status.hasLicense) {
+        const { checkEntitlement } = await loadEntitlementModule();
+        const { entitled } = await checkEntitlement("widget", "geolocation");
+        if (!entitled) {
           throw new Error("403 Forbidden: Premium License Required for Geolocation Widget");
         }
       }

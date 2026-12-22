@@ -7,9 +7,10 @@
  * - Never retries application errors, unique violations, or intentional rollbacks
  * - `maxAttempts` caps the retry budget; exhaustion returns TRANSACTION_FAILED
  * - Detects the SQLSTATE through Drizzle's `cause` chain and via message fallback
+ * - Deterministic exponential backoff (8/16/32/64ms) and default 5-attempt cap
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TransactionModule } from "@src/databases/postgresql/transaction-module";
 import type { PostgresAdapterCore } from "@src/databases/postgresql/adapter-core";
 import type { DatabaseResult } from "@src/databases/db-interface";
@@ -76,6 +77,10 @@ function failAfterRun(error: () => Error) {
 }
 
 describe("TransactionModule deadlock retry", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
   it("retries a 40P01 deadlock and commits the replayed transaction", async () => {
     let calls = 0;
     const { module, transaction } = createCore(async (run) => {
@@ -189,5 +194,67 @@ describe("TransactionModule deadlock retry", () => {
     await module.execute(async () => ({ success: true, data: 1 }), { maxAttempts: 1 });
 
     expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries 40P01 then a wrapped 40001 with deterministic 8/16ms backoff", async () => {
+    vi.useFakeTimers();
+    const delays: number[] = [];
+    const realSetTimeout = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((cb: TimerHandler, ms?: number) => {
+      if (typeof ms === "number") delays.push(ms);
+      return realSetTimeout(cb, ms);
+    }) as typeof setTimeout);
+
+    let attempt = 0;
+    const { module, handleError } = createCore(async (run) => {
+      attempt += 1;
+      if (attempt === 1) {
+        throw sqlState("40P01", "deadlock");
+      }
+      if (attempt === 2) {
+        throw new Error("wrapped", {
+          cause: sqlState("40001", "serialization"),
+        });
+      }
+      return run({});
+    });
+
+    const pending = module.execute(async () => ({ success: true, data: "recovered" }), {
+      maxAttempts: 3,
+    });
+    await vi.runAllTimersAsync();
+    const result = await pending;
+
+    expect(result).toEqual({ success: true, data: "recovered" });
+    expect(attempt).toBe(3);
+    expect(delays).toEqual([8, 16]);
+    expect(handleError).not.toHaveBeenCalled();
+  });
+
+  it("caps retries at 5 attempts and records 8/16/32/64ms delays before failing", async () => {
+    vi.useFakeTimers();
+    const delays: number[] = [];
+    const realSetTimeout = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((cb: TimerHandler, ms?: number) => {
+      if (typeof ms === "number") delays.push(ms);
+      return realSetTimeout(cb, ms);
+    }) as typeof setTimeout);
+
+    let attempts = 0;
+    const { module, handleError } = createCore(async () => {
+      attempts += 1;
+      throw sqlState("40P01", "still deadlocked");
+    });
+
+    const pending = module.execute(async () => ({ success: true, data: "never" }), {
+      maxAttempts: 99,
+    });
+    await vi.runAllTimersAsync();
+    const result = await pending;
+
+    expect(attempts).toBe(5);
+    expect(delays).toEqual([8, 16, 32, 64]);
+    expect(result.success).toBe(false);
+    expect(handleError).toHaveBeenCalledWith(expect.any(Error), "TRANSACTION_FAILED");
   });
 });

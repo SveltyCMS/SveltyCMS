@@ -347,7 +347,10 @@
 		<AdminCard class="p-6">
 			<div class="flex items-center justify-between mb-4">
 				<h3 class="text-base font-semibold text-(--admin-text-body) flex items-center gap-2">
-					<iconify-icon icon="mdi:palette-outline" width="18" class="text-tertiary-500"
+					<iconify-icon
+						icon="mdi:palette-outline"
+						width="18"
+						class="text-tertiary-500"
 					></iconify-icon>
 					{collection_form_visual()}
 				</h3>
@@ -448,7 +451,10 @@
 		<AdminCard class="p-6 md:col-span-2">
 			<div class="flex items-center justify-between mb-4">
 				<h3 class="text-base font-semibold text-(--admin-text-body) flex items-center gap-2">
-					<iconify-icon icon="mdi:tag-multiple-outline" width="18" class="text-tertiary-500"
+					<iconify-icon
+						icon="mdi:tag-multiple-outline"
+						width="18"
+						class="text-tertiary-500"
 					></iconify-icon>
 					{collection_form_org_tags()}
 				</h3>
@@ -575,11 +581,13 @@
 							type="button"
 							onclick={toggleFavorite}
 							class="flex items-center gap-1.5 rounded-full"
-							aria-label={isFavorite
-								? collection_favorite_favorited_aria()
-								: collection_favorite_add_aria()}
+							aria-label={
+								isFavorite ? collection_favorite_favorited_aria() : collection_favorite_add_aria()
+							}
 						>
-							<iconify-icon icon={isFavorite ? 'bi:star-fill' : 'bi:star'} width="14"
+							<iconify-icon
+								icon={isFavorite ? 'bi:star-fill' : 'bi:star'}
+								width="14"
 							></iconify-icon>
 							<span>{isFavorite ? 'Favorited' : 'Add to Favorites'}</span>
 						</Button>

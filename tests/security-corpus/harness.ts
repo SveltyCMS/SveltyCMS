@@ -18,9 +18,16 @@
  * - XSS triage (`containsXssVector`)
  * - SVG markup scrubber (`sanitizeSvg`, vector-presence before vs. after)
  * - Prototype-key filter (`sanitizeObject`, compared as before/after)
+ * - MFA session AMR guard (`roleMfaRejectsSessionAmr`)
+ * - Login second-factor decision (`requiresSecondFactorForLogin`)
  */
 
 import { isValidDashboardEndpoint } from "@src/routes/(app)/dashboard/widget-sandbox";
+import {
+  requiresSecondFactorForLogin,
+  roleMfaRejectsSessionAmr,
+} from "@src/databases/auth/mfa-policy";
+import type { Role, User } from "@src/databases/auth/types";
 import { sanitizeSvg } from "@src/utils/media/media-service.server";
 import { containsXssVector, sanitizeObject } from "@utils/security/input-sanitizer";
 
@@ -56,6 +63,69 @@ function svgMarkupRejected(payload: string): boolean {
   return !SVG_VECTOR_RE.test(sanitizeSvg(payload));
 }
 
+/** Shared role fixture for the MFA-policy corpus targets. */
+function strictRole(mfaRequired: boolean): Role {
+  return {
+    _id: "role_strict" as Role["_id"],
+    name: "Strict",
+    permissions: [],
+    mfaRequired,
+  };
+}
+
+/**
+ * Role-mandated session AMR payload: `{ mfaRequired: boolean, amr: string[] | null }`.
+ * A missing `amr` normalises to `null`; malformed payloads are rejected fail-closed.
+ */
+function roleMfaSessionRejected(payload: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    // A malformed payload cannot describe a valid session; fail closed.
+    return true;
+  }
+  if (!parsed || typeof parsed !== "object") return true;
+  const record = parsed as Record<string, unknown>;
+  const mfaRequired = record.mfaRequired;
+  if (typeof mfaRequired !== "boolean") return true;
+  let amr: string[] | null = null;
+  const rawAmr = record.amr;
+  if (rawAmr !== null && rawAmr !== undefined) {
+    if (!Array.isArray(rawAmr) || !rawAmr.every((item) => typeof item === "string")) {
+      return true;
+    }
+    amr = rawAmr as string[];
+  }
+  const user: Partial<User> = { role: "role_strict" };
+  return roleMfaRejectsSessionAmr(user, [strictRole(mfaRequired)], amr);
+}
+
+/**
+ * Login second-factor payload: `{ is2FAEnabled: boolean, roleMfaRequired: boolean }`.
+ * A malformed payload is treated as "second factor required" (fail closed).
+ */
+function loginSecondFactorRequired(payload: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    return true;
+  }
+  if (!parsed || typeof parsed !== "object") return true;
+  const record = parsed as Record<string, unknown>;
+  const is2FAEnabled = record.is2FAEnabled;
+  const roleMfaRequired = record.roleMfaRequired;
+  if (typeof is2FAEnabled !== "boolean" || typeof roleMfaRequired !== "boolean") {
+    return true;
+  }
+  const user: Partial<User> = {
+    role: "role_strict",
+    is2FAEnabled,
+  };
+  return requiresSecondFactorForLogin(user, [strictRole(roleMfaRequired)]);
+}
+
 /**
  * Guard registry. Keys are referenced by `target` in `cases.json`; a case whose
  * target is missing here fails the corpus test (no silently skipped payloads).
@@ -65,4 +135,6 @@ export const TARGETS: Record<string, (payload: string) => boolean> = {
   "xss-vector": (payload) => containsXssVector(payload),
   "svg-markup": svgMarkupRejected,
   "prototype-keys": prototypeKeysRejected,
+  "role-mfa-session": roleMfaSessionRejected,
+  "login-second-factor": loginSecondFactorRequired,
 };

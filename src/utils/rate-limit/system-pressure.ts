@@ -10,7 +10,9 @@
  *   real load average (Linux/containers). Windows returns zeros — ignored, not faked.
  *   Shared-host saturation (other processes in the same machine) is visible here even
  *   when this process is idle. No hypervisor-specific paths.
- * - RAM: `process.memoryUsage().rss` vs heap proxy.
+ * - RAM: `process.memoryUsage().rss` vs the effective memory limit (guarded cgroup
+ *   limit / `HARDWARE_MEM_LIMIT_MB` / host total) — not `heapTotal × 1.5`, which
+ *   falsely throttled old Macs with SQLite mmap/sharp buffers.
  * - EWMA over a rolling 5s window — a single spike does not throttle.
  * - Env: RATE_PRESSURE_CPU_THRESHOLD (0.80), RATE_PRESSURE_RAM_THRESHOLD (0.85),
  *   RATE_PRESSURE_POLL_MS (5000), RATE_PRESSURE_USE_LOADAVG (default on).
@@ -21,6 +23,7 @@ import os from "node:os";
 import { logger } from "@utils/logger";
 import { isHeapCritical } from "@utils/heap-pressure";
 import { sampleProcessCpuShare } from "@utils/cpu-sample";
+import { getHardwareProfile, isMemoryConstrained } from "@utils/hardware-profile";
 import type { UserTier } from "./adaptive";
 
 // ─── Konfiguration ───────────────────────────────────────────────────────────
@@ -90,12 +93,27 @@ function measureCpuScore(lastUsage: NodeJS.CpuUsage, elapsedMs: number): number 
   return loadScore === null ? processScore : Math.max(processScore, loadScore);
 }
 
+function memoryDenominatorBytes(): number {
+  const hostTotal = typeof os.totalmem === "function" ? os.totalmem() : 0;
+  const reported =
+    typeof process.constrainedMemory === "function" ? process.constrainedMemory() : 0;
+  // Only a real cgroup limit (meaningfully below the host total) is a cap;
+  // Bun reports the host total here, which must not shrink the denominator.
+  if (isMemoryConstrained(reported, hostTotal)) return reported;
+  try {
+    const effective = getHardwareProfile().effectiveMemoryBytes;
+    if (effective > 0) return hostTotal > 0 ? Math.min(effective, hostTotal) : effective;
+  } catch (err) {
+    logger.debug("[SystemPressure] hardware profile unavailable", err);
+  }
+  return hostTotal;
+}
+
 function measureRamScore(): number {
   const mem = process.memoryUsage();
-  // RSS / Heap-Limit als Proxy fuer RAM-Druck. Node.js-Heap-Limit via V8.
-  // Fallback: 512 MB wenn nicht verfuegbar.
-  const heapLimit = mem.heapTotal > 0 ? mem.heapTotal * 1.5 : 512 * 1024 * 1024;
-  return Math.min(1, mem.rss / heapLimit);
+  const denominator = memoryDenominatorBytes();
+  if (!(denominator > 0)) return 0;
+  return Math.min(1, Math.max(0, mem.rss / denominator));
 }
 
 function poll(): void {

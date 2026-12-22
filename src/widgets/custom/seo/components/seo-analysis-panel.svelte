@@ -229,11 +229,13 @@ Designed to be used in a dashboard layout (e.g. side-by-side with preview).
 											<iconify-icon
 												icon={suggestionIcon}
 												width="16"
-												class={suggestion.type === 'error'
-													? 'text-error-500'
-													: suggestion.type === 'warning'
-														? 'text-warning-500'
-														: 'text-tertiary-500 dark:text-primary-500'}
+												class={
+													suggestion.type === 'error'
+														? 'text-error-500'
+														: suggestion.type === 'warning'
+															? 'text-warning-500'
+															: 'text-tertiary-500 dark:text-primary-500'
+												}
 											></iconify-icon>
 										</div>
 										<div class="flex-1 min-w-0">

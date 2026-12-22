@@ -89,6 +89,65 @@ describe("LivePreview Utility", () => {
     expect(removeEventListenerMock).toHaveBeenCalledWith("message", messageHandler);
   });
 
+  it("addresses the detected parent origin instead of the frame's own origin", () => {
+    const parentPostMessage = vi.fn();
+    Object.defineProperty(window, "parent", {
+      value: {
+        postMessage: parentPostMessage,
+        location: { origin: "http://localhost:5173" },
+      },
+      configurable: true,
+    });
+
+    const { destroy } = createLivePreviewListener({ onUpdate: vi.fn() });
+
+    expect(parentPostMessage).toHaveBeenCalledWith(
+      { type: "svelty:init", version: "1.2.0" },
+      "http://localhost:5173",
+    );
+    destroy();
+  });
+
+  it("honors an explicit target origin and still validates inbound origin", () => {
+    const parentPostMessage = useParentFrame();
+    const onUpdate = vi.fn();
+    const { destroy } = createLivePreviewListener({
+      onUpdate,
+      origin: "https://cms.example",
+      targetOrigin: "https://cms.example",
+    });
+
+    expect(parentPostMessage).toHaveBeenCalledWith(
+      { type: "svelty:init", version: "1.2.0" },
+      "https://cms.example",
+    );
+
+    dispatchMessage({ type: "svelty:update", data: { ok: false } }, "https://evil.example");
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    dispatchMessage({ type: "svelty:update", data: { ok: true } }, "https://cms.example");
+    expect(onUpdate).toHaveBeenCalledWith({ ok: true });
+    destroy();
+  });
+
+  it("falls back to the referrer origin for cross-origin parents without ancestorOrigins", () => {
+    const parentPostMessage = useParentFrame();
+    Object.defineProperty(document, "referrer", {
+      value: "http://localhost:5180/?lang=en",
+      configurable: true,
+    });
+    try {
+      const { destroy } = createLivePreviewListener({ onUpdate: vi.fn() });
+      expect(parentPostMessage).toHaveBeenCalledWith(
+        { type: "svelty:init", version: "1.2.0" },
+        "http://localhost:5180",
+      );
+      destroy();
+    } finally {
+      Object.defineProperty(document, "referrer", { value: "", configurable: true });
+    }
+  });
+
   it("forwards svelty:update payloads to onUpdate", () => {
     useParentFrame();
     const onUpdate = vi.fn();

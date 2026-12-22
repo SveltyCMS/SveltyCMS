@@ -328,7 +328,10 @@ Efficiently manages user data updates with validation, role selection, and delet
 					class="mb-4 rounded bg-warning-500/10 p-3 text-sm text-warning-600 dark:bg-warning-900/20 dark:text-warning-400"
 				>
 					<div class="flex">
-						<iconify-icon icon="mdi:information" width={16} class="me-2 mt-0.5 shrink-0"
+						<iconify-icon
+							icon="mdi:information"
+							width={16}
+							class="me-2 mt-0.5 shrink-0"
 						></iconify-icon>
 						<div>
 							<strong>{usereditform_admin_reset_title()}</strong>
@@ -355,9 +358,11 @@ Efficiently manages user data updates with validation, role selection, and delet
 					}}
 					autocomplete="current-password"
 					icon="mdi:key"
-					textColor={isCurrentPasswordValidated
-						? 'text-tertiary-500 dark:text-primary-500'
-						: 'text-tertiary-500 dark:text-primary-500'}
+					textColor={
+						isCurrentPasswordValidated
+							? 'text-tertiary-500 dark:text-primary-500'
+							: 'text-tertiary-500 dark:text-primary-500'
+					}
 					passwordIconColor="text-tertiary-500 dark:text-primary-500"
 					invalid={!!editForm.errors.currentPassword?.length}
 					errorMessage={editForm.errors.currentPassword?.[0]}
@@ -441,9 +446,11 @@ Efficiently manages user data updates with validation, role selection, and delet
 									role="radio"
 									aria-checked={editForm.data.role === r._id}
 									tabindex={editForm.data.role === r._id ? 0 : -1}
-									class={editForm.data.role === r._id
-										? 'bg-tertiary-500 text-white dark:bg-primary-500 dark:text-surface-950'
-										: 'border-surface-500/30 text-(--admin-text-muted) opacity-70'}
+									class={
+										editForm.data.role === r._id
+											? 'bg-tertiary-500 text-white dark:bg-primary-500 dark:text-surface-950'
+											: 'border-surface-500/30 text-(--admin-text-muted) opacity-70'
+									}
 									onclick={() => (editForm.data.role = r._id)}
 									onkeydown={(e: KeyboardEvent) => {
 										if (['ArrowRight', 'ArrowDown'].includes(e.key)) {

@@ -382,7 +382,7 @@
 				{collection_widgetfield_addFields()}
 			</Button>
 		</div>
-		<div class=" flex items-center justify-between">
+		<div class="flex items-center justify-between">
 			<Button
 				variant="secondary"
 				type="button"

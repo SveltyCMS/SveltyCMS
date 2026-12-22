@@ -257,7 +257,9 @@
 				<div
 					class="flex items-center gap-2 rounded border border-surface-500/30 px-3 py-2 text-xs dark:border-surface-500/40"
 				>
-					<iconify-icon icon="mdi:information-outline" class="shrink-0 text-(--admin-text-muted)"
+					<iconify-icon
+						icon="mdi:information-outline"
+						class="shrink-0 text-(--admin-text-muted)"
 					></iconify-icon>
 					<span class="text-(--admin-text-muted)">
 						{widget_tenant_org_scoped()}

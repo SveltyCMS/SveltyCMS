@@ -745,6 +745,29 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
       expect(res.headers.get("X-Request-ID")).toBeTruthy();
     });
 
+    it("applies signed cross-origin framing on normal routes when previewFrameAncestor is set", async () => {
+      const event = createPipelineEvent("/preview-page", { protocol: "https:" });
+      const res = await handleTurboPipeline({
+        event,
+        resolve: vi.fn().mockImplementation(async (ev: RequestEvent) => {
+          (ev.locals as unknown as Record<string, unknown>).previewFrameAncestor =
+            "http://localhost:5173";
+          return new Response("<html>ok</html>", {
+            status: 200,
+            headers: {
+              "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+            },
+          });
+        }),
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Frame-Options")).toBeNull();
+      expect(res.headers.get("Content-Security-Policy")).toContain(
+        "frame-ancestors http://localhost:5173",
+      );
+      expect(res.headers.get("Content-Security-Policy")).not.toContain("frame-ancestors 'none'");
+    });
+
     it("rethrows SvelteKit redirects and HttpErrors untouched, and catches unexpected errors via boundaryResponse", async () => {
       await expect(
         handleTurboPipeline({

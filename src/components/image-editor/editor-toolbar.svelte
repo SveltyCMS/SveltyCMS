@@ -174,10 +174,17 @@ Three-zone grid: compare (start), undo/redo + zoom (center), Done (end).
 					aria-keyshortcuts="Mod+S"
 				>
 					{#if isSaving}
-						<iconify-icon icon="mdi:loading" width="16" class="animate-spin" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:loading"
+							width="16"
+							class="animate-spin"
+							aria-hidden="true"
 						></iconify-icon>
 					{:else}
-						<iconify-icon icon="mdi:content-save-outline" width="16" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:content-save-outline"
+							width="16"
+							aria-hidden="true"
 						></iconify-icon>
 					{/if}
 					<span>Save</span>

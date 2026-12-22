@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 vi.mock("@src/databases/cache/cache-service", () => ({
   cacheService: {
@@ -35,7 +36,7 @@ function makeEvent(
   pluginStates: Record<string, boolean> = {},
 ): Parameters<typeof load>[0] {
   return {
-    locals,
+    ...createMockRequestEvent({ locals, bypass: false }),
     parent: async () => ({ pluginStates }),
   } as unknown as Parameters<typeof load>[0];
 }

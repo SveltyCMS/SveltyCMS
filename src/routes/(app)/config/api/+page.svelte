@@ -516,9 +516,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 									</Badge>
 								{/if}
 								{#if restDuration !== null}
-									<Badge variant="surface" size="sm">
-										{restDuration}ms
-									</Badge>
+									<Badge variant="surface" size="sm">{restDuration}ms</Badge>
 								{/if}
 								{#if restResponse}
 									<Button
@@ -575,7 +573,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 										rel="noopener noreferrer"
 										class="inline-flex items-center gap-1.5 rounded border border-surface-500/20 bg-surface-500/10 px-3 py-1.5 text-xs font-medium text-surface-900 transition-colors hover:bg-surface-500/20 dark:bg-surface-800 dark:text-surface-100"
 									>
-										<iconify-icon icon="mdi:open-in-new" width="14" aria-hidden="true"
+										<iconify-icon
+											icon="mdi:open-in-new"
+											width="14"
+											aria-hidden="true"
 										></iconify-icon>
 										Open Yoga Explorer
 									</a>
@@ -654,9 +655,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 									</Badge>
 								{/if}
 								{#if gqlDuration !== null}
-									<Badge variant="surface" size="sm">
-										{gqlDuration}ms
-									</Badge>
+									<Badge variant="surface" size="sm">{gqlDuration}ms</Badge>
 								{/if}
 								{#if gqlResponse}
 									<Button

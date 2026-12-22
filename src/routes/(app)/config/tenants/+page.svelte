@@ -262,9 +262,7 @@
 							<div class="grid grid-cols-3 gap-2 text-xs">
 								<div class="rounded bg-surface-500/10 p-2">
 									<div class="text-[11px] text-(--admin-text-muted)">Users</div>
-									<div class="font-medium">
-										{tenant.usage.usersCount} / {tenant.quota.maxUsers}
-									</div>
+									<div class="font-medium">{tenant.usage.usersCount} / {tenant.quota.maxUsers}</div>
 								</div>
 								<div class="rounded bg-surface-500/10 p-2">
 									<div class="text-[11px] text-(--admin-text-muted)">Storage</div>
@@ -305,8 +303,10 @@
 									aria-label={`Delete tenant ${tenant.name}`}
 									data-testid={`delete-tenant-mobile-${id}`}
 									class="text-error-500 hover:bg-error-500/10"
-									disabled={Boolean(page.data.tenantId && String(page.data.tenantId) === id) ||
-										actionLoading[id]}
+									disabled={
+										Boolean(page.data.tenantId && String(page.data.tenantId) === id) ||
+										actionLoading[id]
+									}
 									onclick={() => openDeleteModal(tenant)}
 								>
 									{button_delete()}
@@ -363,9 +363,8 @@
 									<td class="{SMART_TABLE_TD} text-start! px-4!">
 										<div class="flex flex-col text-xs">
 											<span>
-												{formatBytes(tenant.usage.storageBytes)} / {formatBytes(
-													tenant.quota.maxStorageBytes
-												)}
+												{formatBytes(tenant.usage.storageBytes)} /
+												{formatBytes(tenant.quota.maxStorageBytes)}
 											</span>
 											<progress
 												class="progress mt-1 h-1 w-16"
@@ -409,15 +408,18 @@
 												variant="ghost"
 												size="sm"
 												leadingIcon="mdi:delete-outline"
-												title={page.data.tenantId && String(page.data.tenantId) === id
-													? 'Cannot delete the active tenant workspace'
-													: `Delete tenant ${tenant.name}`}
+												title={
+													page.data.tenantId && String(page.data.tenantId) === id
+														? 'Cannot delete the active tenant workspace'
+														: `Delete tenant ${tenant.name}`
+												}
 												aria-label={`Delete tenant ${tenant.name}`}
 												data-testid={`delete-tenant-${id}`}
 												class="text-error-500 hover:bg-error-500/10"
-												disabled={Boolean(
-													page.data.tenantId && String(page.data.tenantId) === id
-												) || actionLoading[id]}
+												disabled={
+													Boolean(page.data.tenantId && String(page.data.tenantId) === id) ||
+													actionLoading[id]
+												}
 												onclick={() => openDeleteModal(tenant)}
 											>
 												{button_delete()}

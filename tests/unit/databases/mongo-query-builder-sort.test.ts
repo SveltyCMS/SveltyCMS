@@ -151,9 +151,8 @@ describe("MongoQueryBuilder cursor contract (keyset is owned by page-utils/findP
     undefined,
   ];
 
-  it.each(directions)(
-    "ignores a legacy 'field:value' string cursor (direction: %s)",
-    async (sortDirection) => {
+  it("ignores a legacy 'field:value' string cursor for every direction form", async () => {
+    for (const sortDirection of directions) {
       const { model, finds } = captureModel();
       const qb = new MongoQueryBuilder<BaseEntity>(model);
       qb.paginate({
@@ -164,12 +163,12 @@ describe("MongoQueryBuilder cursor contract (keyset is owned by page-utils/findP
         sortDirection,
       });
       const res = await qb.execute();
-      expect(res.success).toBe(true);
+      expect(res.success, `direction: ${String(sortDirection)}`).toBe(true);
       // No $lt/$gt comparison may leak in from a string cursor — a reintroduced
       // branch would inject { createdAt: { $lt | $gt: "…" } } here.
-      expect(finds.at(-1)).toEqual({});
-    },
-  );
+      expect(finds.at(-1), `direction: ${String(sortDirection)}`).toEqual({});
+    }
+  });
 
   it("never consumes the opaque keyset cursor emitted by page-utils", async () => {
     const { model, finds } = captureModel();

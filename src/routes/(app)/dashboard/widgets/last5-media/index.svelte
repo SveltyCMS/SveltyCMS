@@ -112,7 +112,9 @@
 
 		{#if files.length === 0}
 			<div class="flex h-full flex-col items-center justify-center text-center">
-				<iconify-icon icon="mdi:file-image-remove-outline" class="text-4xl opacity-20 mb-3"
+				<iconify-icon
+					icon="mdi:file-image-remove-outline"
+					class="text-4xl opacity-20 mb-3"
 				></iconify-icon>
 				<div class="text-sm font-medium text-(--admin-text-muted)">{widget_media_no_files()}</div>
 				<div class="text-xs text-(--admin-text-muted) mt-1">{widget_media_files_appear()}</div>
@@ -170,7 +172,9 @@
 										<div
 											class="absolute inset-0 flex items-center justify-center rounded bg-black/30"
 										>
-											<iconify-icon icon="mdi:play-circle" class="text-lg text-white/90"
+											<iconify-icon
+												icon="mdi:play-circle"
+												class="text-lg text-white/90"
 											></iconify-icon>
 										</div>
 									{/if}

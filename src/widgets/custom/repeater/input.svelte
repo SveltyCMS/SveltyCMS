@@ -307,7 +307,9 @@ Renders a list of forms, one for each item in the array. Supports Drag-and-Drop 
 				{#if !collapsedItems[item.id]}
 					<div class="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
 						{#if repeaterField.fields}
-							{#each subFieldsOf(repeaterField) as subField (subField.db_fieldName ?? subField.label)}
+							{#each
+								subFieldsOf(repeaterField) as subField (subField.db_fieldName ?? subField.label)
+							}
 								{const subFieldName = $derived(
 									subField.db_fieldName ||
 										getFieldName(subField as Parameters<typeof getFieldName>[0])

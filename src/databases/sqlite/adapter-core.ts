@@ -42,7 +42,7 @@ import type {
 } from "../db-interface";
 import type { SchemaData } from "../core/schema-data";
 import { shouldMaterializeField } from "../core/drizzle-sql-helpers";
-import { buildSqliteJsonPath } from "./json-path";
+import { buildSqliteJsonPath, escapeSqliteJsonPathLabel } from "./json-path";
 import { resolveSqliteAdapterPath } from "./path-resolver";
 import { provisionSqliteTable } from "./schema-sync";
 import { FastLRU, generateUUID } from "@utils/native-utils";
@@ -104,6 +104,21 @@ const SQLITE_GROUP_COMMIT_ENABLED =
  */
 const BATCHABLE_WRITE_RE = /^\s*(?:insert|update|delete|replace|create|drop|alter)\b/i;
 
+/**
+ * Statements that mutate the database — including CTE-prefixed DML
+ * (`WITH … INSERT/UPDATE/DELETE`), pragmas and maintenance commands — must run
+ * under the single-writer mutex so reads never race a writer on the connection.
+ */
+const SQLITE_WRITE_SQL_RE =
+  /^\s*(?:with\b[\s\S]*?\b(?:insert|update|delete|replace)\b|(?:insert|update|delete|replace|create|drop|alter|pragma|vacuum|analyze|reindex|begin|commit|rollback|savepoint|release)\b)/i;
+
+export function isSqliteWriteStatement(sqlText: string): boolean {
+  return SQLITE_WRITE_SQL_RE.test(sqlText);
+}
+
+const SQLITE_STATEMENT_CACHE_CAPACITY = 1000;
+const SQLITE_BUSY_TIMEOUT_DEFAULT_MS = 30_000;
+
 // --- Types ---
 import type { SQLiteConfig } from "./path-resolver";
 export type { SQLiteConfig } from "./path-resolver";
@@ -114,6 +129,7 @@ export interface SQLiteStatement {
   get(...params: unknown[]): unknown;
   run(...params: unknown[]): { changes?: number; lastInsertRowid?: number | bigint };
   values?(...params: unknown[]): unknown[][];
+  setReturnArrays?(enabled: boolean): void;
 }
 
 /** Minimal synchronous SQLite client surface shared by `bun:sqlite` and `node:sqlite`. */
@@ -157,9 +173,6 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   public static readonly writeMutex = sqliteWriteMutex;
   public readonly schema = schema;
 
-  // SQLite-specific: cache whether RETURNING works for INSERT ... VALUES
-  private _insertManyReturningSupported: boolean | null = null;
-
   /** tableName → INSERT SQL (no RETURNING — row is synthesized, same as PostgreSQL). */
   private _insertTemplateCache = new Map<string, { cols: string[]; sqlText: string }>();
   /** table|cols|returning|tenant → UPDATE SQL. */
@@ -168,7 +181,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   /** Engine for Direct-to-Wire SQL JSON stream queries. */
   private _wireStreamEngine = new SqliteWireStreamEngine();
 
-  /** Clients whose prepare() is wrapped with a per-SQL statement cache. */
+  /** Clients whose prepare()/proxy path owns a clearable statement cache. */
   protected _preparedStatementClients = new Set<SQLiteClient>();
 
   /**
@@ -190,11 +203,16 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     for (const client of this._preparedStatementClients) {
       try {
         client.clearStatementCache?.();
-      } catch {
-        /* safe */
+      } catch (err: unknown) {
+        logger.debug(`[SQLite] clearStatementCache failed: ${getSqlErrorMessage(err)}`);
       }
     }
-    this._statementCache.clear();
+    const clients = new Set<SQLiteClient>();
+    if (this._sqlite) clients.add(this._sqlite);
+    for (const conn of this.connections.values()) clients.add(conn.sqlite);
+    for (const client of clients) {
+      this._statementCaches.get(client)?.clear();
+    }
     this._insertTemplateCache.clear();
     this._updateSqlCache.clear();
   }
@@ -868,10 +886,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     // the whole string (`$."meta.lang"`), i.e. one literal key named "meta.lang",
     // so a dotted filter matched nothing on SQLite while it worked on the other
     // engines. The path is BOUND as a parameter (never interpolated), so a field
-    // name cannot inject SQL; `"` inside a segment is doubled per JSON-path rules.
+    // name cannot inject SQL; each label is escaped per SQLite's JSON-path grammar
+    // (`\` and `"`) via the shared helper.
     let path = "$";
     for (const segment of field.split(".")) {
-      path += `."${segment.replace(/"/g, '""')}"`;
+      path += `."${escapeSqliteJsonPathLabel(segment)}"`;
     }
     return sql`json_extract(data, ${path})`;
   }
@@ -924,17 +943,17 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     registerTableSchema(name, Object.keys(columns), booleanCols);
 
     return sqliteTable(name, columns, (t) => {
-      const idxs: Record<string, ReturnType<ReturnType<typeof index>["on"]>> = {
-        tenantIdx: index(`${name}_tenant_idx`).on(t.tenantId),
-        statusIdx: index(`${name}_status_idx`).on(t.status),
-        updatedIdx: index(`${name}_updated_idx`).on(t.updatedAt),
+      const idxs = [
+        index(`${name}_tenant_idx`).on(t.tenantId),
+        index(`${name}_status_idx`).on(t.status),
+        index(`${name}_updated_idx`).on(t.updatedAt),
         // The keyset tiebreaker variants (`..._tenant_status_updated_id`,
         // `..._tenant_updated_id`) are provisioned by createModel and subsume the
         // plain 2/3-column twins, which are no longer created (see createModel).
-      };
+      ];
       if (columnsToAdd) {
         for (const colName of columnsToAdd.keys()) {
-          if (t[colName]) idxs[`${colName}Idx`] = index(`${name}_${colName}_idx`).on(t[colName]);
+          if (t[colName]) idxs.push(index(`${name}_${colName}_idx`).on(t[colName]));
         }
       }
       return idxs;
@@ -942,7 +961,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   }
 
   // --------------------------------------------------------------------------
-  // Override insertMany — SQLite RETURNING fallback
+  // Override insertMany — raw multi-VALUES INSERT fast path
   // --------------------------------------------------------------------------
 
   override async insertMany<T extends BaseEntity>(
@@ -975,7 +994,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         // 🚀 RAW FAST PATH: single multi-VALUES INSERT is atomic on SQLite, so
         // the explicit BEGIN/COMMIT wrapper is unnecessary. One prepared
         // statement (stable SQL text → statement cache) beats the Drizzle AST
-        // for 100 rows. Chunked to stay under SQLITE_MAX_VARIABLE_NUMBER (999).
+        // for 100 rows. Chunked below SQLite's bind-parameter limit (10,000).
         // Falls back to the Drizzle path on any error or outer-transaction use.
         if (!inOuterTxn) {
           // 🛡️ Partial-write guard: once ANY chunk executed, falling back to
@@ -994,9 +1013,9 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
             if (cols.size > 0) {
               const colListArr = Array.from(cols);
               const colCount = colListArr.length;
-              // Modern SQLite (3.32+, bundled in Bun & Node 24) allows up to 32,766
-              // bind params; 10,000 keeps 100–800 row batches in ONE atomic INSERT
-              // (1 WAL commit instead of 2+ under the old 900-param ceiling).
+              // SQLite 3.51+ allows up to 32,766 bind params; 10,000 keeps
+              // 100–800 row batches in ONE atomic INSERT (1 WAL commit instead
+              // of 2+ under the old 900-param ceiling).
               const maxParams = 10_000;
               const chunkSize = Math.max(1, Math.floor(maxParams / colCount));
               const tableName = getTableName(table as Table);
@@ -1082,21 +1101,16 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
 
         const runInsert = async (dbOrTx: DrizzleDbHandle): Promise<T[]> => {
           const query = dbOrTx.insert(table).values(batchValues);
-          if (!skipReturning && this._insertManyReturningSupported !== false && query.returning) {
-            try {
-              const results = await query.returning();
-              this._insertManyReturningSupported = true;
-              return convertArrayDatesToISO(results as Record<string, unknown>[], {
-                table: collection,
-              }) as unknown as T[];
-            } catch (err: unknown) {
-              this._insertManyReturningSupported = false;
-              logger.debug("[SQLite] insertMany returning fallback:", getSqlErrorMessage(err));
-              await query;
-              return convertArrayDatesToISO(batchValues, {
-                table: collection,
-              }) as unknown as T[];
+          if (!skipReturning) {
+            // SQLite 3.51+ always supports RETURNING: surface a failure instead
+            // of silently re-executing the INSERT without a result set.
+            if (!query.returning) {
+              throw new Error(`SQLite INSERT ... RETURNING unavailable for "${collection}"`);
             }
+            const results = await query.returning();
+            return convertArrayDatesToISO(results as Record<string, unknown>[], {
+              table: collection,
+            }) as unknown as T[];
           }
           await query;
           return convertArrayDatesToISO(batchValues, {
@@ -1131,11 +1145,22 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     { sqlite: SQLiteClient; db: SQLiteDB; statementCache: FastLRU<string, SQLiteStatement> }
   >();
   /**
-   * SQL text → prepared statement. A bounded LRU (not a plain Map): at the cap
-   * the coldest statement is evicted, so admission never freezes and hot
+   * Per-connection prepared-statement caches. A prepared statement belongs to
+   * the Database/DatabaseSync handle that created it, so caches are keyed by
+   * client — primary and worker/tenant connections never share statements. Each
+   * cache is a bounded LRU: at the cap the coldest statement is evicted so hot
    * statements are not re-prepared while stale ones stay resident.
    */
-  protected _statementCache = new FastLRU<string, SQLiteStatement>(1000);
+  private _statementCaches = new WeakMap<SQLiteClient, FastLRU<string, SQLiteStatement>>();
+
+  private getStatementCache(client: SQLiteClient): FastLRU<string, SQLiteStatement> {
+    let cache = this._statementCaches.get(client);
+    if (!cache) {
+      cache = new FastLRU<string, SQLiteStatement>(SQLITE_STATEMENT_CACHE_CAPACITY);
+      this._statementCaches.set(client, cache);
+    }
+    return cache;
+  }
 
   protected state: "idle" | "connecting" | "connected" | "closing" | "closed" = "idle";
   protected config: string | SQLiteConfig = "";
@@ -1200,6 +1225,83 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   // Connection
   // --------------------------------------------------------------------------
 
+  private isReadonlyConnection(dbPath: string): boolean {
+    const config = typeof this.config === "object" && this.config !== null ? this.config : null;
+    return Boolean(config?.readonly) || dbPath.includes("mode=ro");
+  }
+
+  private resolveBusyTimeoutMs(): number {
+    const raw = process.env.SQLITE_BUSY_TIMEOUT?.trim();
+    if (raw && /^\d+$/.test(raw)) {
+      const parsed = Number(raw);
+      if (Number.isSafeInteger(parsed) && parsed <= 2_147_483_647) return parsed;
+    }
+    return SQLITE_BUSY_TIMEOUT_DEFAULT_MS;
+  }
+
+  private closeDriverQuietly(sqlite: SQLiteClient): void {
+    try {
+      sqlite.close();
+    } catch (err: unknown) {
+      logger.debug(`[SQLite] Failed to close driver during cleanup: ${getSqlErrorMessage(err)}`);
+    }
+  }
+
+  /** Feed `sqlite_stat1` for the query planner before the connection closes. */
+  private finalizeConnectionStats(client: SQLiteClient): void {
+    try {
+      client.exec("PRAGMA analysis_limit=400");
+      client.exec("PRAGMA optimize");
+    } catch (err: unknown) {
+      logger.debug(`[SQLite] PRAGMA optimize on close failed: ${getSqlErrorMessage(err)}`);
+    }
+  }
+
+  /**
+   * Reads `sqlite_version()` and fails closed on any unreadable/empty/malformed
+   * answer or an engine below the 3.51 floor. A probe error is never swallowed:
+   * an unknown engine cannot be trusted to support the RETURNING/JSON features
+   * the adapter uses unconditionally.
+   */
+  private assertSupportedSqliteVersion(sqlite: SQLiteClient): void {
+    const requirement =
+      "SveltyCMS requires SQLite 3.51.0+ (3.51–3.54, bundled in Node 24.22+ / Bun 1.3.12+).";
+    let verRow: unknown;
+    try {
+      if (typeof sqlite.query === "function") {
+        verRow = sqlite.query("SELECT sqlite_version() AS ver").get();
+      } else if (typeof sqlite.prepare === "function") {
+        verRow = sqlite.prepare("SELECT sqlite_version() AS ver").get();
+      } else {
+        throw new Error("driver exposes neither query() nor prepare()");
+      }
+    } catch (error: unknown) {
+      throw new Error(
+        `Unable to read SQLite engine version: ${getSqlErrorMessage(error)}. ${requirement}`,
+      );
+    }
+
+    const verRaw = (verRow as { ver?: unknown } | null | undefined)?.ver;
+    const verStr = typeof verRaw === "string" ? verRaw.trim() : "";
+    const rawLabel = typeof verRaw === "string" ? JSON.stringify(verRaw) : String(verRaw);
+    const parts = verStr.split(".");
+    if (verStr.length === 0 || parts.length < 2 || parts.some((part) => !/^\d+$/.test(part))) {
+      throw new Error(
+        `Unable to determine SQLite engine version (got ${rawLabel}). ${requirement}`,
+      );
+    }
+    const major = Number(parts[0]);
+    const minor = Number(parts[1]);
+    if (!Number.isFinite(major) || !Number.isFinite(minor)) {
+      throw new Error(
+        `Unable to determine SQLite engine version (got ${rawLabel}). ${requirement}`,
+      );
+    }
+    if (major < 3 || (major === 3 && minor < 51)) {
+      throw new Error(`Unsupported SQLite engine version (${verStr}): ${requirement}`);
+    }
+  }
+
   async connect(connectionString: string, options?: unknown): Promise<DatabaseResult<void>>;
   async connect(poolOptions: ConnectionPoolOptions): Promise<DatabaseResult<void>>;
   public async connect(
@@ -1223,44 +1325,24 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     }
 
     this.state = "connecting";
+    let driver: { sqlite: SQLiteClient; db: SQLiteDB } | null = null;
 
     try {
       this.config = finalConfig;
       const dbPath = await this.resolvePath(finalConfig);
-      const { sqlite, db } = await this.createDriver(dbPath);
+      driver = await this.createDriver(dbPath);
 
-      this._sqlite = sqlite;
-      this._db = db;
+      // Version floor is checked before pragmas touch the engine; a rejected
+      // driver is closed and never left bound to the adapter.
+      this.assertSupportedSqliteVersion(driver.sqlite);
+      this.applyPragmas(driver.sqlite, {
+        readonly: this.isReadonlyConnection(dbPath),
+        inMemory: dbPath === ":memory:",
+      });
+
+      this._sqlite = driver.sqlite;
+      this._db = driver.db;
       this._resolvedDbPath = dbPath;
-      this.applyPragmas(sqlite);
-      this._statementCache.clear();
-
-      if (process.env.SVELTY_ALLOW_LEGACY_DB !== "1") {
-        try {
-          const verRow = (
-            sqlite.query
-              ? sqlite.query("SELECT sqlite_version() AS ver").get()
-              : sqlite.prepare?.("SELECT sqlite_version() AS ver")?.get()
-          ) as { ver?: string } | undefined;
-          const verStr = String(verRow?.ver ?? "");
-          const parts = verStr.split(".").map(Number);
-          if (
-            parts.length >= 2 &&
-            Number.isFinite(parts[0]) &&
-            Number.isFinite(parts[1]) &&
-            (parts[0] < 3 || (parts[0] === 3 && parts[1] < 51))
-          ) {
-            throw new Error(
-              `Unsupported SQLite engine version (${verStr}): SveltyCMS requires SQLite 3.51.0+ (3.51–3.54, bundled in Node 24.22+ / Bun 1.3.12+).`,
-            );
-          }
-        } catch (verErr) {
-          if (verErr instanceof Error && verErr.message.startsWith("Unsupported SQLite")) {
-            throw verErr;
-          }
-        }
-      }
-
       this.state = "connected";
       this.metrics.queryCount = 0;
       this.metrics.errorCount = 0;
@@ -1271,6 +1353,14 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       this.connected = true;
       return { success: true, data: undefined };
     } catch (error) {
+      if (driver) {
+        this._preparedStatementClients.delete(driver.sqlite);
+        this._statementCaches.delete(driver.sqlite);
+        this.closeDriverQuietly(driver.sqlite);
+      }
+      this._sqlite = null;
+      this._db = null;
+      this._resolvedDbPath = null;
       this.state = "idle";
       this.connected = false;
       return this.handleError(error, "CONNECTION_FAILED");
@@ -1285,15 +1375,29 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       }
       this.pendingIndexTimers.clear();
       this._versionCache = null;
+
+      const client = this._sqlite;
+      const dbPath = this._resolvedDbPath;
+      if (client && dbPath && dbPath !== ":memory:" && !this.isReadonlyConnection(dbPath)) {
+        this.finalizeConnectionStats(client);
+      }
+
       this._resolvedDbPath = null;
-      this._statementCache.clear();
-      this._sqlite?.close();
+      this.clearStatementCaches();
+      if (client) {
+        this._preparedStatementClients.delete(client);
+        this._statementCaches.delete(client);
+      }
+      client?.close();
 
       for (const conn of this.connections.values()) {
         conn.statementCache.clear();
         conn.sqlite.close();
       }
       this.connections.clear();
+      this._preparedStatementClients.clear();
+      this._sqlite = null;
+      this._db = null;
       this.state = "closed";
       if (this.connected) {
         if (process.env.BENCHMARK_DEBUG === "true") logger.info("[SQLite] Disconnected");
@@ -1552,11 +1656,16 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
       ? base.replace(ext, `_test_${index}${ext}`)
       : `${base}_test_${index}.sqlite`;
     const { sqlite, db } = await this.createDriver(workerPath);
-    this.applyPragmas(sqlite);
+    this.applyPragmas(sqlite, {
+      readonly: this.isReadonlyConnection(workerPath),
+      inMemory: workerPath === ":memory:",
+    });
+    const statementCache = new FastLRU<string, SQLiteStatement>(SQLITE_STATEMENT_CACHE_CAPACITY);
+    this._statementCaches.set(sqlite, statementCache);
     this.connections.set(index, {
       sqlite,
       db,
-      statementCache: new FastLRU<string, SQLiteStatement>(1000),
+      statementCache,
     });
   }
 
@@ -1612,13 +1721,14 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     params: readonly unknown[] = [],
   ): unknown {
     const client = this.sqlite;
-    let stmt = this._statementCache.get(sqlText);
+    const cache = this.getStatementCache(client);
+    let stmt = cache.get(sqlText);
     if (!stmt) {
       stmt = client.prepare(sqlText);
       // Eviction is the LRU's job: reaching the cap evicts the least-recently
       // used statement instead of freezing admission (which re-prepared hot
       // statements while stale ones stayed resident).
-      this._statementCache.set(sqlText, stmt);
+      cache.set(sqlText, stmt);
     }
     this.metrics.queryCount++;
     // 🎯 PROFILE_DB=1: exec timing + busy-retry counts (WAL checkpoint stalls /
@@ -1883,10 +1993,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
   } {
     return {
       execute: async (sqlText: string, params: unknown[] = []) => {
-        const isNonSelect =
-          /^\s*(create|drop|alter|insert|update|delete|replace|pragma|begin|commit|rollback|savepoint)/i.test(
-            sqlText,
-          );
+        const isNonSelect = isSqliteWriteStatement(sqlText);
         const method = isNonSelect ? "run" : "all";
         if (isNonSelect) {
           return this.prepareAndExecuteWrite(sqlText, method, ...params);
@@ -1920,7 +2027,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     maxQueryComplexity: 50,
   };
 
-  public async getConnectionHealth(): Promise<
+  public async getConnectionHealth(options?: { deep?: boolean }): Promise<
     DatabaseResult<{
       healthy: boolean;
       latency: number;
@@ -1938,13 +2045,33 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           data: { healthy: false, latency: 0, activeConnections: 0 },
         };
       }
-      this.applyPragmas(this._sqlite);
-      if (this._sqlite.query) {
-        this._sqlite.query("SELECT 1").get();
-      } else if (this._sqlite.prepare) {
-        this._sqlite.prepare("SELECT 1").get();
-      } else if (typeof this._sqlite.exec === "function") {
-        this._sqlite.exec("SELECT 1");
+      // Health probes are read-only: never re-apply PRAGMAs (which mutate
+      // connection/DB state) from a polling loop. Only an explicit deep check
+      // runs `PRAGMA quick_check` in addition to `SELECT 1`.
+      const client = this._sqlite;
+      if (typeof client.query === "function") {
+        client.query("SELECT 1").get();
+      } else if (typeof client.prepare === "function") {
+        client.prepare("SELECT 1").get();
+      } else if (typeof client.exec === "function") {
+        client.exec("SELECT 1");
+      }
+      if (options?.deep === true) {
+        let checkRow: unknown;
+        if (typeof client.query === "function") {
+          checkRow = client.query("PRAGMA quick_check").get();
+        } else if (typeof client.prepare === "function") {
+          checkRow = client.prepare("PRAGMA quick_check").get();
+        } else {
+          throw new Error("PRAGMA quick_check unavailable: driver exposes no query/prepare");
+        }
+        const verdict =
+          checkRow && typeof checkRow === "object"
+            ? Object.values(checkRow as Record<string, unknown>)[0]
+            : checkRow;
+        if (verdict !== "ok") {
+          throw new Error(`SQLite quick_check failed: ${String(verdict ?? "no result")}`);
+        }
       }
       const data: {
         healthy: boolean;
@@ -2152,10 +2279,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
 
     logger.info(`[SQLite] Opening database at: ${normalizedPath} (Original: ${dbPath})`);
 
-    const readonly = (this.config as SQLiteConfig)?.readonly || dbPath.includes("mode=ro") || false;
+    const readonly = this.isReadonlyConnection(dbPath);
     const options = readonly ? { readonly } : {};
 
     if (isBun) {
+      let bunClient: SQLiteClient | null = null;
       try {
         // Standard dynamic import — "bun:sqlite" is declared in app.d.ts and
         // listed in Vite's externals, so it is never statically bundled. The
@@ -2189,6 +2317,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
           }
         }
         if (!sqlite) throw lastErr;
+        bunClient = sqlite;
 
         // 🚀 PREPARED-STATEMENT CACHE: Drizzle's SQLiteBunSession.prepareQuery
         // calls client.prepare(query.sql) on EVERY query (no reuse). Caching by
@@ -2221,6 +2350,11 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
         }
         return { sqlite, db };
       } catch (e: unknown) {
+        if (bunClient) {
+          this._preparedStatementClients.delete(bunClient);
+          this._statementCaches.delete(bunClient);
+          this.closeDriverQuietly(bunClient);
+        }
         logger.warn(
           `[SQLite] Bun driver failed: ${getSqlErrorMessage(e)}. Falling back to node:sqlite...`,
         );
@@ -2231,91 +2365,102 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     }
 
     if (nodeVersion) {
-      const v = nodeVersion.replace("v", "");
-      const [major, minor] = v.split(".").map(Number);
-      if (major > 22 || (major === 22 && minor >= 5)) {
-        try {
-          const req = await getRequire();
-          if (!req) throw new Error("requireFunc not available");
-          const { DatabaseSync } = req("node:sqlite") as {
-            DatabaseSync: new (path: string) => SQLiteClient;
-          };
-          const sqlite = new DatabaseSync(normalizedPath);
-          this.applyPragmas({ exec: (cmd: string) => sqlite.exec(cmd) });
+      let nodeSqlite: SQLiteClient | null = null;
+      try {
+        const req = await getRequire();
+        if (!req) throw new Error("requireFunc not available");
+        const { DatabaseSync } = req("node:sqlite") as {
+          DatabaseSync: new (
+            path: string,
+            options?: { readOnly?: boolean; timeout?: number },
+          ) => SQLiteClient;
+        };
+        const nodeOptions: { readOnly?: boolean; timeout?: number } = {
+          timeout: this.resolveBusyTimeoutMs(),
+        };
+        if (readonly) nodeOptions.readOnly = true;
+        const sqlite = new DatabaseSync(normalizedPath, nodeOptions);
+        nodeSqlite = sqlite;
 
-          const { drizzle: proxyDrizzle } = await import("drizzle-orm/sqlite-proxy");
-          const db = proxyDrizzle(
-            async (sqlText, params = [], method) => {
-              const serializedParams = (params || []).map((p) => {
-                if (typeof p === "boolean") return p ? 1 : 0;
-                // Dates → epoch ms (JSON.stringify yields a quoted string that
-                // integer timestamp columns reject); Uint8Array/Buffer → kept
-                // binary (node:sqlite binds those natively — stringifying
-                // corrupts blobs into {"type":"Buffer",...} text).
-                if (p instanceof Date) return p.getTime();
-                if (p instanceof Uint8Array) return p;
-                if (p !== null && typeof p === "object") return JSON.stringify(p);
-                return p;
-              });
-              const isWrite =
-                /^\s*(insert|update|delete|create|drop|alter|replace|begin|commit|rollback|savepoint)/i.test(
-                  sqlText,
-                );
-              const execute = async () => {
-                let stmt = this._statementCache.get(sqlText);
-                if (!stmt) {
-                  stmt = sqlite.prepare(sqlText);
-                  this._statementCache.set(sqlText, stmt);
+        // Per-connection closure cache: these statements belong to this
+        // DatabaseSync handle only (never the adapter-wide raw cache).
+        const stmtCache = new FastLRU<string, SQLiteStatement>(SQLITE_STATEMENT_CACHE_CAPACITY);
+        const toRowValues = (row: unknown): unknown[] =>
+          Array.isArray(row) ? row : Object.values(row as Record<string, unknown>);
+
+        const { drizzle: proxyDrizzle } = await import("drizzle-orm/sqlite-proxy");
+        const db = proxyDrizzle(
+          async (sqlText, params = [], method) => {
+            const serializedParams = (params || []).map((p) => {
+              if (typeof p === "boolean") return p ? 1 : 0;
+              // Dates → epoch ms (JSON.stringify yields a quoted string that
+              // integer timestamp columns reject); Uint8Array/Buffer → kept
+              // binary (node:sqlite binds those natively — stringifying
+              // corrupts blobs into {"type":"Buffer",...} text).
+              if (p instanceof Date) return p.getTime();
+              if (p instanceof Uint8Array) return p;
+              if (p !== null && typeof p === "object") return JSON.stringify(p);
+              return p;
+            });
+            const isWrite = isSqliteWriteStatement(sqlText);
+            const execute = async () => {
+              let stmt = stmtCache.get(sqlText);
+              if (!stmt) {
+                stmt = sqlite.prepare(sqlText);
+                // node:sqlite returns rows as value arrays directly, skipping
+                // the per-row Object.values() allocation.
+                if (typeof stmt.setReturnArrays === "function") {
+                  stmt.setReturnArrays(true);
                 }
-                if (method === "all") {
-                  const result = stmt.all(...serializedParams);
-                  const rows = (result || []).map((row) =>
-                    Object.values(row as Record<string, unknown>),
-                  );
-                  return { rows };
-                } else if (method === "get") {
-                  const result = stmt.get(...serializedParams);
-                  const rows = result
-                    ? Object.values(result as Record<string, unknown>)
-                    : undefined;
-                  return { rows: rows as unknown[] };
-                } else if (method === "values") {
-                  const result = stmt.all(...serializedParams);
-                  const rows = (result || []).map((row) =>
-                    Object.values(row as Record<string, unknown>),
-                  );
-                  return { rows };
-                } else {
-                  const result = stmt.run(...serializedParams);
-                  return {
-                    rows: [],
-                    lastInsertRowid: result.lastInsertRowid,
-                    changes: result.changes,
-                  };
-                }
+                stmtCache.set(sqlText, stmt);
+              }
+              if (method === "all" || method === "values") {
+                const result = stmt.all(...serializedParams);
+                return { rows: (result || []).map(toRowValues) };
+              }
+              if (method === "get") {
+                const result = stmt.get(...serializedParams);
+                const rows = result === undefined ? undefined : toRowValues(result);
+                return { rows: rows as unknown[] };
+              }
+              const result = stmt.run(...serializedParams);
+              return {
+                rows: [],
+                lastInsertRowid: result.lastInsertRowid,
+                changes: result.changes,
               };
-              if (isWrite) return SQLiteAdapterCore.writeMutex.runExclusive(execute);
-              return execute();
-            },
-            { schema },
-          ) as unknown as SQLiteDB;
-          logger.info(`[SQLite] Using native 'node:sqlite' driver (shimmed via sqlite-proxy).`);
-          return { sqlite, db };
-        } catch (nodeErr: unknown) {
-          logger.error(`[SQLite] node:sqlite failed: ${getSqlErrorMessage(nodeErr)}`);
+            };
+            if (isWrite) return SQLiteAdapterCore.writeMutex.runExclusive(execute);
+            return execute();
+          },
+          { schema },
+        ) as unknown as SQLiteDB;
+        sqlite.clearStatementCache = () => stmtCache.clear();
+        this._preparedStatementClients.add(sqlite);
+        logger.info(`[SQLite] Using native 'node:sqlite' driver (shimmed via sqlite-proxy).`);
+        return { sqlite, db };
+      } catch (nodeErr: unknown) {
+        if (nodeSqlite) {
+          this._preparedStatementClients.delete(nodeSqlite);
+          this._statementCaches.delete(nodeSqlite);
+          this.closeDriverQuietly(nodeSqlite);
         }
+        logger.error(`[SQLite] node:sqlite failed: ${getSqlErrorMessage(nodeErr)}`);
       }
     }
 
     throw new Error(`No compatible SQLite driver found (bun:sqlite or node:sqlite).`);
   }
 
-  private applyPragmas(client: Pick<SQLiteClient, "exec">) {
+  private applyPragmas(
+    client: Pick<SQLiteClient, "exec">,
+    context: { readonly: boolean; inMemory: boolean } = { readonly: false, inMemory: false },
+  ) {
     const safeExec = (cmd: string) => {
       try {
         client.exec(cmd);
-      } catch {
-        /* safe */
+      } catch (err: unknown) {
+        logger.debug(`[SQLite] PRAGMA failed (${cmd}): ${getSqlErrorMessage(err)}`);
       }
     };
 
@@ -2323,8 +2468,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     const rawSync = process.env.SQLITE_SYNCHRONOUS?.toUpperCase().trim();
     const syncMode = rawSync && VALID_SYNC_MODES.has(rawSync) ? rawSync : "NORMAL";
 
-    const rawTimeout = process.env.SQLITE_BUSY_TIMEOUT?.trim();
-    const busyTimeout = rawTimeout && /^\d+$/.test(rawTimeout) ? rawTimeout : "30000";
+    const busyTimeout = String(this.resolveBusyTimeoutMs());
 
     // Off-request-path checkpointing is the default: disable SQLite's synchronous
     // auto-checkpoint and let `startWalHousekeeping()` run PASSIVE checkpoints when
@@ -2338,12 +2482,16 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     const cacheSizeKb = hw.sqliteCacheSizeKb;
     const mmapBytes = hw.sqliteMmapSizeBytes;
 
-    safeExec("PRAGMA journal_mode=WAL");
+    if (!context.readonly) {
+      // Page size only takes effect before the first page is written; setting it
+      // after `journal_mode=WAL` leaves a new file at SQLite's 4 KiB default.
+      if (!context.inMemory) safeExec("PRAGMA page_size=8192");
+      safeExec("PRAGMA journal_mode=WAL");
+    }
     safeExec(`PRAGMA synchronous=${syncMode}`);
     safeExec("PRAGMA foreign_keys=ON");
-    safeExec("PRAGMA page_size=8192");
     safeExec(`PRAGMA busy_timeout=${busyTimeout}`);
-    safeExec("PRAGMA temp_store=MEMORY");
+    safeExec(`PRAGMA temp_store=${hw.sqliteTempStore}`);
     safeExec(`PRAGMA mmap_size=${mmapBytes}`);
     safeExec(`PRAGMA cache_size=-${cacheSizeKb}`);
     safeExec(`PRAGMA wal_autocheckpoint=${walCheckpoint}`);

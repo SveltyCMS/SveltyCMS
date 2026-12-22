@@ -269,11 +269,13 @@
 												stroke-width="2"
 												stroke-linecap="round"
 												stroke-linejoin="round"
-												class={errorRate > 5
-													? 'stroke-error-500'
-													: errorRate > 2
-														? 'stroke-warning-500'
-														: 'stroke-success-500'}
+												class={
+													errorRate > 5
+														? 'stroke-error-500'
+														: errorRate > 2
+															? 'stroke-warning-500'
+															: 'stroke-success-500'
+												}
 											/>
 										</svg>
 									</div>

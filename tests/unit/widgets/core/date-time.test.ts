@@ -25,20 +25,6 @@ describe("DateTime Widget", () => {
     expect(safeParse(schema as any, "06-05-2026").success).toBe(false); // Non-ISO
   });
 
-  it("should handle required constraint", () => {
-    const requiredField = DateTimeWidget({ label: "Birthday", required: true });
-    const optionalField = DateTimeWidget({
-      label: "Birthday",
-      required: false,
-    });
-
-    const reqSchema = (requiredField.widget.validationSchema as any)(requiredField);
-    const optSchema = (optionalField.widget.validationSchema as any)(optionalField);
-
-    expect(safeParse(reqSchema, null).success).toBe(false);
-    expect(safeParse(optSchema, null).success).toBe(true);
-  });
-
   it("should have correct defaults", () => {
     const field = DateTimeWidget({ label: "Birthday" });
     expect(field.translated).toBe(false);

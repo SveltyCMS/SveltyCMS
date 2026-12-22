@@ -3,7 +3,7 @@
  * @description Security and reliability checks for content sync paths.
  *
  * Cross-references: scripts/scan-secret-misuse.ts, scripts/security-audit.ts,
- * tests/unit/hooks/defense-in-depth.test.ts
+ * tests/unit/hooks/setup-and-system-handler-guards.test.ts
  */
 
 import fs from "node:fs/promises";

@@ -72,11 +72,13 @@ Renders current language text with truncation for long content
 	<span
 		class={['truncate', isPlaceholder && 'italic']}
 		style={isPlaceholder ? 'color: var(--admin-text-muted)' : undefined}
-		aria-label={isPlaceholder
-			? 'Untitled'
-			: shouldTruncate
-				? `${displayText} (truncated, full text: ${tooltipText})`
-				: undefined}
+		aria-label={
+			isPlaceholder
+				? 'Untitled'
+				: shouldTruncate
+					? `${displayText} (truncated, full text: ${tooltipText})`
+					: undefined
+		}
 	>
 		{displayText}
 	</span>

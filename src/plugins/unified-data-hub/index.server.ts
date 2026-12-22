@@ -12,7 +12,7 @@
  */
 
 import type { IDBAdapter } from "@databases/db-interface";
-import { checkExtensionLicense } from "@src/utils/license-manager";
+import { checkEntitlement } from "@src/utils/entitlement-registry";
 import type { PluginContext, PluginLifecycleHooks } from "../types";
 import { migrations } from "./migrations/001-hub-tables";
 import { registerMcpExtension } from "./server/mcp-extension";
@@ -29,8 +29,8 @@ export const hooks: PluginLifecycleHooks = {
   beforeSave: async (_context: PluginContext, collection: string, data: unknown) => {
     if (!isPluginOwnedCollection(collection)) return data;
 
-    const status = await checkExtensionLicense("plugin", "unified-data-hub");
-    if (!status.active && !status.hasLicense) {
+    const { entitled } = await checkEntitlement("plugin", "unified-data-hub");
+    if (!entitled) {
       throw new Error("403 Forbidden: Unified Data Hub license or trial required.");
     }
     return data;

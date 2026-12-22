@@ -19,14 +19,29 @@ import { constantTimeBufferEqual } from "@src/utils/security/constant-time";
 import { describe, it, expect } from "vitest";
 
 describe("Crypto Utils - Password Hashing", () => {
-  it("should hash a password", async () => {
-    const password = "TestPassword123!";
-    const hash = await hashPassword(password);
+  it.each([
+    { label: "standard password", password: "TestPassword123!", wrong: "WrongPassword123!" },
+    { label: "empty password", password: "", wrong: "not-empty" },
+    { label: "long password", password: "a".repeat(1000), wrong: "a".repeat(999) },
+    {
+      label: "special characters",
+      password: "!@#$%^&*()_+-=[]{}|;:,.<>?/~`",
+      wrong: "!@#$%^&*()_+-=[]{}|;:,.<>?/~?",
+    },
+    { label: "unicode password", password: "パスワード🔒密码", wrong: "パスワード🔒密码x" },
+  ])(
+    "hashes and verifies a $label",
+    async ({ password, wrong }) => {
+      const hash = await hashPassword(password);
+      expect(typeof hash).toBe("string");
+      expect(hash.length).toBeGreaterThan(0);
+      expect(hash).toContain("$argon2");
 
-    expect(typeof hash).toBe("string");
-    expect(hash.length).toBeGreaterThan(0);
-    expect(hash).toContain("$argon2");
-  }, 60000);
+      expect(await verifyPassword(hash, password)).toBe(true);
+      expect(await verifyPassword(hash, wrong)).toBe(false);
+    },
+    60000,
+  );
 
   it("should create unique hashes for same password", async () => {
     const password = "TestPassword123!";
@@ -35,55 +50,6 @@ describe("Crypto Utils - Password Hashing", () => {
 
     // Hashes should be different due to unique salts
     expect(hash1).not.toBe(hash2);
-  }, 60000);
-
-  it("should verify correct password", async () => {
-    const password = "TestPassword123!";
-    const hash = await hashPassword(password);
-
-    const isValid = await verifyPassword(hash, password);
-    expect(isValid).toBe(true);
-  }, 60000);
-
-  it("should reject incorrect password", async () => {
-    const password = "TestPassword123!";
-    const wrongPassword = "WrongPassword123!";
-    const hash = await hashPassword(password);
-
-    const isValid = await verifyPassword(hash, wrongPassword);
-    expect(isValid).toBe(false);
-  }, 60000);
-
-  it("should handle empty passwords", async () => {
-    const hash = await hashPassword("");
-    expect(typeof hash).toBe("string");
-
-    const isValid = await verifyPassword(hash, "");
-    expect(isValid).toBe(true);
-  }, 60000);
-
-  it("should handle long passwords", async () => {
-    const longPassword = "a".repeat(1000);
-    const hash = await hashPassword(longPassword);
-
-    const isValid = await verifyPassword(hash, longPassword);
-    expect(isValid).toBe(true);
-  }, 60000);
-
-  it("should handle special characters in passwords", async () => {
-    const password = "!@#$%^&*()_+-=[]{}|;:,.<>?/~`";
-    const hash = await hashPassword(password);
-
-    const isValid = await verifyPassword(hash, password);
-    expect(isValid).toBe(true);
-  }, 60000);
-
-  it("should handle unicode passwords", async () => {
-    const password = "パスワード🔒密码";
-    const hash = await hashPassword(password);
-
-    const isValid = await verifyPassword(hash, password);
-    expect(isValid).toBe(true);
   }, 60000);
 });
 
@@ -163,34 +129,6 @@ describe("Crypto Utils - Security Properties", () => {
 
     // Argon2id hashes start with $argon2id$
     expect(hash.startsWith("$argon2id$")).toBe(true);
-  }, 60000);
-
-  it("should be computationally expensive", async () => {
-    const start = Date.now();
-    const hash = await hashPassword("test");
-    const duration = Date.now() - start;
-
-    // Argon2id should produce a valid hash. In test mode with reduced
-    // memory/time cost, the hash may complete in under 1ms.
-    expect(hash).toContain("$argon2");
-    expect(duration).toBeGreaterThanOrEqual(0);
-  }, 60000);
-
-  it("should resist timing attacks", async () => {
-    const password = "TestPassword123!";
-    const hash = await hashPassword(password);
-
-    const start1 = Date.now();
-    await verifyPassword(hash, "wrong");
-    const duration1 = Date.now() - start1;
-
-    const start2 = Date.now();
-    await verifyPassword(hash, password);
-    const duration2 = Date.now() - start2;
-
-    // Durations should be similar (within reasonable variance)
-    // This is a basic check - true timing resistance is harder to test
-    expect(Math.abs(duration1 - duration2)).toBeLessThan(1000);
   }, 60000);
 
   it("timingSafeStringEqual correctly checks equality in constant time", () => {

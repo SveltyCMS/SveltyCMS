@@ -451,7 +451,10 @@
 						onclick={onClearFilters}
 						data-testid="media-table-reset-filters"
 					>
-						<iconify-icon icon="mdi:filter-remove-outline" width="16" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:filter-remove-outline"
+							width="16"
+							aria-hidden="true"
 						></iconify-icon>
 						{mediagallery_picker_reset_filters()}
 					</Button>

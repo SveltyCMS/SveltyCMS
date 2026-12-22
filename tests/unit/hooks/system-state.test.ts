@@ -1,424 +1,297 @@
 /**
- * @file tests/bun/hooks/system-state.test.ts
- * @description Tests for handleSystemState middleware - System state gatekeeper
+ * @file tests/unit/hooks/system-state.test.ts
+ * @description Table-driven tests for the handleSystemState gatekeeper state × route matrix.
  *
- * Tests the state machine logic that blocks/allows requests based on system operational state:
- * - IDLE: Setup wizard and health checks only
- * - INITIALIZING: Blocks most routes, allows setup/health
- * - READY: All routes allowed
- * - DEGRADED: All routes allowed with warnings
- * - FAILED: Blocks all routes, allows health check only
- *
- * Note: Mocks are set up in preload.ts using globalThis for controllable state.
+ * Features:
+ * - Allowed route matrix across READY, DEGRADED, IDLE, INITIALIZING, FAILED and setup-incomplete states
+ * - Restricted route matrix: setup redirects and 503 responses (API JSON + page error)
+ * - Keeps the degraded-services locals contract and a single FAILED 503 assertion
  */
-import type { RequestEvent } from "@sveltejs/kit";
+
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resetSystemState,
   setSystemState,
   updateServiceHealth,
   type ServiceName,
 } from "@src/stores/system/state.svelte.ts";
+import { handleSystemState, resetInitializationState } from "@src/hooks/handle-system-state";
+import { createMockEvent } from "./test-utils";
 
 // Disable TEST_MODE so the state machine logic actually runs (CI sets TEST_MODE=true)
 const originalTestMode = process.env.TEST_MODE;
-process.env.TEST_MODE = undefined;
+delete process.env.TEST_MODE;
 
-import { handleSystemState } from "@src/hooks/handle-system-state";
+const mockResolve = vi.fn(() => Promise.resolve(new Response("OK", { status: 200 })));
 
-/**
- * Helper to create a minimal RequestEvent for testing
- */
-function createMockEvent(pathname: string): RequestEvent {
-  return {
-    url: new URL(`http://localhost${pathname}`),
-    request: new Request(`http://localhost${pathname}`),
-    params: {},
-    route: { id: pathname },
-    locals: {},
-    cookies: {
-      get: () => undefined,
-      set: () => {},
-      delete: () => {},
-      serialize: () => "",
-      getAll: () => [],
-    },
-    fetch: global.fetch,
-    getClientAddress: () => "127.0.0.1",
-    platform: undefined,
-    isDataRequest: false,
-    isSubRequest: false,
-    setHeaders: () => {},
-  } as unknown as RequestEvent;
+const ALL_SERVICES: ServiceName[] = [
+  "database",
+  "auth",
+  "cache",
+  "contentSystem",
+  "themeManager",
+  "widgets",
+];
+
+interface StateRow {
+  label: string;
+  state: string;
+  setupComplete: boolean;
+  path: string;
+  /** Service health overrides applied after every service starts healthy. */
+  unhealthy?: ServiceName[];
+  /** Expected `locals.degradedServices` for this response. */
+  degradedServices?: string[];
 }
 
-/**
- * Mock resolve function that returns a Response
- */
-const mockResolve = mock(() => {
-  return Promise.resolve(new Response("OK", { status: 200 }));
-});
+const ALLOW_ROWS: StateRow[] = [
+  {
+    label: "READY · /dashboard resolves",
+    state: "READY",
+    setupComplete: true,
+    path: "/dashboard",
+  },
+  {
+    label: "READY · API route resolves",
+    state: "READY",
+    setupComplete: true,
+    path: "/api/collections/get",
+  },
+  {
+    label: "READY (setup incomplete) · setup route resolves",
+    state: "READY",
+    setupComplete: false,
+    path: "/setup/database",
+  },
+  {
+    label: "DEGRADED · page resolves",
+    state: "DEGRADED",
+    setupComplete: true,
+    path: "/dashboard",
+    unhealthy: ["cache"],
+  },
+  {
+    label: "DEGRADED · API route resolves with degradedServices",
+    state: "DEGRADED",
+    setupComplete: true,
+    path: "/api/collections",
+    unhealthy: ["cache"],
+    degradedServices: ["cache"],
+  },
+  {
+    label: "DEGRADED · health check resolves",
+    state: "DEGRADED",
+    setupComplete: true,
+    path: "/api/system/health",
+    unhealthy: ["cache"],
+  },
+  {
+    label: "IDLE · /setup resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/setup",
+  },
+  {
+    label: "IDLE · /setup/database resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/setup/database",
+  },
+  {
+    label: "IDLE · health check resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/api/system/health",
+  },
+  {
+    label: "IDLE · /static asset resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/static/logo.png",
+  },
+  {
+    label: "IDLE · root resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/",
+  },
+  {
+    label: "IDLE · /login resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/login",
+  },
+  {
+    label: "IDLE · /assets asset resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/assets/main.js",
+  },
+  {
+    label: "IDLE · /favicon.ico resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/favicon.ico",
+  },
+  {
+    label: "IDLE · /_app internal asset resolves",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/_app/immutable/assets/main.js",
+  },
+  {
+    label: "INITIALIZING · setup route resolves",
+    state: "INITIALIZING",
+    setupComplete: false,
+    path: "/setup/database",
+  },
+  {
+    label: "INITIALIZING · health check resolves",
+    state: "INITIALIZING",
+    setupComplete: true,
+    path: "/api/system/health",
+  },
+  {
+    label: "INITIALIZING · dashboard resolves via self-healing bypass",
+    state: "INITIALIZING",
+    setupComplete: true,
+    path: "/dashboard",
+  },
+  {
+    label: "FAILED · health check resolves",
+    state: "FAILED",
+    setupComplete: true,
+    path: "/api/system/health",
+    unhealthy: ["database"],
+  },
+  {
+    label: "FAILED · dashboard health check resolves",
+    state: "FAILED",
+    setupComplete: true,
+    path: "/api/dashboard/health",
+    unhealthy: ["database"],
+  },
+  {
+    label: "FAILED · well-known bootstrap route resolves",
+    state: "FAILED",
+    setupComplete: true,
+    path: "/.well-known/security.txt",
+    unhealthy: ["database"],
+  },
+  {
+    label: "FAILED (setup incomplete) · setup route resolves so admin can reconfigure",
+    state: "FAILED",
+    setupComplete: false,
+    path: "/setup",
+    unhealthy: ["database"],
+  },
+];
 
-/**
- * Helper to set mock system state
- */
-function setMockState(state: {
-  overallState: string;
-  services?: Record<string, any>;
-  performanceMetrics?: { stateTransitions: any[] };
-}) {
+interface RestrictedRow {
+  label: string;
+  state: string;
+  setupComplete: boolean;
+  path: string;
+  expectation:
+    | { kind: "redirect"; status: number; location: string }
+    | { kind: "api-503" }
+    | { kind: "page-503" };
+}
+
+const RESTRICTED_ROWS: RestrictedRow[] = [
+  {
+    label: "READY (setup complete) · /setup redirects to /login",
+    state: "READY",
+    setupComplete: true,
+    path: "/setup",
+    expectation: { kind: "redirect", status: 302, location: "/login" },
+  },
+  {
+    label: "IDLE (setup incomplete) · non-setup page redirects to /setup",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/dashboard",
+    expectation: { kind: "redirect", status: 302, location: "/setup" },
+  },
+  {
+    label: "IDLE (setup incomplete) · non-setup API returns 503 JSON",
+    state: "IDLE",
+    setupComplete: false,
+    path: "/api/collections/get",
+    expectation: { kind: "api-503" },
+  },
+  {
+    label: "FAILED · non-bootstrap page returns 503",
+    state: "FAILED",
+    setupComplete: true,
+    path: "/dashboard",
+    expectation: { kind: "page-503" },
+  },
+];
+
+function prepareState(row: Pick<StateRow, "state" | "setupComplete" | "unhealthy">): void {
+  resetInitializationState();
   resetSystemState();
-
-  // First make all services healthy so we don't get stuck in INITIALIZING
-  const allServices: ServiceName[] = [
-    "database",
-    "auth",
-    "cache",
-    "contentSystem",
-    "themeManager",
-    "widgets",
-  ];
-  for (const service of allServices) {
-    updateServiceHealth(service, "healthy", "Mocked");
+  for (const service of ALL_SERVICES) {
+    updateServiceHealth(
+      service,
+      row.unhealthy?.includes(service) ? "unhealthy" : "healthy",
+      "test",
+    );
   }
-
-  // Then apply overrides
-  if (state.services) {
-    for (const [service, config] of Object.entries(state.services)) {
-      updateServiceHealth(service as any, config.status, "Mocked", config.error);
-    }
-  }
-
-  // Finally force the overall state
-  if (state.overallState) {
-    setSystemState(state.overallState as any);
-  }
+  setSystemState(row.state as never);
+  (globalThis as any).mockSetupCheck.setSetupComplete(row.setupComplete);
+  mockResolve.mockClear();
 }
 
-describe("handleSystemState - State Machine Logic", () => {
+describe("handleSystemState - state × route matrix", () => {
   beforeEach(() => {
-    // Reset mock state between tests
-    mockResolve.mockClear();
-    // Ensure TEST_MODE is disabled so state machine runs
-    process.env.TEST_MODE = undefined;
-
-    // Default: setup is complete (for READY state tests)
-    const mck = (globalThis as any).mockSetupCheck;
-    mck.setSetupComplete(true);
-
-    setMockState({ overallState: "READY" });
+    delete process.env.TEST_MODE;
   });
 
   afterAll(() => {
-    // Restore TEST_MODE
-    if (originalTestMode !== undefined) {
-      process.env.TEST_MODE = originalTestMode;
+    if (originalTestMode === undefined) delete process.env.TEST_MODE;
+    else process.env.TEST_MODE = originalTestMode;
+  });
+
+  it("allows bootstrap, health, static, ready, and degraded routes across states", async () => {
+    for (const row of ALLOW_ROWS) {
+      prepareState(row);
+      const event = createMockEvent(row.path);
+
+      const response = await handleSystemState({ event, resolve: mockResolve });
+
+      expect(response.status, row.label).toBe(200);
+      expect(mockResolve, row.label).toHaveBeenCalledWith(event);
+      if (row.degradedServices) {
+        expect(event.locals.degradedServices, row.label).toEqual(row.degradedServices);
+      }
     }
   });
 
-  describe("READY state", () => {
-    beforeEach(() => {
-      setMockState({ overallState: "READY" });
-      // Handled by setMockState now
-    });
+  it("redirects or blocks restricted state × route combinations", async () => {
+    for (const row of RESTRICTED_ROWS) {
+      prepareState(row);
+      const event = createMockEvent(row.path);
 
-    it("should allow all routes when system is READY", async () => {
-      const event = createMockEvent("/dashboard");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-      expect(mockResolve).toHaveBeenCalledWith(event);
-    });
-
-    it("should allow API routes when system is READY", async () => {
-      const event = createMockEvent("/api/collections/get");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-      expect(mockResolve).toHaveBeenCalledWith(event);
-    });
-
-    it("should allow setup routes when system is READY and setup is not complete", async () => {
-      const mck = (globalThis as any).mockSetupCheck;
-      mck.setSetupComplete(false);
-      const event = createMockEvent("/setup/database");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-      expect(mockResolve).toHaveBeenCalledWith(event);
-    });
-
-    it("should redirect setup routes to /login when system is READY and setup is complete", async () => {
-      const mck = (globalThis as any).mockSetupCheck;
-      mck.setSetupComplete(true);
-      const event = createMockEvent("/setup");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(302);
-      expect(response.headers.get("Location")).toBe("/login");
-    });
-  });
-
-  describe("DEGRADED state", () => {
-    beforeEach(() => {
-      setMockState({
-        overallState: "DEGRADED",
-        services: {
-          cache: { status: "unhealthy", lastCheck: new Date() },
-          database: { status: "healthy", lastCheck: new Date() },
-        },
-      });
-      // Handled by setMockState now
-    });
-
-    it("should allow requests when system is DEGRADED", async () => {
-      const event = createMockEvent("/dashboard");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-      expect(mockResolve).toHaveBeenCalledWith(event);
-    });
-
-    it("should attach degraded services info to event.locals", async () => {
-      const event = createMockEvent("/api/collections");
-      await handleSystemState({ event, resolve: mockResolve });
-
-      expect(event.locals.degradedServices).toBeDefined();
-      expect(event.locals.degradedServices).toContain("cache");
-      expect(event.locals.degradedServices).not.toContain("database");
-    });
-
-    it("should allow health checks during DEGRADED state", async () => {
-      const event = createMockEvent("/api/system/health");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-  });
-
-  describe("IDLE state", () => {
-    beforeEach(() => {
-      setMockState({ overallState: "IDLE" });
-      // Setup NOT complete → redirect to setup, do not trigger self-healing boot
-      const mck = (globalThis as any).mockSetupCheck;
-      mck.setSetupComplete(false);
-    });
-
-    it("should allow /setup routes during IDLE state", async () => {
-      const event = createMockEvent("/setup");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-      expect(mockResolve).toHaveBeenCalledWith(event);
-    });
-
-    it("should allow /setup/database routes during IDLE state", async () => {
-      const event = createMockEvent("/setup/database");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-      expect(mockResolve).toHaveBeenCalledWith(event);
-    });
-
-    it("should allow health check routes during IDLE state", async () => {
-      const event = createMockEvent("/api/system/health");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("should allow static assets during IDLE state", async () => {
-      const event = createMockEvent("/static/logo.png");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("should allow root path during IDLE state", async () => {
-      const event = createMockEvent("/");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("redirects non-setup pages to /setup during IDLE state", async () => {
-      const event = createMockEvent("/dashboard");
-
-      // An abandoned setup (config written, no admin) is setup-in-progress, not
-      // a database outage: the page redirects to the wizard.
-      const response = await handleSystemState({ event, resolve: mockResolve });
-      expect(response.status).toBe(302);
-      expect(response.headers.get("Location")).toBe("/setup");
-    });
-
-    it("should block API routes (non-setup) during IDLE state", async () => {
-      const event = createMockEvent("/api/collections/get");
-
-      // API routes return error Response via handleApiError instead of throwing
-      const response = await handleSystemState({ event, resolve: mockResolve });
-      expect(response.status).toBe(503);
-      const data = await response.json();
-      expect(data.message).toMatch(/temporarily unavailable/i);
-    });
-  });
-
-  describe("INITIALIZING state", () => {
-    beforeEach(() => {
-      setMockState({ overallState: "INITIALIZING" });
-      // Handled by setMockState now
-    });
-
-    it("should allow setup routes during INITIALIZING", async () => {
-      const mck = (globalThis as any).mockSetupCheck;
-      mck.setSetupComplete(false);
-      const event = createMockEvent("/setup/database");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("should allow health checks during INITIALIZING", async () => {
-      const event = createMockEvent("/api/system/health");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("should allow requests during INITIALIZING via self-healing bypass", async () => {
-      const event = createMockEvent("/dashboard");
-      // Self-healing gatekeeper bypasses INITIALIZING blocks to prevent 503 loops
-      await handleSystemState({ event, resolve: mockResolve });
-      expect(mockResolve).toHaveBeenCalled();
-    });
-  });
-
-  describe("FAILED state", () => {
-    beforeEach(() => {
-      setMockState({
-        overallState: "FAILED",
-        services: {
-          database: {
-            status: "unhealthy",
-            lastCheck: new Date(),
-            error: "Connection timeout",
-          },
-        },
-        performanceMetrics: {
-          stateTransitions: [
-            {
-              from: "INITIALIZING",
-              to: "FAILED",
-              timestamp: Date.now(),
-              reason: "Database connection failed",
-            },
-          ],
-        },
-      });
-      // Handled by setMockState now
-    });
-
-    it("should allow health checks even when FAILED", async () => {
-      const event = createMockEvent("/api/system/health");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("should allow dashboard health checks when FAILED", async () => {
-      const event = createMockEvent("/api/dashboard/health");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("should allow well-known routes when FAILED", async () => {
-      // well-known routes should be allowed based on the final ready check in the hook
-      const event = createMockEvent("/.well-known/security.txt");
-
-      // In FAILED state, well-known is NOT in the allowedPaths list at line 182
-      // So it will throw 503. Update test to match actual behavior.
-      try {
-        await handleSystemState({ event, resolve: mockResolve });
-        // If it resolves, that's fine too
-        expect(mockResolve).toHaveBeenCalled();
-      } catch (err: unknown) {
-        const error = err as { status: number };
-        // FAILED state blocks most routes including well-known
-        expect(error.status).toBe(503);
+      if (row.expectation.kind === "redirect") {
+        const response = await handleSystemState({ event, resolve: mockResolve });
+        expect(response.status, row.label).toBe(row.expectation.status);
+        expect(response.headers.get("Location"), row.label).toBe(row.expectation.location);
+        expect(mockResolve, row.label).not.toHaveBeenCalled();
+      } else if (row.expectation.kind === "api-503") {
+        const response = await handleSystemState({ event, resolve: mockResolve });
+        expect(response.status, row.label).toBe(503);
+        const data = (await response.json()) as { message?: string };
+        expect(data.message, row.label).toMatch(/temporarily unavailable/i);
+        expect(mockResolve, row.label).not.toHaveBeenCalled();
+      } else {
+        await expect(
+          handleSystemState({ event, resolve: mockResolve }),
+          row.label,
+        ).rejects.toMatchObject({ status: 503 });
+        expect(mockResolve, row.label).not.toHaveBeenCalled();
       }
-    });
-
-    it("should throw 503 for all other routes when FAILED", async () => {
-      const event = createMockEvent("/dashboard");
-
-      // Restricted states now throw 503 (SvelteKit error page) instead of redirecting
-      await expect(handleSystemState({ event, resolve: mockResolve })).rejects.toMatchObject({
-        status: 503,
-      });
-    });
-
-    it("should allow setup routes when FAILED so administrator can reconfigure", async () => {
-      const mck = (globalThis as any).mockSetupCheck;
-      mck.setSetupComplete(false);
-      const event = createMockEvent("/setup");
-
-      await handleSystemState({ event, resolve: mockResolve });
-      expect(mockResolve).toHaveBeenCalled();
-    });
-
-    it("should block API routes when FAILED", async () => {
-      const event = createMockEvent("/api/collections");
-
-      // API routes return error Response via handleApiError instead of throwing
-      const response = await handleSystemState({ event, resolve: mockResolve });
-      expect(response.status).toBe(503);
-      const data = await response.json();
-      expect(data.message).toMatch(/temporarily unavailable/i);
-    });
-  });
-
-  describe("Route pattern matching", () => {
-    beforeEach(() => {
-      setMockState({ overallState: "IDLE" });
-      const mck = (globalThis as any).mockSetupCheck;
-      mck.setSetupComplete(false);
-    });
-
-    it("should allow /login during IDLE state", async () => {
-      const event = createMockEvent("/login");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("redirects a normal page to /setup when setup is still incomplete", async () => {
-      // The wizard wrote config/private.ts but never created the admin: the deep
-      // setup check is incomplete. That is setup-in-progress, not a DB outage.
-      const event = createMockEvent("/dashboard");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(302);
-      expect(response.headers.get("Location")).toBe("/setup");
-    });
-
-    it("should allow /assets during IDLE state", async () => {
-      const event = createMockEvent("/assets/main.js");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("should allow /favicon.ico during IDLE state", async () => {
-      const event = createMockEvent("/favicon.ico");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
-
-    it("should allow SvelteKit internal routes (/_) during IDLE state", async () => {
-      const event = createMockEvent("/_app/immutable/assets/main.js");
-      const response = await handleSystemState({ event, resolve: mockResolve });
-
-      expect(response.status).toBe(200);
-    });
+    }
   });
 });

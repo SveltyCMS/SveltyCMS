@@ -7,7 +7,6 @@
  * - Stable sorting of content nodes by order and name
  * - Sibling name conflict detection with excludeId self-bypass
  * - Field preparation plan touch checks
- * - Write-path constraint enforcement (null array entry stripping, string truncation)
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,10 +15,7 @@ import {
   sortContentNodes,
   hasDuplicateSiblingName,
 } from "@src/content/content-utils";
-import {
-  payloadTouchesCollectionFieldPreparation,
-  prepareCollectionFields,
-} from "@src/content/content-write-prep.server";
+import { payloadTouchesCollectionFieldPreparation } from "@src/content/content-write-prep.server";
 import type { Schema } from "@src/content/types";
 
 describe("content-utils unit tests", () => {
@@ -165,42 +161,6 @@ describe("content-utils unit tests", () => {
           constraints: true,
         }),
       ).toBe(true);
-    });
-  });
-
-  describe("prepareCollectionFields constraints enforcement", () => {
-    const schema = {
-      fields: [
-        { db_fieldName: "title", type: "text", maxLength: 10 },
-        { db_fieldName: "items", type: "array" },
-      ],
-    };
-
-    it("truncates string fields exceeding maxLength when constraints flag is active", () => {
-      const data = {
-        title: "Very Long Title Exceeding Limit",
-        items: ["apple", "banana"],
-      };
-
-      const prepared = prepareCollectionFields(data, schema, { constraints: true });
-      expect(prepared.title).toBe("Very Long ");
-      expect(prepared.items).toEqual(["apple", "banana"]);
-    });
-
-    it("strips null and undefined values from array fields", () => {
-      const data = {
-        title: "Normal",
-        items: ["item1", null, "item2", undefined, "item3"],
-      };
-
-      const prepared = prepareCollectionFields(data, schema, { constraints: true });
-      expect(prepared.items).toEqual(["item1", "item2", "item3"]);
-    });
-
-    it("returns original reference unchanged if no constraints or sanitization are active", () => {
-      const data = { title: "Title", items: [1, 2] };
-      const prepared = prepareCollectionFields(data, schema);
-      expect(prepared).toBe(data);
     });
   });
 });

@@ -291,7 +291,6 @@ export async function bulkInsert(
         break;
 
       case "mariadb":
-      case "mysql":
         count = await mariadbBatchInsert(dbAdapter, collection, entries);
         strategy = "mariadb_batch";
         break;

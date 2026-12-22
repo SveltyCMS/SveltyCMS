@@ -890,9 +890,11 @@
 								<!-- Icon -->
 								<div class="relative flex items-center shrink-0">
 									<iconify-icon
-										icon={item.icon ||
+										icon={
+											item.icon ||
 											(availableWidgets[(item.widget as any)?.key] as any)?.Icon ||
-											'mdi:widgets'}
+											'mdi:widgets'
+										}
 										width="24"
 										class="text-tertiary-500 dark:text-primary-500"
 										aria-hidden="true"
@@ -1047,7 +1049,10 @@
 											aria-label={builder_ts_remove_field_aria()}
 											class="flex min-h-8 min-w-8 items-center justify-center p-0! transition-opacity hover:opacity-80"
 										>
-											<iconify-icon icon="mdi:delete" width="20" class="text-error-500"
+											<iconify-icon
+												icon="mdi:delete"
+												width="20"
+												class="text-error-500"
 											></iconify-icon>
 										</Button>
 									</SystemTooltip>
@@ -1117,7 +1122,15 @@
 
 							<!-- Starter Presets -->
 							<div class="mt-4 flex flex-wrap justify-center gap-2">
-								{#each [{ name: 'title', label: 'Title', icon: 'mdi:format-title' }, { name: 'description', label: 'Description', icon: 'mdi:text-box-outline' }, { name: 'cover_image', label: 'Cover Image', icon: 'mdi:image-outline' }, { name: 'published_at', label: 'Publish Date', icon: 'mdi:calendar-clock' }, { name: 'tags', label: 'Tags', icon: 'mdi:tag-outline' }] as starter (starter.name)}
+								{#each
+									[
+										{ name: 'title', label: 'Title', icon: 'mdi:format-title' },
+										{ name: 'description', label: 'Description', icon: 'mdi:text-box-outline' },
+										{ name: 'cover_image', label: 'Cover Image', icon: 'mdi:image-outline' },
+										{ name: 'published_at', label: 'Publish Date', icon: 'mdi:calendar-clock' },
+										{ name: 'tags', label: 'Tags', icon: 'mdi:tag-outline' }
+									] as starter (starter.name)
+								}
 									<Button
 										type="button"
 										variant="outline"
@@ -1188,7 +1201,15 @@
 						aria-label={builder_ts_widget_category_aria()}
 						data-testid="widget-category-chips"
 					>
-						{#each [{ id: 'all', label: 'All' }, { id: 'inputs', label: 'Inputs' }, { id: 'media', label: 'Media' }, { id: 'structure', label: 'Structure' }, { id: 'advanced', label: 'Advanced' }] as cat (cat.id)}
+						{#each
+							[
+								{ id: 'all', label: 'All' },
+								{ id: 'inputs', label: 'Inputs' },
+								{ id: 'media', label: 'Media' },
+								{ id: 'structure', label: 'Structure' },
+								{ id: 'advanced', label: 'Advanced' }
+							] as cat (cat.id)
+						}
 							<Button
 								type="button"
 								variant="transparent"

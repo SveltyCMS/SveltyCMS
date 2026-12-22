@@ -106,6 +106,29 @@ function extractErrorMessage(err: unknown): string | undefined {
   return undefined;
 }
 
+/** TTL for the short-lived media list projection cache (`cacheService.set` takes seconds). */
+const MEDIA_LIST_CACHE_TTL_S = 5;
+const MEDIA_LIST_CACHE_PREFIX = "media:list:";
+
+/**
+ * Drop cached media list projections for a tenant.
+ *
+ * Must run before a mutation response is returned: a picker reopened right
+ * after an in-place edit would otherwise replay the pre-edit size/URL from
+ * `handleMediaList`'s cache.
+ */
+async function invalidateMediaListCache(tenantId?: DatabaseId | null): Promise<void> {
+  const tenantKey = tenantId ? String(tenantId) : "default";
+  try {
+    await cacheService.clearByPattern(MEDIA_LIST_CACHE_PREFIX, tenantKey);
+  } catch (err) {
+    logger.debug("[Media] Failed to invalidate media list cache", {
+      tenantId: tenantKey,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 function isFileLike(value: unknown): value is File {
   return (
     value != null &&
@@ -226,12 +249,20 @@ export async function handleMediaRoutes(
     // Resumable uploads use PUT-style verbs that are not part of the generic
     // media CRUD switch. Ownership + token checks live in the TUS handler.
     if (method === "tus" && request.method !== "POST") {
-      return await handleMediaTus(event, cms, tenantId, user, segments);
+      const tusRes = await handleMediaTus(event, cms, tenantId, user, segments);
+      // Only a finalizing PATCH creates a media row (signalled by X-Media-Id);
+      // intermediate chunk uploads must not pay a list-cache sweep.
+      if (request.method === "PATCH" && tusRes.ok && tusRes.headers.has("X-Media-Id")) {
+        await invalidateMediaListCache(tenantId);
+      }
+      return tusRes;
     }
 
+    let response: Response;
     switch (request.method) {
       case "GET":
-        return await handleGetRoutes(event, cms, tenantId, user, method, url, segments);
+        response = await handleGetRoutes(event, cms, tenantId, user, method, url, segments);
+        break;
       case "HEAD":
         throw new AppError(
           "HEAD is only supported for resumable uploads",
@@ -241,26 +272,40 @@ export async function handleMediaRoutes(
       case "OPTIONS":
         return new Response(null, { status: 204 });
       case "POST":
-        return await handlePostRoutes(event, cms, tenantId, user, method, segments);
+        response = await handlePostRoutes(event, cms, tenantId, user, method, segments);
+        break;
       case "PATCH":
-        if (method === "share")
-          return await handleMediaShareExtend(event, cms, tenantId, user, segments);
-        if (!method) return successResponse(event, null);
-        // The SDK answers with the STORED record (`data`), not `void`: the details
-        // modal adopts this payload, and an envelope-only body used to blank it.
-        return rawResponse(
-          event,
-          redactMediaPayload(
-            await cms.media.update(method, sanitizeMediaUpdatePayload(await request.json()), {
-              tenantId,
-            }),
-          ),
-        );
+        if (method === "share") {
+          response = await handleMediaShareExtend(event, cms, tenantId, user, segments);
+        } else if (!method) {
+          response = successResponse(event, null);
+        } else {
+          // The SDK answers with the STORED record (`data`), not `void`: the details
+          // modal adopts this payload, and an envelope-only body used to blank it.
+          response = rawResponse(
+            event,
+            redactMediaPayload(
+              await cms.media.update(method, sanitizeMediaUpdatePayload(await request.json()), {
+                tenantId,
+              }),
+            ),
+          );
+        }
+        break;
       case "DELETE":
-        return await handleDeleteRoutes(event, cms, tenantId, user, method, segments);
+        response = await handleDeleteRoutes(event, cms, tenantId, user, method, segments);
+        break;
       default:
         throw new AppError(`HTTP method ${request.method} not allowed`, 405, "METHOD_NOT_ALLOWED");
     }
+
+    const isNonMutatingPost =
+      request.method === "POST" &&
+      (method === "upload-instructions" || method === "bulk-download" || method === "tus");
+    if (response.ok && request.method !== "GET" && !isNonMutatingPost) {
+      await invalidateMediaListCache(tenantId);
+    }
+    return response;
   } catch (err: unknown) {
     rethrow(err);
     // Expected client/auth errors should not spam stderr as "MediaRoute Error"
@@ -503,12 +548,19 @@ export async function handleMediaList(
   url: URL,
 ) {
   const cacheKey = `media:list:${tenantId || "global"}:${url.search}`;
-  const cached = cacheService.getSync<DatabaseResult<unknown>>(cacheKey, tenantId as string);
-  if (cached) return rawResponse(event, redactMediaPayload(cached));
+  const bypassCache =
+    url.searchParams.get("bypassCache") === "true" ||
+    url.searchParams.get("nocache") === "true" ||
+    url.searchParams.get("refresh") === "true";
+  if (!bypassCache) {
+    const cached = cacheService.getSync<DatabaseResult<unknown>>(cacheKey, tenantId as string);
+    if (cached) return rawResponse(event, redactMediaPayload(cached));
+  }
 
   const fetchList = () =>
     cms.media.find({
       tenantId,
+      bypassCache,
       limit: clampPageSize(url.searchParams.get("limit"), 100),
       folderId: url.searchParams.get("folderId") || undefined,
       recursive: url.searchParams.get("recursive") === "true",
@@ -517,12 +569,14 @@ export async function handleMediaList(
       sortDirection: url.searchParams.get("dir") === "asc" ? "asc" : "desc",
     });
 
-  const res = await cacheService.coalesceQuery(cacheKey, fetchList);
+  const res = bypassCache
+    ? await fetchList()
+    : await cacheService.coalesceQuery(cacheKey, fetchList);
   // Cache the redacted projection: a cached row must never carry the token back
   // out on a later request, and the raw token has no read-side use anyway.
   const redacted = res ? redactMediaPayload(res) : res;
-  if (redacted && redacted.success) {
-    cacheService.set(cacheKey, redacted, 5000, tenantId as string);
+  if (!bypassCache && redacted && redacted.success) {
+    cacheService.set(cacheKey, redacted, MEDIA_LIST_CACHE_TTL_S, tenantId as string);
   }
   return rawResponse(event, redacted);
 }

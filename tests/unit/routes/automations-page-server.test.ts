@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectAdminGate, makePageLocals } from "../utils/page-server-gate";
 
 const getFlow = vi.fn<(id?: string, tenantId?: string) => Promise<unknown>>();
 const getLogs = vi.fn<(id?: string, tenantId?: string) => Promise<unknown[]>>(() =>
@@ -24,17 +25,8 @@ import { load as loadEditor } from "../../../src/routes/(app)/config/automations
 describe("automations +page.server load", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("allows admin", async () => {
-    const data: any = await load({
-      locals: { user: { _id: "u1" }, isAdmin: true },
-    } as any);
-    expect(data.isAdmin).toBe(true);
-  });
-
-  it("throws 403 for non-admin", async () => {
-    await expect(
-      load({ locals: { user: { _id: "u2" }, isAdmin: false } } as any),
-    ).rejects.toMatchObject({ status: 403 });
+  it("allows admin and throws 403 for non-admin", async () => {
+    await expectAdminGate(load, { expectAdmin: { isAdmin: true } });
   });
 });
 
@@ -42,10 +34,10 @@ describe("automations/[id] +page.server load", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("renders a blank editor for the `new` param without reading the DB", async () => {
-    const data: any = await loadEditor({
-      locals: { user: { _id: "u1" }, isAdmin: true },
+    const data = await loadEditor({
+      locals: makePageLocals({ user: { _id: "u1" } }),
       params: { id: "new" },
-    } as any);
+    } as unknown as Parameters<typeof loadEditor>[0]);
 
     expect(data).toEqual({ isNew: true, flow: null, executionLogs: [] });
     expect(getFlow).not.toHaveBeenCalled();
@@ -56,10 +48,10 @@ describe("automations/[id] +page.server load", () => {
     getFlow.mockResolvedValueOnce(flow);
     getLogs.mockResolvedValueOnce([{ id: "r1", automationId: "f1" }]);
 
-    const data: any = await loadEditor({
-      locals: { user: { _id: "u1" }, isAdmin: true, tenantId: "t1" },
+    const data = await loadEditor({
+      locals: makePageLocals({ user: { _id: "u1" }, tenantId: "t1" }),
       params: { id: "f1" },
-    } as any);
+    } as unknown as Parameters<typeof loadEditor>[0]);
 
     expect(getFlow).toHaveBeenCalledWith("f1", "t1");
     expect(getLogs).toHaveBeenCalledWith("f1", "t1");
@@ -75,18 +67,18 @@ describe("automations/[id] +page.server load", () => {
 
     await expect(
       loadEditor({
-        locals: { user: { _id: "u1" }, isAdmin: true },
+        locals: makePageLocals({ user: { _id: "u1" } }),
         params: { id: "missing" },
-      } as any),
+      } as unknown as Parameters<typeof loadEditor>[0]),
     ).rejects.toMatchObject({ status: 404 });
   });
 
   it("throws 403 for non-admin", async () => {
     await expect(
       loadEditor({
-        locals: { user: { _id: "u2" }, isAdmin: false },
+        locals: makePageLocals({ admin: false, user: { _id: "u2" } }),
         params: { id: "f1" },
-      } as any),
+      } as unknown as Parameters<typeof loadEditor>[0]),
     ).rejects.toMatchObject({ status: 403 });
   });
 });

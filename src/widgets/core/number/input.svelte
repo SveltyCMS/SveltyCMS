@@ -122,7 +122,11 @@
 		<div
 			class="relative grow flex items-center px-3 [&>div]:min-w-0 [&>div]:grow [&>div]:space-y-0"
 		>
-			<iconify-icon icon="mdi:numeric" width="18" class="text-surface-400 me-2" aria-hidden="true"
+			<iconify-icon
+				icon="mdi:numeric"
+				width="18"
+				class="text-surface-400 me-2"
+				aria-hidden="true"
 			></iconify-icon>
 			<Input
 				bind:inputRef

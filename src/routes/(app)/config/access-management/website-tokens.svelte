@@ -719,7 +719,10 @@
 									class="h-auto! gap-1.5! py-1! ps-0! pe-2.5! text-xs! font-medium!"
 								>
 									{#if header.visible}
-										<iconify-icon icon="fa:check" width={14} class="text-success-500"
+										<iconify-icon
+											icon="fa:check"
+											width={14}
+											class="text-success-500"
 										></iconify-icon>
 									{:else}
 										<iconify-icon
@@ -755,12 +758,17 @@
 					{#if filterShow}
 						<tr class="border-b border-(--admin-border-default)">
 							<th class={SMART_TABLE_TH}></th>
-							{#each displayTableHeaders.filter((header: TableHeader) => header.visible) as header (header.id)}
+							{#each
+								displayTableHeaders.filter(
+									(header: TableHeader) => header.visible
+								) as header (header.id)
+							}
 								<th class={SMART_TABLE_TH}>
 									<Input
 										placeholder={`Filter by ${header.label}...`}
 										oninput={(e) =>
-											handleInputChange((e.target as HTMLInputElement).value, header.key)}
+											handleInputChange((e.target as HTMLInputElement).value, header.key)
+										}
 										aria-label={`Filter by ${header.label}`}
 									/>
 								</th>
@@ -783,11 +791,13 @@
 							<th
 								class="{SMART_TABLE_TH} relative cursor-pointer"
 								style={smartTable.getColumnWidthStyle(header.key)}
-								aria-sort={sorting.sortedBy === header.key
-									? sorting.isSorted === 1
-										? 'ascending'
-										: 'descending'
-									: 'none'}
+								aria-sort={
+									sorting.sortedBy === header.key
+										? sorting.isSorted === 1
+											? 'ascending'
+											: 'descending'
+										: 'none'
+								}
 							>
 								<Button
 									variant="transparent"
@@ -799,9 +809,11 @@
 									{header.label}
 									{#if sorting.sortedBy === header.key && sorting.isSorted !== 0}
 										<iconify-icon
-											icon={sorting.isSorted === 1
-												? 'material-symbols:arrow-upward-rounded'
-												: 'material-symbols:arrow-downward-rounded'}
+											icon={
+												sorting.isSorted === 1
+													? 'material-symbols:arrow-upward-rounded'
+													: 'material-symbols:arrow-downward-rounded'
+											}
 											width={22}
 											class="ms-1 origin-center duration-300 ease-in-out"
 											aria-hidden="true"
@@ -829,7 +841,9 @@
 									class="[&_label:last-of-type]:sr-only"
 								/>
 							</td>
-							{#each displayTableHeaders.filter((h: TableHeader) => h.visible) as header (header.id)}
+							{#each
+								displayTableHeaders.filter((h: TableHeader) => h.visible) as header (header.id)
+							}
 								<td class={SMART_TABLE_TD} style={smartTable.getColumnWidthStyle(header.key)}>
 									{#if header.key === 'token'}
 										{const tokenText = $derived(
@@ -860,9 +874,9 @@
 														class="p-0! min-w-0"
 													>
 														<iconify-icon
-															icon={showSecretMap[token._id]
-																? 'mdi:eye-off-outline'
-																: 'mdi:eye-outline'}
+															icon={
+																showSecretMap[token._id] ? 'mdi:eye-off-outline' : 'mdi:eye-outline'
+															}
 															width={20}
 														></iconify-icon>
 													</Button>
@@ -890,11 +904,13 @@
 												)
 											)}
 											<span
-												class={daysLeft < 7 && daysLeft > 0
-													? 'text-warning-900 dark:text-warning-400 font-bold'
-													: daysLeft <= 0
-														? 'text-error-500 font-bold'
-														: ''}
+												class={
+													daysLeft < 7 && daysLeft > 0
+														? 'text-warning-900 dark:text-warning-400 font-bold'
+														: daysLeft <= 0
+															? 'text-error-500 font-bold'
+															: ''
+												}
 											>
 												{formatDate(token.expiresAt)}
 												{#if daysLeft < 0}

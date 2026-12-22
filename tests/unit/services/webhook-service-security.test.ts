@@ -140,7 +140,7 @@ describe("WebhookService Security - Tenant Isolation", () => {
     await service.trigger("entry:create", { some: "data" }, tenant1);
 
     // Wait for async job dispatch
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await vi.waitFor(() => expect(mockDispatch).toHaveBeenCalledTimes(1));
 
     expect(mockDispatch).toHaveBeenCalledTimes(1);
 

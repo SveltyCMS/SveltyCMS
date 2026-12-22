@@ -286,7 +286,8 @@ dated status, verification commands and remaining work live in
 - **Not shipped:** ML-DSA/SLH-DSA, ML-KEM-1024 (CNSA 2.0), PQC WebAuthn/OIDC/SAML signatures,
   hybrid plugin settings/TOTP, and an online re-wrap command.
 - **Operator action:** enable hybrid TLS at the edge, keep keys separate from ciphertext and
-  backups, and plan a re-encrypt pass before retiring a key.
+  backups, plan a re-encrypt pass before retiring a key, and manage SSH post-quantum
+  support separately on the OS/OpenSSH or bastion layer (the CMS ships no SSH stack).
 
 ### NIST Post-Quantum Standards
 
@@ -320,6 +321,8 @@ or when a CRQC milestone is demonstrated.
   [Field-Level Encryption](../security/field-level-encryption.mdx); rotating without the old
   key in the ring makes existing envelopes unreadable.
 - Treat passkeys and SSO as classically strong, **not** PQC.
+- Update the SSH/admin plane independently: hybrid ML-KEM key exchange and ML-DSA host/user
+  keys are OpenSSH/SSH-gateway features, not SveltyCMS features.
 - Store backup keys separately from backups.
 - For data that must stay confidential past ~2035, opt into the hybrid envelope and plan a
   re-encrypt pass.

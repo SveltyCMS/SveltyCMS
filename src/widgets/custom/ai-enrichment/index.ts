@@ -8,8 +8,8 @@ import { optional, record, string, type BaseIssue, type BaseSchema } from "valib
 import type { AIEnrichmentProps } from "./types";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 // Validation Schema
@@ -69,9 +69,9 @@ const AIEnrichmentWidget = createWidget<AIEnrichmentProps>({
   modifyRequest: async ({ data, type }: any) => {
     if (type === "POST" || type === "PATCH") {
       if (import.meta.env.SSR) {
-        const { checkExtensionLicense } = await loadLicenseManagerModule();
-        const status = await checkExtensionLicense("widget", "AIEnrichment");
-        if (!status.active && !status.hasLicense) {
+        const { checkEntitlement } = await loadEntitlementModule();
+        const { entitled } = await checkEntitlement("widget", "AIEnrichment");
+        if (!entitled) {
           throw new Error("403 Forbidden: Premium License Required for AI Enrichment Widget");
         }
       }

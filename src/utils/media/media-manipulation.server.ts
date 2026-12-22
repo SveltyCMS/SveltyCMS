@@ -38,11 +38,8 @@ import {
   runWithSharpSlot,
   type SharpOverlayOptions,
 } from "./sharp-loader.server";
-import {
-  buildVersionSnapshot,
-  type MediaVersionEntry,
-  type VersioningRecord,
-} from "./media-versioning.server";
+import { isHashReferenced } from "./media-lifecycle.server";
+import { deleteMediaStorageFolders } from "./media-storage-cleanup";
 
 /* -------------------------------------------------------------------------- */
 /* Security helpers for SVG attribute injection defense                       */
@@ -194,6 +191,56 @@ export interface MediaManipulationContext {
     effectiveType: string,
     tenantId?: DatabaseId | null,
   ): Promise<{ metadata: Record<string, unknown>; thumbnails: Record<string, unknown> }>;
+}
+
+/**
+ * Release the storage folder of a replaced original once no media row references
+ * its hash (neither as an active original nor through a retained version).
+ * Best-effort: failures are logged and never fail the already-persisted edit.
+ */
+async function releaseReplacedOriginalStorage(
+  ctx: MediaManipulationContext,
+  existing: DbMediaItem,
+  tenantId?: DatabaseId | null,
+): Promise<void> {
+  const oldHash = typeof existing.hash === "string" ? existing.hash.trim() : "";
+  if (!oldHash) return;
+  try {
+    if (await isHashReferenced(ctx.db, oldHash, tenantId)) return;
+
+    const extraPaths: Array<string | null | undefined> = [];
+    const record = existing as unknown as {
+      path?: unknown;
+      thumbnails?: Record<string, unknown>;
+    };
+    if (typeof record.path === "string") extraPaths.push(record.path);
+    if (record.thumbnails && typeof record.thumbnails === "object") {
+      for (const thumb of Object.values(record.thumbnails)) {
+        if (!thumb || typeof thumb !== "object") continue;
+        const entry = thumb as { path?: unknown; url?: unknown };
+        if (typeof entry.path === "string") extraPaths.push(entry.path);
+        if (typeof entry.url === "string") extraPaths.push(entry.url);
+      }
+    }
+
+    const outcome = await deleteMediaStorageFolders({
+      hash: oldHash,
+      tenantId: tenantId ? String(tenantId) : undefined,
+      extraPaths,
+    });
+    if (outcome.failed.length > 0) {
+      logger.warn("[Media] Replaced original cleanup incomplete", {
+        mediaId: String((existing as { _id?: unknown })._id ?? ""),
+        hash: oldHash.slice(0, 12),
+        failed: outcome.failed,
+      });
+    }
+  } catch (err) {
+    logger.warn("[Media] Failed to release replaced original storage", {
+      hash: oldHash.slice(0, 12),
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**
@@ -684,9 +731,13 @@ export async function executeMediaManipulation(
       ) as unknown as MediaItem;
     }
 
-    // overwrite: push current file to version history, update record in place
-    const existingR = existing as unknown as VersioningRecord;
-    const versions = (existingR.metadata?.versions as MediaVersionEntry[] | undefined) || [];
+    // overwrite: replace the active asset in place. No version snapshot is
+    // retained — the edited output becomes the original, so the replaced file is
+    // removed once no other record or retained version references its hash.
+    const existingMetadata = (existing.metadata ?? {}) as Record<string, unknown>;
+    const existingVersions = Array.isArray(existingMetadata.versions)
+      ? existingMetadata.versions
+      : [];
     const overwritePatch = {
       hash: newHash,
       path: relPath,
@@ -695,7 +746,7 @@ export async function executeMediaManipulation(
       updatedBy: userId,
       updatedAt: now,
       metadata: {
-        ...existing.metadata,
+        ...existingMetadata,
         ...derivativeMetadata,
         ...(storedFocal ? { focalPoint: storedFocal } : {}),
         imageVariants: editedVariantMetadata,
@@ -703,16 +754,14 @@ export async function executeMediaManipulation(
         ...(editedStatus === MediaProcessingStatus.Failed
           ? { processingError: "No variants generated" }
           : {}),
-        versions: [
-          ...versions,
-          buildVersionSnapshot(existingR, versions.length + 1, userId, "edit", now),
-        ],
+        versions: existingVersions,
       },
     };
     await ctx.updateMedia(id, overwritePatch, tenantId, { internal: true });
+    await releaseReplacedOriginalStorage(ctx, existing, tenantId);
 
     return ctx.enrichMediaWithUrl({
-      ...existingR,
+      ...existing,
       ...overwritePatch,
     }) as unknown as MediaItem;
   });

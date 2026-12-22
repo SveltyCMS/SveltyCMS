@@ -27,6 +27,7 @@ import {
   type ChainedAuditEntry,
 } from "@src/services/audit-chain";
 import { generateUUID } from "@utils/native-utils";
+import { enqueueAuditSiemEvent } from "./audit-siem";
 
 /**
  * Bounded re-chain attempts after the fork guard rejects a batch.
@@ -524,6 +525,8 @@ export class AuditService {
   private readonly collectionName = "auditLogs";
   private readonly logFile = path.join(process.cwd(), "logs", "audit.log");
   private buffer: BufferedAuditEntry[] = [];
+  /** Entries already handed to the SIEM forwarder (guards retries/replays). */
+  private readonly siemDispatched = new WeakSet<object>();
   private flushTimer: ReturnType<typeof setInterval> | null = null;
   private microBatchTimer: NodeJS.Timeout | null = null;
   private inFlightFlush: Promise<void> | null = null;
@@ -693,7 +696,7 @@ export class AuditService {
     let checkpointBatch = batch;
     for (let attempt = 1; attempt <= MAX_CHAIN_ATTEMPTS; attempt++) {
       try {
-        await this.insertBatch(batch);
+        const persistedToStore = await this.insertBatch(batch);
         // 🔒 The entries are durable; now advance the per-tenant tail checkpoint. It
         // is the only thing that makes a *truncated* tail detectable (a hash chain
         // cannot see its own end). Once per flush, never per entry, and a failure
@@ -702,6 +705,11 @@ export class AuditService {
         // `checkpointBatch` landed atomically; only re-verify stored IDs after a
         // partial-failure retry (`attempt > 1`).
         await this.commitCheckpoints(checkpointBatch, attempt > 1);
+        // Optional SIEM forwarding runs only after the rows are durably stored
+        // (never on the append-only file fallback, so a later retry cannot duplicate).
+        if (persistedToStore) {
+          this.forwardBatchToSiem(checkpointBatch);
+        }
         return true;
       } catch (error) {
         lastError = error;
@@ -716,6 +724,7 @@ export class AuditService {
           if (remaining.length === 0) {
             // Every row landed despite the error; only the checkpoint is missing.
             await this.commitCheckpoints(attempted, true);
+            this.forwardBatchToSiem(attempted);
             return true;
           }
           // Another process appended first and the unique (chainScope, previousHash)
@@ -818,11 +827,12 @@ export class AuditService {
    * instead of throwing, so the previous `await`-and-ignore dropped the whole batch
    * while the flush reported success.
    */
-  private async insertBatch(batch: BufferedAuditEntry[]): Promise<void> {
+  /** Returns `true` when the batch was persisted to the database, `false` on the file-only fallback. */
+  private async insertBatch(batch: BufferedAuditEntry[]): Promise<boolean> {
     if (!dbAdapterInstance) {
       // No DB adapter — the append-only log file is the only sink.
       await this.appendEntriesToFile(batch);
-      return;
+      return false;
     }
     if (dbAdapterInstance.crud?.insertMany) {
       // skipReturning: the flushed entries are already in memory.
@@ -837,14 +847,14 @@ export class AuditService {
       if (!result?.success) {
         throw new Error(`audit insertMany failed: ${result?.message ?? "unknown error"}`);
       }
-      return;
+      return true;
     }
     if (dbAdapterInstance.batch?.bulkInsert) {
       const result = await dbAdapterInstance.batch.bulkInsert(this.collectionName, batch);
       if (result && result.success === false) {
         throw new Error(`audit bulkInsert failed: ${result.message ?? "unknown error"}`);
       }
-      return;
+      return true;
     }
     for (const entry of batch) {
       const result = await dbAdapterInstance.crud.insert(this.collectionName, entry);
@@ -852,6 +862,7 @@ export class AuditService {
         throw new Error(`audit insert failed: ${result?.message ?? "unknown error"}`);
       }
     }
+    return true;
   }
 
   /**
@@ -906,6 +917,21 @@ export class AuditService {
       await auditChainService
         .commitCheckpoint(tenantId, tail.headHash, tail.count)
         .catch((err) => logger.warn("[Audit] Chain checkpoint failed:", err));
+    }
+  }
+
+  /**
+   * Fire-and-forget SIEM forwarding for entries that were persisted to the store.
+   * Each entry is dispatched at most once (a WeakSet guards retry/replay paths).
+   * Never awaited: SIEM configuration or delivery failures must not affect audit writes.
+   */
+  private forwardBatchToSiem(entries: BufferedAuditEntry[]): void {
+    for (const entry of entries) {
+      if (this.siemDispatched.has(entry)) continue;
+      this.siemDispatched.add(entry);
+      void enqueueAuditSiemEvent(entry).catch((err) => {
+        logger.debug("[Audit] SIEM forwarding failed (non-blocking)", err);
+      });
     }
   }
 
@@ -1230,7 +1256,7 @@ export class AuditService {
       // 🚀 ID-FIRST PAGINATION: For paginated queries with large details payloads,
       // fetch lightweight IDs first on MySQL/MariaDB to prevent sort_buffer_size overflow.
       const adapterType = (dbAdapterInstance as any).type;
-      const isMySQLFamily = adapterType === "mariadb" || adapterType === "mysql";
+      const isMySQLFamily = adapterType === "mariadb";
       if (isMySQLFamily && offset > 0) {
         const idResult = await dbAdapterInstance.crud.findMany<any>(this.collectionName, filters, {
           limit,

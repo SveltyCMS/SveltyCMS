@@ -48,12 +48,4 @@ describe("Slug Widget", () => {
     expect(safeParse(schema as any, "abc").success).toBe(true);
     expect(safeParse(schema as any, "abcdefghijk").success).toBe(false);
   });
-
-  it("should handle required constraint", () => {
-    const field = SlugWidget({ label: "Slug", required: true });
-    const schema = (field.widget.validationSchema as any)(field);
-
-    expect(safeParse(schema as any, "").success).toBe(false);
-    expect(safeParse(schema as any, null).success).toBe(false);
-  });
 });

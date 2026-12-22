@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:atom"
 author: "SveltyCMS Team"
 created: "2025-11-02"
-updated: "2026-12-05"
+updated: "2026-12-22"
 tags:
   - "security"
   - "quantum"
@@ -14,9 +14,9 @@ tags:
   - "post-quantum"
 ---
 
-# Quantum Security — Status as of 2026-12-05
+# Quantum Security — Status as of 2026-12-22
 
-This page is a **self-assessment of application cryptography**, dated **2026-12-05** and reviewed quarterly. It is **not** a FIPS/CNSA certification, not a claim that every hop (TLS, SSO, passkeys) is post-quantum, and not a 15–30 year guarantee.
+This page is a **self-assessment of application cryptography**, dated **2026-12-22** and reviewed quarterly. It is **not** a FIPS/CNSA certification, not a claim that every hop (TLS, SSO, passkeys) is post-quantum, and not a 15–30 year guarantee.
 
 > **Maintenance contract:** the parameters below are pinned by
 > `tests/unit/security/crypto-inventory.test.ts`. A change to a primitive, key/IV
@@ -119,7 +119,13 @@ These are **in the product** and would not survive a CRQC:
 3. **SAML** — `saml-auth.ts` verifies XML DSig assertions with the IdP certificate (SHA-256).
 4. **TLS** — whatever Node, the reverse proxy, or the CDN negotiates. Default classical TLS
    is ECDHE; hybrid **X25519MLKEM768** is shipping in 2026 stacks (e.g. OpenSSL 3.5+
-   “built in” PQC). That is an **ops** choice, not a CMS toggle.
+   "built in" PQC). That is an **ops** choice, not a CMS toggle.
+5. **SSH / server administration** — SveltyCMS ships no SSH server, SSH client, or SSH key
+   management. SSH is terminated by the OS/OpenSSH, a cloud IAP/bastion, or the container
+   platform. Vendor PQC SSH features — hybrid ML-KEM key exchange such as
+   `mlkem768x25519-sha256` and ML-DSA host/user keys such as `ssh-mldsa44-ed25519` — are
+   configured on that admin plane. They are **not implemented or controlled by this
+   codebase**; upgrade and configure the SSH stack separately (see §8).
 
 ### 4.3 Data classes and retention
 
@@ -228,20 +234,25 @@ openssl s_client -connect example.com:443 -groups X25519MLKEM768 </dev/null 2>/d
 
 1. Terminate TLS on a stack that can offer **X25519MLKEM768** (or equivalent hybrid) if you
    care about harvest-now-decrypt-later on admin HTTPS.
-2. Keep **Argon2id + AES-256-GCM**; do not drop to AES-128 or bare SHA-256 for passwords.
+2. Treat the **SSH/admin plane** as a separate deployment layer: use an OpenSSH (or SSH
+   gateway) release that offers hybrid ML-KEM key exchange (`mlkem768x25519-sha256`) and,
+   where your platform supports it, ML-DSA host/user keys. Check the available sets with
+   `ssh -Q kex` / `ssh -Q key`, then pin `KexAlgorithms` / `HostKeyAlgorithms` and update
+   clients/bastions together. SveltyCMS does not terminate SSH or ship SSH keys.
+3. Keep **Argon2id + AES-256-GCM**; do not drop to AES-128 or bare SHA-256 for passwords.
    Prefer a 64-char hex `ENCRYPTION_KEY` (setup wizard default) so AES-NI runs with no KDF
    on the request path.
-3. Treat **passkeys and SSO** as classically strong, **not** PQC, until authenticators and
+4. Treat **passkeys and SSO** as classically strong, **not** PQC, until authenticators and
    IdPs sign with ML-DSA/SLH-DSA.
-4. Store backup keys **separately** from backups; a stolen backup plus its key defeats the
+5. Store backup keys **separately** from backups; a stolen backup plus its key defeats the
    at-rest encryption regardless of algorithm.
-5. Rotate `JWT_SECRET_KEY` / `ENCRYPTION_KEY` as secrets, not as a quantum migration. Do not
+6. Rotate `JWT_SECRET_KEY` / `ENCRYPTION_KEY` as secrets, not as a quantum migration. Do not
    rotate an encryption key without the re-encrypt plan in §5.
-6. For data that must remain confidential past ~2035: the hybrid primitive is shipped for
+7. For data that must remain confidential past ~2035: the hybrid primitive is shipped for
    backups (`PQC_HYBRID_BACKUPS=true`) and `encrypt: true` collection fields
    (`PQC_HYBRID_FIELDS=true`). Plugin settings and TOTP remain AES-256-GCM with key IDs;
    their hybrid wiring and a documented re-wrap/rollback runbook are still pending.
-7. SveltyCMS does **not** claim FIPS 140-3 validation. Your OpenSSL build may be
+8. SveltyCMS does **not** claim FIPS 140-3 validation. Your OpenSSL build may be
    FIPS-enabled; the application does not assert it.
 
 ## 9. Application PQC roadmap (honest)
@@ -264,6 +275,8 @@ Re-review this page when any of the following happens:
 - A major authenticator platform or IdP ships ML-DSA/SLH-DSA, or `pubKeyCredParams` gains a
   PQC algorithm.
 - Node/OpenSSL or the major CDNs change their hybrid-KEM default (today: opt-in).
+- Your SSH platform makes hybrid ML-KEM KEX or ML-DSA host/user keys mandatory (configure
+  the SSH stack; no SveltyCMS code change is implied).
 - A CRQC milestone is publicly demonstrated, or a national authority changes its migration date.
 - A key compromise, a new data class with a longer retention period, or a new at-rest store.
 - Any change to the primitives pinned by `crypto-inventory.test.ts`.

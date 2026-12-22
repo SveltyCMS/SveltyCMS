@@ -156,9 +156,11 @@
 
 			{#if translated}
 				<Tooltip
-					title={translationPct === 100
-						? `${lang.toUpperCase()} translation complete (100%)`
-						: `${lang.toUpperCase()} translation present (${translationPct}%)`}
+					title={
+						translationPct === 100
+							? `${lang.toUpperCase()} translation complete (100%)`
+							: `${lang.toUpperCase()} translation present (${translationPct}%)`
+					}
 					positioning={{ placement: 'top', gutter: 4 }}
 				>
 					{#snippet children()}

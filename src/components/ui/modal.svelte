@@ -93,10 +93,10 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 	const isExpandedBody = $derived(isFullscreen || isEditorShell);
 
 	const sizeClasses: Record<string, string> = {
-		sm: 'max-w-sm',
-		md: 'max-w-lg',
-		lg: 'max-w-2xl',
-		xl: 'max-w-4xl',
+		sm: 'max-w-md',
+		md: 'max-w-3xl',
+		lg: 'max-w-5xl',
+		xl: 'max-w-6xl',
 		'2xl': 'max-w-7xl',
 		editor:
 			'w-[min(96vw,82rem)] min-w-[min(96vw,82rem)] max-w-[min(96vw,82rem)] h-[min(90dvh,52rem)] min-h-[min(90dvh,52rem)] max-h-[90dvh] max-md:w-full max-md:min-w-full max-md:max-w-none max-md:h-full max-md:min-h-full max-md:max-h-none m-auto max-md:m-0 shrink-0 max-md:shrink max-md:grow grow-0 max-md:grow overflow-hidden rounded-none border-0',
@@ -139,7 +139,7 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 				? 'open:flex m-0 h-dvh max-h-dvh w-full max-w-none overflow-hidden p-0'
 				: isEditorShell
 					? 'open:flex m-auto max-md:m-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:items-stretch max-md:justify-stretch items-center justify-center overflow-visible p-0 max-md:p-0'
-					: 'open:flex m-0 h-dvh max-h-dvh w-full max-w-none p-0 md:m-auto md:h-auto md:max-h-none md:w-auto md:items-center md:justify-center md:overflow-visible md:p-6 lg:p-8',
+					: 'open:flex m-0 h-dvh max-h-dvh w-full max-w-none items-center justify-center p-0 md:p-6',
 			dialogClass
 		)}
 		{...dialog.dialogAria}

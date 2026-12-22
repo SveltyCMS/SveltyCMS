@@ -37,6 +37,7 @@ import {
 } from "@src/databases/auth/types";
 import type { DatabaseAdapter, DatabaseId, ISODateString } from "@src/databases/db-interface";
 import { dateToISODateString, nowISODateString } from "@utils/date";
+import { DUMMY_ARGON2_HASH } from "@utils/security/crypto";
 
 const settingsState = vi.hoisted(() => ({
   multiTenant: false,
@@ -792,10 +793,13 @@ describe("Auth service lifecycle & full method surface", () => {
       authAdapter.getUserById.mockResolvedValueOnce({ success: true, data: adminUser });
       const adminSession = await auth.createSession({ user_id: adminUser._id, expires: futureExp });
       expect(adminSession.permMask).toBe("0x" + ADMIN_PERM_MASK.toString(16));
+      // Enrollment (`is2FAEnabled`) must never fabricate an MFA claim.
       expect(sessionStore.set.mock.calls[0][3]).toMatchObject({
-        amr: ["pwd", "mfa"],
+        amr: ["pwd"],
         permMask: "0x" + ADMIN_PERM_MASK.toString(16),
       });
+      expect(sessionStore.set.mock.calls[0][3]).not.toHaveProperty("mfaVerifiedAt");
+      expect(authAdapter.createSession.mock.calls[0][0]).toMatchObject({ amr: ["pwd"] });
 
       // 2. Non-admin editor -> computed from getAllRoles
       const editorSession = await auth.createSession({
@@ -806,6 +810,12 @@ describe("Auth service lifecycle & full method surface", () => {
       expect(editorSession.permMask).toMatch(/^0x[0-9a-f]+$/);
       expect(editorSession.permMask).not.toBe("0x0");
       expect(sessionStore.set.mock.calls[1][3]?.mfaVerifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      // Explicit MFA AMR is normalized and persisted through the adapter too.
+      expect(authAdapter.createSession.mock.calls[1][0]).toMatchObject({
+        amr: ["pwd", "mfa"],
+        mfaVerifiedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      });
+      expect(editorSession.amr).toEqual(["pwd", "mfa"]);
 
       // 3. getAllRoles failure -> permMask left undefined (never persisted as 0x0)
       authAdapter.getAllRoles.mockRejectedValueOnce(new Error("roles table unavailable"));
@@ -1571,11 +1581,13 @@ describe("Auth service lifecycle & full method surface", () => {
     });
 
     it("exports working Argon2id hashPassword, verifyPassword, and verifyDummyPassword helpers", async () => {
+      expect(DUMMY_ARGON2_HASH).toMatch(/^\$argon2id\$v=19\$/);
       const hashed = await hashPassword("QuantumSafe9!");
       expect(hashed).toMatch(/^\$argon2/);
       expect(await verifyPassword(hashed, "QuantumSafe9!")).toBe(true);
       expect(await verifyPassword(hashed, "WrongPass9!")).toBe(false);
       expect(await verifyDummyPassword("AnyPassword1!")).toBe(false);
+      expect(await verifyDummyPassword("")).toBe(false);
     });
   });
 });

@@ -227,7 +227,7 @@ Interactive menu builder with add/edit/reorder capabilities
 	<div
 		class="flex items-center justify-between border-b border-surface-500/30 pb-3 dark:text-surface-50"
 	>
-		<h3 class=" text-lg font-semibold text-(--admin-text-body)">
+		<h3 class="text-lg font-semibold text-(--admin-text-body)">
 			{widget_menu_structure()}
 		</h3>
 		<Button variant="tertiary" type="button" onclick={addItem}>
@@ -260,7 +260,7 @@ Interactive menu builder with add/edit/reorder capabilities
 					role="listitem"
 				>
 					<div class="flex items-center gap-3 p-3">
-						<div class=" flex items-center gap-1">
+						<div class="flex items-center gap-1">
 							{#if (field as any).defaults?.enableDragDrop !== false}
 								<button
 									type="button"
@@ -273,7 +273,10 @@ Interactive menu builder with add/edit/reorder capabilities
 								</button>
 							{/if}
 
-							{#if (item.children?.length ?? 0) > 0 && (field as any).defaults?.enableExpandCollapse !== false}
+							{#if
+								(item.children?.length ?? 0) > 0 &&
+								(field as any).defaults?.enableExpandCollapse !== false
+							}
 								<Button
 									variant="surface"
 									type="button"
@@ -292,14 +295,14 @@ Interactive menu builder with add/edit/reorder capabilities
 							{/if}
 						</div>
 
-						<div class=" min-w-0 flex-1">
-							<span class=" truncate font-medium text-(--admin-text-body)">
+						<div class="min-w-0 flex-1">
+							<span class="truncate font-medium text-(--admin-text-body)">
 								{(item._fields as any)?.title?.[lang] ||
 									(item._fields as any)?.title?.en ||
 									'Untitled Item'}
 							</span>
 							{#if item.children?.length > 0}
-								<span class=" ms-2 text-xs text-surface-500 dark:text-surface-50">
+								<span class="ms-2 text-xs text-surface-500 dark:text-surface-50">
 									({widget_menu_children_count({ count: item.children.length })})
 								</span>
 							{/if}
@@ -350,7 +353,10 @@ Interactive menu builder with add/edit/reorder capabilities
 			{/each}
 		{:else}
 			<div class="py-8 text-center">
-				<iconify-icon icon="mdi:menu" width="48" class="mx-auto block text-surface-400"
+				<iconify-icon
+					icon="mdi:menu"
+					width="48"
+					class="mx-auto block text-surface-400"
 				></iconify-icon>
 				<p class="empty-message text-surface-500 dark:text-surface-50">
 					{widget_menu_empty_message()}

@@ -169,7 +169,9 @@ config forms never enter the initial chunk.
 <div class="p-6 space-y-6" transition:fade>
 	<div class="flex items-center justify-between">
 		<h3 class="h3 font-bold flex items-center gap-2">
-			<iconify-icon icon="mdi:cog-outline" class="text-tertiary-500 dark:text-primary-500"
+			<iconify-icon
+				icon="mdi:cog-outline"
+				class="text-tertiary-500 dark:text-primary-500"
 			></iconify-icon>
 			{automation_operation_chain()}
 		</h3>
@@ -419,7 +421,9 @@ config forms never enter the initial chunk.
 									label="Body (HTML) (supports tokens)"
 									textareaClass="text-xs pe-10"
 									rows={4}
-									placeholder={'<p>Entry <strong>{{ entry.title }}</strong> was {{ trigger.event }}.</p>'}
+									placeholder={
+										'<p>Entry <strong>{{ entry.title }}</strong> was {{ trigger.event }}.</p>'
+									}
 									bind:value={cfg.body}
 								/>
 								<div class="absolute inset-e-2 bottom-2 flex gap-1">
@@ -595,7 +599,10 @@ config forms never enter the initial chunk.
 			class="rounded border border-dashed border-surface-500/40 p-6 text-center"
 			data-testid="automation-operations-empty"
 		>
-			<iconify-icon icon="mdi:playlist-plus" width="32" class="mb-2 text-(--admin-text-muted)"
+			<iconify-icon
+				icon="mdi:playlist-plus"
+				width="32"
+				class="mb-2 text-(--admin-text-muted)"
 			></iconify-icon>
 			<p class="font-medium">{automation_operations_empty_title()}</p>
 			<p class="mt-1 text-xs text-(--admin-text-muted)">

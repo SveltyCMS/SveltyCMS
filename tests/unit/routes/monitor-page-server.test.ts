@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectAdminGate } from "../utils/page-server-gate";
 
 vi.mock("@src/services/security/response-service", () => ({
   securityResponseService: {
@@ -79,9 +80,20 @@ beforeEach(() => {
 });
 
 describe("monitor +page.server load", () => {
-  it("returns safe defaults for admin when services fail", async () => {
-    const event = adminEvent();
-    const data: any = await load(event);
+  it("returns safe defaults for admin when services fail and throws 403 for non-admin", async () => {
+    const event = { depends: vi.fn() };
+    const data = (await expectAdminGate(load, {
+      event,
+      nonAdminLocals: { user: { _id: "u2", role: "editor" } },
+    })) as {
+      security: Record<string, unknown>;
+      webhooks: Record<string, unknown>;
+      systemState: { overallState: string };
+      system: { uptime: number };
+      queue: Record<string, unknown>;
+      auditLogs: unknown[];
+      loadedAt: string;
+    };
 
     // The page's 30 s poll invalidates this dependency; a load that forgets to
     // register it freezes the dashboard on first paint.
@@ -296,18 +308,5 @@ describe("monitor +page.server load", () => {
 
     expect(data.security.activeIncidents).toBe(1);
     expect(data.security.blockedIpsCount).toBe(0);
-  });
-
-  it("throws 403 for non-admin", async () => {
-    await expect(
-      load({
-        locals: {
-          user: { _id: "u2", role: "editor" },
-          isAdmin: false,
-          tenantId: "t1",
-        },
-        depends: vi.fn(),
-      } as any),
-    ).rejects.toMatchObject({ status: 403 });
   });
 });

@@ -78,4 +78,45 @@ describe("RightSidebar authorship", () => {
     expect(text).toContain("User abcdef12...");
     expect(text).not.toContain(OTHER_USER_UUID);
   });
+
+  it("honors server-resolved role capabilities instead of direct user.permissions", async () => {
+    // Editor role grants reach the client as layout flags; `user.permissions`
+    // itself only holds direct user-level grants (empty for role-based Editors).
+    page.data = {
+      ...page.data,
+      canPublish: true,
+      canDeleteContent: true,
+    };
+
+    rendered = renderComponent(RightSidebar);
+    await settle();
+
+    const publishToggle = rendered.target.querySelector<HTMLButtonElement>('[role="switch"]');
+    expect(publishToggle).not.toBeNull();
+    expect(publishToggle).toBeEnabled();
+    expect(rendered.target.textContent ?? "").not.toContain("Requires publish permission");
+
+    const deleteButton = Array.from(
+      rendered.target.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((button) => /delete/i.test(button.textContent ?? ""));
+    expect(deleteButton).toBeDefined();
+    expect(deleteButton).toBeEnabled();
+  });
+
+  it("disables delete when the role lacks content:delete", async () => {
+    page.data = {
+      ...page.data,
+      canPublish: false,
+      canDeleteContent: false,
+    };
+
+    rendered = renderComponent(RightSidebar);
+    await settle();
+
+    const deleteButton = Array.from(
+      rendered.target.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((button) => /delete/i.test(button.textContent ?? ""));
+    expect(deleteButton).toBeDefined();
+    expect(deleteButton).toBeDisabled();
+  });
 });

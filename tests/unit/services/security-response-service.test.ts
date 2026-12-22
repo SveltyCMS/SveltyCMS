@@ -3,13 +3,10 @@
  * @description Unit tests for the Security Response Service
  *
  * Tests:
- * - XSS Pattern Detection
- * - SQL Injection Detection
- * - Path Traversal Detection
- * - Rate Limiting
- * - IP Blacklisting
- * - Request Analysis
- * - Response Handling
+ * - XSS pattern detection on read surfaces
+ * - Payload verdicts (SQLi, traversal, XSS, benign) through the mutation scan
+ * - Threat-level point mapping
+ * - Scan reuse (one surface/UA pass per request)
  */
 
 // Mock database to avoid $app/environment issues
@@ -58,77 +55,133 @@ describe("SecurityResponseService", () => {
   };
 
   describe("XSS Pattern Detection", () => {
-    test("checkValue should detect script tags in raw strings", async () => {
-      // Access private method via any cast for testing
-      const checkValue = (securityResponseService as any).checkValue.bind(securityResponseService);
-      expect(checkValue("<script>alert(1)</script>")).toBe("high");
-      expect(checkValue("javascript:alert(1)")).toBe("high");
-      expect(checkValue("<img src=x onerror=alert(1)>")).toBe("high");
-    });
+    const XSS_PAYLOADS = [
+      ["simple script tags", "<script>alert(1)</script>"],
+      ["script tags with attributes", '<script src="http://example.com/xss.js"></script>'],
+      ["whitespace in closing tag", "<script>alert(1)</script >"],
+      ["newline in closing tag", "<script>alert(1)</script\n>"],
+      ["invalid characters in closing tag", "<script>alert(1)</script foo>"],
+      ["javascript: protocol", '<a href="javascript:alert(1)">'],
+      ["onload attributes", "<body onload=alert(1)>"],
+    ] as const;
 
-    test("should detect simple script tags and return high status", async () => {
-      const mockRequest = createMockRequest("/?q=<script>alert(1)</script>");
+    it.each(XSS_PAYLOADS)("blocks %s with high status", async (_label, payload) => {
+      const mockRequest = createMockRequest(`/?q=${payload}`);
       const status = await securityResponseService.analyzeRequest(mockRequest, "127.0.0.1");
       expect(status.level).toBe("high");
       expect(status.action).toBe("block");
       expect(status.reason).toContain("Suspicious payload detected");
     });
 
-    test("should detect script tags with attributes and return high status", async () => {
-      const mockRequest = createMockRequest(
-        '/?q=<script src="http://example.com/xss.js"></script>',
-      );
-      const status = await securityResponseService.analyzeRequest(mockRequest, "127.0.0.1");
-      expect(status.level).toBe("high");
-      expect(status.action).toBe("block");
-      expect(status.reason).toContain("Suspicious payload detected");
-    });
-
-    test("should detect script tags with whitespace in closing tag before the > and return high status", async () => {
-      const mockRequest = createMockRequest("/?q=<script>alert(1)</script >");
-      const status = await securityResponseService.analyzeRequest(mockRequest, "127.0.0.1");
-      expect(status.level).toBe("high");
-      expect(status.action).toBe("block");
-      expect(status.reason).toContain("Suspicious payload detected");
-    });
-
-    test("should detect script tags with newline in closing tag before the > and return high status", async () => {
-      const mockRequest = createMockRequest("/?q=<script>alert(1)</script\n>");
-      const status = await securityResponseService.analyzeRequest(mockRequest, "127.0.0.1");
-      expect(status.level).toBe("high");
-      expect(status.action).toBe("block");
-      expect(status.reason).toContain("Suspicious payload detected");
-    });
-
-    test("should detect script tags with invalid characters in closing tag before the > and return high status", async () => {
-      const mockRequest = createMockRequest("/?q=<script>alert(1)</script foo>");
-      const status = await securityResponseService.analyzeRequest(mockRequest, "127.0.0.1");
-      expect(status.level).toBe("high");
-      expect(status.action).toBe("block");
-      expect(status.reason).toContain("Suspicious payload detected");
-    });
-
-    test("should detect javascript: protocol and return high status", async () => {
-      const mockRequest = createMockRequest('/?q=<a href="javascript:alert(1)">');
-      const status = await securityResponseService.analyzeRequest(mockRequest, "127.0.0.1");
-      expect(status.level).toBe("high");
-      expect(status.action).toBe("block");
-      expect(status.reason).toContain("Suspicious payload detected");
-    });
-
-    test("should detect onload attributes and return high status", async () => {
-      const mockRequest = createMockRequest("/?q=<body onload=alert(1)>");
-      const status = await securityResponseService.analyzeRequest(mockRequest, "127.0.0.1");
-      expect(status.level).toBe("high");
-      expect(status.action).toBe("block");
-      expect(status.reason).toContain("Suspicious payload detected");
-    });
-
-    test("should not have a false positive on regular text and return allow status", async () => {
+    it("should not have a false positive on regular text and return allow status", async () => {
       const mockRequest = createMockRequest("/?q=this is a test with script and other things");
       const status = await securityResponseService.analyzeRequest(mockRequest, "127.0.0.1");
       expect(status.level).toBe("none");
       expect(status.action).toBe("allow");
+    });
+  });
+
+  describe("Payload verdicts", () => {
+    const PAYLOAD_CASES = [
+      {
+        name: "SQLi quote/drop",
+        payload: "'; DROP TABLE users;--",
+        level: "critical",
+        action: "block",
+      },
+      { name: "SQLi tautology", payload: "1' OR '1'='1", level: "critical", action: "block" },
+      {
+        name: "SQLi union select",
+        payload: "union select * from users",
+        level: "critical",
+        action: "block",
+      },
+      {
+        name: "Unix path traversal",
+        payload: "../../../etc/passwd",
+        level: "high",
+        action: "block",
+      },
+      {
+        name: "Windows path traversal",
+        payload: "..\\..\\windows\\system32",
+        level: "high",
+        action: "block",
+      },
+      {
+        name: "XSS attributes",
+        payload: '<script src="http://example.com/xss.js"></script>',
+        level: "high",
+        action: "block",
+      },
+      {
+        name: "XSS whitespace closing tag",
+        payload: "<script>alert(1)</script >",
+        level: "high",
+        action: "block",
+      },
+      {
+        name: "XSS newline closing tag",
+        payload: "<script>alert(1)</script\n>",
+        level: "high",
+        action: "block",
+      },
+      {
+        name: "XSS invalid closing tag",
+        payload: "<script>alert(1)</script foo>",
+        level: "high",
+        action: "block",
+      },
+      {
+        name: "XSS javascript: protocol",
+        payload: '<a href="javascript:alert(1)">',
+        level: "high",
+        action: "block",
+      },
+      {
+        name: "XSS onload attribute",
+        payload: "<body onload=alert(1)>",
+        level: "high",
+        action: "block",
+      },
+      { name: "Benign prose", payload: "hello world", level: "none", action: "allow" },
+      { name: "Benign email", payload: "email@test.com", level: "none", action: "allow" },
+      { name: "Benign digits", payload: "12345", level: "none", action: "allow" },
+    ] as const;
+
+    it("returns the real level/action verdict for SQLi, traversal, XSS and benign payloads", async () => {
+      for (const [index, testCase] of PAYLOAD_CASES.entries()) {
+        const body = JSON.stringify({ value: testCase.payload });
+        const request = new Request("http://localhost/api/test", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "content-length": String(Buffer.byteLength(body)),
+            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+          },
+          body,
+        });
+        const status = await securityResponseService.analyzeRequest(
+          request,
+          `198.51.100.${index + 1}`,
+        );
+        expect({ level: status.level, action: status.action }, testCase.name).toEqual({
+          level: testCase.level,
+          action: testCase.action,
+        });
+      }
+    });
+  });
+
+  describe("getPointsForThreat()", () => {
+    it.each([
+      ["none", 1],
+      ["low", 5],
+      ["medium", 20],
+      ["high", 50],
+      ["critical", 100],
+    ] as const)("maps %s to %i points", (level, points) => {
+      expect(securityResponseService.getPointsForThreat(level)).toBe(points);
     });
   });
 

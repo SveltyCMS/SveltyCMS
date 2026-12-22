@@ -149,13 +149,15 @@ into theme customCss (marked block), and preview on native components.
 	<div class="flex flex-wrap items-start justify-between gap-3">
 		<div>
 			<h3 class="text-base font-bold flex items-center gap-2" style="color: var(--admin-text-body)">
-				<iconify-icon icon="mdi:palette" class="text-tertiary-500 dark:text-primary-500" width="22"
+				<iconify-icon
+					icon="mdi:palette"
+					class="text-tertiary-500 dark:text-primary-500"
+					width="22"
 				></iconify-icon>
 				{palette_studio()}
 			</h3>
 			<p class="text-sm mt-1" style="color: var(--admin-text-muted)">
-				{palette_intro_part1()}{' '}
-				<code class="text-xs">{palette_app_css()}</code>.
+				{palette_intro_part1()}{' '} <code class="text-xs">{palette_app_css()}</code>.
 			</p>
 		</div>
 		<div class="flex flex-col items-end gap-2">
@@ -292,8 +294,10 @@ into theme customCss (marked block), and preview on native components.
 		{/if}
 	</div>
 	<p class="text-[11px]" style="color: var(--admin-text-muted)">
-		{palette_css_hint_part1()}{' '}
-		<code class="text-[10px]">{palette_css_markers()}</code>{' '}{palette_css_hint_part2()}{' '}
-		<strong>{palette_css_hint_part3()}</strong>{' '}{palette_css_hint_part4()}
+		{palette_css_hint_part1()}{' '} <code class="text-[10px]">{palette_css_markers()}</code>{
+			' '
+		}{palette_css_hint_part2()}{' '} <strong>{palette_css_hint_part3()}</strong>{
+			' '
+		}{palette_css_hint_part4()}
 	</p>
 </AdminCard>

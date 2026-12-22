@@ -120,7 +120,7 @@ export function buildJsonUpsertMergeSet(ctx: SqlUpsertContext, table: unknown): 
   const tableName = assertSafeSqlIdentifier(getTableName(table as Table), "table");
   const storedRef = `${ctx.quoteIdentifier(tableName)}.${ctx.quoteIdentifier(plainName)}`;
   const { prefix, suffix } = ctx.jsonMergeWrapper(storedRef);
-  const mysql = ctx.type === "mariadb" || ctx.type === "mysql";
+  const mysql = ctx.type === "mariadb";
   const incoming = mysql
     ? sql`VALUES(${sql.identifier(plainName)})`
     : sql`excluded.${sql.identifier(plainName)}`;
@@ -183,7 +183,7 @@ async function executeUpsertById<T extends BaseEntity>(
     }
   }
 
-  const mysql = ctx.type === "mariadb" || ctx.type === "mysql";
+  const mysql = ctx.type === "mariadb";
   const skipReturning =
     !opts.returning || (options as { skipReturning?: boolean }).skipReturning === true;
   const wantReturning = !skipReturning && ctx.insertReturnsRows && !mysql;
@@ -240,7 +240,7 @@ async function executeUpsertById<T extends BaseEntity>(
       ctx.getColumn(table, "data")?.name ?? "data",
       "column",
     );
-    // MySQL/MariaDB `ON DUPLICATE KEY UPDATE` has no WHERE clause, so the blob
+    // MariaDB `ON DUPLICATE KEY UPDATE` has no WHERE clause, so the blob
     // merge gets the same tenant guard as the scalar columns above — otherwise a
     // cross-tenant PK collision still rewrote the victim's JSON payload.
     // PG/SQLite are covered by `setWhere` on the whole DO UPDATE.

@@ -260,7 +260,11 @@ Features:
 					<p
 						class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-warning-600 sm:text-sm dark:text-warning-400"
 					>
-						<iconify-icon icon="mdi:alert-circle" class="shrink-0" width="16" aria-hidden="true"
+						<iconify-icon
+							icon="mdi:alert-circle"
+							class="shrink-0"
+							width="16"
+							aria-hidden="true"
 						></iconify-icon>
 						<span class="truncate">{summary}</span>
 					</p>

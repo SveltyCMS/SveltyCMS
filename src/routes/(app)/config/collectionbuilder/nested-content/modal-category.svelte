@@ -303,11 +303,13 @@ Features:
 							<Input
 								type="text"
 								id="category_slug"
-								value={formData.newCategoryName
-									.trim()
-									.toLowerCase()
-									.replace(/\s+/g, '-')
-									.replace(/[^a-z0-9-]/g, '') || 'category'}
+								value={
+									formData.newCategoryName
+										.trim()
+										.toLowerCase()
+										.replace(/\s+/g, '-')
+										.replace(/[^a-z0-9-]/g, '') || 'category'
+								}
 								disabled={true}
 								class="opacity-70"
 								data-testid="category-slug-display"
@@ -327,7 +329,11 @@ Features:
 							<div
 								class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-500 dark:bg-primary-500/10 dark:text-primary-400"
 							>
-								<iconify-icon icon={previewIcon} width="26" height="26" aria-hidden="true"
+								<iconify-icon
+									icon={previewIcon}
+									width="26"
+									height="26"
+									aria-hidden="true"
 								></iconify-icon>
 							</div>
 							<div class="min-w-0 flex-1">

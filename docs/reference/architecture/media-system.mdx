@@ -513,7 +513,7 @@ Heavy processing tasks (AI analysis, bulk variant generation, video transcoding)
 
 The gallery is deeply integrated with the canvas-based Image Editor:
 
-- **Non-Destructive Editing**: Originals are preserved; edits are saved as linked variants.
+- **In-place Editing**: Crops, rotations, filters and annotations replace the stored original in place — metadata (alt text, caption, tags) is preserved, no duplicate tile is created, and no version copy of the replaced file is retained. Use the Versions tab to upload a new version when history is wanted.
 - **Interactive Focal Points**: Visual crosshair selection for art-directed cropping.
 - **Watermark Caching**: Pre-rendered watermark buffers are cached in-memory to avoid redundant re-scaling.
 - **Bounded Output**: editor saves are capped at `MAX_OUTPUT_DIMENSION` (6000 px default, env-overridable). Normal-size edits still encode once; only oversized results take a second downscale pass so watermark/annotation coordinates stay correct.
@@ -669,7 +669,7 @@ The media pipeline's correctness and latency properties are asserted through ded
 | Feature / Invariant               | Verification Suite                                                                                       | Benchmark Matrix Row (`tests/benchmarks/media-performance.test.ts`)                                                                                                          |
 | :-------------------------------- | :------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Dedupe before generation**      | `tests/unit/media/upload-dedupe-order.test.ts`, `tests/integration/api/media-dedupe-derivatives.test.ts` | `Media: Duplicate Upload (identical bytes)` — verifies **0 rewrites**, stable `W/"size-mtime"` ETag, ~3 ms vs ~48 ms                                                         |
-| **Derivative ladder clamping**    | `tests/unit/media/derivative-ladder.test.ts`, `tests/unit/media/processing/media-storage.test.ts`        | `Media: Derivative Fan-Out (1920px source)` and `(400px source)` — validates sub-ladder sources produce only clamped steps (400px writes 2 files, 600 B vs 8 files, 16.9 KB) |
+| **Derivative ladder clamping**    | `tests/unit/media/processing/media-storage.test.ts`                                                      | `Media: Derivative Fan-Out (1920px source)` and `(400px source)` — validates sub-ladder sources produce only clamped steps (400px writes 2 files, 600 B vs 8 files, 16.9 KB) |
 | **Single-flight coalescing**      | `tests/unit/media/variant-job-scheduler.test.ts`                                                         | FIFO bounds via `SVELTY_VARIANT_JOBS` (default 2), deduplicating identical concurrent uploads to protect memory                                                              |
 | **On-demand delivery transforms** | `tests/unit/media/on-demand-transform-params.test.ts`, `tests/unit/media/files-route-transform.test.ts`  | `HTTP: On-Demand Transform (cached 320px WebP)` — single-flight generate-once on miss, stream on hit                                                                         |
 

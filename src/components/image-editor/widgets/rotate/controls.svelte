@@ -190,7 +190,10 @@ Pintura-style rotate dock — compact glass pills, inline accent slider, single 
 				title="Straighten (S)"
 				aria-label="Straighten"
 			>
-				<iconify-icon icon="mdi:image-filter-center-focus-weak" width="15" aria-hidden="true"
+				<iconify-icon
+					icon="mdi:image-filter-center-focus-weak"
+					width="15"
+					aria-hidden="true"
 				></iconify-icon>
 			</button>
 		{/if}

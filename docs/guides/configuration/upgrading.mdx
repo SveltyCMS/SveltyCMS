@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:arrow-up-bold-circle-outline"
 author: "SveltyCMS Team"
 created: "2026-02-15"
-updated: "2026-11-21"
+updated: "2026-12-22"
 tags:
   - "upgrade"
   - "maintenance"
@@ -26,18 +26,24 @@ SveltyCMS is designed to be upgraded easily while preserving your custom collect
 
 ## Database version floors
 
-The four adapters enforce a lean 2-generation window at connection boot. Check the server before upgrading:
+The four adapters enforce a lean 2-generation window at connection boot. There is no legacy bypass. Check the server before upgrading:
 
-| Engine     | Boot-enforced floor | Technical floor             | Check                                           |
-| :--------- | :------------------ | :-------------------------- | :---------------------------------------------- |
-| PostgreSQL | 18.0                | 15.0 (`NULLS NOT DISTINCT`) | `SELECT current_setting('server_version_num');` |
-| MariaDB    | 11.4                | 10.5.2 (`RENAME COLUMN`)    | `SELECT VERSION();`                             |
-| MongoDB    | 8.0                 | 4.4 driver / 6.0 Mongoose   | `db.version()`                                  |
-| SQLite     | 3.51.0              | 3.35 / 3.38                 | `SELECT sqlite_version();`                      |
+| Engine     | Boot-enforced floor       | Check                                           |
+| :--------- | :------------------------ | :---------------------------------------------- |
+| PostgreSQL | 18.0                      | `SELECT current_setting('server_version_num');` |
+| MariaDB    | 11.4                      | `SELECT VERSION();`                             |
+| MongoDB    | 8.0 (9.0.10+ recommended) | `db.version()`                                  |
+| SQLite     | 3.51.0                    | `SELECT sqlite_version();`                      |
 
-A server below the boot-enforced floor refuses to start. `SVELTY_ALLOW_LEGACY_DB=1` bypasses the checks for a one-off migration import only — it logs a warning and must not be left set for production traffic. After the import, upgrade the server (or restore a dump into a supported major) and remove the flag.
+A server below the floor is refused at connect. There is no environment-variable bypass: upgrade the server or export/import into a supported engine version instead.
 
-The full matrix, per-engine caveats (MariaDB 11.4–12.x update fallback, PG 18 vs 19 Read-Your-Writes behavior), and the compatibility tier are in the [Database Engine Compatibility Matrix](../../reference/database/index.mdx#-supported-database-engine-versions-latest-optimizations-20262027).
+> [!NOTE]
+> **MongoDB 9.0 upgrade (2026-12-22).** MongoDB 9.0 is the current stable series; use **9.0.10+** on the 9.0 line (9.0.9 contains security fixes, and 9.0.10 is the 2026-12-16 patch). MongoDB allows upgrading only from the immediately previous major/minor: an 8.0 deployment must have `featureCompatibilityVersion` set to `8.0` before upgrading to 9.0 (8.3 must be at `8.3`). Check with `db.adminCommand({ getParameter: 1, featureCompatibilityVersion: 1 })`. Mongoose 9.13.6 already includes the `listIndexes` simple-collation fix (9.10.4+).
+
+> [!NOTE]
+> **MongoDB driver packages (2026-12-22).** The MongoDB adapter uses `mongoose@9.13.6`, which ships its own nested `mongodb@~7.9` driver (`7.9.1`). The top-level optional `mongodb@^8.0.0` dependency is for raw-driver tooling/benchmarks only, not the CMS runtime path. See [MongoDB Implementation](../../reference/database/mongodb-implementation.mdx) for the driver-8 compatibility audit.
+
+The full matrix and per-engine caveats (MariaDB 11.4–12.x update fallback, PG 18 vs 19 Read-Your-Writes behavior, MongoDB 9.0 limits) are in the [Database Engine Compatibility Matrix](../../reference/database/index.mdx#-supported-database-engine-versions-latest-optimizations-20262027).
 
 ## The Upgrade Process
 

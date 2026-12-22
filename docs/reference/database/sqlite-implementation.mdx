@@ -6,7 +6,7 @@ order: 7
 icon: "mdi:database"
 author: "SveltyCMS Team"
 created: "2026-02-09"
-updated: "2026-11-21"
+updated: "2026-12-22"
 tags:
   - "database"
   - "sqlite"
@@ -18,7 +18,7 @@ tags:
 
 SQLite support is the default for local development, testing, and edge environments. It provides a zero-config database experience using **Drizzle ORM** with the `node:sqlite` or `bun:sqlite` driver.
 
-**SQLite version**: 3.51.0+ (boot-enforced; supported window 3.51–3.54.1). Bundled by the runtime: Node ≥ 24.22.1 ships 3.53.4, Bun ≥ 1.3.12 ships 3.51+. The adapter checks `sqlite_version()` at connect; FTS5 also requires the runtime build to include `ENABLE_FTS5` (both supported runtimes do). Older versions boot only with `SVELTY_ALLOW_LEGACY_DB=1` for migration.
+**SQLite version**: 3.51.0+ (boot-enforced; supported window 3.51–3.54.1). Bundled by the runtime: Node ≥ 24.22.1 ships 3.53.4, Bun ≥ 1.3.12 ships 3.51+. The adapter checks `sqlite_version()` at connect; FTS5 also requires the runtime build to include `ENABLE_FTS5` (both supported runtimes do). Older versions are refused at connect — there is no legacy bypass. The gate fails closed: a missing/empty/unparseable version or a probe error also rejects the connection, closes the driver, and leaves the adapter unbound.
 
 ## 🎯 Implementation Architecture
 
@@ -64,22 +64,23 @@ Key SQLite highlights:
 
 - **WAL Mode**: Write-Ahead Logging enabled by default for concurrent read/write performance.
 
-- **Performance PRAGMAs**: 9 optimized PRAGMAs applied on connect:
+- **Performance PRAGMAs**: up to 9 optimized PRAGMAs applied on connect (write-only pragmas skipped for readonly connections):
+  - `page_size = 8192` — 8KB pages, applied **before** `journal_mode=WAL` so a new file takes 8 KiB pages (skipped for `:memory:`; `page_size` and WAL are skipped for readonly connections)
   - `journal_mode = WAL` — concurrent read/write
   - `synchronous = NORMAL` — 2-5x faster writes (safe with WAL)
   - `foreign_keys = ON` — enforce referential integrity
-  - `page_size = 8192` — 8KB pages
   - `busy_timeout = 30000` — 30s wait vs immediate SQLITE_BUSY errors
-  - `temp_store = MEMORY` — temp tables in RAM
-  - `mmap_size` — RAM-tiered memory-mapped I/O (`SQLITE_MMAP_SIZE`, 64MB–512MB)
+  - `temp_store` — `FILE` below 8 GB effective memory (keep temp b-trees out of the heap on small/old hosts), `MEMORY` on ≥8 GB (`SQLITE_TEMP_STORE`)
+  - `mmap_size` — RAM-tiered memory-mapped I/O (`SQLITE_MMAP_SIZE`; 64 MB < 1.5 GB, 128 MB cap < 8 GB, 512 MB ≥ 8 GB)
   - `cache_size` — RAM-tiered page cache (`SQLITE_CACHE_SIZE`, 16MB–256MB)
   - `wal_autocheckpoint = 0` — SQLite's synchronous auto-checkpoint is **disabled by default**; an idle-gated background scheduler runs `wal_checkpoint(PASSIVE)` off the request path instead (see the **Scheduled WAL checkpoints** bullet below). Set `SQLITE_WAL_AUTOCHECKPOINT=<pages>` to restore classic auto-checkpointing.
 - **Scheduled WAL checkpoints**: `wal_autocheckpoint=0` plus `startWalCheckpointScheduler` (`src/services/background/wal-checkpoint.server.ts`) keeps the checkpoint cost off waiting requests. The policy checkpoints when the server is idle, when the WAL exceeds a size cap (`SVELTY_WAL_MAX_BYTES`, default 64 MB) even under sustained load, and forces one after 60 s without an idle window. On by default; opt out with `SVELTY_WAL_CHECKPOINT=0`. Durability is unchanged — `synchronous=NORMAL` stays the default.
-- **Prepared-Statement Cache**: Drizzle's `SQLiteBunSession.prepareQuery` re-compiles SQL on every query; the adapter wraps `client.prepare` with a per-connection SQL-text cache (2,000 statements) invalidated on DDL (`createModel` / `clearDatabase`). Measured: ~4µs/query re-prepare tax eliminated, 2× on write ops.
+- **Prepared-Statement Cache**: Drizzle's `SQLiteBunSession.prepareQuery` re-compiles SQL on every query; the adapter wraps `client.prepare` with a per-connection SQL-text cache (2,000 statements for the Bun driver; bounded per-connection LRUs for raw statements, and a per-connection closure cache in the `node:sqlite` proxy). Prepared statements belong to the connection that created them, so worker/tenant connections never share a cache. Caches are invalidated on DDL (`createModel` / `clearDatabase`). Measured: ~4µs/query re-prepare tax eliminated, 2× on write ops.
 - **Projection (`options.fields`)**: when all requested fields are physical columns, the raw `findById` and shared `findMany` skip the JSON `data` blob entirely — no `JSON.parse` + `flattenDataColumn` on list/detail reads.
 - **Atomic increments bind timestamps**: `atomicIncrement` binds `updatedAt` as a parameter instead of interpolating `now.getTime()` into SQL text — keeps the statement cache warm.
 - **Partial updates merge the JSON blob**: the `data` column's `SET` expression becomes `json_patch(COALESCE("data", '{}'), ?)` for scalar/array patches (one statement, statement-cache keyed on the merge flag); nested-object or explicit-`null` patches read the single `data` column and merge in JS first, because `json_patch` is RFC 7396 (recursive, and it _deletes_ keys patched with `null`) while the contract is MongoDB's shallow, null-keeping `$set`. The merge is shared with `crud.updateMany`, `batch.bulkUpdate` and query-builder `updateMany`. See [Write Path](./write-path.mdx#3-does-a-write-verify-the-data-was-100-persisted).
-- **Dynamic-field filters stay on the extraction form** (`json_extract(data, '$."field"')`): SQLite has no index that serves arbitrary JSON paths, so the engine-native answer for a filtered field is **column materialization** — declare it `indexed: true` (or `materialize: true`) and the row-store hybrid gives it a real column with a real index. `json_extract` is typed, so a numeric probe does not match a text-stored `"101"` (same as PostgreSQL containment and MongoDB; MariaDB is the looser exception). Paths are quoted **per segment** (`json_extract(data, '$."meta"."lang"')`), so a dotted field resolves the nested key instead of the single literal key `"meta.lang"` that previously matched nothing.
+- **Read-only health probes**: `getConnectionHealth()` runs only `SELECT 1` (pass `{ deep: true }` to add `PRAGMA quick_check`) and never re-applies connection PRAGMAs from a polling loop. On `disconnect()`, writable file connections run `PRAGMA analysis_limit=400; PRAGMA optimize;` before close to feed `sqlite_stat1` for the query planner; `:memory:`/readonly connections skip it and errors are logged at debug without blocking close.
+- **Dynamic-field filters stay on the extraction form** (`json_extract(data, '$."field"')`): SQLite has no index that serves arbitrary JSON paths, so the engine-native answer for a filtered field is **column materialization** — declare it `indexed: true` (or `materialize: true`) and the row-store hybrid gives it a real column with a real index. `json_extract` is typed, so a numeric probe does not match a text-stored `"101"` (same as PostgreSQL containment and MongoDB; MariaDB is the looser exception). Paths are quoted **per segment** (`json_extract(data, '$."meta"."lang"')`) with JSON-path label escaping (`\` and `"`), so a dotted field resolves the nested key instead of the single literal key `"meta.lang"` that previously matched nothing.
 - **Drizzle Integration**: Type-safe querying without the overhead of a large ORM.
 
 - **Typed Collection Proxy**: Fully-typed access via `locals.cms.collections.typed.Posts.find()`.
@@ -128,7 +129,7 @@ To comply with SvelteKit 5's strict ESM requirements and avoid "require is not d
 
 ### WAL Mode & Performance PRAGMAs
 
-SveltyCMS enables **WAL mode** and **9 performance PRAGMAs** on every connection. This provides concurrent read/write operations, 2-5x faster writes, resilience under load (busy_timeout), and enforced referential integrity.
+SveltyCMS enables **WAL mode** and **up to 9 performance PRAGMAs** on every writable connection. This provides concurrent read/write operations, 2-5x faster writes, resilience under load (busy_timeout), and enforced referential integrity. Readonly connections skip `page_size` and WAL; `:memory:` connections skip `page_size`.
 
 ---
 

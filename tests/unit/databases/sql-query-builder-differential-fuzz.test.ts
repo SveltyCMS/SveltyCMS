@@ -1,15 +1,15 @@
 /**
  * @file tests/unit/databases/sql-query-builder-differential-fuzz.test.ts
- * @description Differential fuzz testing verifying 100% semantic parity between
- * pre-compiled prepared-statement plans and dynamic AST execution across randomized query shapes.
+ * @description Differential tests verifying semantic parity between pre-compiled
+ * prepared-statement plans and expected in-memory results across deterministic query shapes.
  *
  * Features:
  * - Sterile in-memory SQLite adapter fixture with seed articles
- * - Differential verification across equality, comparisons ($gt, $gte, $lt, $lte), and lists ($in, $nin)
- * - Nested $and and $or logic parity
+ * - Filter parity for equality, comparisons ($gt, $gte, $lt, $lte), and lists ($in, $nin)
+ * - Nested $and logic parity
  * - Keyset pagination continuity (no duplicates or skipped items across pages)
- * - Compiled findOne vs Drizzle fallback equivalence
- * - Randomized 25-cycle property-based fuzz generator asserting exact ID and order equivalence
+ * - Compiled findOne match/null and projection `_id`
+ * - Deterministic sort/filter invariant sweep (no 25-round near-identical loop)
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -18,7 +18,6 @@ import type {
   BaseEntity,
   DatabaseId,
   DatabaseResult,
-  FindOptions,
   FindPageResult,
   QueryFilter,
 } from "@src/databases/db-interface";
@@ -31,9 +30,26 @@ interface FuzzArticle extends BaseEntity {
   tenantId?: DatabaseId | null;
 }
 
+interface SeedArticle {
+  title: string;
+  status: string;
+  views: number;
+  tenantId: DatabaseId | null;
+}
+
+type ArticleShape = Pick<FuzzArticle, "status" | "views">;
+
 const COLLECTION = "fuzz_articles";
 const TENANT_A = "tenant_alpha" as DatabaseId;
 const TENANT_B = "tenant_beta" as DatabaseId;
+const STATUSES = ["draft", "published", "archived"] as const;
+const VIEW_COUNTS = [5, 10, 25, 50, 75, 100, 250, 500] as const;
+const SEED_ROWS: SeedArticle[] = Array.from({ length: 40 }, (_, i) => {
+  const status = STATUSES[i % STATUSES.length];
+  const views = VIEW_COUNTS[i % VIEW_COUNTS.length];
+  const tenantId = i % 4 === 0 ? null : i % 2 === 0 ? TENANT_A : TENANT_B;
+  return { title: `Article ${i} - ${status}`, status, views, tenantId };
+});
 
 function assertSuccess<T>(
   res: DatabaseResult<T>,
@@ -42,8 +58,36 @@ function assertSuccess<T>(
   if (!res.success) throw new Error(res.message);
 }
 
+function expectSortedByViews(rows: ArticleShape[], direction: "asc" | "desc"): void {
+  for (let i = 1; i < rows.length; i++) {
+    const prev = rows[i - 1].views;
+    const curr = rows[i].views;
+    if (direction === "asc") expect(curr).toBeGreaterThanOrEqual(prev);
+    else expect(curr).toBeLessThanOrEqual(prev);
+  }
+}
+
+function expectedTitles(predicate: (row: ArticleShape) => boolean): string[] {
+  return SEED_ROWS.filter((row) => predicate(row))
+    .map((row) => row.title)
+    .sort();
+}
+
 describe("SqlQueryBuilder differential fuzz & semantic parity", () => {
   let adapter: SQLiteAdapter;
+
+  async function findRows(
+    filter: QueryFilter<FuzzArticle>,
+    options?: Record<string, unknown>,
+  ): Promise<FuzzArticle[]> {
+    const res = await adapter.crud.findMany<FuzzArticle>(
+      COLLECTION,
+      filter,
+      withSystemScope("testing", options),
+    );
+    assertSuccess(res);
+    return res.data;
+  }
 
   beforeAll(async () => {
     adapter = new SQLiteAdapter();
@@ -63,21 +107,10 @@ describe("SqlQueryBuilder differential fuzz & semantic parity", () => {
     });
 
     // Seed 40 deterministic articles
-    const statuses = ["draft", "published", "archived"];
-    const viewCounts = [5, 10, 25, 50, 75, 100, 250, 500];
-
-    for (let i = 0; i < 40; i++) {
-      const status = statuses[i % statuses.length];
-      const views = viewCounts[i % viewCounts.length];
-      const tenant = i % 4 === 0 ? null : i % 2 === 0 ? TENANT_A : TENANT_B;
+    for (const row of SEED_ROWS) {
       const res = await adapter.crud.insert<FuzzArticle>(
         COLLECTION,
-        {
-          title: `Article ${i} - ${status}`,
-          status,
-          views,
-          tenantId: tenant,
-        },
+        row,
         withSystemScope("testing"),
       );
       assertSuccess(res);
@@ -89,61 +122,48 @@ describe("SqlQueryBuilder differential fuzz & semantic parity", () => {
   });
 
   describe("Differential operator parity", () => {
-    it("matches exact results for range queries ($gte, $lt)", async () => {
-      const filter: QueryFilter<FuzzArticle> = {
-        views: { $gte: 25, $lt: 100 },
-      };
-      const resCompiled = await adapter.crud.findMany<FuzzArticle>(
-        COLLECTION,
-        filter,
-        withSystemScope("testing", { sort: { views: "asc" } }),
-      );
-      assertSuccess(resCompiled);
-      expect(resCompiled.data.length).toBeGreaterThan(0);
+    it("matches in-memory expected results for range, list, and nested $and filters", async () => {
+      const cases: Array<{
+        name: string;
+        filter: QueryFilter<FuzzArticle>;
+        predicate: (row: ArticleShape) => boolean;
+        sort?: "asc" | "desc";
+      }> = [
+        {
+          name: "$gte/$lt range",
+          filter: { views: { $gte: 25, $lt: 100 } },
+          predicate: (row) => row.views >= 25 && row.views < 100,
+          sort: "asc",
+        },
+        {
+          name: "$in list",
+          filter: { status: { $in: ["draft", "published"] } },
+          predicate: (row) => row.status === "draft" || row.status === "published",
+        },
+        {
+          name: "$nin list",
+          filter: { status: { $nin: ["archived"] } },
+          predicate: (row) => row.status !== "archived",
+        },
+        {
+          name: "nested $and",
+          filter: { $and: [{ status: "published" }, { views: { $gte: 50 } }] },
+          predicate: (row) => row.status === "published" && row.views >= 50,
+        },
+      ];
 
-      // Verify every returned article matches the condition
-      for (const row of resCompiled.data) {
-        expect(row.views).toBeGreaterThanOrEqual(25);
-        expect(row.views).toBeLessThan(100);
-      }
-    });
+      for (const testCase of cases) {
+        const options = testCase.sort ? { sort: { views: testCase.sort } } : undefined;
+        const rows = await findRows(testCase.filter, options);
 
-    it("matches exact results for list inclusion and exclusion ($in, $nin)", async () => {
-      const filter: QueryFilter<FuzzArticle> = {
-        status: { $in: ["draft", "published"] },
-      };
-      const resIn = await adapter.crud.findMany<FuzzArticle>(
-        COLLECTION,
-        filter,
-        withSystemScope("testing"),
-      );
-      assertSuccess(resIn);
-      for (const row of resIn.data) {
-        expect(["draft", "published"]).toContain(row.status);
-      }
-
-      const resNin = await adapter.crud.findMany<FuzzArticle>(
-        COLLECTION,
-        { status: { $nin: ["archived"] } },
-        withSystemScope("testing"),
-      );
-      assertSuccess(resNin);
-      expect(resNin.data.length).toBe(resIn.data.length);
-    });
-
-    it("matches exact results for nested $and queries", async () => {
-      const filter: QueryFilter<FuzzArticle> = {
-        $and: [{ status: "published" }, { views: { $gte: 50 } }],
-      };
-      const res = await adapter.crud.findMany<FuzzArticle>(
-        COLLECTION,
-        filter,
-        withSystemScope("testing", { sort: { views: "desc" } }),
-      );
-      assertSuccess(res);
-      for (const row of res.data) {
-        expect(row.status).toBe("published");
-        expect(row.views).toBeGreaterThanOrEqual(50);
+        expect(rows.length, testCase.name).toBeGreaterThan(0);
+        for (const row of rows) {
+          expect(testCase.predicate(row), testCase.name).toBe(true);
+        }
+        expect(rows.map((row) => row.title).sort(), testCase.name).toEqual(
+          expectedTitles(testCase.predicate),
+        );
+        if (testCase.sort) expectSortedByViews(rows, testCase.sort);
       }
     });
 
@@ -155,6 +175,8 @@ describe("SqlQueryBuilder differential fuzz & semantic parity", () => {
       );
       assertSuccess(firstRowRes);
       const target = firstRowRes.data[0];
+      expect(target).toBeDefined();
+      if (!target) throw new Error("expected at least one seeded article");
 
       const foundOne = await adapter.crud.findOne<FuzzArticle>(
         COLLECTION,
@@ -232,47 +254,38 @@ describe("SqlQueryBuilder differential fuzz & semantic parity", () => {
     });
   });
 
-  describe("Randomized property-based fuzz generator (25 iterations)", () => {
-    const statuses = ["draft", "published", "archived"];
-    const sortDirections: Array<"asc" | "desc"> = ["asc", "desc"];
+  describe("Deterministic filter/sort sweep", () => {
+    it("satisfies filter, limit, and ordering invariants for every deterministic round", async () => {
+      const rounds: Array<{
+        status: string;
+        minViews: number;
+        sortDir: "asc" | "desc";
+        limit: number;
+      }> = [
+        { status: "draft", minViews: 0, sortDir: "asc", limit: 7 },
+        { status: "published", minViews: 10, sortDir: "desc", limit: 9 },
+        { status: "archived", minViews: 25, sortDir: "asc", limit: 5 },
+        { status: "published", minViews: 50, sortDir: "desc", limit: 12 },
+        { status: "draft", minViews: 5, sortDir: "desc", limit: 6 },
+        { status: "archived", minViews: 0, sortDir: "asc", limit: 11 },
+      ];
 
-    for (let round = 1; round <= 25; round++) {
-      it(`fuzz round #${round}: validates query shape against baseline`, async () => {
-        // Randomly pick operators
-        const statusPick = statuses[round % statuses.length];
-        const minViews = (round * 17) % 150;
-        const sortDir = sortDirections[round % sortDirections.length];
-        const limit = 5 + (round % 10);
-
+      for (const round of rounds) {
         const filter: QueryFilter<FuzzArticle> = {
-          $and: [{ status: statusPick }, { views: { $gte: minViews } }],
+          $and: [{ status: round.status }, { views: { $gte: round.minViews } }],
         };
-
-        const options: FindOptions<FuzzArticle> = withSystemScope("testing", {
-          limit,
-          sort: { views: sortDir },
+        const rows = await findRows(filter, {
+          limit: round.limit,
+          sort: { views: round.sortDir },
         });
 
-        const res = await adapter.crud.findMany<FuzzArticle>(COLLECTION, filter, options);
-        assertSuccess(res);
-
-        // Invariant: each row must strictly satisfy the filter
-        for (const row of res.data) {
-          expect(row.status).toBe(statusPick);
-          expect(row.views).toBeGreaterThanOrEqual(minViews);
+        expect(rows.length, JSON.stringify(round)).toBeLessThanOrEqual(round.limit);
+        for (const row of rows) {
+          expect(row.status, JSON.stringify(round)).toBe(round.status);
+          expect(row.views, JSON.stringify(round)).toBeGreaterThanOrEqual(round.minViews);
         }
-
-        // Invariant: ordering must strictly be sorted
-        for (let i = 1; i < res.data.length; i++) {
-          const prev = res.data[i - 1].views;
-          const curr = res.data[i].views;
-          if (sortDir === "asc") {
-            expect(curr).toBeGreaterThanOrEqual(prev);
-          } else {
-            expect(curr).toBeLessThanOrEqual(prev);
-          }
-        }
-      });
-    }
+        expectSortedByViews(rows, round.sortDir);
+      }
+    });
   });
 });

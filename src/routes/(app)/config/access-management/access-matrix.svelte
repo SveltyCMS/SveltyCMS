@@ -744,9 +744,11 @@ and a live Effective Access Simulator panel.
 										size="sm"
 										onclick={() => toggleCollectionExpand(col.key)}
 										aria-expanded={isExpanded}
-										aria-label={isExpanded
-											? access_matrix_collapse_rules_aria({ collection: col.name })
-											: access_matrix_expand_rules_aria({ collection: col.name })}
+										aria-label={
+											isExpanded
+												? access_matrix_collapse_rules_aria({ collection: col.name })
+												: access_matrix_expand_rules_aria({ collection: col.name })
+										}
 										data-testid="access-matrix-expand-{col.key}"
 										class="min-h-9 min-w-9 p-1.5"
 									>
@@ -892,7 +894,8 @@ and a live Effective Access Simulator panel.
 																				activeRoleKey,
 																				field.name,
 																				val as FieldAccessMode
-																			)}
+																			)
+																		}
 																		data_testid="access-matrix-field-{col.key}-{field.name}"
 																	/>
 																</div>
@@ -979,11 +982,8 @@ and a live Effective Access Simulator panel.
 							</span>
 							<pre
 								class="overflow-x-auto rounded border border-(--admin-border-default) bg-(--admin-bg-card) p-2.5 font-mono text-xs text-(--admin-text-body)"
-								data-testid="simulator-row-filters">{JSON.stringify(
-									simulatedAccess.rowFilters,
-									null,
-									2
-								)}</pre>
+								data-testid="simulator-row-filters"
+								>{JSON.stringify(simulatedAccess.rowFilters, null, 2)}</pre>
 						</div>
 					</div>
 
@@ -1014,11 +1014,13 @@ and a live Effective Access Simulator panel.
 							<div class="flex flex-wrap gap-1.5" data-testid="simulator-field-badges">
 								{#each simulatedAccess.fields as field (field.name)}
 									<Badge
-										variant={field.mode === 'editable'
-											? 'success'
-											: field.mode === 'read-only'
-												? 'warning'
-												: 'error'}
+										variant={
+											field.mode === 'editable'
+												? 'success'
+												: field.mode === 'read-only'
+													? 'warning'
+													: 'error'
+										}
 										preset="tonal"
 										size="sm"
 									>

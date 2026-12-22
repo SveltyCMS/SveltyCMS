@@ -162,6 +162,8 @@ export function postDetectAction(formData: FormData) {
     mediaCount?: number;
     skippedCount?: number;
     suggestedTargetCollection?: string;
+    /** Suggested collection per source content type (e.g. `{ post: "post", page: "pages" }`). */
+    contentTypeTargets?: Record<string, string>;
     license?: { tier?: string };
     licenseBlocked?: boolean;
     error?: string;

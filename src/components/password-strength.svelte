@@ -212,7 +212,7 @@ Visual password strength indicator with match validation and accessibility featu
 				{/if}
 
 				<!-- Screen reader announcement -->
-				<span class="sr-only" aria-live="polite" aria-atomic="true"> {strengthLabel} </span>
+				<span class="sr-only" aria-live="polite" aria-atomic="true">{strengthLabel}</span>
 			</div>
 
 			<!-- Shine effect (only when motion allowed) -->
@@ -231,7 +231,7 @@ Visual password strength indicator with match validation and accessibility featu
 			<div class="min-w-0 flex-1">
 				{#if !showMatchIndicator}
 					<div class="flex items-center gap-2">
-						<span class="text-xs text-(--admin-text-muted)"> Strength </span>
+						<span class="text-xs text-(--admin-text-muted)">Strength</span>
 						{#if showRequirements}
 							<Button
 								variant="ghost"
@@ -296,9 +296,11 @@ Visual password strength indicator with match validation and accessibility featu
 							{complexityChecks.hasMinLength ? '✓' : '○'}
 						</span>
 						<span
-							class={complexityChecks.hasMinLength
-								? 'text-success-600 dark:text-success-400'
-								: 'text-(--admin-text-muted)'}
+							class={
+								complexityChecks.hasMinLength
+									? 'text-success-600 dark:text-success-400'
+									: 'text-(--admin-text-muted)'
+							}
 						>
 							At least {MIN_PASSWORD_LENGTH} characters
 						</span>
@@ -313,9 +315,11 @@ Visual password strength indicator with match validation and accessibility featu
 							{complexityChecks.hasUpper ? '✓' : '○'}
 						</span>
 						<span
-							class={complexityChecks.hasUpper
-								? 'text-success-600 dark:text-success-400'
-								: 'text-(--admin-text-muted)'}
+							class={
+								complexityChecks.hasUpper
+									? 'text-success-600 dark:text-success-400'
+									: 'text-(--admin-text-muted)'
+							}
 						>
 							One uppercase letter
 						</span>
@@ -330,9 +334,11 @@ Visual password strength indicator with match validation and accessibility featu
 							{complexityChecks.hasLower ? '✓' : '○'}
 						</span>
 						<span
-							class={complexityChecks.hasLower
-								? 'text-success-600 dark:text-success-400'
-								: 'text-(--admin-text-muted)'}
+							class={
+								complexityChecks.hasLower
+									? 'text-success-600 dark:text-success-400'
+									: 'text-(--admin-text-muted)'
+							}
 						>
 							One lowercase letter
 						</span>
@@ -347,9 +353,11 @@ Visual password strength indicator with match validation and accessibility featu
 							{complexityChecks.hasNumber ? '✓' : '○'}
 						</span>
 						<span
-							class={complexityChecks.hasNumber
-								? 'text-success-600 dark:text-success-400'
-								: 'text-(--admin-text-muted)'}
+							class={
+								complexityChecks.hasNumber
+									? 'text-success-600 dark:text-success-400'
+									: 'text-(--admin-text-muted)'
+							}
 						>
 							One number
 						</span>
@@ -364,9 +372,11 @@ Visual password strength indicator with match validation and accessibility featu
 							{complexityChecks.hasSpecial ? '✓' : '○'}
 						</span>
 						<span
-							class={complexityChecks.hasSpecial
-								? 'text-success-600 dark:text-success-400'
-								: 'text-(--admin-text-muted)'}
+							class={
+								complexityChecks.hasSpecial
+									? 'text-success-600 dark:text-success-400'
+									: 'text-(--admin-text-muted)'
+							}
 						>
 							One special character (!@#$%^&*)
 						</span>

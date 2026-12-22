@@ -91,6 +91,10 @@ const handleSecurityRoutes = lazySystemHandler(
   () => import("./system/system-security"),
   (m) => m.handleSecurityRoutes,
 );
+const handleMetricsRoutes = lazySystemHandler(
+  () => import("./system/system-metrics"),
+  (m) => m.handleMetricsRoutes,
+);
 
 export {
   handleWidgetRoutes,
@@ -117,6 +121,7 @@ export {
   handleDatabaseRoutes,
   handleLogsRoutes,
   handleSecurityRoutes,
+  handleMetricsRoutes,
 };
 
 const SYSTEM_ACTION_MAP = new Map<string, SystemHandlerFn>([
@@ -132,6 +137,11 @@ const SYSTEM_ACTION_MAP = new Map<string, SystemHandlerFn>([
     "version",
     (event, cms, tenantId, segments) =>
       handleVersionRoutes(event, cms, tenantId, segments.slice(1)),
+  ],
+  [
+    "metrics",
+    (event, cms, tenantId, segments) =>
+      handleMetricsRoutes(event, cms, tenantId, segments.slice(1)),
   ],
   [
     "hot-collections",

@@ -7,13 +7,12 @@
  * - Deep cloning and timing-safe equality
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   generateUUID,
   generateUUIDv7,
   getUUIDv7Timestamp,
   generateSecureToken,
-  deepClone,
   timingSafeStringEqual,
   fastHash,
   FastLRU,
@@ -76,18 +75,6 @@ describe("native-utils — generateSecureToken", () => {
   });
 });
 
-describe("native-utils — deepClone", () => {
-  it("clones nested objects and arrays without mutating source", () => {
-    const original = { a: 1, b: [2, 3], c: { d: "hello" } };
-    const copy = deepClone(original);
-
-    expect(copy).toEqual(original);
-    expect(copy).not.toBe(original);
-    expect(copy.b).not.toBe(original.b);
-    expect(copy.c).not.toBe(original.c);
-  });
-});
-
 describe("native-utils — timingSafeStringEqual", () => {
   it("returns true for matching strings", () => {
     expect(timingSafeStringEqual("secret-token-123", "secret-token-123")).toBe(true);
@@ -114,6 +101,14 @@ describe("native-utils — fastHash", () => {
 });
 
 describe("native-utils — FastLRU", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("stores and retrieves values with O(1) get/set", () => {
     const cache = new FastLRU<string, number>(3);
     cache.set("a", 1);
@@ -139,12 +134,12 @@ describe("native-utils — FastLRU", () => {
     expect(cache.size).toBe(2);
   });
 
-  it("expires items when TTL passes", async () => {
+  it("expires items when TTL passes", () => {
     const cache = new FastLRU<string, string>({ max: 5, ttl: 20 });
     cache.set("temp", "value");
     expect(cache.get("temp")).toBe("value");
 
-    await new Promise((r) => setTimeout(r, 30));
+    vi.advanceTimersByTime(30);
 
     expect(cache.get("temp")).toBeUndefined();
     expect(cache.has("temp")).toBe(false);
@@ -177,23 +172,23 @@ describe("native-utils — FastLRU", () => {
     ]);
   });
 
-  it("applies the default TTL and honours per-entry TTL overrides", async () => {
+  it("applies the default TTL and honours per-entry TTL overrides", () => {
     const cache = new FastLRU<string, number>({ max: 10, ttl: 25 });
     cache.set("short", 1);
     cache.set("long", 2, { ttl: 1000 });
 
-    await new Promise((r) => setTimeout(r, 40));
+    vi.advanceTimersByTime(40);
 
     expect(cache.get("short")).toBeUndefined(); // default TTL elapsed
     expect(cache.get("long")).toBe(2); // per-entry override still live
   });
 
-  it("purges expired entries from keys()/values()/entries() iteration", async () => {
+  it("purges expired entries from keys()/values()/entries() iteration", () => {
     const cache = new FastLRU<string, number>({ max: 10, ttl: 20 });
     cache.set("a", 1);
     cache.set("b", 2);
 
-    await new Promise((r) => setTimeout(r, 35));
+    vi.advanceTimersByTime(35);
 
     expect([...cache.keys()]).toEqual([]);
     expect([...cache.values()]).toEqual([]);
@@ -201,7 +196,7 @@ describe("native-utils — FastLRU", () => {
     expect(cache.size).toBe(0); // iteration reclaimed the stale nodes
   });
 
-  it("calls dispose when an entry expires via TTL", async () => {
+  it("calls dispose when an entry expires via TTL", () => {
     const disposed: Array<[string, number]> = [];
     const cache = new FastLRU<string, number>({
       max: 10,
@@ -210,7 +205,7 @@ describe("native-utils — FastLRU", () => {
     });
     cache.set("ttl-key", 7);
 
-    await new Promise((r) => setTimeout(r, 35));
+    vi.advanceTimersByTime(35);
     expect(cache.get("ttl-key")).toBeUndefined(); // lazy expiry
 
     expect(disposed).toEqual([["ttl-key", 7]]);
@@ -286,21 +281,16 @@ describe("native-utils — FastLRU", () => {
   // ── Read hints ────────────────────────────────────────────────────────────
 
   it("updateAgeOnGet refreshes the TTL; the default read does not", () => {
-    vi.useFakeTimers();
-    try {
-      const cache = new FastLRU<string, number>({ max: 10, ttl: 1000 });
-      cache.set("hot", 1);
-      cache.set("plain", 2);
+    const cache = new FastLRU<string, number>({ max: 10, ttl: 1000 });
+    cache.set("hot", 1);
+    cache.set("plain", 2);
 
-      vi.advanceTimersByTime(800);
-      expect(cache.get("hot", { updateAgeOnGet: true })).toBe(1); // reset to now + 1000
+    vi.advanceTimersByTime(800);
+    expect(cache.get("hot", { updateAgeOnGet: true })).toBe(1); // reset to now + 1000
 
-      vi.advanceTimersByTime(800); // 1600ms since set, 800ms since refresh
-      expect(cache.get("hot")).toBe(1); // survived — the read refreshed it
-      expect(cache.get("plain")).toBeUndefined(); // no refresh → expired at 1000ms
-    } finally {
-      vi.useRealTimers();
-    }
+    vi.advanceTimersByTime(800); // 1600ms since set, 800ms since refresh
+    expect(cache.get("hot")).toBe(1); // survived — the read refreshed it
+    expect(cache.get("plain")).toBeUndefined(); // no refresh → expired at 1000ms
   });
 
   it("updateRecencyOnGet:false peeks without displacing the hot set", () => {

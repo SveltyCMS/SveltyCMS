@@ -272,9 +272,9 @@
 													stroke-width="1.8"
 													stroke-linecap="round"
 													stroke-linejoin="round"
-													class={scim.status === 'healthy'
-														? 'stroke-success-500'
-														: 'stroke-warning-500'}
+													class={
+														scim.status === 'healthy' ? 'stroke-success-500' : 'stroke-warning-500'
+													}
 												/>
 											</svg>
 										</div>
@@ -312,9 +312,9 @@
 						<!-- Health Footer -->
 						<div class="mt-auto pt-2 border-t border-(--admin-border-default)">
 							<Tooltip
-								title={scim.endpointsHealthy
-									? widget_scim_all_healthy()
-									: widget_scim_some_degraded()}
+								title={
+									scim.endpointsHealthy ? widget_scim_all_healthy() : widget_scim_some_degraded()
+								}
 								positioning={{ placement: 'top' }}
 							>
 								<div class="flex items-center gap-1.5 text-xs font-medium">
@@ -324,9 +324,11 @@
 										class={scim.endpointsHealthy ? 'text-success-500' : 'text-warning-500'}
 									></iconify-icon>
 									<span
-										class={scim.endpointsHealthy
-											? 'text-success-600 dark:text-success-400'
-											: 'text-warning-600'}
+										class={
+											scim.endpointsHealthy
+												? 'text-success-600 dark:text-success-400'
+												: 'text-warning-600'
+										}
 									>
 										{scim.endpointsHealthy
 											? widget_scim_all_healthy()

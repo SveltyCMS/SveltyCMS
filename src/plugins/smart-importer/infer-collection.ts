@@ -2,12 +2,13 @@
  * @file src/plugins/smart-importer/infer-collection.ts
  * @description Infer SveltyCMS target collection names from migration source data.
  *
- * ### Multi-content-type imports (current behavior)
- * When the user selects multiple source types (e.g. WordPress `post` + `page`), all matching
- * entries import into **one** target collection. The collection id is the **primary** type:
- * - With parsed entries: highest-frequency type among the selection wins.
- * - Without entries (wizard-only): first type in the active selection list wins.
- * Per-type collection split (separate `post` and `page` collections) is planned — see roadmap.
+ * ### Multi-content-type imports
+ * Each selected source type may target its own collection (e.g. WordPress `post` →
+ * `post`, `page` → `pages`). `inferTargetCollectionsForContentTypes` proposes one
+ * target per type (matching installed collections, then standard defaults) and
+ * `resolveEntryTargetCollection` routes each entry at import time. The single
+ * `inferTargetCollectionFromMigration` helper remains the fallback for callers
+ * that have no per-type map (CLI, legacy imports).
  */
 
 import type { SNCEntry } from "./types";
@@ -30,6 +31,20 @@ export interface InferCollectionParams {
   selectedContentTypes?: string[];
   /** Parsed entries — used for frequency-based primary type */
   entries?: SNCEntry[];
+}
+
+/** Minimal collection reference used to detect already-installed collections. */
+export interface ExistingCollectionRef {
+  _id?: unknown;
+  name?: unknown;
+  path?: unknown;
+  slug?: unknown;
+}
+
+export interface InferContentTypeTargetsParams {
+  format: string;
+  contentTypes?: string[];
+  existingCollections?: ExistingCollectionRef[];
 }
 
 /** Last-resort collection id when inference cannot derive a name */
@@ -114,6 +129,127 @@ function inferFromEntries(entries: SNCEntry[], platform: string): string {
   if (firstMeta) return String(firstMeta);
 
   return platformFallback(platform);
+}
+
+function pluralizeCollectionId(id: string): string {
+  if (!id) return id;
+  if (/(?:s|x|z|ch|sh)$/.test(id)) return `${id}es`;
+  if (/[^aeiou]y$/.test(id)) return `${id.slice(0, -1)}ies`;
+  return `${id}s`;
+}
+
+function buildExistingCollectionAliasMap(
+  existingCollections?: ExistingCollectionRef[],
+): Map<string, string> {
+  const aliases = new Map<string, string>();
+  for (const collection of existingCollections ?? []) {
+    const id = normalizeCollectionId(String(collection._id ?? collection.name ?? ""));
+    if (!id) continue;
+    for (const raw of [collection._id, collection.name, collection.path, collection.slug]) {
+      if (raw === undefined || raw === null) continue;
+      const stripped = String(raw)
+        .trim()
+        .replace(/^\/+/, "")
+        .replace(/^collection\//, "");
+      const alias = normalizeCollectionId(stripped);
+      if (alias && !aliases.has(alias)) aliases.set(alias, id);
+    }
+  }
+  return aliases;
+}
+
+/**
+ * Proposes one target collection per source content type.
+ *
+ * Prefers an installed collection whose id/name/path matches the type (or its
+ * plural), then falls back to the platform's standard slug. WordPress pages
+ * default to `pages` because the website starter ships that collection; the
+ * wizard lets the operator override every type individually.
+ */
+export function inferTargetCollectionsForContentTypes(
+  params: InferContentTypeTargetsParams,
+): Record<string, string> {
+  const aliases = buildExistingCollectionAliasMap(params.existingCollections);
+  const targets: Record<string, string> = {};
+
+  for (const rawType of params.contentTypes ?? []) {
+    const raw = String(rawType ?? "").trim();
+    if (!raw) continue;
+    const typeId = normalizeCollectionId(raw);
+    if (!typeId) continue;
+
+    const exact = aliases.get(typeId);
+    if (exact) {
+      targets[raw] = exact;
+      continue;
+    }
+
+    if (typeId === "page") {
+      targets[raw] = aliases.get("pages") ?? "pages";
+      continue;
+    }
+
+    // Keep the historical WordPress `post` → `post` default stable (tests and
+    // existing installs rely on it); other types may resolve to an existing
+    // plural collection such as `products`.
+    const skipPluralAlias = params.format.toLowerCase() === "wordpress" && typeId === "post";
+    if (!skipPluralAlias) {
+      const plural = aliases.get(pluralizeCollectionId(typeId));
+      if (plural) {
+        targets[raw] = plural;
+        continue;
+      }
+    }
+
+    targets[raw] = normalizeCollectionId(
+      inferTargetCollectionFromMigration({ format: params.format, contentTypes: [raw] }),
+    );
+  }
+
+  return targets;
+}
+
+/**
+ * Normalises a per-content-type target map from JSON/form input.
+ * Keys are lower-cased content types; values are safe collection ids.
+ */
+export function normalizeContentTypeTargets(input: unknown): Record<string, string> {
+  if (!input) return {};
+  let parsed: unknown = input;
+  if (typeof input === "string") {
+    try {
+      parsed = JSON.parse(input);
+    } catch {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+
+  const targets: Record<string, string> = {};
+  for (const [rawType, rawTarget] of Object.entries(parsed as Record<string, unknown>)) {
+    const type = rawType.trim().toLowerCase();
+    const target = typeof rawTarget === "string" ? rawTarget.trim() : "";
+    if (!type || !target) continue;
+    targets[type] = normalizeCollectionId(target);
+  }
+  return targets;
+}
+
+/** Resolve one parsed entry's destination collection from the per-type map. */
+export function resolveEntryTargetCollection(
+  entry: SNCEntry,
+  fallbackCollection: string,
+  contentTypeTargets?: Record<string, string>,
+): string {
+  const type = extractEntryContentType(entry).trim().toLowerCase();
+  if (type && contentTypeTargets) {
+    const direct = contentTypeTargets[type];
+    if (direct) return normalizeCollectionId(direct);
+    for (const [key, target] of Object.entries(contentTypeTargets)) {
+      if (key.toLowerCase() === type && target) return normalizeCollectionId(target);
+    }
+  }
+  return normalizeCollectionId(fallbackCollection);
 }
 
 function platformFallback(platform: string): string {

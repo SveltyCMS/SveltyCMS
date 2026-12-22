@@ -24,11 +24,12 @@ import { logger } from "@utils/logger";
 import type { Model } from "mongoose";
 import mongoose, { Schema } from "mongoose";
 import { assertTenantContext } from "@src/utils/security/safe-query";
+import { generateId } from "./mongodb-utils";
 
 // Theme schema
 const themeSchema = new Schema<Theme>(
   {
-    _id: { type: String, required: true }, // UUID
+    _id: { type: String, required: true, default: () => generateId() }, // UUID
     name: { type: String, required: true },
     path: { type: String, required: true },
     isActive: { type: Boolean, default: false },
@@ -158,7 +159,6 @@ if (!mongoose.models?.Theme) {
  * This class uses Dependency Injection for the Mongoose model to ensure testability.
  */
 
-import { generateUUID as uuidv4 } from "@utils/native-utils";
 import type { DatabaseId, DatabaseResult } from "../db-interface";
 import { CacheCategory, invalidateCategoryCache, withCache } from "./mongodb-cache-utils";
 import { createDatabaseError } from "./mongodb-utils";
@@ -443,7 +443,7 @@ export class MongoThemeMethods {
             name: themeData.name,
             tenantId: (themeData as any).tenantId || null,
           } as any,
-          { $setOnInsert: { ...rest, _id: _id || uuidv4().replace(/-/g, "") } },
+          { $setOnInsert: rest },
           { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
         )
         .lean()

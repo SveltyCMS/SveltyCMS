@@ -54,7 +54,12 @@ const {
   clearAllSessionCaches,
   invalidateSessionCache,
   invalidateUserSessionCaches,
+  lastAnomalyLog,
+  lastRefreshAttempt,
+  lastRotationAttempt,
+  memSessionKey,
   primeSessionMemoryCache,
+  recentRotations,
 } = await import("@src/databases/auth/session-cache");
 const { peekSessionUserSync } = await import("@src/hooks/handle-rate-limit");
 
@@ -129,5 +134,26 @@ describe("tenant-keyed in-memory session cache", () => {
 
     expect(peekSessionUserSync(SESSION_ID, TENANT_A)).toBeNull();
     expect(peekSessionUserSync("other-session", TENANT_B)?.email).toBe("b@example.test");
+  });
+
+  it("clearAllSessionCaches clears recentRotations and every retention map", () => {
+    const now = Date.now();
+    primeSessionMemoryCache(SESSION_ID, user("a@example.test", "tenant-a"), TENANT_A);
+    recentRotations.set("old-session", { id: SESSION_ID, at: now });
+    lastRefreshAttempt.set(memSessionKey(SESSION_ID, TENANT_A), now);
+    lastRotationAttempt.set(memSessionKey(SESSION_ID, TENANT_A), now);
+    lastAnomalyLog.set(memSessionKey(SESSION_ID, TENANT_A), now);
+
+    clearAllSessionCaches();
+
+    expect(recentRotations.size).toBe(0);
+    expect(lastRefreshAttempt.size).toBe(0);
+    expect(lastRotationAttempt.size).toBe(0);
+    expect(lastAnomalyLog.size).toBe(0);
+    expect(peekSessionUserSync(SESSION_ID, TENANT_A)).toBeNull();
+  });
+
+  it("registers the session cleanup interval on globalThis", () => {
+    expect((globalThis as Record<string, unknown>).__svelty_session_cleanup__).toBeDefined();
   });
 });

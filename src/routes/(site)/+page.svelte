@@ -42,6 +42,7 @@
 	<SitePreviewBridge
 		entry={page}
 		enabled={editable}
+		parentOrigin={data.previewParentOrigin}
 		onEntryChange={(next) => (previewEntry = next as SitePage | null)}
 	/>
 	<PageRenderer {page} {editable} abVariant={data.abVariant} />

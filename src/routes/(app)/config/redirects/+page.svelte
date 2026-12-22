@@ -353,9 +353,11 @@
 					<SmartTableShell
 						empty={sortedRedirects.length === 0}
 						emptyTitle={searchQuery.trim() ? redirects_empty_match() : redirects_empty_none()}
-						emptyDescription={searchQuery.trim()
-							? 'No redirects match your current search query.'
-							: 'Configure redirect rules to forward visitors and search engines.'}
+						emptyDescription={
+							searchQuery.trim()
+								? 'No redirects match your current search query.'
+								: 'Configure redirect rules to forward visitors and search engines.'
+						}
 						emptyIcon="mdi:arrow-decision"
 						showPagination={sortedRedirects.length > 0}
 						bind:currentPage
@@ -451,9 +453,9 @@
 										</td>
 										<td class={SMART_TABLE_TD}>
 											<Badge
-												variant={redirect.type === 301 || redirect.type === 308
-													? 'success'
-													: 'warning'}
+												variant={
+													redirect.type === 301 || redirect.type === 308 ? 'success' : 'warning'
+												}
 											>
 												{redirect.type}
 											</Badge>

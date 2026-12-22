@@ -112,7 +112,10 @@ aspect ratio preview with draggable focal point.
 	<!-- Search results -->
 	{#if isSearching}
 		<div class="flex items-center justify-center py-4">
-			<iconify-icon icon="mdi:loading" width="20" class="animate-spin text-surface-400"
+			<iconify-icon
+				icon="mdi:loading"
+				width="20"
+				class="animate-spin text-surface-400"
 			></iconify-icon>
 		</div>
 	{:else if searchResults.length > 0}

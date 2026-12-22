@@ -56,6 +56,7 @@
 	// Components
 	import SignIn from './components/sign-in.svelte';
 	import Button from '@components/ui/button.svelte';
+	import type { PageData } from './$types';
 
 	// SignIn is the default pane and stays static; SignUp backs the chooser's second
 	// lane and only mounts once the pane is active or the chooser warmed it, and the
@@ -70,6 +71,13 @@
 	const { data } = $props();
 	const loginBranding = $derived(
 		(data as { loginBranding?: import('@utils/theme-merge').LoginBranding }).loginBranding
+	);
+	const twoFAChallenge = $derived(
+		(
+			data as PageData & {
+				twoFAChallenge?: { userId: string; pending2faToken: string } | null;
+			}
+		).twoFAChallenge ?? null
 	);
 	const safeCustomCss = $derived(
 		loginBranding?.brandedLogin ? sanitizeCss(loginBranding.customCss) : undefined
@@ -479,6 +487,7 @@
 		firstCollectionPath={data.firstCollectionPath || ''}
 		redirectTo={(data as any).redirectTo || ''}
 		branding={loginBranding}
+		{twoFAChallenge}
 	/>
 
 	{#if active === 1 || signUpWarmed}
@@ -540,7 +549,11 @@
 			{:else}
 				<SveltyCMSLogoFull siteName={loginBranding?.siteName} />
 			{/if}
-			{#if loginBranding?.brandedLogin && loginBranding.siteName && loginBranding.siteName !== 'SveltyCMS'}
+			{#if
+				loginBranding?.brandedLogin &&
+				loginBranding.siteName &&
+				loginBranding.siteName !== 'SveltyCMS'
+			}
 				<!-- Caption sits across the white/dark split chooser seam, so pair semantic
 				     foreground tokens with an opaque pill backdrop for guaranteed contrast in
 				     both light and dark modes (never white-on-white or dark-on-dark). -->
@@ -581,7 +594,10 @@
 					{applayout_systemlanguage()}
 				</div>
 
-				{#if Array.isArray(getPublicSetting('LOCALES')) && (getPublicSetting('LOCALES') as any[]).length > 5}
+				{#if
+					Array.isArray(getPublicSetting('LOCALES')) &&
+					(getPublicSetting('LOCALES') as any[]).length > 5
+				}
 					<div class="px-2 pb-2 mb-2 border-b border-white/10">
 						<input
 							aria-label={applayout_search_language()}

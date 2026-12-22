@@ -86,8 +86,8 @@ SveltyCMS configures the `postgres.js` driver with production-tuned connection p
 | `max_lifetime`      | 60 min (`60 * 60`)      | —                          | Halves pool recreation overhead vs. the previous 30 min default.                                                                                                                         |
 | `keep_alive`        | 10s                     | —                          | TCP keepalive initial delay in seconds (`keep_alive: 10`), preventing silent connection drops from cloud NAT/proxies/firewalls.                                                          |
 | `fetch_types`       | `false`                 | —                          | Skips the boot-time `pg_type` catalog introspection round-trip; `PG_TEXT_DATE_TYPES` handles timestamp OIDs directly.                                                                    |
-| `infer`             | `true`                  | —                          | Client-side parameter OID type inference (`postgres` ^4.1.1) — bypasses extra describe/flush stalls on diverse workloads while keeping `postgres.js` query pipelining active by default. |
-| `prepare`           | `true`                  | `DATABASE_PREPARE=false`   | Server-side prepared statements. Disable for PgBouncer transaction mode (`DATABASE_PREPARE=false`).                                                                                      |
+| `infer`             | `true`                  | —                          | Client-side parameter OID type inference (`postgres` ^4.3.0) — bypasses extra describe/flush stalls on diverse workloads while keeping `postgres.js` query pipelining active by default. |
+| `prepare`           | `true`                  | `DATABASE_PREPARE=false`   | Server-side prepared statements. Disable with `DATABASE_PREPARE=false` (or `0`); applies to the primary, replica, and per-tenant pools.                                                  |
 | `statement_timeout` | 30s                     | —                          | Safety limit for individual queries (passed via `connection: pgConnectionParameters(...)`).                                                                                              |
 | `application_name`  | `sveltycms`             | —                          | Identifies the CMS primary and replica pools (`sveltycms_replica_<region>`) in `pg_stat_activity`.                                                                                       |
 
@@ -103,6 +103,8 @@ SveltyCMS configures the `postgres.js` driver with production-tuned connection p
 > **Trigram search provisioning.** The boot pass creates `pg_trgm` (`CREATE EXTENSION IF NOT EXISTS "pg_trgm"`) and both GIN indexes (`media_items_filename_trgm_idx`, `media_items_original_filename_trgm_idx`). On managed PostgreSQL the role may lack `CREATE EXTENSION`; the bootstrap is warn-and-continue, so verify `SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'` and that both indexes exist. Both indexes are created non-concurrently at boot; on a large `media_items` table, provision them during a maintenance window (or create them `CONCURRENTLY` manually) before the first boot.
 >
 > **Read-Your-Writes.** On PG 19+, replica reads after a write use `WAIT FOR LSN` (see [Read Replicas](./read-replicas.mdx#postgresql-19-read-your-writes-via-wait-for-lsn)). On PG 18 they stay pinned to the primary for `readYourWritesWindowMs`.
+>
+> **Fail-closed version floor.** Connection boot probes `server_version_num`; a failed or zero probe closes the pool (`unable to determine PostgreSQL version`) and versions below 18.0 are rejected. `DATABASE_PREPARE=false` / `0` is honored on the connection-string path, object config, replica pools, and per-tenant pools.
 
 ### Connection Configuration
 
@@ -156,7 +158,8 @@ The PostgreSQL schema mirrors the CMS data model but is optimized for relational
 - **GIN Indexes**: the 7 spec GIN indexes on high-query JSONB and trigram columns (`content_nodes.data`, `content_nodes.metadata`, `media_items.metadata`, `media_items.filename` via `gin_trgm_ops`, `media_items.originalFilename` via `gin_trgm_ops`, `roles.permissions`, `auth_users.roleIds`), plus a `jsonb_path_ops` `<table>_data_gin` on every dynamic collection table (`createModel`; `schema.jsonIndex === false` opts out **and drops** a previously provisioned index)
 - **Trigram Search**: High-performance `ilike` searching for media filenames using `pg_trgm` GIN indexes (`media_items_filename_trgm_idx` and `media_items_original_filename_trgm_idx`, automatically provisioned with `CREATE EXTENSION IF NOT EXISTS "pg_trgm"` in `SYSTEM_SCHEMA`).
 
-- **`gen_random_uuid()`**: Native UUID generation via pgcrypto extension
+- **Compact `uuidv7()` `_id` defaults**: PostgreSQL 18+ `replace(uuidv7()::text, '-', '')` (32-hex, time-ordered RFC 9562 UUIDv7 matching the application `validateId` contract); no `pgcrypto` extension dependency
+- **`repackTable`**: PG 19+ `REPACK (CONCURRENTLY, ANALYZE)` on a dedicated 1-connection maintenance client (`statement_timeout = 0` never mutates the serving pool); falls back to `VACUUM (ANALYZE)` only for an unsupported feature (`0A000`) or missing primary key / replica identity, surfacing privilege, syntax, lock, and timeout failures with the mode
 - **Tenants Table**: Full multi-tenancy with quota, usage, and settings JSONB columns
 - **Website Tokens**: `website_tokens` via shared `relational-system.ts` — SHA-256 hash at rest, unique index on `token`, compound `{ tenantId, name }`, parallel list+count. See [Credential Storage](./database-methods.mdx#-credential-storage-website-tokens--api-keys).
 - **Raw `findById`**: Tagged-template prepared SELECT (stable SQL text → postgres.js statement cache) — FIND ONE ~1.3–1.5k RPS.
@@ -302,7 +305,7 @@ DB_PORT=6432
 DATABASE_PREPARE=false
 ```
 
-The adapter automatically detects `DATABASE_PREPARE=false` and sets `prepare: false` in the `postgres.js` driver. This trades the ~40% parse/plan win from server-side prepared statements for seamless PgBouncer compatibility. The query planner cache in Postgres still provides significant optimization.
+The adapter automatically detects `DATABASE_PREPARE=false` (or `0`) and sets `prepare: false` in the `postgres.js` driver for primary, replica, and per-tenant pools. This trades the ~40% parse/plan win from server-side prepared statements for seamless PgBouncer compatibility. The query planner cache in Postgres still provides significant optimization.
 
 > [!WARNING]
 > **Session State Limitations**: Transaction pooling does NOT preserve session-level state (`SET` statements, temporary tables, `LISTEN`/`NOTIFY`, certain cursor types, advisory locks). SveltyCMS does not depend on any of these — all state is managed at the application layer via our cache, auth sessions, and LocalCMS SDK.

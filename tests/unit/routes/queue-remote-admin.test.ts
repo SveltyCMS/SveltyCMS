@@ -13,6 +13,14 @@ const remoteSrc = readFileSync(
   "utf8",
 );
 
+/** Slice one exported binding up to the next top-level export (or EOF). */
+function exportedBlock(name: string): string {
+  const start = remoteSrc.indexOf(`export const ${name}`);
+  expect(start, `${name} must be exported`).toBeGreaterThanOrEqual(0);
+  const nextExport = remoteSrc.indexOf("\nexport ", start + 1);
+  return remoteSrc.slice(start, nextExport === -1 ? undefined : nextExport);
+}
+
 describe("queue.remote admin gate contract", () => {
   it("defines requireAdmin checking user + isAdmin", () => {
     expect(remoteSrc).toMatch(/function requireAdmin/);
@@ -27,11 +35,9 @@ describe("queue.remote admin gate contract", () => {
       /lazyModule\(\s*\(\)\s*=>\s*import\(["']\.\/queue-actions\.server["']\)\s*\)/,
     );
     for (const name of ["retryJob", "deleteJob", "clearCompleted", "retryFailed"]) {
-      const idx = remoteSrc.indexOf(`export const ${name}`);
-      expect(idx, name).toBeGreaterThanOrEqual(0);
-      const slice = remoteSrc.slice(idx, idx + 280);
-      const adminPos = slice.search(/requireAdmin\s*\(\s*\)/);
-      const loadPos = slice.search(/loadQueueActions\s*\(\s*\)|queue-actions\.server/);
+      const block = exportedBlock(name);
+      const adminPos = block.search(/requireAdmin\s*\(\s*\)/);
+      const loadPos = block.search(/loadQueueActions\s*\(\s*\)|queue-actions\.server/);
       expect(adminPos, `${name} must call requireAdmin`).toBeGreaterThanOrEqual(0);
       expect(loadPos, `${name} must load queue-actions.server`).toBeGreaterThan(adminPos);
     }

@@ -86,14 +86,14 @@ await runRbacMatrix([
 ## Reference suites
 
 - `tests/unit/api/user.test.ts` — `invokeApi`
-- `tests/unit/api/ai-security.test.ts` — auth / tenant edges
+- `tests/unit/api/ai-chat.test.ts` — auth / tenant edges, chat memory, moderation
 - `tests/unit/api/collections.test.ts` — shared `createMockRequestEvent`
 - `tests/unit/api/auth-2fa.test.ts` — thin wrapper over shared event factory
-- `tests/unit/api/media-security-critical.test.ts` — `formData` + `callApiDispatcher`
+- `tests/unit/api/media-security.test.ts` — `formData`, upload/delete gates + `callApiDispatcher`
 - `tests/unit/api/token.test.ts` — shared event factory
 - `tests/unit/api/dispatcher-security-matrix.test.ts` — fail-closed RBAC, multi-tenant, hot namespaces
 - `tests/unit/api/namespace-ownership.test.ts` — every catch-all namespace has a test owner
-- `tests/unit/api/graphql-security.test.ts` — depth/aliases + dispatcher 401 gate
+- `tests/unit/graphql/graphql-server.test.ts` — depth/aliases + dispatcher 401/CSRF gate
 - `tests/unit/graphql/multi-tenancy-isolation.test.ts` — resolver tenant isolation
 
 ### Migrating remaining `tests/unit/api/*`

@@ -104,6 +104,7 @@ import {
   PG_TEXT_DATE_TYPES,
   pgConnectionParameters,
   pgIdleTimeout,
+  pgPrepareEnabled,
   pgSafeIndexName,
 } from "./postgres-utils";
 import {
@@ -228,9 +229,25 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     return parsePgMajorVersion(this._serverVersionNum);
   }
 
-  /** True when connected to PostgreSQL 19+ (native REPACK, WAIT FOR LSN, ON CONFLICT DO SELECT). */
+  /** True when connected to PostgreSQL 19+ (native REPACK, WAIT FOR LSN). */
   public get supportsPg19Features(): boolean {
     return this.pgMajorVersion >= PG19_MAJOR_VERSION;
+  }
+
+  /** True when this adapter was wired as a read replica by `ReplicaRouterAdapter`. */
+  private _isReadReplica = false;
+
+  /**
+   * Marks this adapter as a read-replica target so standby-only commands
+   * (`WAIT FOR LSN`) may execute on its own connection instead of being
+   * rejected as the primary writer pool.
+   */
+  public markAsReadReplica(): void {
+    this._isReadReplica = true;
+  }
+
+  public get isReadReplica(): boolean {
+    return this._isReadReplica;
   }
 
   // --------------------------------------------------------------------------
@@ -1632,8 +1649,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
           types: PG_TEXT_DATE_TYPES,
           fetch_types: false,
           infer: true,
+          prepare: pgPrepareEnabled(),
           idle_timeout: pgIdleTimeout(),
-          // postgres.js 3.4.x: pipelining is always enabled (`max_pipeline`
+          // postgres.js 4.x: pipelining is always enabled (`max_pipeline`
           // defaults to 100); TCP keepalive is `keep_alive` = initial delay in
           // seconds (10s mirrors the newer keepaliveInitialDelayMillis=10000).
           keep_alive: 10,
@@ -1680,14 +1698,16 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
 
       if (typeof finalConnection === "string") {
         let poolerUrl = process.env.DATABASE_POOLER_URL;
-        let effectivePrepare = true;
+        let effectivePrepare = pgPrepareEnabled();
 
         if (poolerUrl) {
           const { getDbPoolerConfig } = await import("../config-state");
           const pooler = getDbPoolerConfig ? getDbPoolerConfig() : null;
           if (pooler) {
             poolerUrl = pooler.url || poolerUrl;
-            effectivePrepare = pooler.prepare !== false;
+            if (pooler.prepare !== undefined) {
+              effectivePrepare = pgPrepareEnabled(pooler.prepare);
+            }
           }
         }
 
@@ -1741,7 +1761,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
         } as PostgresClientOptions;
       } else {
         const c = (finalConnection || {}) as PostgresConnectionConfigObject;
-        const usePrepared = (c.prepare ?? process.env.DATABASE_PREPARE ?? "true") !== "false";
+        const usePrepared = pgPrepareEnabled(c.prepare);
         const hw2 = getHardwareProfile();
 
         const { detectPostgresSocketDir, preferIpv4Loopback } = await import("../db-local-socket");
@@ -1812,37 +1832,50 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     }
   }
 
+  /** Close the half-open pool and fail the connect attempt. */
+  private async abortConnect(message: string): Promise<never> {
+    const client = this.sql;
+    this.sql = null;
+    this._db = null;
+    this._rawConnectionConfig = undefined;
+    this._serverVersionNum = 0;
+    this.connected = false;
+    if (client) await client.end().catch(() => {});
+    throw new Error(message);
+  }
+
   /** Shared post-connection success path: open pool → drizzle → probe → queue gate. */
   private async finishConnect(
     finalConnection: string,
     options: PostgresClientOptions,
   ): Promise<DatabaseResult<void>> {
     this.sql = postgres(finalConnection, options);
-    this._rawConnectionConfig = { finalConnection, options };
     this._db = drizzle(this.sql, { schema });
+    let versionNum = 0;
     try {
       // Single-round-trip connectivity probe + server_version_num capture so
       // PostgreSQL 18–19 floor enforcement and PG 19+ capabilities (REPACK CONCURRENTLY,
-      // WAIT FOR LSN, ON CONFLICT DO SELECT) are known at boot without an extra query.
+      // WAIT FOR LSN) are known at boot without an extra query.
       const probe =
         await this.sql`SELECT current_setting('server_version_num')::int AS version_num`;
-      this._serverVersionNum = Number(probe?.[0]?.version_num) || 0;
-    } catch {
-      await this.sql`SELECT 1`;
-      this._serverVersionNum = 0;
+      versionNum = Number(probe?.[0]?.version_num);
+    } catch (err) {
+      return await this.abortConnect(
+        `PostgreSQL: unable to determine PostgreSQL version: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
-    if (
-      this._serverVersionNum > 0 &&
-      this._serverVersionNum < PG_MIN_SUPPORTED_VERSION_NUM &&
-      process.env.SVELTY_ALLOW_LEGACY_DB !== "1"
-    ) {
-      await this.sql.end().catch(() => {});
-      this.sql = null;
-      this._db = null;
-      throw new Error(
+    if (!Number.isFinite(versionNum) || versionNum <= 0) {
+      return await this.abortConnect(
+        "PostgreSQL: unable to determine PostgreSQL version (server_version_num probe returned no value)",
+      );
+    }
+    this._serverVersionNum = versionNum;
+    if (this._serverVersionNum < PG_MIN_SUPPORTED_VERSION_NUM) {
+      return await this.abortConnect(
         `Unsupported PostgreSQL version (${this.pgMajorVersion}): SveltyCMS requires PostgreSQL ${PG_MIN_SUPPORTED_MAJOR_VERSION}.0+ (18–19).`,
       );
     }
+    this._rawConnectionConfig = { finalConnection, options };
     this.connected = true;
     const poolMax = options.max || 20;
     this.initNetworkQueueGate("PostgreSQL", poolMax);
@@ -1880,9 +1913,14 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     timeoutMs = 2_000,
     replicaClient?: ReturnType<typeof postgres> | null,
   ): Promise<boolean> {
-    if (!this.supportsPg19Features || !isValidPgLsn(lsn)) return false;
-    const exec = replicaClient ?? this.getSql("read");
-    if (!exec || exec === this.sql) return false;
+    if (!this.sql || !this.supportsPg19Features || !isValidPgLsn(lsn)) return false;
+    const explicitClient = replicaClient ?? null;
+    const exec = explicitClient ?? this.getSql("read");
+    if (!exec) return false;
+    // A primary adapter's `getSql("read")` returns its own writer pool when no
+    // local replicas are configured — never run a standby wait there. A replica
+    // adapter (marked by ReplicaRouterAdapter) may wait on its own connection.
+    if (exec === this.sql && !this._isReadReplica) return false;
     try {
       const waitSql = buildWaitForLsnSql(lsn, timeoutMs, true);
       const rows = (await exec.unsafe(waitSql)) as Array<{ status?: string }> | undefined;

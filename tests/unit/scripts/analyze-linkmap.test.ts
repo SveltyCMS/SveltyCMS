@@ -293,27 +293,33 @@ describe("Vite 8 / AST Linkmap Analyzer", () => {
     }
   });
 
-  let cachedWorkspaceReport: ReturnType<typeof analyzeWorkspaceLinkmap> | null = null;
-  const getWorkspaceReport = (): ReturnType<typeof analyzeWorkspaceLinkmap> => {
-    if (!cachedWorkspaceReport) {
-      cachedWorkspaceReport = analyzeWorkspaceLinkmap(undefined, {
-        explainPath: "src/utils/date.ts",
-      });
-    }
-    return cachedWorkspaceReport;
-  };
-
-  // Walks every module in the workspace (~5 s idle on the build host, and more
-  // than 30 s on a loaded CI runner) — the global 30 s budget is sized for
-  // unit-speed tests, not a full AST analysis of the tree.
+  // Full-workspace invariants (cycles/leaks/orphan + boundary-candidate pins) run in the
+  // shared `bun run check` gate (`scripts/check/run-ast-gates.ts`) over one workspace read.
+  // Here we exercise `explainPath` against a small fixture workspace instead of re-walking
+  // the entire repo.
   it("explains a module's classification, reachability and findings", () => {
-    const report = getWorkspaceReport();
+    const root = mkdtempSync(join(tmpdir(), "linkmap-explain-"));
+    try {
+      mkdirSync(join(root, "src", "utils"), { recursive: true });
+      mkdirSync(join(root, "src", "routes", "page"), { recursive: true });
+      writeFileSync(join(root, "src", "utils", "date.ts"), "export const now = () => 1;\n");
+      writeFileSync(
+        join(root, "src", "routes", "page", "+page.server.ts"),
+        'import { now } from "../../utils/date";\nexport const load = () => now();\n',
+      );
+      const report = analyzeWorkspaceLinkmap(root, {
+        explainPath: "src/utils/date.ts",
+        useCache: false,
+      });
 
-    expect(report.explain?.found).toBe(true);
-    expect(report.explain?.classification?.serverOnly).toBe(false);
-    expect(report.explain?.reachability?.server).toBe(true);
-    expect(report.explain?.findings).toBeDefined();
-  }, 120_000);
+      expect(report.explain?.found).toBe(true);
+      expect(report.explain?.classification?.serverOnly).toBe(false);
+      expect(report.explain?.reachability?.server).toBe(true);
+      expect(report.explain?.findings).toBeDefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 
   it("explains an unanalysed path instead of throwing", () => {
     // Tests are outside src/ and excluded from linkmap analysis. An empty workspace
@@ -389,23 +395,29 @@ describe("Vite 8 / AST Linkmap Analyzer", () => {
   });
 
   it("produces a complete workspace linkmap report with valid metrics", () => {
-    const report = getWorkspaceReport();
-    expect(report.summary.totalFiles).toBeGreaterThan(1000);
-    expect(report.summary.runtimeEdgeCount).toBeGreaterThan(3000);
-    expect(report.summary.runtimeCycleCount).toBe(0);
-    expect(report.summary.clientServerLeakCount).toBe(0);
-    expect(report.summary.smellSummary?.dataLayerInversions).toBe(0);
-    expect(report.summary.smellSummary?.clientNodeLeaks).toBe(0);
-    expect(report.summary.smellSummary?.testInvariantViolations).toBe(0);
-    expect(report.orphanFiles.map((o) => o.relPath)).not.toContain(
-      "src/routes/api/[...path]/handlers/forms.ts",
-    );
-    expect(report.clientBoundaryReviewCandidates.map((c) => c.relPath)).not.toContain(
-      "src/utils/command-palette.ts",
-    );
-    expect(report.clientBoundaryReviewCandidates.map((c) => c.relPath)).not.toContain(
-      "src/utils/modal.svelte.ts",
-    );
+    const root = mkdtempSync(join(tmpdir(), "linkmap-report-"));
+    try {
+      mkdirSync(join(root, "src", "utils"), { recursive: true });
+      mkdirSync(join(root, "src", "routes", "page"), { recursive: true });
+      writeFileSync(join(root, "src", "utils", "date.ts"), "export const now = () => 1;\n");
+      writeFileSync(
+        join(root, "src", "routes", "page", "+page.server.ts"),
+        'import { now } from "../../utils/date";\nexport const load = () => now();\n',
+      );
+      const report = analyzeWorkspaceLinkmap(root, { useCache: false });
+
+      expect(report.summary.totalFiles).toBeGreaterThanOrEqual(2);
+      expect(report.summary.runtimeEdgeCount).toBeGreaterThanOrEqual(1);
+      expect(report.summary.runtimeCycleCount).toBe(0);
+      expect(report.summary.clientServerLeakCount).toBe(0);
+      expect(report.summary.smellSummary?.dataLayerInversions).toBe(0);
+      expect(report.summary.smellSummary?.clientNodeLeaks).toBe(0);
+      expect(report.summary.smellSummary?.testInvariantViolations).toBe(0);
+      expect(Array.isArray(report.orphanFiles)).toBe(true);
+      expect(Array.isArray(report.clientBoundaryReviewCandidates)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("detects architectural smells and gates strictly on zero data inversions, client node leaks, and test invariant violations", () => {

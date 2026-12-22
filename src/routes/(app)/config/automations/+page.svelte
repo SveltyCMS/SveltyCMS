@@ -435,7 +435,9 @@ Lists all configured workflow automations with status, trigger, and operation su
 													<iconify-icon icon={getTriggerIcon(flow)} class="text-sm"></iconify-icon>
 													{getTriggerLabel(flow)}
 												</Badge>
-												<iconify-icon icon="mdi:arrow-right" class="text-sm opacity-40"
+												<iconify-icon
+													icon="mdi:arrow-right"
+													class="text-sm opacity-40"
 												></iconify-icon>
 												<Badge preset="tonal" color="secondary" class="truncate max-w-75">
 													{getOperationsSummary(flow)}

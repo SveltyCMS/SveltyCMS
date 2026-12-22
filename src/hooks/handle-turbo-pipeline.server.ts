@@ -49,7 +49,11 @@ import {
   BASE_HEADERS,
   MEDIA_RESOURCE_HEADERS,
 } from "../utils/security/constants";
-import { applyAllSecurityHeaders, applyStaticAssetHeaders } from "./handle-security-headers";
+import {
+  applyAllSecurityHeaders,
+  applyPreviewFrameHeaders,
+  applyStaticAssetHeaders,
+} from "./handle-security-headers";
 import { getTurboAuthContext } from "./handle-turbo-get";
 import { resolveRequestTenant } from "./request-tenant";
 import { logger } from "@src/utils/logger";
@@ -602,16 +606,14 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
       // (handled by the terminal health exit before this bypass).
 
       const response = await resolve(event);
-      if ((event.locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame) {
+      const previewFramePolicy =
+        (event.locals as { previewFrameAncestor?: string }).previewFrameAncestor ||
+        Boolean(
+          (event.locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame,
+        );
+      if (previewFramePolicy) {
         return withMutableHeaders(response, (headers) => {
-          headers.set("X-Frame-Options", "SAMEORIGIN");
-          const csp = headers.get("Content-Security-Policy");
-          if (csp) {
-            headers.set(
-              "Content-Security-Policy",
-              csp.replace(/frame-ancestors\s+'none'/i, "frame-ancestors 'self'"),
-            );
-          }
+          applyPreviewFrameHeaders(headers, previewFramePolicy);
         });
       }
       return response;
@@ -891,11 +893,15 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
     // ── 10. POST-RESOLVE: Security Headers + Static Asset Caching ──────────
     // Consolidated here to reduce Promise chain depth by 2 hooks.
     // Always clone headers — resolve() Responses are often immutable.
-    // `(site)/+layout.server.ts` sets `allowSameOriginPreviewFrame` only after
-    // HMAC-SHA256 `previewService.validateToken(..., url.hostname)` succeeds.
-    const allowSameOriginFrame = Boolean(
-      (event.locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame,
-    );
+    // `(site)/+layout.server.ts` sets these flags only after HMAC-SHA256
+    // `previewService.validateToken(..., url.hostname)` succeeds: same-origin
+    // previews set `allowSameOriginPreviewFrame`, cross-origin previews set
+    // `previewFrameAncestor` to the signed CMS editor origin.
+    const previewFramePolicy =
+      (event.locals as { previewFrameAncestor?: string }).previewFrameAncestor ||
+      Boolean(
+        (event.locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame,
+      );
 
     const out = withMutableHeaders(response, (headers) => {
       const isStaticAsset =
@@ -903,7 +909,7 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         pathname.startsWith("/files/") ||
         (!isDynamicDocumentRoute(pathname) && STATIC_EXT_REGEX.test(pathname));
       if (!isStaticAsset) {
-        applyAllSecurityHeaders(headers, isHttps, origin, pathname, allowSameOriginFrame);
+        applyAllSecurityHeaders(headers, isHttps, origin, pathname, previewFramePolicy);
       } else {
         headers.set("Cache-Control", "public, max-age=31536000, immutable");
         // Static assets normally carry no isolation headers; the email logo is

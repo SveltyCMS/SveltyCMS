@@ -3,7 +3,6 @@
  * @description Regression tests for the functional-audit findings:
  * - imported WordPress/JSON rich text runs through the same HTML allowlist
  * - WordPress dates use the GMT value and are read as UTC
- * - re-import uses the CRUD adapter's `update` surface (not a missing updateOne)
  * - malformed CSV rows are rejected and reported for the dry run
  */
 
@@ -12,54 +11,8 @@ import { parseWordPressWXR } from "@src/plugins/smart-importer/parsers/wordpress
 import { parseDrupalCSV } from "@src/plugins/smart-importer/parsers/drupal";
 import { parseJSONDatabase, parseSpreadsheet } from "@src/plugins/smart-importer/parsers/universal";
 import { executeUCPIngestion } from "@src/plugins/smart-importer/index.server";
-import { writeImportedEntry } from "@src/plugins/smart-importer/import-lifecycle";
 import { detectCsv } from "@src/plugins/smart-importer/csv-detect";
-
-function createMockDB() {
-  const collections: Record<string, Array<Record<string, unknown>>> = {};
-  let counter = 0;
-
-  const db = {
-    crud: {
-      insert: async (collection: string, data: Record<string, unknown>) => {
-        const doc = { _id: `${collection}_${++counter}`, ...data };
-        (collections[collection] ??= []).push(doc);
-        return { success: true, data: doc };
-      },
-      findOne: async (collection: string, query: Record<string, unknown>) => {
-        const rows = collections[collection] ?? [];
-        const match = rows.find((row) =>
-          Object.entries(query).every(([key, value]) => row[key] === value),
-        );
-        return { success: true, data: match ?? null };
-      },
-      findMany: async (collection: string) => ({
-        success: true,
-        data: collections[collection] ?? [],
-      }),
-      // Real adapter surface: update(collection, id, data, options)
-      update: async (collection: string, id: string, data: Record<string, unknown>) => {
-        const rows = collections[collection] ?? [];
-        const index = rows.findIndex((row) => row._id === id);
-        if (index === -1) return { success: false, error: "not found" };
-        rows[index] = { ...rows[index], ...data, _id: id };
-        return { success: true, data: rows[index] };
-      },
-      deleteMany: async (collection: string, query: Record<string, unknown>) => {
-        const rows = collections[collection] ?? [];
-        collections[collection] = rows.filter(
-          (row) => !Object.entries(query).every(([key, value]) => row[key] === value),
-        );
-        return {
-          success: true,
-          data: { deletedCount: rows.length - collections[collection].length },
-        };
-      },
-    },
-    rows: (collection: string) => collections[collection] ?? [],
-  };
-  return db;
-}
+import { createMockDB } from "./helpers/smart-importer-mock-db";
 
 const WP_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -230,30 +183,6 @@ describe("Smart Importer regressions", () => {
     expect(content).toContain("<p>Safe</p>");
     expect(content).not.toContain("<script");
     expect(content).not.toContain("onerror");
-  });
-
-  it("uses crud.update on re-import (real adapter surface)", async () => {
-    const db = createMockDB();
-    const first = await writeImportedEntry(
-      db as never,
-      "posts",
-      { externalId: "wp-1" },
-      { _externalId: "wp-1", title: "First" },
-      { enrol: async () => undefined },
-    );
-    expect(first.action).toBe("inserted");
-
-    const second = await writeImportedEntry(
-      db as never,
-      "posts",
-      { externalId: "wp-1" },
-      { _externalId: "wp-1", title: "Second" },
-      { enrol: async () => undefined },
-    );
-
-    expect(second.action).toBe("updated");
-    expect(db.rows("posts")).toHaveLength(1);
-    expect(db.rows("posts")[0]?.title).toBe("Second");
   });
 
   it("derives stable CSV external ids across separate import runs", () => {

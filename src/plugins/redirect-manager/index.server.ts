@@ -122,7 +122,7 @@ export const migrations: PluginMigration[] = [
           statements.push(
             `CREATE INDEX IF NOT EXISTS "idx_redirects_mv_lookup" ON "redirects_mv" ("tenantId", "source", "active");`,
           );
-        } else if (dbAdapter.type === "mariadb" || dbAdapter.type === "mysql") {
+        } else if (dbAdapter.type === "mariadb") {
           statements.push(`
             CREATE TABLE IF NOT EXISTS \`redirects_mv\` (
               \`_id\` VARCHAR(255) PRIMARY KEY,

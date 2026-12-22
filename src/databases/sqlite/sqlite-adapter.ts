@@ -80,23 +80,31 @@ export class SQLiteAdapter extends SQLiteAdapterCore implements IDBAdapter {
         }
 
         this.sqlite.exec("PRAGMA foreign_keys = OFF;");
+        try {
+          // 🛡️ SYSTEM TABLES PROTECTION: Do NOT drop critical infra tables
+          // This ensures the server process remains stable during benchmarks.
+          for (const table of tables) {
+            const name = table.name.toLowerCase();
+            // ONLY drop collections, benchmarks, or explicit mock tables
+            const isCollection = name.startsWith("collection_");
+            const isBenchmark = name.startsWith("bench_") || name.startsWith("benchmark_");
+            const isMock = name.includes("mock") || name.includes("test_");
 
-        // 🛡️ SYSTEM TABLES PROTECTION: Do NOT drop critical infra tables
-        // This ensures the server process remains stable during benchmarks.
-        for (const table of tables) {
-          const name = table.name.toLowerCase();
-          // ONLY drop collections, benchmarks, or explicit mock tables
-          const isCollection = name.startsWith("collection_");
-          const isBenchmark = name.startsWith("bench_") || name.startsWith("benchmark_");
-          const isMock = name.includes("mock") || name.includes("test_");
-
-          if ((isCollection || isBenchmark || isMock) && !SYSTEM_TABLE_NAMES.has(name)) {
-            this.sqlite.exec(`DROP TABLE IF EXISTS "${table.name.replace(/"/g, '""')}"`);
-          } else if (SYSTEM_TABLE_NAMES.has(name)) {
-            this.sqlite.exec(`DELETE FROM "${table.name.replace(/"/g, '""')}"`);
+            if ((isCollection || isBenchmark || isMock) && !SYSTEM_TABLE_NAMES.has(name)) {
+              this.sqlite.exec(`DROP TABLE IF EXISTS "${table.name.replace(/"/g, '""')}"`);
+            } else if (SYSTEM_TABLE_NAMES.has(name)) {
+              this.sqlite.exec(`DELETE FROM "${table.name.replace(/"/g, '""')}"`);
+            }
+          }
+        } finally {
+          try {
+            this.sqlite.exec("PRAGMA foreign_keys = ON;");
+          } catch (err: unknown) {
+            logger.debug(
+              `[SQLite Adapter] Failed to restore foreign_keys pragma: ${err instanceof Error ? err.message : String(err)}`,
+            );
           }
         }
-        this.sqlite.exec("PRAGMA foreign_keys = ON;");
 
         // DDL dropped/cleared tables — reset shared table, schema, column, and statement caches
         this.resetRuntimeCaches();

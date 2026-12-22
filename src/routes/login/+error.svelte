@@ -91,7 +91,9 @@
 	const dir = $derived(getTextDirection(uiLang));
 </script>
 
-<svelte:head><title>{page.status} - {errorTitle} | {siteName}</title></svelte:head>
+<svelte:head>
+	<title>{page.status} - {errorTitle} | {siteName}</title>
+</svelte:head>
 
 {#if page}
 	<main
@@ -124,8 +126,8 @@
 						class="absolute inset-s-1/2 top-0 h-full w-4 text-center font-bold uppercase leading-none"
 						style="transform: translateX({dir === 'rtl' ? '50%' : '-50%'}) rotate({(360 /
 							array.length) *
-							index *
-							(dir === 'rtl' ? -1 : 1)}deg); transform-origin: center {size / 2}px;"
+						index *
+						(dir === 'rtl' ? -1 : 1)}deg); transform-origin: center {size / 2}px;"
 					>
 						<SiteName {char} textClass={isCMSChar(index) ? 'text-primary-500' : 'text-white'} />
 					</div>

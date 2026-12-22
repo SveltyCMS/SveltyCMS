@@ -17,8 +17,8 @@
 import { definePlugin } from "@src/plugins/define-plugin";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 export const webmcpPlugin = definePlugin({
@@ -48,9 +48,9 @@ export const webmcpPlugin = definePlugin({
   hooks: {
     beforeSave: async (_context, _collection, data) => {
       if (import.meta.env.SSR) {
-        const { checkExtensionLicense } = await loadLicenseManagerModule();
-        const status = await checkExtensionLicense("plugin", "webmcp");
-        if (!status.active) {
+        const { checkEntitlement } = await loadEntitlementModule();
+        const { entitled } = await checkEntitlement("plugin", "webmcp");
+        if (!entitled) {
           throw new Error(
             "403 Forbidden: Active license required for WebMCP Server Gateway. Purchase at marketplace.sveltycms.com",
           );

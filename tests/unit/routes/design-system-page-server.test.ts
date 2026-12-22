@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { redirect } from "@sveltejs/kit";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 vi.mock("@src/services/core/admin-theme-service", () => ({
   adminThemeService: {
@@ -43,9 +44,13 @@ const sessionUser = {
 };
 
 function makeEvent(): Parameters<typeof load>[0] {
-  return {
-    locals: { user: sessionUser, isAdmin: true, tenantId: "t1", roles: [] },
-  } as unknown as Parameters<typeof load>[0];
+  return createMockRequestEvent({
+    user: sessionUser,
+    tenantId: "t1",
+    roles: [],
+    locals: { isAdmin: true },
+    bypass: false,
+  }) as unknown as Parameters<typeof load>[0];
 }
 
 describe("config/design-system +page.server", () => {

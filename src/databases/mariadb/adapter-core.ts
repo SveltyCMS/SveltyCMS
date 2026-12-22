@@ -136,6 +136,77 @@ export function isCaseInsensitiveCollation(name: string): boolean {
   return !/_(?:bin|cs)$/i.test(name);
 }
 
+export interface MariaDbServerVersion {
+  major: number;
+  minor: number;
+  patch: number;
+}
+
+const MARIADB_MIN_MAJOR = 11;
+const MARIADB_MIN_MINOR = 4;
+const MARIADB_COMPAT_PREFIX = "5.5.5-";
+const MARIADB_TRIPLE_RE = /(\d+)\.(\d+)\.(\d+)/g;
+
+/**
+ * Parse the `SELECT VERSION()` banner emitted by MariaDB. Fail closed: the
+ * banner must identify MariaDB (Oracle MySQL and garbage return `null`).
+ * MariaDB prepends the MySQL `5.5.5-` compatibility token by default; strip
+ * it first, then fall back to the last numeric triple for vendor-prefixed
+ * banners (`1:11.4.2-MariaDB`).
+ */
+export function parseMariaDbBanner(banner: unknown): MariaDbServerVersion | null {
+  const raw = String(banner ?? "").trim();
+  if (!raw) return null;
+  const withoutCompatPrefix = raw.startsWith(MARIADB_COMPAT_PREFIX)
+    ? raw.slice(MARIADB_COMPAT_PREFIX.length)
+    : raw;
+  if (!/mariadb/i.test(withoutCompatPrefix)) return null;
+
+  // Prefer the triple immediately before the MariaDB marker: distro suffixes
+  // like `-MariaDB-0ubuntu0.22.04.1` also contain numeric triples that must
+  // not win. Without a prefix triple, fall back to the last numeric triple.
+  const markerIndex = withoutCompatPrefix.toLowerCase().indexOf("mariadb");
+  const beforeMarker = markerIndex > 0 ? withoutCompatPrefix.slice(0, markerIndex) : "";
+  const beforeMatches = [...beforeMarker.matchAll(MARIADB_TRIPLE_RE)];
+  const matches = [...withoutCompatPrefix.matchAll(MARIADB_TRIPLE_RE)];
+  const chosen = beforeMatches[beforeMatches.length - 1] ?? matches[matches.length - 1];
+  if (!chosen) return null;
+  return {
+    major: Number(chosen[1]),
+    minor: Number(chosen[2]),
+    patch: Number(chosen[3]),
+  };
+}
+
+/** Supported window starts at MariaDB 11.4 LTS. */
+export function isSupportedMariaDbVersion(version: MariaDbServerVersion): boolean {
+  return (
+    version.major > MARIADB_MIN_MAJOR ||
+    (version.major === MARIADB_MIN_MAJOR && version.minor >= MARIADB_MIN_MINOR)
+  );
+}
+
+/** Shared mysql2 pool tuning for the primary pool and dedicated tenant pools. */
+function buildMysqlPoolTuning(connectionLimit: number): Partial<mysql.PoolOptions> {
+  const hw = getHardwareProfile();
+  return {
+    connectionLimit,
+    waitForConnections: true,
+    connectTimeout: 30000,
+    maxIdle: Math.max(hw.dbPoolMin, 2),
+    idleTimeout: 60000,
+    queueLimit: 0,
+    // mysql2 maps a plain "utf8mb4" charset to utf8mb4_general_ci; the unicode_ci
+    // collation matches the fleet's boot-table collation and the case-insensitive
+    // filter compiler's expectation.
+    charset: "utf8mb4_unicode_ci",
+    timezone: "Z",
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 0,
+    maxPreparedStatements: Number(process.env.MARIADB_MAX_PREPARED || 2000),
+  };
+}
+
 /**
  * Minimal callback-style connection surface emitted by mysql2's pool
  * `connection` event. At runtime the event hands back the *core* (callback)
@@ -214,6 +285,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     closedAllMessage: "Closed all per-tenant connection pools in MariaDB",
   });
   private _rawPoolConfig: MysqlPoolConfig | null = null;
+  private _serverVersion: MariaDbServerVersion | null = null;
 
   /** Active tenant for pool routing (null = unset). */
   public get currentTenantId(): string | null {
@@ -239,6 +311,18 @@ export abstract class AdapterCore extends SqlAdapterCore {
   }
 
   private _db: MySql2Database<typeof schema> | null = null;
+
+  /** MariaDB 11.4+ supports INSERT … RETURNING natively; the mysql2 driver has no `.returning()`. */
+  public override get insertReturnsRows(): boolean {
+    return true;
+  }
+
+  /**
+   * MariaDB 13.0+ supports single-table `UPDATE ... RETURNING`; 11.4–12.x
+   * raises 1064 and runs the cached UPDATE + `rawFindById` read-back instead.
+   * Derived from the parsed server banner during `connect()`.
+   */
+  private _updateReturningSupported = false;
   public activeDatabaseName: string = "unknown";
   private _transactionModule?: import("./transaction-module").TransactionModule;
   private _mariaInsertTplCache = new Map<
@@ -271,6 +355,23 @@ export abstract class AdapterCore extends SqlAdapterCore {
     this._mariaUpdateTplCache.clear();
     this._mariaUpsertTplCache.clear();
     this._mariaInsertReturningTplCache.clear();
+  }
+
+  /** Reset caches derived from the connected schema (safe across DDL, not disconnect). */
+  protected override resetRuntimeCaches(): void {
+    super.resetRuntimeCaches();
+    this._dynamicSortIndexes.clear();
+  }
+
+  /** Reset capability probes and version-derived flags (disconnect / connect failure). */
+  private resetMariaConnectionState(): void {
+    this._serverVersion = null;
+    this._updateReturningSupported = false;
+    this.capabilities.supportsReturning = false;
+    this._jsonPathParamsSupported = null;
+    this._ciCollation = true;
+    this._dynamicSortIndexes.clear();
+    this._rawPoolConfig = null;
   }
 
   // --------------------------------------------------------------------------
@@ -498,83 +599,48 @@ export abstract class AdapterCore extends SqlAdapterCore {
           /* uri parse optional */
         }
         const socketPath = detectMysqlSocketPath(hostname);
+        const connectionLimit = Number(process.env.DATABASE_MAX_CONNECTIONS) || hw.dbPoolSize;
         poolConfig = socketPath
           ? {
+              ...buildMysqlPoolTuning(connectionLimit),
               socketPath,
               user: new URL(finalConnection).username || "root",
               password: decodeURIComponent(new URL(finalConnection).password || ""),
               database: new URL(finalConnection).pathname.slice(1),
-              connectionLimit: Number(process.env.DATABASE_MAX_CONNECTIONS) || hw.dbPoolSize,
-              connectTimeout: 30000,
-              maxIdle: Math.max(hw.dbPoolMin, 2),
-              idleTimeout: 60000,
-              charset: "utf8mb4",
-              enableKeepAlive: true,
-              keepAliveInitialDelay: 0,
-              maxPreparedStatements: Number(process.env.MARIADB_MAX_PREPARED || 2000),
             }
           : {
+              ...buildMysqlPoolTuning(connectionLimit),
               uri: finalConnection.replace("@localhost:", "@127.0.0.1:"),
-              connectionLimit: Number(process.env.DATABASE_MAX_CONNECTIONS) || hw.dbPoolSize,
-              connectTimeout: 30000,
-              maxIdle: Math.max(hw.dbPoolMin, 2),
-              idleTimeout: 60000,
-              charset: "utf8mb4",
-              enableKeepAlive: true,
-              keepAliveInitialDelay: 0,
-              maxPreparedStatements: Number(process.env.MARIADB_MAX_PREPARED || 2000),
             };
       } else {
         const c = (finalConnection || {}) as MysqlConnectionConfigObject;
+        const hw = getHardwareProfile();
         const rawHost = c.host || c.DB_HOST || "127.0.0.1";
         const socketPath = detectMysqlSocketPath(rawHost);
+        const connectionLimit =
+          Number(c.max || process.env.DATABASE_MAX_CONNECTIONS) || hw.dbPoolSize;
         poolConfig = socketPath
           ? {
+              ...buildMysqlPoolTuning(connectionLimit),
               socketPath,
               user: c.user || c.DB_USER || "root",
               password: c.password || c.DB_PASSWORD || "",
               database: c.database || c.DB_NAME,
-              connectionLimit:
-                Number(c.max || process.env.DATABASE_MAX_CONNECTIONS) ||
-                getHardwareProfile().dbPoolSize,
-              connectTimeout: 30000,
-              waitForConnections: true,
-              maxIdle: Math.max(getHardwareProfile().dbPoolMin, 2),
-              idleTimeout: 60000,
-              queueLimit: 0,
-              enableKeepAlive: true,
-              charset: "utf8mb4",
-              keepAliveInitialDelay: 0,
-              maxPreparedStatements: Number(process.env.MARIADB_MAX_PREPARED || 2000),
             }
           : {
+              ...buildMysqlPoolTuning(connectionLimit),
               host: preferIpv4Loopback(String(rawHost)),
               port: Number(c.port || c.DB_PORT || 3306),
               user: c.user || c.DB_USER || "root",
               password: c.password || c.DB_PASSWORD || "",
               database: c.database || c.DB_NAME,
-              connectionLimit:
-                Number(c.max || process.env.DATABASE_MAX_CONNECTIONS) ||
-                getHardwareProfile().dbPoolSize,
-              connectTimeout: 30000,
-              waitForConnections: true,
-              maxIdle: Math.max(getHardwareProfile().dbPoolMin, 2),
-              idleTimeout: 60000,
-              queueLimit: 0,
-              enableKeepAlive: true,
-              charset: "utf8mb4",
-              keepAliveInitialDelay: 0,
             };
       }
 
       this._rawPoolConfig = poolConfig;
-      // DATETIME columns carry no zone. The adapter writes UTC wall-clock values
-      // (`mariaDateString`) and the ETag/write lanes compare them as UTC, so parse
-      // and bind Dates as UTC too. With the default (`timezone: 'local'`) a host
-      // offset changes both the JS Date produced from a DATETIME and the SQL a JS
-      // Date is escaped into — the two sides of an optimistic-lock comparison then
-      // disagree on a non-UTC runner.
-      if (poolConfig && typeof poolConfig === "object") poolConfig.timezone = "Z";
+      // DATETIME columns carry no zone. `timezone: "Z"` (in buildMysqlPoolTuning)
+      // makes mysql2 parse/bind Dates as UTC, matching the UTC wall-clock values
+      // the adapter writes and the ETag/optimistic-lock comparisons.
       this.pool = mysql.createPool(poolConfig);
       // API-12: `timezone: "Z"` governs JS Date parse/bind only; pin the server
       // session zone too so CURRENT_TIMESTAMP/NOW() produce UTC wall-clock.
@@ -639,17 +705,15 @@ export abstract class AdapterCore extends SqlAdapterCore {
           : verRows[0]
         : verRows;
       const verStr = String((verRow as { ver?: string } | undefined)?.ver ?? "");
-      const mariaMatch = /(\d+)\.(\d+)\.(\d+)/.exec(verStr);
-      const isMariaServer = /mariadb/i.test(verStr);
-      if (mariaMatch && process.env.SVELTY_ALLOW_LEGACY_DB !== "1") {
-        const major = Number(mariaMatch[1]);
-        const minor = Number(mariaMatch[2]);
-        if (!isMariaServer || major < 11 || (major === 11 && minor < 4)) {
-          throw new Error(
-            `Unsupported MariaDB/MySQL server version ("${verStr}"): SveltyCMS requires MariaDB 11.4+ (11.4 LTS – 13.2).`,
-          );
-        }
+      const parsedVersion = parseMariaDbBanner(verStr);
+      if (!parsedVersion || !isSupportedMariaDbVersion(parsedVersion)) {
+        throw new Error(
+          `Unsupported MariaDB/MySQL server version ("${verStr || "unknown"}"): SveltyCMS requires MariaDB 11.4+ (11.4 LTS – 13.2).`,
+        );
       }
+      this._serverVersion = parsedVersion;
+      this._updateReturningSupported = this._serverVersion.major >= 13;
+      this.capabilities.supportsReturning = this._updateReturningSupported;
 
       this.connected = true;
       // The compiler's `col = ?` / `LIKE` form assumes a case-insensitive column
@@ -683,7 +747,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
         });
         this.pool = null;
       }
+      this._db = null;
       this.connected = false;
+      this.resetRuntimeCaches();
+      this.resetMariaConnectionState();
       return this.handleError(error, "CONNECTION_FAILED");
     }
   }
@@ -693,6 +760,8 @@ export abstract class AdapterCore extends SqlAdapterCore {
   }
 
   async disconnect(): Promise<DatabaseResult<void>> {
+    this.resetRuntimeCaches();
+    this.resetMariaConnectionState();
     await this.closeAllTenantPools();
     if (this.queueGate) {
       this.queueGate.clear("MariaDB disconnected");
@@ -943,16 +1012,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
   // Atomic Increment
   // --------------------------------------------------------------------------
 
-  /** MariaDB 10.5+ supports INSERT ... RETURNING and REPLACE ... RETURNING. */
-  private _insertReturningSupported: boolean | null = null;
-  /**
-   * MariaDB 10.5–13.2 only supports RETURNING on INSERT, DELETE, and REPLACE
-   * (single-table UPDATE ... RETURNING is not supported and raises 1064).
-   * Keep false by default so `update()` uses the single-pass raw prepared
-   * `tpl.sqlSkip` + `rawFindById` path without wasting a round-trip syntax error.
-   */
-  private _updateReturningSupported: boolean | null = false;
-
   /**
    * Whether JSON path arguments (`$.field`) may be bound as `?` parameters in
    * server-side prepared statements. Parameterized paths keep the statement
@@ -984,16 +1043,27 @@ export abstract class AdapterCore extends SqlAdapterCore {
   }
 
   /**
-   * Whether the server supports JSON_TABLE (MariaDB 10.6+) for the bulk-update
-   * fast path. The first 1064/1305 (unknown function/syntax) flips this
-   * permanently and the CASE-ladder path takes over.
+   * Narrow classifier for "this server rejects the RETURNING syntax" errors.
+   * Constraint errors (1062 duplicate key, 1452 FK, …) must never trigger a
+   * silent fallback or downgrade a version-derived capability flag.
    */
-  private _jsonTableSupported: boolean | null = null;
-
-  private static isJsonTableUnsupportedError(err: unknown): boolean {
-    const errno = (err as { errno?: number } | null)?.errno;
-    const message = err instanceof Error ? err.message : "";
-    return errno === 1064 || errno === 1305 || /JSON_TABLE/i.test(message);
+  private static isMariaReturningUnsupportedError(err: unknown): boolean {
+    const raw = err as {
+      errno?: number;
+      code?: string;
+      message?: string;
+      cause?: unknown;
+    } | null;
+    const cause = (raw?.cause ?? raw) as {
+      errno?: number;
+      code?: string;
+      message?: string;
+    } | null;
+    if (cause?.errno === 1064 || cause?.code === "ER_PARSE_ERROR") return true;
+    const message = cause?.message ?? raw?.message ?? (err instanceof Error ? err.message : "");
+    return /syntax error|parse error|returning.*not supported|unsupported.*returning/i.test(
+      message,
+    );
   }
 
   /** mysql2 Date serialization shape: 'YYYY-MM-DD HH:MM:SS.mmm' (UTC). */
@@ -1040,8 +1110,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
 
   /**
    * Single-round-trip upsert when the conflict is on _id (or a unique column):
-   * INSERT ... ON DUPLICATE KEY UPDATE ... RETURNING. Base upsert() would do
-   * findOne + update/insert (2 RT). Falls back when RETURNING is unsupported.
+   * INSERT ... ON DUPLICATE KEY UPDATE ... RETURNING (guaranteed on MariaDB
+   * 11.4+). Base upsert() would do findOne + update/insert (2 RT). Only a
+   * server-side syntax rejection falls back to the shared path; constraint and
+   * transport errors surface as failures.
    */
   override async upsert<T extends BaseEntity>(
     collection: string,
@@ -1049,9 +1121,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
     data: EntityCreate<T>,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<T>> {
-    if (this._insertReturningSupported === false) {
-      return super.upsert(collection, query, data, options);
-    }
     try {
       const table = this.getTable(collection);
       if (!table) throw new Error(`Collection table not found: ${collection}`);
@@ -1149,7 +1218,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
       const rows = (await this.raw.execute(sqlText, params)) as unknown[];
       mStmt?.();
       if (Array.isArray(rows) && rows.length > 0) {
-        this._insertReturningSupported = true;
         return {
           success: true,
           data: convertDatesToISO(rows[0], {
@@ -1160,77 +1228,80 @@ export abstract class AdapterCore extends SqlAdapterCore {
       }
       return super.upsert(collection, query, data, options);
     } catch (err: unknown) {
-      this._insertReturningSupported = false;
-      logger.debug(
-        `MariaDB upsert RETURNING not supported, using base upsert path: ${getSqlErrorMessage(err)}`,
-      );
-      return super.upsert(collection, query, data, options);
+      if (AdapterCore.isMariaReturningUnsupportedError(err)) {
+        logger.debug(
+          `MariaDB upsert RETURNING unavailable, using base upsert path: ${getSqlErrorMessage(err)}`,
+        );
+        return super.upsert(collection, query, data, options);
+      }
+      return this.handleError<T>(err, "UPSERT_FAILED");
     }
   }
 
   /**
-   * MariaDB ≥10.5 supports INSERT … RETURNING natively, but Drizzle's mysql2
-   * dialect does not expose .returning(). The base update() would otherwise do
-   * UPDATE + separate findById (2 round trips). This raw path keeps one.
-   * Falls back to the base implementation when RETURNING is unsupported.
+   * MariaDB 11.4+ supports INSERT … RETURNING natively, but Drizzle's mysql2
+   * dialect does not expose `.returning()`. The base insert path calls this
+   * raw prepared statement (one round trip with read-back). `skipReturning`
+   * skips the RETURNING clause and reconstructs the row from bound values.
+   * A foreign transaction without a raw handle declines (returns null) so the
+   * caller falls through to Drizzle's transaction-aware path.
    */
   protected override async rawInsertReturning<T extends BaseEntity>(
     table: unknown,
     collection: string,
     values: Record<string, unknown>,
-    _options: BaseQueryOptions,
+    options: BaseQueryOptions,
   ): Promise<T | null> {
-    if (this._insertReturningSupported === false) return null;
-    try {
-      const tableName = getTableName(table as Table);
-      const cols = Object.keys(values);
-      if (cols.length === 0) return null;
-      // 🚀 NO-READ-BACK: skipReturning avoids RETURNING * round trip
-      const skipReturning = _options?.skipReturning === true;
-      const tplKey = `${tableName}:${cols.join(",")}:${skipReturning ? 1 : 0}`;
-      let sqlText = this._mariaInsertReturningTplCache.get(tplKey);
-      if (!sqlText) {
-        const colList = cols
-          .map((c) => {
-            // Drizzle def property names may differ from physical column names
-            // (e.g. plugin_storage: collectionName → `collection`).
-            const phys = this.getColumn(table, c);
-            return assertSafeSqlIdentifier(phys?.name ?? c, "column");
-          })
-          .map((c) => `\`${c}\``)
-          .join(", ");
-        const placeholders = cols.map(() => "?").join(", ");
-        sqlText = skipReturning
-          ? `INSERT INTO \`${tableName}\` (${colList}) VALUES (${placeholders})`
-          : `INSERT INTO \`${tableName}\` (${colList}) VALUES (${placeholders}) RETURNING *`;
-        this.evictIfFull(this._mariaInsertReturningTplCache);
-        this._mariaInsertReturningTplCache.set(tplKey, sqlText);
-      }
-      const params = cols.map((c) => AdapterCore.bindMariaValue(values[c]));
-      // 🔬 Parity with SQLite's `db:ins:stmt` — see the PostgreSQL adapter for why the
-      // count matters (N = Σ db:*:stmt ÷ ns:persist) and what this span contains.
-      const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
-      const rows = (await this.raw.execute(sqlText, params)) as unknown[];
-      mStmt?.();
-      if (skipReturning) {
-        return convertDatesToISO(values, {
-          table: collection,
-          inPlace: true,
-        }) as unknown as T;
-      }
-      if (Array.isArray(rows) && rows.length > 0) {
-        this._insertReturningSupported = true;
-        return convertDatesToISO(rows[0], {
-          mariaDoubleParseJson: true,
-          table: collection,
-          inPlace: true,
-        }) as unknown as T;
-      }
-      return null;
-    } catch {
-      this._insertReturningSupported = false;
-      return null;
+    if (options?.transaction && !this.getTxnConn(options)) return null;
+    const tableName = assertSafeSqlIdentifier(getTableName(table as Table), "table");
+    const cols = Object.keys(values);
+    if (cols.length === 0) return null;
+    // 🚀 NO-READ-BACK: skipReturning avoids RETURNING * round trip
+    const skipReturning = options?.skipReturning === true;
+    const tplKey = `${tableName}:${cols.join(",")}:${skipReturning ? 1 : 0}`;
+    let sqlText = this._mariaInsertReturningTplCache.get(tplKey);
+    if (!sqlText) {
+      const colList = cols
+        .map((c) => {
+          // Drizzle def property names may differ from physical column names
+          // (e.g. plugin_storage: collectionName → `collection`).
+          const phys = this.getColumn(table, c);
+          return assertSafeSqlIdentifier(phys?.name ?? c, "column");
+        })
+        .map((c) => `\`${c}\``)
+        .join(", ");
+      const placeholders = cols.map(() => "?").join(", ");
+      sqlText = skipReturning
+        ? `INSERT INTO \`${tableName}\` (${colList}) VALUES (${placeholders})`
+        : `INSERT INTO \`${tableName}\` (${colList}) VALUES (${placeholders}) RETURNING *`;
+      this.evictIfFull(this._mariaInsertReturningTplCache);
+      this._mariaInsertReturningTplCache.set(tplKey, sqlText);
     }
+    const params = cols.map((c) => AdapterCore.bindMariaValue(values[c]));
+    // 🔬 Parity with SQLite's `db:ins:stmt` — see the PostgreSQL adapter for why the
+    // count matters (N = Σ db:*:stmt ÷ ns:persist) and what this span contains.
+    const mStmt = PROFILE_WRITE_ENABLED ? profileMark("db:ins:stmt") : null;
+    const rows = await this.getRawExec(options)(sqlText, params);
+    mStmt?.();
+    if (skipReturning) {
+      return convertDatesToISO(values, {
+        table: collection,
+        inPlace: true,
+      }) as unknown as T;
+    }
+    if (Array.isArray(rows) && rows.length > 0) {
+      return convertDatesToISO(rows[0], {
+        mariaDoubleParseJson: true,
+        table: collection,
+        inPlace: true,
+      }) as unknown as T;
+    }
+    // INSERT already executed with RETURNING *; an empty result must not replay
+    // the write through the Drizzle fallback — synthesize from the bound values.
+    return convertDatesToISO(this.synthesizeInsertRow(table, values, { intBooleans: true }), {
+      ...this.convertDatesOptions,
+      table: collection,
+    }) as unknown as T;
   }
 
   /**
@@ -1491,10 +1562,9 @@ export abstract class AdapterCore extends SqlAdapterCore {
   }
 
   /**
-   * MariaDB 10.5–13.2 only supports INSERT/DELETE/REPLACE ... RETURNING (no
-   * UPDATE ... RETURNING). Execute the cached prepared `tpl.sqlSkip` via
-   * `rawExec` and read back via the cached prepared `rawFindById` statement
-   * instead of falling back to two uncached Drizzle AST queries.
+   * MariaDB 13.0+ supports single-table `UPDATE ... RETURNING` (template
+   * `tpl.sqlReturning`); 11.4–12.x runs the cached prepared `tpl.sqlSkip` and
+   * reads the row back via the cached `rawFindById` statement.
    */
   override async update<T extends BaseEntity>(
     collection: string,
@@ -1591,7 +1661,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
         params.push(val === undefined ? null : AdapterCore.bindMariaValue(val));
       }
 
-      const useReturning = !skipReturning && this._updateReturningSupported === true;
+      const useReturning = !skipReturning && this._updateReturningSupported;
       const sqlText = useReturning ? tpl.sqlReturning : tpl.sqlSkip;
       // 🔬 Parity with SQLite/PG's `db:upd:stmt` — without this mark MariaDB's writes
       // produced fewer statement spans than writes (measured N = 0.44), which made its
@@ -1665,7 +1735,12 @@ export abstract class AdapterCore extends SqlAdapterCore {
         return this.okEnvelope(finalData as T, true);
       }
     } catch (err: unknown) {
-      this._updateReturningSupported = false;
+      // A version-derived capability is only downgraded on a genuine syntax
+      // rejection — a constraint/transport error must not permanently disable it.
+      if (this._updateReturningSupported && AdapterCore.isMariaReturningUnsupportedError(err)) {
+        this._updateReturningSupported = false;
+        this.capabilities.supportsReturning = false;
+      }
       logger.debug(
         `MariaDB raw update path fell back to base update path: ${getSqlErrorMessage(err)}`,
       );
@@ -1759,46 +1834,22 @@ export abstract class AdapterCore extends SqlAdapterCore {
       const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(options, "mysql");
 
       // 🐛 PK CARRIER: prepareUpdateValues (isUpdate=true) deliberately omits the
-      // primary key — crud.update must never write it back into SET. Both bulk
-      // strategies below need the id to match rows (JSON_TABLE JOIN / CASE
-      // ladder), so carry it on the prepared row and let the setCols loop keep
-      // excluding it. Without this, every heterogeneous MariaDB batch built its
-      // JOIN from String(undefined) and silently updated zero rows.
+      // primary key — crud.update must never write it back into SET. The
+      // JSON_TABLE JOIN needs the id to match rows, so carry it on the prepared
+      // row and let the setCols loop keep excluding it. Without this, every
+      // heterogeneous MariaDB batch built its JOIN from String(undefined) and
+      // silently updated zero rows.
       const ids = updates.map((u) => String(u.id));
       prepared.forEach((values, i) => {
         values[idColName] = ids[i];
       });
 
-      // 🚀 JSON_TABLE FAST PATH (MariaDB 10.6+): one bound JSON array parameter
-      // per chunk with CONSTANT SQL text per column set → mysql2's server-side
-      // prepared-statement cache hits for every batch shape, instead of a
-      // per-batch CASE ladder (2 params/cell, unique text per chunk). The first
-      // 1064/1305 (unknown function) flips `_jsonTableSupported` permanently and
-      // the proven CASE ladder below takes over; an oversized cell (>16 KB)
-      // returns null so the caller's per-row loop handles it.
-      if (this._jsonTableSupported !== false) {
-        try {
-          return await this.rawBulkUpdateJsonTable(
-            table,
-            safeTableName,
-            idColName,
-            tenantSql,
-            tenantParams,
-            prepared,
-            setCols,
-            txnConn,
-          );
-        } catch (err) {
-          if (this._jsonTableSupported === null && AdapterCore.isJsonTableUnsupportedError(err)) {
-            this._jsonTableSupported = false;
-            logger.debug("[mariadb] JSON_TABLE unavailable, using CASE bulk update");
-          } else {
-            throw err;
-          }
-        }
-      }
-
-      return await this.rawBulkUpdateCaseLadder(
+      // 🚀 JSON_TABLE FAST PATH: JSON_TABLE is guaranteed on MariaDB 11.4+, so
+      // one bound JSON array parameter per chunk with CONSTANT SQL text per
+      // column set lets mysql2's server-side prepared-statement cache hit for
+      // every batch shape. An oversized cell (>16 KB) or runtime failure throws
+      // and returns null so the caller's per-row loop handles it.
+      return await this.rawBulkUpdateJsonTable(
         table,
         safeTableName,
         idColName,
@@ -1940,7 +1991,8 @@ export abstract class AdapterCore extends SqlAdapterCore {
 
     // Pre-build ALL chunk documents before executing anything: a cell that is
     // too large for a derived VARCHAR (or any encoding surprise) must bail to
-    // the CASE path BEFORE the first chunk commits (batch is all-or-nothing).
+    // the caller's per-row fallback BEFORE the first chunk commits (batch is
+    // all-or-nothing).
     const maxRowsPerChunk = 500;
     const chunkDocs: string[] = [];
     for (let start = 0; start < prepared.length; start += maxRowsPerChunk) {
@@ -1969,53 +2021,6 @@ export abstract class AdapterCore extends SqlAdapterCore {
     const runChunks = async (rawExec: MysqlChunkExecutor) => {
       for (const doc of chunkDocs) {
         const res = await rawExec(rawSql, [doc, ...tenantParams]);
-        modifiedCount += Number((res as { affectedRows?: number } | undefined)?.affectedRows ?? 0);
-      }
-    };
-
-    await this.runBulkUpdateChunks(txnConn, runChunks);
-
-    return { modifiedCount };
-  }
-
-  /**
-   * Legacy bulk UPDATE via per-column CASE ladders — the pre-JSON_TABLE path.
-   * Still used on MariaDB < 10.6 servers and whenever the JSON_TABLE fast path
-   * bails out (oversized cells). Kept verbatim so the two strategies are
-   * interchangeable with identical null-presence and patch semantics.
-   */
-  private async rawBulkUpdateCaseLadder(
-    table: unknown,
-    safeTableName: string,
-    idColName: string,
-    tenantSql: string,
-    tenantParams: unknown[],
-    prepared: Record<string, unknown>[],
-    setCols: string[],
-    txnConn: MysqlConnectionLike | null,
-  ): Promise<{ modifiedCount: number }> {
-    // MariaDB max placeholders (65535) — same conservative chunking as the
-    // other adapters; CASE columns cost 2 params/row + 1 id in WHERE IN.
-    const maxParams = 65_000;
-    const maxRowsPerChunk = computeRowChunkSize(setCols.length * 2 + 1, maxParams);
-
-    let modifiedCount = 0;
-    const runChunks = async (rawExec: MysqlChunkExecutor) => {
-      for (let start = 0; start < prepared.length; start += maxRowsPerChunk) {
-        const chunk = prepared.slice(start, start + maxRowsPerChunk);
-        const chunkIds = chunk.map((v) => String(v[idColName]));
-        const { sql: rawSql, params } = this.buildBulkUpdateCaseChunk(
-          table,
-          safeTableName,
-          idColName,
-          setCols,
-          chunk,
-          chunkIds,
-          tenantSql,
-          tenantParams,
-          AdapterCore.bindMariaValue,
-        );
-        const res = await rawExec(rawSql, params);
         modifiedCount += Number((res as { affectedRows?: number } | undefined)?.affectedRows ?? 0);
       }
     };
@@ -2103,7 +2108,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
         execReturning: async (plan) => {
           // Only use the single-round-trip upsert when unscoped; tenant-scoped calls
           // always use the tenant-filtered UPDATE + SELECT fallback below.
-          if (this._insertReturningSupported === false || plan.tenantSql.length > 0) return null;
+          if (plan.tenantSql.length > 0) return null;
           try {
             // API-12: UTC_TIMESTAMP() keeps row versions in the same UTC clock the session uses.
             const rows =
@@ -2119,14 +2124,16 @@ export abstract class AdapterCore extends SqlAdapterCore {
                     [plan.idStr, plan.amountNum, plan.amountNum],
                   )) as unknown[]);
             if (Array.isArray(rows) && rows.length > 0) {
-              this._insertReturningSupported = true;
               return rows[0] as Record<string, unknown>;
             }
           } catch (err: unknown) {
-            this._insertReturningSupported = false;
-            logger.debug(
-              `MariaDB INSERT...RETURNING not supported, using inline SELECT fallback: ${getSqlErrorMessage(err)}`,
-            );
+            if (AdapterCore.isMariaReturningUnsupportedError(err)) {
+              logger.debug(
+                `MariaDB INSERT...RETURNING unavailable, using inline SELECT fallback: ${getSqlErrorMessage(err)}`,
+              );
+              return null;
+            }
+            throw err;
           }
           return null;
         },
@@ -2227,16 +2234,9 @@ export abstract class AdapterCore extends SqlAdapterCore {
 
     const poolSize = parseInt(process.env.TENANT_DB_POOL_SIZE || "10", 10);
     let pool: mysql.Pool;
-    // Parity with the main pool (connect()): keepalive + prepared-statement
-    // budget so dedicated tenant pools do not silently lose the tuned options.
-    const poolTuning = {
-      connectionLimit: poolSize,
-      waitForConnections: true,
-      charset: "utf8mb4",
-      enableKeepAlive: true,
-      keepAliveInitialDelay: 0,
-      maxPreparedStatements: Number(process.env.MARIADB_MAX_PREPARED || 2000),
-    };
+    // Parity with the main pool (connect()): timezone, charset, timeouts, keepalive
+    // and prepared-statement budget so tenant pools never silently lose tuning.
+    const poolTuning = buildMysqlPoolTuning(poolSize);
     if (typeof connectionUrlOrConfig === "string") {
       pool = mysql.createPool({
         uri: connectionUrlOrConfig,
@@ -2280,7 +2280,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
    * Schedule a lazy virtual generated column + B-tree index for a dynamic JSON field
    * sorted via `JSON_UNQUOTE(JSON_EXTRACT(data, '$.field'))`.
    * MariaDB does not support MySQL 8 double-paren `((expr))` functional indexes (MDEV-10717);
-   * instead, MariaDB 10.5–13.2 indexes JSON paths via a `GENERATED ALWAYS AS (...) VIRTUAL`
+   * instead, MariaDB 11.4+ indexes JSON paths via a `GENERATED ALWAYS AS (...) VIRTUAL`
    * column plus a standard B-tree index (`ADD COLUMN IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS`).
    */
   protected override onDynamicSort(collection: string, tableName: string, field: string): void {

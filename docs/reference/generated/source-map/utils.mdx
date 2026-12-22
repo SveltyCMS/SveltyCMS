@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-253 files in the `utils` area.
+255 files in the `utils` area.
 
 | File | Description |
 | :--- | :--- |
@@ -79,6 +79,7 @@ tags:
 | `src/utils/egress-guard.ts` | Shared outbound HTTP guard for all admin/user-configured fetch calls. |
 | `src/utils/email-preview.server.ts` | Prepare rendered email HTML for the sandboxed 'srcdoc' preview iframe. |
 | `src/utils/email.server.ts` | Reusable utility for rendering and sending emails using Svelte templates and Nodemailer. |
+| `src/utils/entitlement-registry.ts` | Central registry and helpers for marketplace license/entitlement gates. |
 | `src/utils/entry-actions-messages.ts` | Centralized messages for entry actions to improve localization |
 | `src/utils/entry-actions.ts` | Centralized functions for performing actions on collection entries. |
 | `src/utils/entry-autosave.ts` | Builds the navigation-guard autosave payload without demoting live entries. |
@@ -238,6 +239,7 @@ tags:
 | `src/utils/server/collection-utils.server.ts` | First-collection redirect resolution with a language- and |
 | `src/utils/server/hmac-token.server.ts` | Shared HMAC-SHA-256 sign/verify core for short-lived signed |
 | `src/utils/server/layout-caches.server.ts` | Short-lived L1 caches for (app) layout data that is otherwise re-fetched on |
+| `src/utils/server/mfa-policy.server.ts` | Shared role-mandated MFA policy resolution for login and session paths. |
 | `src/utils/server/pending-2fa-token.server.ts` | Short-lived signed token that chains a TOTP challenge to a PRIOR |
 | `src/utils/server/request-cms.server.ts` | In-process LocalCMS for remote functions and +page.server.ts. |
 | `src/utils/server/session-reauth.server.ts` | Session-bound password proof for cross-session revoke (Laravel-style). |

@@ -38,8 +38,8 @@ import {
 } from "valibot";
 import { lazyModule } from "@utils/lazy-module";
 
-const loadLicenseManagerModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/utils/license-manager"),
+const loadEntitlementModule = /* @__PURE__ */ lazyModule(
+  () => import("@src/utils/entitlement-registry"),
 );
 
 // Helper type for aggregation field parameter
@@ -161,11 +161,11 @@ const RemoteVideoWidget = createWidget({
   modifyRequest: async ({ data, type }: any) => {
     if (type === "POST" || type === "PATCH") {
       if (import.meta.env.SSR) {
-        const { checkExtensionLicense } = await loadLicenseManagerModule();
-        const status = await checkExtensionLicense("widget", "remote-video");
+        const { checkEntitlement } = await loadEntitlementModule();
+        const { entitled } = await checkEntitlement("widget", "remote-video");
         const value = data.get();
 
-        if (!status.active && !status.hasLicense) {
+        if (!entitled) {
           // Free tier: only YouTube and Vimeo allowed
           // Premium: Twitch and TikTok require a license
           if (value && (value.platform === "twitch" || value.platform === "tiktok")) {

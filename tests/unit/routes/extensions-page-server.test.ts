@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectAdminGate } from "../utils/page-server-gate";
 
 vi.mock("@src/plugins", () => ({
   pluginRegistry: {
@@ -37,20 +38,16 @@ import { load } from "../../../src/routes/(app)/config/extensions/+page.server";
 describe("extensions +page.server load", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns plugins for admin", async () => {
-    const data: any = await load({
-      locals: { user: { _id: "u1", role: "admin" }, isAdmin: true, tenantId: "t1" },
-    } as any);
-    expect(data.isAdmin).toBe(true);
-    expect(data.plugins).toHaveLength(1);
-    expect(data.plugins[0].name).toBe("demo-plugin");
-  });
-
-  it("throws 403 for non-admin even if role string is admin-like", async () => {
-    await expect(
-      load({
-        locals: { user: { _id: "u2", role: "editor" }, isAdmin: false, tenantId: "t1" },
-      } as any),
-    ).rejects.toMatchObject({ status: 403 });
+  it("returns plugins for admin and throws 403 for non-admin even if role string is admin-like", async () => {
+    await expectAdminGate(load, {
+      adminLocals: { user: { _id: "u1", role: "admin" } },
+      nonAdminLocals: { user: { _id: "u2", role: "editor" } },
+      checkAdmin: (result) => {
+        const data = result as { isAdmin: boolean; plugins: Array<{ name: string }> };
+        expect(data.isAdmin).toBe(true);
+        expect(data.plugins).toHaveLength(1);
+        expect(data.plugins[0].name).toBe("demo-plugin");
+      },
+    });
   });
 });

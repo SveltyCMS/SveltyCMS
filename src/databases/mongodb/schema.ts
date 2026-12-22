@@ -12,6 +12,9 @@ import type {
   DatabaseId,
   DatabaseResult,
   DatabaseError,
+  Job,
+  MediaFolder,
+  Role,
   SystemVirtualFolder,
   Theme,
   TenantQuota,
@@ -117,7 +120,7 @@ export interface Tenant extends BaseEntity {
   usage: TenantUsage;
 }
 
-const tenantSchema = new Schema<Tenant>(
+export const tenantSchema = new Schema<Tenant>(
   {
     _id: { type: String, required: true },
     name: { type: String, required: true },
@@ -150,16 +153,83 @@ const tenantSchema = new Schema<Tenant>(
   },
   {
     timestamps: true,
+    collection: "tenants",
     _id: false,
   },
 );
 
 tenantSchema.index({ "usage.storageBytes": 1 });
 tenantSchema.index({ "usage.lastUpdated": 1 });
+tenantSchema.index({ name: 1 });
 
 if (!mongoose.models.Tenant) {
   mongoose.model<Tenant>("Tenant", tenantSchema);
 }
+
+// ============================================================================
+// 3b. Svelty Jobs Schema
+// ============================================================================
+
+export const jobSchema = new Schema<Job>(
+  {
+    _id: { type: String, required: true, default: () => generateId() },
+    taskType: { type: String, required: true },
+    payload: { type: Schema.Types.Mixed, default: {} },
+    status: {
+      type: String,
+      enum: ["pending", "running", "completed", "failed"],
+      default: "pending",
+    },
+    progress: { type: Number },
+    metadata: { type: Schema.Types.Mixed },
+    attempts: { type: Number, default: 0 },
+    maxAttempts: { type: Number, default: 3 },
+    // Mixed preserves both Date and ISO-string callers (the scheduler filters with nowISODateString()).
+    nextRunAt: { type: Schema.Types.Mixed },
+    lastError: { type: String },
+    tenantId: { type: String },
+  },
+  {
+    timestamps: true,
+    collection: "svelty_jobs",
+    strict: true,
+    _id: false,
+  },
+);
+
+jobSchema.index({ status: 1 });
+jobSchema.index({ nextRunAt: 1 });
+jobSchema.index({ tenantId: 1 });
+jobSchema.index({ status: 1, nextRunAt: 1 });
+
+// ============================================================================
+// 3c. Auth Role Schema
+// ============================================================================
+
+export const roleSchema = new Schema<Role>(
+  {
+    _id: { type: String, required: true },
+    tenantId: { type: String, required: true },
+    name: { type: String, required: true },
+    permissions: [{ type: String }],
+    description: String,
+    isNative: { type: Boolean, default: false },
+    isAdmin: { type: Boolean, default: false },
+    mfaRequired: { type: Boolean, default: false },
+    groupName: String,
+    icon: String,
+    color: String,
+    isDeleted: { type: Boolean, default: false },
+  },
+  {
+    _id: false,
+    timestamps: true,
+    collection: "auth_roles",
+  },
+);
+
+roleSchema.index({ tenantId: 1 });
+roleSchema.index({ tenantId: 1, _id: 1 });
 
 // ============================================================================
 // 4. Content Drafts Schema
@@ -383,7 +453,7 @@ revisionSchema.statics = {
 
 export const themeSchema = new Schema<Theme>(
   {
-    _id: { type: String, required: true },
+    _id: { type: String, required: true, default: () => generateId() },
     name: { type: String, required: true },
     path: { type: String, required: true },
     isActive: { type: Boolean, default: false },
@@ -886,3 +956,29 @@ export const systemVirtualFolderSchema = new Schema<SystemVirtualFolder>(
 // ============================================================================
 
 export { mediaSchema, type IMedia } from "./media";
+
+// ============================================================================
+// 13. Media Folder Schema
+// ============================================================================
+
+export const mediaFolderSchema = new Schema<MediaFolder>(
+  {
+    _id: { type: String, required: true, default: () => generateId() },
+    name: { type: String, required: true },
+    path: { type: String, required: true },
+    parentId: { type: String, default: null },
+    icon: { type: String },
+    order: { type: Number, default: 0 },
+    tenantId: { type: String },
+    isDeleted: { type: Boolean, default: false },
+  },
+  {
+    timestamps: true,
+    collection: "media_folders",
+    strict: false,
+    _id: false,
+  },
+);
+
+mediaFolderSchema.index({ tenantId: 1, parentId: 1 });
+mediaFolderSchema.index({ tenantId: 1, path: 1 });

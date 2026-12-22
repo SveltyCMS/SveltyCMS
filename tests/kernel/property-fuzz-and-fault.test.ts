@@ -470,6 +470,7 @@ describe("Property Fuzz: previewService Token Signing & Verification", () => {
             userId,
             tenantId,
             entryId,
+            parentOrigin: parsed.origin,
           });
         },
       ),

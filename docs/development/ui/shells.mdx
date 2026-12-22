@@ -177,6 +177,7 @@ A plugin that declares a `plugin_workspace` slot (Smart Importer, Unified Data H
 - The overlay is `absolute inset-0 z-30` against the `relative` `<main>`, so the left and right sidebars stay visible and usable — the same contract as Media Gallery and the Collection Builder.
 - While a workspace is open, the underlying page content and the sticky action bar are unmounted, so the workspace title is the only `<h1>` on screen and nothing behind it is focusable.
 - `?plugin=<id>` is the source of truth: the overlay syncs the store with `page.url` on navigation, which is what makes the shell's back button (`goto('/config')`) actually close it.
+- Slots with `permissions` fail closed for actors whose roles do not match. The overlay resolves workspace access (`resolvePluginWorkspaceAccess`) before rendering and shows an **Access denied** panel naming the plugin and required roles instead of an empty dialog; unknown ids get a **Workspace unavailable** notice. Both link back to `/config`.
 
 Don't wrap a plugin workspace in a second `AdminPageShell` that also owns the page title — pick one owner. See `src/components/system/plugin-workspace-overlay.svelte` and `src/routes/(app)/+layout.svelte`.
 

@@ -92,7 +92,9 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 										<span class="hidden sm:inline">{getLanguageName(currentLanguageTag)}</span>
 										<span class="sm:hidden">{currentLanguageTag.toUpperCase()}</span>
 									</span>
-									<iconify-icon icon="mdi:chevron-down" class="ms-1 h-4 w-4 transition-transform"
+									<iconify-icon
+										icon="mdi:chevron-down"
+										class="ms-1 h-4 w-4 transition-transform"
 									></iconify-icon>
 								</Button>
 							{/snippet}
@@ -145,7 +147,9 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 								class="h-10 rounded px-3 gap-1 text-(--admin-text-body)"
 							>
 								<span class="text-sm font-bold">{getLanguageName(currentLanguageTag)}</span>
-								<iconify-icon icon="mdi:chevron-down" class="ms-1 h-4 w-4 transition-transform"
+								<iconify-icon
+									icon="mdi:chevron-down"
+									class="ms-1 h-4 w-4 transition-transform"
 								></iconify-icon>
 							</Button>
 						{/snippet}

@@ -95,7 +95,7 @@ vi.mock("@src/services/observability/metrics-service", () => ({
   },
 }));
 
-import { handleApiRequests, serveCachedEntry } from "@src/hooks/handle-api-requests";
+import { handleApiRequests } from "@src/hooks/handle-api-requests";
 import { generateContentEtag } from "@src/services/cache/response-cache";
 import { AppError } from "@utils/error-handling";
 import { logger } from "@utils/logger";
@@ -490,21 +490,6 @@ describe("handleApiRequests — GET caching, nocache, refresh, ETag 304, and bac
     expect((event.locals as unknown as Record<string, unknown>).apiData).toEqual({ ok: true });
     expect((event.locals as unknown as Record<string, unknown>).apiBody).toBe('{"ok":true}');
   });
-
-  it("serves pre-compressed entry even when originalSize is 0", async () => {
-    const res = serveCachedEntry(
-      {
-        compressed: { gzip: Buffer.from("gz-only") },
-        headers: { "content-type": "application/json" },
-      },
-      new Request("http://localhost/api/system/info", {
-        headers: { "accept-encoding": "gzip" },
-      }),
-    );
-    expect(res.status).toBe(200);
-    expect(res.headers.get("Content-Encoding")).toBe("gzip");
-    expect(res.headers.get("X-Cache")).toBe("HIT");
-  });
 });
 
 describe("handleApiRequests — request coalescing (stampede prevention)", () => {
@@ -584,6 +569,8 @@ describe("handleApiRequests — request coalescing (stampede prevention)", () =>
   });
 });
 
+let pendingRealDebounce = false;
+
 describe("handleApiRequests — field-level write guard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -641,6 +628,7 @@ describe("handleApiRequests — field-level write guard", () => {
     expect(res.status).toBe(200);
     expect(mocks.assertWriteAllowed).not.toHaveBeenCalled();
     expect(resolve).toHaveBeenCalled();
+    pendingRealDebounce = true;
   });
 
   it("handles invalid JSON body on guarded collection without crashing and skips guard for admin/system", async () => {
@@ -671,13 +659,19 @@ describe("handleApiRequests — field-level write guard", () => {
       resolve: vi.fn().mockResolvedValue(new Response("ok", { status: 200 })),
     });
     expect(mocks.getCollectionFields).not.toHaveBeenCalled();
+    pendingRealDebounce = true;
   });
 });
 
 describe("handleApiRequests — mutation invalidation and debounced schedulePatternClear", () => {
   beforeEach(async () => {
     // Ensure any real-timer debounce from earlier describe blocks has settled before faking timers
-    await new Promise((r) => setTimeout(r, 60));
+    if (pendingRealDebounce) {
+      await vi.waitFor(() => {
+        expect(mocks.cacheClearByPattern).toHaveBeenCalled();
+      });
+      pendingRealDebounce = false;
+    }
     vi.clearAllMocks();
     vi.useFakeTimers();
     mocks.getCollectionFields.mockResolvedValue([]);

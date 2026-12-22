@@ -204,9 +204,7 @@ class MongoCollectionMethods {
     });
     logger.info(`Collection model created: ${collectionId} (${modelName})`);
 
-    this.createIndexes(model as any, schema).catch((error) => {
-      logger.warn(`Background index creation failed for ${collectionId}:`, error);
-    });
+    await this.createIndexes(model as any, schema);
 
     await invalidateCollectionCache(`schema:collection:${collectionId}`);
   }
@@ -439,29 +437,45 @@ class MongoCollectionMethods {
       }
 
       const collection = model.collection;
-      const indexPromises = indexes.map(async (index) => {
-        try {
-          if (this.connection.readyState !== 1) return;
-          await collection.createIndex(index.fields as any, index.options || {});
-        } catch (error: any) {
-          if (
-            this.connection.readyState === 0 ||
-            error?.name === "MongoClientClosedError" ||
-            error?.message?.includes("client was closed") ||
-            error?.message?.includes("interrupted because client was closed")
-          ) {
-            return;
+      if (this.connection.readyState !== 1) {
+        throw new Error(
+          `Cannot create indexes for ${collectionId}: MongoDB connection is not ready (readyState=${this.connection.readyState})`,
+        );
+      }
+      const failures: string[] = [];
+      await Promise.all(
+        indexes.map(async (index) => {
+          try {
+            await collection.createIndex(index.fields as any, index.options || {});
+          } catch (error: any) {
+            if (
+              this.connection.readyState === 0 ||
+              error?.name === "MongoClientClosedError" ||
+              error?.message?.includes("client was closed") ||
+              error?.message?.includes("interrupted because client was closed")
+            ) {
+              failures.push(`connection closed while creating ${JSON.stringify(index.fields)}`);
+              return;
+            }
+            if (error?.code === 85 || error?.message?.includes("already exists")) {
+              logger.debug(
+                `Index already exists for ${collectionId} (${JSON.stringify(index.fields)})`,
+              );
+              return;
+            }
+            logger.warn(`Failed to create index for ${collectionId}: ${error}`);
+            failures.push(`${JSON.stringify(index.fields)}: ${error?.message || String(error)}`);
           }
-          if (error?.code === 85 || error?.message?.includes("already exists")) {
-            return;
-          }
-          logger.warn(`Failed to create index for ${collectionId}: ${error}`);
-        }
-      });
-
-      await Promise.allSettled(indexPromises);
+        }),
+      );
+      if (failures.length > 0) {
+        throw new Error(
+          `Failed to create ${failures.length} index(es) for ${collectionId}: ${failures.join("; ")}`,
+        );
+      }
     } catch (error) {
-      logger.error(`Error creating indexes: ${error}`);
+      logger.error(`Error creating indexes for ${schema._id}: ${error}`);
+      throw error;
     }
   }
 }

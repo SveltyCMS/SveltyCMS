@@ -61,7 +61,7 @@ describe("buildMediaStructuredMongoFilter", () => {
 describe("buildMediaStructuredSqlConditions", () => {
   it("extracts width/height from metadata when no physical column exists", () => {
     // The current media_items schema has no width/height columns on any engine.
-    for (const dialect of ["sqlite", "postgresql", "mariadb", "mysql"] as const) {
+    for (const dialect of ["sqlite", "postgresql", "mariadb"] as const) {
       const conditions = buildMediaStructuredSqlConditions(
         dialect,
         {},

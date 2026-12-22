@@ -40,6 +40,7 @@ import type { Role, User, ApiKey } from "@src/databases/auth/types";
 import { isValidApiKeyFormat, hashApiKey } from "@src/databases/auth/api-keys";
 import { recordApiKeyUsage } from "@src/databases/auth/api-key-usage-accumulator";
 import { getCallerRoles, validateSessionMfaRequirement } from "@src/databases/auth/permissions";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
 import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
 import { isSessionRevoked } from "@src/databases/auth/revocation-epoch";
 import { isDistributedSessionRevoked as isRevokedDistributed } from "@src/databases/auth/revocation-publish.server";
@@ -337,6 +338,44 @@ export type SessionResolution =
   | { status: "transient" };
 
 /**
+ * Normalizes persisted/cached session AMR without ever inventing an interactive
+ * factor. Unknown/legacy sessions fall back to the password-only marker.
+ */
+function normalizeSessionAuth(
+  amr: unknown,
+  mfaVerifiedAt?: unknown,
+): { amr: string[]; mfaVerifiedAt?: string } {
+  const list = Array.isArray(amr)
+    ? amr.filter((value): value is string => typeof value === "string" && value.length > 0)
+    : [];
+  const effectiveAmr = list.length > 0 ? list : ["pwd"];
+  const explicitVerifiedAt =
+    typeof mfaVerifiedAt === "string" && mfaVerifiedAt.length > 0 ? mfaVerifiedAt : undefined;
+  const resolvedVerifiedAt =
+    explicitVerifiedAt ?? (hasInteractiveMfaAmr(effectiveAmr) ? nowISODateString() : undefined);
+  return resolvedVerifiedAt
+    ? { amr: effectiveAmr, mfaVerifiedAt: resolvedVerifiedAt }
+    : { amr: effectiveAmr };
+}
+
+async function loadPersistedSessionAuth(
+  sessionId: string,
+): Promise<{ amr: string[]; mfaVerifiedAt?: string }> {
+  try {
+    if (typeof dbAdapter?.auth?.getSessionTokenData === "function") {
+      const result = await dbAdapter.auth.getSessionTokenData(sessionId as DatabaseId);
+      if (result?.success && result.data) {
+        const data = result.data as { amr?: unknown; mfaVerifiedAt?: unknown };
+        return normalizeSessionAuth(data.amr, data.mfaVerifiedAt);
+      }
+    }
+  } catch (err) {
+    logger.debug(`[Auth] Session AMR reload failed: ${getErrorMessage(err)}`);
+  }
+  return { amr: ["pwd"] };
+}
+
+/**
  * The one revocation gate every session read path shares (warm LRU snapshot,
  * session-store entry, distributed `session:<tenant>:<id>` snapshot).
  *
@@ -570,11 +609,12 @@ async function getUserFromSession(
       memCached.permRev = freshPerm.permRev;
       void persistSessionPermissions(sessionId, freshPerm.permMask, freshPerm.permRev);
     }
+    const cachedAuth = normalizeSessionAuth(memCached.amr, memCached.mfaVerifiedAt);
     return {
       status: "ok",
       user: memCached.user,
-      amr: memCached.amr,
-      mfaVerifiedAt: memCached.mfaVerifiedAt,
+      amr: cachedAuth.amr,
+      mfaVerifiedAt: cachedAuth.mfaVerifiedAt,
       permMask: freshPerm.permMask,
       permRev: freshPerm.permRev,
       risk: riskFromSurface(clientIp, userAgent, memCached.boundIp, memCached.boundUserAgent),
@@ -614,14 +654,15 @@ async function getUserFromSession(
         if (freshPerm.refreshed) {
           await persistSessionPermissions(sessionId, freshPerm.permMask, freshPerm.permRev, store);
         }
+        const storedAuth = normalizeSessionAuth(storedData.amr, storedData.mfaVerifiedAt);
         setSessionInCache(
           sessionId,
           {
             user: safeStoredUser,
             timestamp: now,
             issuedAtMs,
-            amr: storedData.amr,
-            mfaVerifiedAt: storedData.mfaVerifiedAt,
+            amr: storedAuth.amr,
+            mfaVerifiedAt: storedAuth.mfaVerifiedAt,
             permMask: freshPerm.permMask,
             permRev: freshPerm.permRev,
           },
@@ -630,8 +671,8 @@ async function getUserFromSession(
         return {
           status: "ok",
           user: safeStoredUser,
-          amr: storedData.amr,
-          mfaVerifiedAt: storedData.mfaVerifiedAt,
+          amr: storedAuth.amr,
+          mfaVerifiedAt: storedAuth.mfaVerifiedAt,
           permMask: freshPerm.permMask,
           permRev: freshPerm.permRev,
         };
@@ -659,10 +700,10 @@ async function getUserFromSession(
         }
         setSessionInCache(
           sessionId,
-          { user: safeStoredUser, timestamp: now, issuedAtMs },
+          { user: safeStoredUser, timestamp: now, issuedAtMs, amr: ["pwd"] },
           tenantId,
         );
-        return { status: "ok", user: safeStoredUser };
+        return { status: "ok", user: safeStoredUser, amr: ["pwd"] };
       }
     }
   } catch (err) {
@@ -690,12 +731,24 @@ async function getUserFromSession(
         addNegativeSessionHit(sessionId, tenantId);
         return { status: "invalid" };
       }
+      const redisAuth = normalizeSessionAuth(redisCached.amr, redisCached.mfaVerifiedAt);
       setSessionInCache(
         sessionId,
-        { user: snapshotUser, timestamp: now, issuedAtMs: snapshotIssuedAt },
+        {
+          user: snapshotUser,
+          timestamp: now,
+          issuedAtMs: snapshotIssuedAt,
+          amr: redisAuth.amr,
+          mfaVerifiedAt: redisAuth.mfaVerifiedAt,
+        },
         tenantId,
       );
-      return { status: "ok", user: snapshotUser };
+      return {
+        status: "ok",
+        user: snapshotUser,
+        amr: redisAuth.amr,
+        mfaVerifiedAt: redisAuth.mfaVerifiedAt,
+      };
     }
   } catch (err) {
     logger.warn(`Redis session read failed: ${getErrorMessage(err)}`);
@@ -743,17 +796,25 @@ async function getUserFromSession(
             return { status: "invalid" };
           }
           const safeUser = toSafeSessionUser(user);
+          const persistedAuth = await loadPersistedSessionAuth(sessionId);
           const sessionData: SessionCacheEntry = {
             user: safeUser,
             timestamp: now,
             issuedAtMs: now,
+            amr: persistedAuth.amr,
+            mfaVerifiedAt: persistedAuth.mfaVerifiedAt,
           };
           setSessionInCache(sessionId, sessionData, tenantId);
           const cacheKey = tenantId ? `session:${tenantId}:${sessionId}` : `session:${sessionId}`;
           await cacheService
             .set(cacheKey, sessionData, Math.ceil(SESSION_CACHE_TTL_MS / 1000), tenantId)
             .catch(() => {});
-          return { status: "ok", user: safeUser };
+          return {
+            status: "ok",
+            user: safeUser,
+            amr: persistedAuth.amr,
+            mfaVerifiedAt: persistedAuth.mfaVerifiedAt,
+          };
         } else if (user === null || valSuccess === true) {
           addNegativeSessionHit(sessionId, tenantId);
           return { status: "invalid" };
@@ -805,9 +866,8 @@ async function getUserFromSession(
             ipAddress?: string | null;
             ip?: string | null;
             userAgent?: string | null;
-            amr?: string[];
-            has2fa?: boolean;
-            mfaVerifiedAt?: string;
+            amr?: unknown;
+            mfaVerifiedAt?: unknown;
           };
           let storedIp = rawSession.ipAddress ?? rawSession.ip ?? null;
           let storedUserAgent = rawSession.userAgent ?? null;
@@ -833,9 +893,9 @@ async function getUserFromSession(
             `[Auth] Session validated: ${sessionId.slice(0, 8)}... → user ${maskEmail(user.email)}`,
           );
           const safeUser = toSafeSessionUser(user);
-          const amr: string[] = rawSession.amr ?? (rawSession.has2fa ? ["pwd", "mfa"] : ["pwd"]);
-          const mfaVerifiedAt: string | undefined =
-            rawSession.mfaVerifiedAt ?? (amr.includes("mfa") ? nowISODateString() : undefined);
+          const rawAuth = normalizeSessionAuth(rawSession.amr, rawSession.mfaVerifiedAt);
+          const amr = rawAuth.amr;
+          const mfaVerifiedAt = rawAuth.mfaVerifiedAt;
           const sessionData: SessionCacheEntry = {
             user: safeUser,
             timestamp: now,
@@ -1097,6 +1157,7 @@ async function handleSessionRotation(
   event: RequestEvent,
   user: User,
   oldSessionId: string,
+  authContext?: { amr?: string[]; mfaVerifiedAt?: string },
 ): Promise<void> {
   const now = Date.now();
   if (resolveTestMode(process.env)) return; // Disable rotation in test mode to prevent cookie invalidation
@@ -1139,6 +1200,12 @@ async function handleSessionRotation(
       // Rotation is not a login: the device/parallel caps must not evict the
       // session this request is rotating away from (see the retire below).
       isRotation: true,
+      // Carry the proven AMR/MFA timestamp so a rotating cookie neither
+      // acquires nor loses the interactive second-factor claim.
+      ...(authContext?.amr ? { amr: authContext.amr } : {}),
+      ...(authContext?.mfaVerifiedAt
+        ? { mfaVerifiedAt: authContext.mfaVerifiedAt as ISODateString }
+        : {}),
     });
 
     if (newSession && newSession._id !== oldSessionId) {
@@ -1345,6 +1412,8 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
     turboLocals.permRev = turboCtx.permRev;
     turboLocals.isAdmin = turboCtx.isAdmin;
     turboLocals.session_id = sessionId as DatabaseId;
+    turboLocals.sessionAmr = turboCtx.amr;
+    turboLocals.mfaVerifiedAt = turboCtx.mfaVerifiedAt;
     // Warm sessions bypass the normal auth block below; bind here so a token
     // issued anonymously before login is upgraded on its first authenticated hit.
     bindCsrfToSession(cookies, isSecure, sessionId);
@@ -1615,11 +1684,12 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
         let resolution: SessionResolution = { status: "invalid" };
         if (turboCtx) {
           user = turboCtx.user;
+          const turboAuth = normalizeSessionAuth(turboCtx.amr, turboCtx.mfaVerifiedAt);
           resolution = {
             status: "ok",
             user,
-            amr: turboCtx.amr,
-            mfaVerifiedAt: turboCtx.mfaVerifiedAt,
+            amr: turboAuth.amr,
+            mfaVerifiedAt: turboAuth.mfaVerifiedAt,
             // The turbo context's mask was compiled at `permRev`. Both travel
             // together: handing the mask to `locals` without its epoch would make
             // `can()` treat a mask compiled before a role change as fresh.
@@ -1734,7 +1804,9 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
                     mfaVerifiedAt: resolution.mfaVerifiedAt,
                     // The session branch has not loaded the full role list yet;
                     // handleAuthorization flips this to true on the same request.
-                    mfaPolicyKnown: (locals.roles?.length ?? 0) > 0 || isAdmin(user),
+                    // Never claim the policy is known from an admin flag alone:
+                    // an admin role can itself mandate MFA.
+                    mfaPolicyKnown: (locals.roles?.length ?? 0) > 0,
                   }
                 : undefined,
             );
@@ -1760,7 +1832,14 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
             );
             if (tenantP) await tenantP;
           }
-          await handleSessionRotation(event, user, sessionId);
+          await handleSessionRotation(
+            event,
+            user,
+            sessionId,
+            resolution.status === "ok"
+              ? { amr: resolution.amr, mfaVerifiedAt: resolution.mfaVerifiedAt }
+              : undefined,
+          );
         } else if (resolution.status === "invalid") {
           // A preload/navigation pair can race the 15-minute rotation: the loser
           // still carries the old cookie, whose row was just retired. Clearing the

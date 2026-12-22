@@ -296,7 +296,10 @@ full ARIA validation linkage, and transparent background support for overlays.
 				aria-label="Clear input"
 				class="absolute inset-e-2 top-1/2 -translate-y-1/2 z-10 flex h-6 w-6 items-center justify-center rounded-full text-surface-400 hover:text-surface-600 dark:hover:text-surface-400 hover:bg-surface-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring) transition-colors"
 			>
-				<iconify-icon icon="mdi:close" width={String(sizeConfig.clearSize)} aria-hidden="true"
+				<iconify-icon
+					icon="mdi:close"
+					width={String(sizeConfig.clearSize)}
+					aria-hidden="true"
 				></iconify-icon>
 			</button>
 		{/if}
@@ -318,7 +321,10 @@ full ARIA validation linkage, and transparent background support for overlays.
 				)}
 				style={passwordIconColor ? `color: ${passwordIconColor}` : undefined}
 			>
-				<iconify-icon icon={showPassword ? 'mdi:eye' : 'mdi:eye-off'} width="20" aria-hidden="true"
+				<iconify-icon
+					icon={showPassword ? 'mdi:eye' : 'mdi:eye-off'}
+					width="20"
+					aria-hidden="true"
 				></iconify-icon>
 			</button>
 		{/if}

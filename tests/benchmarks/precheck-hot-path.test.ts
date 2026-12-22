@@ -35,7 +35,7 @@ const PRECHECK_SCHEMA = {
   ],
 } as unknown as Schema;
 const MAX_SLOWDOWN_PCT = Number(process.env.PRECHECK_MAX_SLOWDOWN_PCT) || 30;
-const ROUNDS = 3;
+const ROUNDS = 5;
 const COLLECTION = "precheck_articles";
 const BASELINE_PATH = path.resolve(
   process.cwd(),
@@ -103,15 +103,21 @@ describe("pre-commit hot-path performance pre-check", () => {
     };
     const iterations: Record<string, number> = {
       create: 200,
+      findById: 5000,
+      update: 500,
+      findPage: 300,
+    };
+    // ≥1k warm-up on the microsecond paths: findById is ~5µs/op, so a short
+    // warm-up let JIT/GC noise swing the normalised median past the 30% gate.
+    const warmupIterations: Record<string, number> = {
+      create: 50,
       findById: 1000,
-      update: 300,
-      findPage: 200,
+      update: 200,
+      findPage: 100,
     };
 
-    // Seed + warm up (JIT, statement cache) before timing.
-    for (let i = 0; i < 50; i++) await ops.create!();
-    for (const name of ["findById", "update", "findPage"]) {
-      for (let i = 0; i < 30; i++) await ops[name]!();
+    for (const [name, run] of Object.entries(ops)) {
+      for (let i = 0; i < warmupIterations[name]!; i++) await run();
     }
 
     const calibration = calibrateMs();

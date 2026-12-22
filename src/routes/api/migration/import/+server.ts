@@ -161,6 +161,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies, url }) =>
           licenseTier: license.tier,
           tenantId: locals.tenantId ?? null,
           contentTypesRaw: form.get("contentTypes") as string | null,
+          contentTypeTargetsRaw: form.get("contentTypeTargets") as string | null,
           importOptionsRaw: form.get("importOptions") as string | null,
           mappingsRaw: form.get("mappings") as string | null,
           importMedia: form.get("importMedia") === "true",

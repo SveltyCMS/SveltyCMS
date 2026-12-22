@@ -170,7 +170,9 @@
 							title={`${title} — ${stateLabel}`}
 						>
 							{#if dotColor}
-								<span class="size-2 shrink-0 rounded-full" style="background-color: {dotColor}"
+								<span
+									class="size-2 shrink-0 rounded-full"
+									style="background-color: {dotColor}"
 								></span>
 							{:else}
 								<span class="size-2 shrink-0 rounded-full bg-warning-500"></span>

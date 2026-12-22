@@ -4,7 +4,7 @@ title: "Tested Security Features"
 description: "Comprehensive list of security features covered by automated tests"
 author: "SveltyCMS Team"
 created: "2026-03-13"
-updated: "2026-11-17"
+updated: "2026-12-22"
 tags:
   - security
   - testing
@@ -42,6 +42,15 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 
 **Tests**: `tests/unit/security/pentest-invariants.test.ts` (`T1–T16` including negative authz matrix, canary secret scanner, and schema-derived `authUsers` classifier), `scripts/security/pentest.ts`.
 
+### December 2026 MFA Login & Session AMR Hardening (2026-12-22)
+
+- **Magic-link second-factor challenge (High)**: `verifyMagicLink()` consumes the token, then resolves enrollment or role `mfaRequired`. A required second factor returns `{ success: false, requires2FA: true, userId, pending2faToken }` and creates no session or cookie; `verify2FA` mints the session with `amr: ["pwd", "mfa"]`. Non-MFA magic-link sessions record explicit `["otp"]`, never `mfa`.
+- **Session AMR integrity**: `Auth.createSession` no longer infers `mfa` from `is2FAEnabled`; the default is `["pwd"]`, explicit AMR and `mfaVerifiedAt` persist on all four engines and reload on revalidation, rotation preserves the proof, and `session-manager` defaults to `["pwd"]`.
+- **Role-mandated MFA requires interactive AMR**: `checkMfaRequirement` (pages, API, `/_app/remote`) and the warm `__turboAuth` path reject `pwd`, `trusted_device` and `otp`-only sessions for roles with `mfaRequired: true` (`403 MFA_REQUIRED`; high-privilege trusted-device requests remain `STEP_UP_MFA_REQUIRED`). Turbo paths hydrate `locals.sessionAmr`/`mfaVerifiedAt`, and the public remote-function transport is gated for authenticated callers (auth-bootstrap remote calls exempt).
+- **Sibling login parity**: passkey sessions record `amr: ["webauthn"]` + `mfaVerifiedAt`; OIDC/SAML/OAuth/token-login record truthful non-MFA AMR and fail closed (`403 MFA_REQUIRED`) for role-mandated users who cannot satisfy the local second factor; API/SDK password login enforces role-mandated MFA alongside enrollment.
+
+**Tests**: MFA policy unit/integration suites (magic-link challenge, AMR default/persistence/rotation, guard strictness, turbo and remote-path enforcement), `tests/unit/auth/roles/role-mfa.test.ts`, `tests/unit/auth/roles/mfa-rbac-enforcement.test.ts`, `tests/unit/hooks/turbo-mfa.test.ts`, `tests/integration/databases/auth-session-amr-contract.test.ts`, and the red-team corpus targets `role-mfa-session`/`login-second-factor` (`tests/security-corpus/cases.json`, `tests/unit/security/red-team-corpus.test.ts`).
+
 ### 1. Localhost Rate Limit Bypass (Protected March 2026)
 
 **Issue**: Localhost (127.0.0.1, ::1) was exempt from rate limiting, allowing SSRF attacks to bypass rate limits.
@@ -56,7 +65,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 
 **Fix**: Restricted `TEST_MODE` bypass in `src/hooks/handle-security.ts:167` to local requests only and to explicit test environments — `if (isLocal && IS_TEST_MODE && !forceSecurity) return resolve(event)`. A validated `x-test-secret` alone is not sufficient, so benchmark runs still exercise the full WAF/firewall path. In production, the firewall is always active unless explicitly disabled via settings.
 
-**Tests**: `tests/unit/security/handle-waf-guard.test.ts`, `tests/unit/hooks/defense-in-depth.test.ts`
+**Tests**: `tests/unit/security/handle-waf-guard.test.ts`, `tests/unit/hooks/handle-security.test.ts`
 
 ### 3. Missing POST-Authentication Authorization Gap (Resolved April 2026)
 
@@ -64,7 +73,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 
 **Fix**: Implemented a **Fail-Closed API Dispatcher** in `src/routes/api/[...path]/+server.ts` using an exhaustive `ENDPOINT_PERMISSIONS` mapping. Any route not explicitly authorized is denied by default.
 
-**Tests**: `tests/unit/hooks/authorization.test.ts`, `tests/unit/api/dispatcher-body-limit.test.ts`, `tests/unit/api/dispatcher-security-matrix.test.ts`
+**Tests**: `tests/unit/api/authz-bypass-guard.test.ts`, `tests/unit/api/dispatcher-body-limit.test.ts`, `tests/unit/api/dispatcher-security-matrix.test.ts`
 
 **UI**: Added "Access Denied" feedback logic in `user-management.svelte` to handle 403 status codes.
 
@@ -81,7 +90,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 5. **Deterministic SSR Hydration & Localization**: Replaced render-time `crypto.randomUUID()` in UI primitives with Svelte 5's `$props.id()` rune, and consolidated 52+ unpinned date/number formatting call sites into `@utils/format-date` with scanner enforcement (`slop-scanner.ts`).
 6. **API Error Handling Uniformity**: Migrated all remaining handlers in `src/routes/api/[...path]/handlers/` to the canonical `raise(status, message, code)` pattern.
 
-**Tests**: `tests/unit/auth/timing-defense.test.ts`, `tests/unit/scripts/scan-security-risk.test.ts`, `tests/unit/scripts/slop-scanner.test.ts`, `tests/unit/hooks/ws-ratelimit.test.ts`, `tests/unit/utils/format-date.test.ts`.
+**Tests**: `tests/unit/auth/auth-service-lifecycle.test.ts`, `tests/unit/scripts/scan-security-risk.test.ts`, `tests/unit/scripts/slop-scanner.test.ts`, `tests/unit/hooks/ws-ratelimit.test.ts`, `tests/unit/utils/format-date.test.ts`.
 
 ### 5. Native Field-Level Encryption at Rest (September 2026)
 
@@ -150,7 +159,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 
 **Files Modified**: `src/hooks/handle-authentication.ts`, `src/hooks/handle-system-state.ts`, `src/routes/api/[...path]/handlers/setup.ts`, `src/routes/api/[...path]/handlers/system.ts`, `src/routes/api/[...path]/handlers/media.ts`, `src/routes/(app)/config/collectionbuilder/+page.server.ts`, `src/routes/(app)/config/tenants/+page.server.ts`.
 
-**Tests**: `tests/unit/hooks/authentication.test.ts`, `tests/unit/hooks/authorization.test.ts`, `tests/unit/api/dispatcher-security-matrix.test.ts`.
+**Tests**: `tests/unit/hooks/authentication.test.ts`, `tests/unit/hooks/handle-authorization-deep.test.ts`, `tests/unit/api/dispatcher-security-matrix.test.ts`.
 
 ### 10. AI Bot Defense & Crypto Hardening
 
@@ -216,14 +225,14 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 
 **Files Modified**: `src/routes/api/[...path]/handlers/auth.ts`, `src/databases/postgresql/transaction-module.ts`, `src/databases/mariadb/transaction-module.ts`, `src/routes/api/[...path]/handlers/media.ts`, `scripts/check/check-translations.ts`.
 
-**Tests**: `tests/unit/routes/cookie-logout.test.ts`, `tests/unit/databases/transaction-read-isolation.test.ts`.
+**Tests**: `tests/unit/routes/cookie-logout.test.ts`, `tests/unit/databases/sql-transaction-module.test.ts`.
 
 - ✅ **Pre-Compressed Cache**: Compression utilities operate on response bodies only — never touch authentication, authorization, or input validation. No bypass paths introduced.
 - ✅ **Batch Relational Upserts**: `setMany` + `bulkUpdate` use parameterized Drizzle ORM queries — no SQL injection risk. Tenant isolation preserved via existing `tenantId` scoping.
 - ✅ **CDN Purge Fast-Path**: Cached `_cdnActive` flag reduces invalidation overhead without changing the purge security model. Fire-and-forget Cloudflare API calls unchanged.
 - ✅ **OpenAPI Pre-Warm**: `generateFullSpec()` uses existing admin-gated endpoint. No new API surface. No permission bypass.
 
-**Security Tests**: All 70 defense-in-depth regression tests pass across 4 files (`defense-in-depth.test.ts`, `authentication.test.ts`, `authorization.test.ts`, `role-permission-access.test.ts`). 0 regressions from any hook, cache, or adapter change.
+**Security Tests**: Defense-in-depth regression tests pass across 4 files (`tests/unit/hooks/handle-security.test.ts`, `tests/unit/hooks/authentication.test.ts`, `tests/unit/hooks/handle-authorization-deep.test.ts`, `tests/unit/auth/roles/role-permission-access.test.ts`). 0 regressions from any hook, cache, or adapter change.
 
 **Files Modified**: `src/hooks.server.ts`, `src/hooks/handle-compression.ts`, `src/hooks/handle-turbo-get.ts`, `src/hooks/handle-api-requests.ts`, `src/hooks/handle-audit-logging.ts`, `src/hooks/handle-local-context.ts`, `src/databases/cache/cache-service.ts`, `src/databases/core/relational-content.ts`, `src/databases/core/relational-system.ts`, `src/databases/postgresql/adapter-core.ts`.
 
@@ -310,8 +319,8 @@ SveltyCMS follows a strict no-backdoor policy with cryptographically-gated test 
 | User login               | `tests/unit/hooks/authentication.test.ts`                       | ✅     |
 | User logout              | `tests/unit/hooks/authentication.test.ts`                       | ✅     |
 | Session creation         | `tests/integration/databases/auth-session-amr-contract.test.ts` | ✅     |
-| Session validation       | `tests/unit/auth/sessions/session-manager.test.ts`              | ✅     |
-| Session deletion         | `tests/unit/auth/sessions/session-manager.test.ts`              | ✅     |
+| Session validation       | `tests/unit/auth/session-manager-deep.test.ts`                  | ✅     |
+| Session deletion         | `tests/unit/auth/session-manager-deep.test.ts`                  | ✅     |
 | Session cookie hardening | `tests/unit/auth/sessions/session-cookies.test.ts`              | ✅     |
 | Session timeout handling | `tests/unit/hooks/authentication.test.ts`                       | ✅     |
 
@@ -328,10 +337,10 @@ SveltyCMS follows a strict no-backdoor policy with cryptographically-gated test 
 
 | Feature                          | Test Location                                          | Status |
 | -------------------------------- | ------------------------------------------------------ | ------ |
-| Role-based access control (RBAC) | `tests/unit/hooks/authorization.test.ts`               | ✅     |
+| Role-based access control (RBAC) | `tests/unit/auth/rbac-can.test.ts`                     | ✅     |
 | Permission checking              | `tests/unit/auth/roles/role-permission-access.test.ts` | ✅     |
-| Public route access              | `tests/unit/hooks/authorization.test.ts`               | ✅     |
-| Protected route redirect         | `tests/unit/hooks/authorization.test.ts`               | ✅     |
+| Public route access              | `tests/unit/hooks/handle-authorization-deep.test.ts`   | ✅     |
+| Protected route redirect         | `tests/unit/hooks/handle-authorization-deep.test.ts`   | ✅     |
 | Admin-only endpoints             | `tests/integration/api/token.test.ts`                  | ✅     |
 
 | Unauthorized access blocked | `tests/integration/api/collections.test.ts` | ✅ |
@@ -341,12 +350,16 @@ SveltyCMS follows a strict no-backdoor policy with cryptographically-gated test 
 
 ## Two-Factor Authentication (2FA)
 
-| Feature                    | Test Location                            | Status |
-| -------------------------- | ---------------------------------------- | ------ |
-| TOTP setup                 | `tests/integration/api/auth-2fa.test.ts` | ✅     |
-| TOTP validation            | `tests/integration/api/auth-2fa.test.ts` | ✅     |
-| Recovery codes             | `tests/integration/api/auth-2fa.test.ts` | ✅     |
-| 2FA enforcement for admins | `tests/integration/api/auth-2fa.test.ts` | ✅     |
+| Feature                            | Test Location                                                   | Status |
+| ---------------------------------- | --------------------------------------------------------------- | ------ |
+| TOTP setup                         | `tests/integration/api/auth-2fa.test.ts`                        | ✅     |
+| TOTP validation                    | `tests/integration/api/auth-2fa.test.ts`                        | ✅     |
+| Recovery codes                     | `tests/integration/api/auth-2fa.test.ts`                        | ✅     |
+| 2FA enforcement for admins         | `tests/integration/api/auth-2fa.test.ts`                        | ✅     |
+| Role-mandated MFA session guard    | `tests/unit/auth/roles/role-mfa.test.ts`                        | ✅     |
+| MFA policy corpus targets          | `tests/unit/security/red-team-corpus.test.ts`                   | ✅     |
+| Turbo-path MFA enforcement         | `tests/unit/hooks/turbo-mfa.test.ts`                            | ✅     |
+| Session AMR persistence & rotation | `tests/integration/databases/auth-session-amr-contract.test.ts` | ✅     |
 
 ---
 
@@ -418,7 +431,7 @@ SveltyCMS follows a strict no-backdoor policy with cryptographically-gated test 
 | Protected collection access denied | `tests/unit/plugins/sandbox.test.ts`          | ✅     |
 | File upload restrictions           | `docs/reference/security/widget-security.mdx` | ✅     |
 | XSS prevention in widgets          | `docs/reference/security/widget-security.mdx` | ✅     |
-| Widget permission system           | `tests/unit/hooks/authorization.test.ts`      | ✅     |
+| Widget permission system           | `tests/unit/api/authz-bypass-guard.test.ts`   | ✅     |
 
 ---
 
@@ -449,7 +462,7 @@ bun run test:unit -- tests/unit/hooks/
 bun run test:unit -- tests/unit/hooks/authentication.test.ts
 
 # Authorization tests
-bun run test:unit -- tests/unit/hooks/authorization.test.ts
+bun run test:unit -- tests/unit/hooks/handle-authorization-deep.test.ts
 
 # WAF / threat detection tests
 bun run test:unit -- tests/unit/security/handle-waf-guard.test.ts tests/unit/security/threat-scan.test.ts

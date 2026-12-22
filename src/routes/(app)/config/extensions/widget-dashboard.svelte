@@ -302,7 +302,10 @@ Features:
 	{:else if error}
 		<div class="rounded border border-error-500/30 dark:border-error-500/40 preset-tonal-error p-4">
 			<div class="flex items-start gap-3">
-				<iconify-icon icon="mdi:alert-circle" width="24" class="mt-1 text-xl text-current"
+				<iconify-icon
+					icon="mdi:alert-circle"
+					width="24"
+					class="mt-1 text-xl text-current"
 				></iconify-icon>
 				<div>
 					<h3 class="font-semibold text-current">{wd_error_heading()}</h3>
@@ -320,7 +323,10 @@ Features:
 				class="rounded border border-warning-500/30 dark:border-warning-500/40 preset-tonal-warning p-4"
 			>
 				<div class="flex items-start gap-3">
-					<iconify-icon icon="mdi:information" width="24" class="mt-1 text-xl text-current"
+					<iconify-icon
+						icon="mdi:information"
+						width="24"
+						class="mt-1 text-xl text-current"
 					></iconify-icon>
 					<div>
 						<h3 class="font-semibold text-current">
@@ -369,7 +375,30 @@ Features:
 				role="group"
 				aria-label={extensions_categories_aria()}
 			>
-				{#each [{ value: 'all' as const, label: 'All', count: stats.total, icon: 'mdi:widgets' }, { value: 'active' as const, label: 'Active', count: stats.active, icon: 'mdi:check-circle' }, { value: 'inactive' as const, label: 'Inactive', count: stats.inactive, icon: 'mdi:pause-circle' }, { value: 'core' as const, label: 'Core', count: stats.core, icon: 'mdi:puzzle' }, { value: 'custom' as const, label: 'Custom', count: stats.custom, icon: 'mdi:puzzle-plus' }] as filter (filter.value)}
+				{#each
+					[
+						{ value: 'all' as const, label: 'All', count: stats.total, icon: 'mdi:widgets' },
+						{
+							value: 'active' as const,
+							label: 'Active',
+							count: stats.active,
+							icon: 'mdi:check-circle'
+						},
+						{
+							value: 'inactive' as const,
+							label: 'Inactive',
+							count: stats.inactive,
+							icon: 'mdi:pause-circle'
+						},
+						{ value: 'core' as const, label: 'Core', count: stats.core, icon: 'mdi:puzzle' },
+						{
+							value: 'custom' as const,
+							label: 'Custom',
+							count: stats.custom,
+							icon: 'mdi:puzzle-plus'
+						}
+					] as filter (filter.value)
+				}
 					<Button
 						variant={activeFilter === filter.value ? 'primary' : 'surface'}
 						size="sm"

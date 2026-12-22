@@ -62,6 +62,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 	import { forgotFormSchema, loginFormSchema, resetFormSchema } from '@utils/schemas';
 	import { browser } from '$app/env';
 	import { goto, preloadData } from '$app/navigation';
+	import { untrack } from 'svelte';
 	// Stores
 	import { page } from '$app/state';
 	import type { PageData } from '../$types';
@@ -82,7 +83,8 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 		onBack = () => {},
 		firstCollectionPath = '',
 		redirectTo = '',
-		branding = undefined
+		branding = undefined,
+		twoFAChallenge = null
 	}: {
 		active?: number;
 		onClick?: () => void;
@@ -91,6 +93,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 		firstCollectionPath?: string;
 		redirectTo?: string;
 		branding?: LoginBranding;
+		twoFAChallenge?: { userId: string; pending2faToken: string } | null;
 	} = $props();
 
 	const siteName = $derived(branding?.siteName || publicEnv.SITE_NAME || 'SveltyCMS');
@@ -134,13 +137,18 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 	let isSubmitting = $state(false);
 	let isAuthenticating = $state(false);
 
-	// 2FA state
-	let requires2FA = $state(false);
-	let twoFAUserId = $state('');
+	// 2FA state — seed from the SSR challenge so the magic-link flow renders the
+	// TOTP panel on the first paint (untrack avoids state_referenced_locally).
+	const initialTwoFAChallenge = untrack(() => twoFAChallenge);
+	let requires2FA = $state(Boolean(initialTwoFAChallenge?.pending2faToken));
+	let twoFAUserId = $state(initialTwoFAChallenge?.userId ?? '');
 	let twoFACode = $state('');
-	let twoFAPendingToken = $state('');
+	let twoFAPendingToken = $state(initialTwoFAChallenge?.pending2faToken ?? '');
 	let useBackupCode = $state(false);
 	let isVerifying2FA = $state(false);
+	// Non-reactive guard: only a different non-empty token re-opens the panel,
+	// so pressing Back does not immediately flip it on again.
+	let lastApplied2FAToken = initialTwoFAChallenge?.pending2faToken ?? '';
 
 	let prefetched = $state(false);
 
@@ -622,6 +630,21 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 		isVerifying2FA = false;
 	}
 
+	// Client-side navigation can deliver a new magic-link challenge to an
+	// already-mounted login page; apply it once per distinct pending token.
+	$effect(() => {
+		const challenge = twoFAChallenge;
+		if (!challenge?.pending2faToken) return;
+		if (challenge.pending2faToken === lastApplied2FAToken) return;
+		lastApplied2FAToken = challenge.pending2faToken;
+		requires2FA = true;
+		twoFAUserId = challenge.userId;
+		twoFAPendingToken = challenge.pending2faToken;
+		twoFACode = '';
+		useBackupCode = false;
+		isVerifying2FA = false;
+	});
+
 	// ---------------------------------------------------------------------------
 	// URL token effect — populates reset form from query params
 	// ---------------------------------------------------------------------------
@@ -853,7 +876,12 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 									{form_signin()}
 								</Button>
 
-								{#if allowedMethods.hasOAuth || pageData.showGoogleOAuth || pageData.showGithubOAuth || (ssoProviders && ssoProviders.length > 0)}
+								{#if
+									allowedMethods.hasOAuth ||
+									pageData.showGoogleOAuth ||
+									pageData.showGithubOAuth ||
+									(ssoProviders && ssoProviders.length > 0)
+								}
 									<div class="animate-fade-in w-full sm:w-auto">
 										<OauthLogin
 											showGoogleOAuth={pageData.showGoogleOAuth}
@@ -875,7 +903,10 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 										onclick={handlePasskeySignIn}
 										loading={isPasskeyLoading}
 									>
-										<iconify-icon icon="mdi:fingerprint" width={18} aria-hidden="true"
+										<iconify-icon
+											icon="mdi:fingerprint"
+											width={18}
+											aria-hidden="true"
 										></iconify-icon>
 										Passkey
 									</Button>
@@ -984,10 +1015,12 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 										variant="tertiary"
 										type="button"
 										onclick={submitTwoFA}
-										disabled={!twoFACode.trim() ||
+										disabled={
+											!twoFACode.trim() ||
 											isVerifying2FA ||
 											(!useBackupCode && twoFACode.length !== 6) ||
-											(useBackupCode && twoFACode.length < 8)}
+											(useBackupCode && twoFACode.length < 8)
+										}
 										aria-label={twofa_verify_button()}
 										class="flex-1"
 									>
@@ -997,7 +1030,11 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 											></div>
 											{twofa_verifying()}
 										{:else}
-											<iconify-icon icon="mdi:check" width={20} class="me-2" aria-hidden="true"
+											<iconify-icon
+												icon="mdi:check"
+												width={20}
+												class="me-2"
+												aria-hidden="true"
 											></iconify-icon>
 											{twofa_verify_button()}
 										{/if}

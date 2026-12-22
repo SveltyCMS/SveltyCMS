@@ -143,7 +143,7 @@ export const APP_ROUTE_COVERAGE: AppRouteCoverageEntry[] = [
     route: "config/collectionbuilder/[action]/[...contentPath]",
     testFiles: [
       "tests/unit/routes/collectionbuilder-page-server.test.ts",
-      "tests/unit/collectionbuilder/compilation.test.ts",
+      "tests/unit/compilation/compile-manifest.test.ts",
     ],
   },
   {

@@ -118,7 +118,9 @@
 											<div
 												class="flex h-12 w-12 items-center justify-center rounded bg-tertiary-500/10 text-tertiary-600 transition-colors group-hover:bg-tertiary-500 dark:group-hover:bg-primary-500 group-hover:text-white dark:group-hover:text-surface-950 dark:bg-surface-700 dark:text-primary-400"
 											>
-												<iconify-icon icon={availableWidgets[item]?.Icon || 'mdi:puzzle'} width="28"
+												<iconify-icon
+													icon={availableWidgets[item]?.Icon || 'mdi:puzzle'}
+													width="28"
 												></iconify-icon>
 											</div>
 											<!-- Optional: Add specific badges here if metadata existed -->
@@ -143,9 +145,11 @@
 			{/each}
 
 			<!-- Empty State -->
-			{#if [...widgets.coreWidgets, ...widgets.customWidgets, ...widgets.marketplaceWidgets].filter( (key) => key
-						.toLowerCase()
-						.includes(searchTerm.toLowerCase()) ).length === 0}
+			{#if
+				[...widgets.coreWidgets, ...widgets.customWidgets, ...widgets.marketplaceWidgets].filter(
+					(key) => key.toLowerCase().includes(searchTerm.toLowerCase())
+				).length === 0
+			}
 				<div class="flex flex-col items-center justify-center py-20 opacity-50">
 					<iconify-icon icon="mdi:help-circle" width="24"></iconify-icon>
 					<p class="text-xl">{widget_select_no_match({ term: searchTerm })}</p>

@@ -628,16 +628,10 @@ describe("permissions.ts deep coverage", () => {
 });
 
 describe("constants.ts deep coverage", () => {
-  const originalNodeEnv = process.env.NODE_ENV;
-  const originalTestMode = process.env.TEST_MODE;
-
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = originalNodeEnv;
-    if (originalTestMode === undefined) delete process.env.TEST_MODE;
-    else process.env.TEST_MODE = originalTestMode;
+    vi.unstubAllEnvs();
   });
 
   it("generates unbiased CSPRNG alphanumeric tokens of default, zero, and multi-batch lengths", () => {
@@ -712,13 +706,14 @@ describe("constants.ts deep coverage", () => {
     expect(getSessionCookieName(false)).toBe(SESSION_COOKIE_NAME);
 
     // Empty hostname in production http -> treated as non-loopback -> secure: true
-    process.env.NODE_ENV = "production";
-    delete process.env.TEST_MODE;
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("TEST_MODE", undefined);
     expect(isSecureCookieContext("http:", "")).toBe(true);
     expect(isSecureCookieContext("http:", "SUB.LOCALHOST")).toBe(false);
 
     // readSessionCookie unspecified mode precedence & WeakMap memoization + null guard
     expect(readSessionCookie(null)).toBeUndefined();
+    expect(readSessionCookie({})).toBeUndefined();
     let getCalls = 0;
     const cookieJar = {
       get: (name: string) => {
@@ -731,6 +726,17 @@ describe("constants.ts deep coverage", () => {
     const callsAfterFirst = getCalls;
     expect(readSessionCookie(cookieJar)).toBe("sec-val");
     expect(getCalls).toBe(callsAfterFirst);
+
+    // explicit isSecure mode: true accepts only __Host-, false reads the plain cookie first
+    const precedenceJar = {
+      get: (name: string) => {
+        if (name === HOST_SESSION_COOKIE_NAME) return "host-token-123";
+        if (name === SESSION_COOKIE_NAME) return "plain-token-456";
+        return undefined;
+      },
+    };
+    expect(readSessionCookie(precedenceJar, true)).toBe("host-token-123");
+    expect(readSessionCookie(precedenceJar, false)).toBe("plain-token-456");
 
     // readSessionIdFromCookieHeader boundary safety
     expect(readSessionIdFromCookieHeader(null, true)).toBeUndefined();
@@ -745,8 +751,9 @@ describe("constants.ts deep coverage", () => {
     ).toBe("host-id");
     expect(readSessionIdFromCookieHeader("auth_sessions=plain-only", true)).toBeUndefined();
 
-    // clearAllSessionCookies with string path vs options object + null guard
+    // clearAllSessionCookies with string path vs options object + null/invalid guard
     clearAllSessionCookies(null);
+    expect(() => clearAllSessionCookies({})).not.toThrow();
     const deleted: Array<{ name: string; opts: Record<string, unknown> }> = [];
     const deleter = {
       delete: (name: string, opts: Record<string, unknown>) => {

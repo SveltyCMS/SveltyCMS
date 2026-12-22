@@ -106,7 +106,7 @@ export async function withMigrationLock(
   try {
     if (dbType === "postgresql") {
       acquired = await tryPostgresLock(adapter);
-    } else if (dbType === "mariadb" || dbType === "mysql") {
+    } else if (dbType === "mariadb") {
       acquired = await tryMariaDBLock(adapter);
     } else if (dbType === "sqlite") {
       acquired = await trySQLiteLock(now(), ttlMs, options.sqliteLockPath);
@@ -299,7 +299,7 @@ async function releaseLock(
     if (dbType === "postgresql") {
       const raw = (adapter as any).getClient?.() || (adapter as any).pool || (adapter as any).sql;
       if (raw) await raw`SELECT pg_advisory_unlock(${MIGRATION_LOCK_KEY})`;
-    } else if (dbType === "mariadb" || dbType === "mysql") {
+    } else if (dbType === "mariadb") {
       const raw =
         (adapter as any).getClient?.() || (adapter as any).pool || (adapter as any).connection;
       if (raw) await raw.execute("SELECT RELEASE_LOCK('sveltycms_migration')");

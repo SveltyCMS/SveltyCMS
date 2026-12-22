@@ -68,9 +68,9 @@
 			<!-- Header Section -->
 			<Section>
 				<Link
-					href={dev
-						? (publicEnv?.HOST_DEV ?? 'http://localhost:5173')
-						: (publicEnv?.HOST_PROD ?? '')}
+					href={
+						dev ? (publicEnv?.HOST_DEV ?? 'http://localhost:5173') : (publicEnv?.HOST_PROD ?? '')
+					}
 				>
 					<Img
 						src={logoSrc}
@@ -87,9 +87,8 @@
 				<Text>Hello there,</Text>
 
 				<Text>
-					You have been invited to join <strong>
-						Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span>
-					</strong>
+					You have been invited to join
+					<strong>Svelty<span style="color:#22c55e;font-weight:bold;">CMS</span></strong>
 					as a
 					<strong>{role}</strong>. Please click the button below to create your account.
 				</Text>
@@ -138,8 +137,8 @@
 				<Hr />
 				<Text style="font-size: 12px; color: #666;">
 					<strong>Can't click the link?</strong>
-					Go to {publicEnv?.HOST_PROD || publicEnv?.HOST_DEV || 'your site'} and use the token above during
-					signup.
+					Go to {publicEnv?.HOST_PROD || publicEnv?.HOST_DEV || 'your site'} and use the token above
+					during signup.
 				</Text>
 			</Section>
 

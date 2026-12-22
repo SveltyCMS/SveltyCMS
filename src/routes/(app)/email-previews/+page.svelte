@@ -62,9 +62,11 @@ Previews and previously rendered as a bare standalone page.
 	title="Email Previews"
 	icon="mdi:email-outline"
 	titleCompact={true}
-	description={data.path
-		? `Server-rendered templates from ${data.path}.`
-		: 'Server-rendered email templates in a sandboxed iframe.'}
+	description={
+		data.path
+			? `Server-rendered templates from ${data.path}.`
+			: 'Server-rendered email templates in a sandboxed iframe.'
+	}
 	showBackButton={true}
 	backUrl="/config"
 	fullHeight={true}

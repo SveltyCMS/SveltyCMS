@@ -53,6 +53,7 @@
 		const value = modalState.active?.props?.title;
 		return typeof value === 'string' ? value : undefined;
 	});
+	const isConfirmDialog = $derived(modalState.active?.component === ConfirmDialog);
 	const rawSize = $derived(modalState.active?.props?.size);
 	const size = $derived.by((): ModalSize => {
 		const value = rawSize;
@@ -64,7 +65,9 @@
 			value === 'editor' ||
 			value === 'fullscreen'
 			? value
-			: 'md';
+			: isConfirmDialog
+				? 'sm'
+				: 'md';
 	});
 	const modalClasses = $derived(asClassName(modalState.active?.props?.modalClasses));
 	const dialogClass = $derived(asClassName(modalState.active?.props?.dialogClass));
@@ -95,7 +98,6 @@
 	}
 
 	// Every `showConfirm` (delete/archive/bulk delete/status change) renders ConfirmDialog inside this single <Modal>: an alertdialog role + aria-labelledby/aria-describedby on the confirm title/body makes ALL destructive confirms announce as needing attention — one shared point, no per-callsite wiring. Ids come from @src/utils/dialog-a11y-ids.ts.
-	const isConfirmDialog = $derived(modalState.active?.component === ConfirmDialog);
 	const confirmHasTitle = $derived.by(() => {
 		const value = modalState.active?.props?.htmlTitle;
 		return typeof value === 'string' && value.trim().length > 0;

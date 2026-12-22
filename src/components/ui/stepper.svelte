@@ -248,7 +248,9 @@ Shared multi-step progress used by Setup Wizard and Collection Builder.
 				{#if orientation === 'vertical'}
 					<div
 						class="pointer-events-none absolute z-0 w-0.5
-							{variant === 'setup' ? 'inset-s-[1.65rem] top-14 h-[calc(100%-3.5rem)]' : 'inset-s-7 top-11 h-6'}
+							{variant === 'setup'
+							? 'inset-s-[1.65rem] top-14 h-[calc(100%-3.5rem)]'
+							: 'inset-s-7 top-11 h-6'}
 							{lineCompletedClass(i)}"
 						aria-hidden="true"
 					></div>
