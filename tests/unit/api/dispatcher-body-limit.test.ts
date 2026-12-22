@@ -15,6 +15,7 @@
  * - chunked body over the cap ⇒ 413 PAYLOAD_TOO_LARGE, handler not invoked, source cancelled
  * - chunked body under the cap ⇒ endpoint receives the parsed payload unchanged
  * - declared `Content-Length` ⇒ same Request instance reaches the endpoint (no clone)
+ * - raw `_handler` enforces the declared `Content-Length` ceiling without the outer wrapper
  * - `media/stream` streams through the counter incrementally, same ceiling on overflow
  */
 
@@ -320,6 +321,20 @@ describe("Dispatcher body limit — declared Content-Length", () => {
 
     expect(response.status).toBe(413);
     expect(body.code).toBe("PAYLOAD_TOO_LARGE");
+    expect(mocks.settings).not.toHaveBeenCalled();
+  });
+
+  it("enforces the declared Content-Length ceiling inside the raw dispatcher too", async () => {
+    const event = createWriteEvent({
+      path: "settings",
+      body: "{}",
+      headers: { "content-length": String(API_MAX_BODY_SIZE_BYTES + 1) },
+    });
+
+    await expect(_handler(event)).rejects.toMatchObject({
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
     expect(mocks.settings).not.toHaveBeenCalled();
   });
 });
