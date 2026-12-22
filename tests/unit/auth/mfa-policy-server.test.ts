@@ -25,7 +25,13 @@ import {
   resolveRoleMfaRequirement,
 } from "@src/utils/server/mfa-policy.server";
 
-const USER = { _id: "u1", email: "u@test.local", role: "editor", tenantId: null } as never;
+const USER = {
+  _id: "u1",
+  email: "u@test.local",
+  role: "editor",
+  is2FAEnabled: false,
+  tenantId: null,
+} as never;
 
 describe("resolveRoleMfaRequirement", () => {
   beforeEach(() => {

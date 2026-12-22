@@ -202,6 +202,27 @@ describe("MongoAuthModule model setup and role lookup", () => {
     expect(conn.model).toHaveBeenCalledWith("auth_roles", expect.anything());
     expect(roles).toEqual([]);
   });
+
+  it("defaults createSession AMR to ['pwd'] and preserves explicit AMR", async () => {
+    const adapter = {
+      capabilities: { supportsTransactions: false },
+      connection: { models: {}, model: vi.fn() },
+    };
+    const authModule = new MongoAuthModule(adapter as never);
+    const createSession = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { _id: "s1", user_id: "u1" } });
+    (
+      authModule as unknown as { sessionAdapter: { createSession: typeof createSession } }
+    ).sessionAdapter.createSession = createSession;
+    const expires = "2030-01-01T00:00:00.000Z" as ISODateString;
+
+    await authModule.createSession({ user_id: "u1" as DatabaseId, expires });
+    expect(createSession.mock.calls[0][0]).toMatchObject({ amr: ["pwd"] });
+
+    await authModule.createSession({ user_id: "u1" as DatabaseId, expires, amr: ["otp"] });
+    expect(createSession.mock.calls[1][0]).toMatchObject({ amr: ["otp"] });
+  });
 });
 
 describe("MongoDBAdapter.queryBuilder and theme schema defaults", () => {

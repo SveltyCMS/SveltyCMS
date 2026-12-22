@@ -1914,7 +1914,10 @@ export async function setupBenchmarkServer() {
           status === "IDLE" ||
           status === "INITIALIZING" ||
           db === true ||
-          db === "connected";
+          db === "connected" ||
+          // Anonymous fast health omits `database`; strict `ready: true` is the
+          // same DB-connected + pre-warm-settled predicate.
+          (db === undefined && data.ready === true);
         // Match integration test: accept SETUP, READY, WARMED, DEGRADED, etc.
         // 🔴 READINESS TRUTHFULNESS (2026-09-28): the server reports a strict
         // `ready` flag (DB connected AND the boot pre-warm settled). Require it

@@ -482,7 +482,11 @@ function formatTime(seconds: number): string {
 function isHealthReady(data: Record<string, unknown>): boolean {
   const status = String(data.overallStatus ?? data.status ?? "").toUpperCase();
   const db = data.database;
-  const dbOk = db === true || db === "connected";
+  // The anonymous fast health body intentionally omits `database` (only the
+  // diagnostics payload reveals it). Its strict `ready: true` flag is the same
+  // DB-connected + pre-warm-settled predicate, so accept it when the field is
+  // absent; an explicit disconnected database still fails.
+  const dbOk = db === true || db === "connected" || (db === undefined && data.ready === true);
   const readyStates = new Set(["READY", "WARMED", "DEGRADED"]);
   // 🔴 READINESS TRUTHFULNESS (2026-09-28): `overallStatus` alone let a server
   // that was still warming its boot cache count as ready, so every benchmark leg
