@@ -618,9 +618,19 @@ describe("Fault Injection: Adapter Failures, Malformed NDJSON, & Invalid Manifes
       expect(failedApply.success).toBe(false);
       expect(failedApply.message).toMatch(/2 errors/);
 
-      // 3. Restore healthy adapter — subsequent apply on the same harness succeeds cleanly
+      // 3. Restore healthy adapter — plans are single-use (consumed even on failure),
+      //    so recovery re-plans and applies the healthy package cleanly.
       setGlobal("__DB_ADAPTER_INSTANCE__", kernel.adapter);
-      const healthyApply = await contentPackageService.applyImport(plan.planId, {
+      const consumedApply = await contentPackageService.applyImport(plan.planId, {
+        background: false,
+      });
+      expect(consumedApply.success).toBe(false);
+      expect(consumedApply.message).toMatch(/not found/i);
+
+      const recoveryPlan = await contentPackageService.planImport(pkg, {
+        duplicateStrategy: "skip",
+      });
+      const healthyApply = await contentPackageService.applyImport(recoveryPlan.planId, {
         background: false,
       });
       expect(healthyApply.success).toBe(true);

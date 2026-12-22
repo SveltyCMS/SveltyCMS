@@ -25,10 +25,18 @@ export interface GitResult {
   stderr: string;
 }
 
+/** Unified diffs for large pushes exceed spawnSync's 1 MiB default output cap. */
+const GIT_MAX_BUFFER_BYTES = 128 * 1024 * 1024;
+
 /** Run `git` in `cwd` (defaults to the repo root) without a shell. */
 export function git(args: readonly string[], cwd: string = ROOT): GitResult {
-  const result = spawnSync("git", [...args], { cwd, encoding: "utf8", shell: false });
-  const stderr = result.stderr ?? (result.error ? String(result.error) : "");
+  const result = spawnSync("git", [...args], {
+    cwd,
+    encoding: "utf8",
+    shell: false,
+    maxBuffer: GIT_MAX_BUFFER_BYTES,
+  });
+  const stderr = result.stderr?.trim() || (result.error ? String(result.error) : "");
   return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr };
 }
 

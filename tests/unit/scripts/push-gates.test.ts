@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { collectChangedPaths } from "../../../scripts/test/lib/diff-scope.ts";
+import { collectAddedLines, collectChangedPaths } from "../../../scripts/test/lib/diff-scope.ts";
 import { evaluateBudget } from "../../../scripts/test/check-coverage-budget.ts";
 
 const tempDirs: string[] = [];
@@ -54,6 +54,23 @@ describe("collectChangedPaths", () => {
     git(dir, "commit", "-m", "add b");
 
     expect(collectChangedPaths("HEAD~1", dir)).toContain("b.ts");
+  });
+
+  it("collects added lines from diffs larger than the default spawn buffer", () => {
+    const dir = makeRepo();
+    const line = (n: number) => `export const line${n} = "${"x".repeat(50)}";`;
+    const lines = Array.from({ length: 30_000 }, (_, i) => line(i));
+    writeFileSync(join(dir, "big.ts"), `${lines.join("\n")}\n`);
+    git(dir, "add", "big.ts");
+    git(dir, "commit", "-m", "add big");
+
+    writeFileSync(
+      join(dir, "big.ts"),
+      `${lines.map((value) => `${value} // changed`).join("\n")}\n`,
+    );
+
+    const added = collectAddedLines("HEAD", dir);
+    expect(added.get("big.ts")?.size).toBe(30_000);
   });
 });
 
