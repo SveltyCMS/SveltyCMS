@@ -39,6 +39,8 @@ import {
   formatBudgetTable,
   loadBudgetBaseline,
   loadCoverageReport,
+  toRepoRelative,
+  type CoverageReport,
 } from "./check-coverage-budget.ts";
 import { evaluatePatchCoverage, formatPatchCoverage } from "./check-patch-coverage.ts";
 
@@ -225,12 +227,26 @@ function runVitest(plan: PushCoveragePlan, base: string, patchFiles: string[]): 
   return run.status ?? 1;
 }
 
+/**
+ * The coverage budget baseline is defined over the P0 surface only. A combined
+ * full pass also instruments the changed non-P0 files (patch targets) into the
+ * same report; counting them in `total` compares a wider file set against the
+ * P0-only baseline and fails falsely.
+ */
+export function restrictReportToP0(report: CoverageReport, root: string): CoverageReport {
+  const p0: CoverageReport = {};
+  for (const [key, entry] of Object.entries(report)) {
+    if (isP0SourceFile(toRepoRelative(entry.path ?? key, root))) p0[key] = entry;
+  }
+  return p0;
+}
+
 function budgetGate(areas: string[], reportPath: string): number {
   if (!existsSync(reportPath)) {
     console.error(`❌ coverage report missing: ${relative(ROOT, reportPath)}`);
     return 1;
   }
-  const report = loadCoverageReport(reportPath);
+  const report = restrictReportToP0(loadCoverageReport(reportPath), ROOT);
   const summary = aggregateCoverage(report, ROOT);
   if (summary.files === 0) {
     console.error("❌ coverage report contains no file entries");

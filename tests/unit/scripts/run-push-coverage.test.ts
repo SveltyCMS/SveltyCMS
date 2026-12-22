@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import {
   planPushCoverage,
+  restrictReportToP0,
   type PushCoveragePlan,
 } from "../../../scripts/test/run-push-coverage.ts";
 import { isP0SourceFile, normalizeRepoPath } from "../../../scripts/test/lib/p0-coverage.ts";
@@ -100,5 +101,18 @@ describe("p0-coverage matcher", () => {
   it("normalizes Windows separators and dot prefixes", () => {
     expect(normalizeRepoPath(".\\src\\hooks\\x.ts")).toBe("src/hooks/x.ts");
     expect(isP0SourceFile(".\\src\\hooks\\x.ts")).toBe(true);
+  });
+});
+
+describe("restrictReportToP0", () => {
+  it("drops instrumented non-P0 files so the budget total stays comparable", () => {
+    const report = {
+      "/repo/src/hooks/a.ts": { path: "/repo/src/hooks/a.ts" },
+      "/repo/src/routes/login/+page.server.ts": {
+        path: "/repo/src/routes/login/+page.server.ts",
+      },
+    };
+    const restricted = restrictReportToP0(report, "/repo");
+    expect(Object.keys(restricted)).toEqual(["/repo/src/hooks/a.ts"]);
   });
 });
