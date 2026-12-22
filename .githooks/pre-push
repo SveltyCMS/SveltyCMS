@@ -175,7 +175,7 @@ else
 fi
 echo ""
 
-TOTAL=17; OK=0
+TOTAL=16; OK=0  # 16 check groups in the fast tier; preflight and kernel add their own when they run
 
 # Step 1a — Frozen lockfile parity (catches workspace/package.json <-> bun.lock drift in ~60ms)
 if run "🔒  Frozen lockfile" bun install --frozen-lockfile --dry-run; then
