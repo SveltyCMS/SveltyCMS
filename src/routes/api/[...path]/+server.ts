@@ -6,7 +6,6 @@
 
 import { logger } from "@utils/logger";
 import { normalizeHttpMethod } from "@utils/http/method";
-import { getFastLaneLiveness } from "@src/hooks/fast-lane-liveness";
 import { mergeResponseHeaders } from "./response-headers";
 import { json, type RequestEvent } from "@sveltejs/kit";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
@@ -267,10 +266,6 @@ export const _handler = async (event: RequestEvent) => {
         status: ready ? "healthy" : "initializing",
         overallStatus: overallState,
         ready,
-        database: connected,
-        uptime: process.uptime(),
-        timestamp: Date.now(),
-        lanes: getFastLaneLiveness(),
       },
       { status: connected ? 200 : 533 }, // Use 533 to differentiate from standard 503 if needed
     );

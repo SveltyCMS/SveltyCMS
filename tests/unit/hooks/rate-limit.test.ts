@@ -365,6 +365,44 @@ describe("RateLimiter (Endpoint & Action Limiter)", () => {
     await limiter.clear();
     expect(await limiter.isLimited(event)).toBe(false);
   });
+
+  it("resolves a cookie secret lazily and fails closed when it throws", async () => {
+    let calls = 0;
+    const limiter = new RateLimiter({
+      IP: [1, "m"],
+      cookie: {
+        name: "rl",
+        secret: () => {
+          calls++;
+          return "s".repeat(32);
+        },
+      },
+    });
+    expect(calls).toBe(0);
+    await expect(limiter.isLimited(postEvent("/login", { ip: "198.51.100.5" }))).resolves.toBe(
+      false,
+    );
+    expect(calls).toBe(1);
+
+    const broken = new RateLimiter({
+      cookie: {
+        name: "rl",
+        secret: () => {
+          throw new Error("rate-limit secret missing");
+        },
+      },
+    });
+    await expect(broken.isLimited(postEvent("/login"))).rejects.toThrow(
+      "rate-limit secret missing",
+    );
+  });
+
+  it("accepts a static cookie secret", async () => {
+    const limiter = new RateLimiter({ cookie: { name: "rl", secret: "s".repeat(32) } });
+    await expect(limiter.isLimited(postEvent("/login", { ip: "198.51.100.6" }))).resolves.toBe(
+      false,
+    );
+  });
 });
 
 describe("Token-Bucket Algorithm, Adaptive Throttling & Redis Fallback", () => {

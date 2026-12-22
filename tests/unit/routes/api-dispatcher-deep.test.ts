@@ -253,12 +253,13 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
       createMockRequestEvent({ path: "system/health", user: null, bypass: false }),
     );
     expect(healthy.status).toBe(200);
-    expect(await healthy.json()).toMatchObject({
+    const healthyBody = await healthy.json();
+    expect(healthyBody).toMatchObject({
       status: "healthy",
       overallStatus: "READY",
       ready: true,
-      database: true,
     });
+    expect(healthyBody).not.toHaveProperty("database");
 
     dispMocks.overallState = "INITIALIZING";
     dispMocks.systemReady = false;
@@ -266,19 +267,22 @@ describe("Catch-all API Dispatcher (+server.ts) deep coverage", () => {
       createMockRequestEvent({ path: "system/health", user: null, bypass: false }),
     );
     expect(booting.status).toBe(200);
-    expect(await booting.json()).toMatchObject({
+    const bootingBody = await booting.json();
+    expect(bootingBody).toMatchObject({
       status: "initializing",
       overallStatus: "INITIALIZING",
       ready: false,
-      database: true,
     });
+    expect(bootingBody).not.toHaveProperty("database");
 
     dispMocks.isDbConnected.mockReturnValue(false);
     const down = await GET(
       createMockRequestEvent({ path: "system/health", user: null, bypass: false }),
     );
     expect(down.status).toBe(533);
-    expect(await down.json()).toMatchObject({ database: false });
+    const downBody = await down.json();
+    expect(downBody).toMatchObject({ status: "initializing", ready: false });
+    expect(downBody).not.toHaveProperty("database");
   });
 
   it("enforces master-only tenantId query override validation (403 non-master, 400 invalid, 200 master)", async () => {

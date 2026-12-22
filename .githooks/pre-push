@@ -357,6 +357,19 @@ else
   fi
 fi
 
+# Step 4b — Tenant isolation tests (mirrors CI 04b-tenant-gate)
+TENANT_PATHS='^(src/(databases|hooks|services|routes/api|utils/security)/|tests/unit/multi-tenancy/|package\.json|bun\.lock)'
+if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$TENANT_PATHS"; then
+  info "No backend/tenancy paths changed — skipping tenant isolation tests (PREPUSH_FULL=1 to force)"
+  OK=$((OK + 1))
+elif gate_cached tenant; then
+  info "Tenant isolation tests already passed for this tree — skipping"
+  OK=$((OK + 1))
+elif run "🏢  Tenant isolation tests" pm_run test:tenant; then
+  OK=$((OK + 1))
+  record_gate tenant
+fi
+
 # Step 4 — CI-parity component interactions (the P0 budget and patch-coverage
 # gates run inside the unit pass above: they share that single coverage report).
 COMPONENT_PATHS='^(src/(components|routes|widgets|stores)/|tests/unit/components/|vitest\.dom\.config\.ts|package\.json|bun\.lock)|\.svelte(\.ts)?$'

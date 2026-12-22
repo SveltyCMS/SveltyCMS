@@ -590,7 +590,7 @@ export type RateTuple = [number, RateUnit] | [number, string] | [number, number]
 
 export interface CookieRateLimitOptions {
   name: string;
-  secret?: string;
+  secret?: string | (() => string);
   rate?: RateTuple;
   preflight?: boolean;
 }
@@ -649,6 +649,7 @@ export class RateLimiter {
   private _ipRule: { max: number; windowMs: number } | null;
   private _ipUaRule: { max: number; windowMs: number } | null;
   private _cookieRule: { name: string; max: number; windowMs: number } | null = null;
+  private _resolveCookieSecret: (() => string) | null = null;
 
   constructor(options: RateLimiterOptions = {}) {
     const ipRate = options.IP ?? options.rates?.IP;
@@ -658,6 +659,10 @@ export class RateLimiter {
     this._ipUaRule = parseRateTuple(ipUaRate);
 
     const cookieOpts = options.cookie ?? options.rates?.cookie;
+    if (cookieOpts?.secret) {
+      const secret = cookieOpts.secret;
+      this._resolveCookieSecret = typeof secret === "function" ? secret : () => secret;
+    }
     if (cookieOpts?.name) {
       const parsed = parseRateTuple(cookieOpts.rate) ?? { max: 100, windowMs: DEFAULT_WINDOW_MS };
       this._cookieRule = {
@@ -686,6 +691,12 @@ export class RateLimiter {
   ): Promise<{ limited: boolean; reason?: "IP" | "IPUA" | "cookie" | string }> {
     const now = Date.now();
     const rawIp = getClientIp(event) || "unknown";
+
+    // Validate the shared cookie secret lazily so a production build does not
+    // require runtime secrets while a misconfigured server still fails closed.
+    if (this._resolveCookieSecret) {
+      this._resolveCookieSecret();
+    }
 
     // 1. IP rule check (Token-Bucket)
     if (this._ipRule) {

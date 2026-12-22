@@ -43,10 +43,11 @@ describe("RouteResourceStateMachine", () => {
       stateMachine.classifyRouteSpec("/mediagallery/view");
     }
     // Measure process CPU time instead of wall-clock time: parallel test files
-    // can deschedule this loop even though the classification work is unchanged.
-    // Best-of-three still filters one-off GC/JIT noise; 250ms of CPU for 100k
-    // calls leaves headroom for shared runners while an order-of-magnitude
-    // regression still fails (the microsecond contract is < 2.5us per call).
+    // can deschedule this loop even though the classification work is unchanged,
+    // so CPU seconds are the honest metric. Best-of-three still filters one-off
+    // GC/JIT noise. The budget stays split: local runs keep the 50ms contract
+    // (~2ms measured) and shared CI runners get 250ms — an order-of-magnitude
+    // regression still fails in both.
     let cpuMs = Number.POSITIVE_INFINITY;
     for (let pass = 0; pass < 3; pass++) {
       const start = process.cpuUsage();
@@ -56,7 +57,8 @@ describe("RouteResourceStateMachine", () => {
       const used = process.cpuUsage(start);
       cpuMs = Math.min(cpuMs, (used.user + used.system) / 1000);
     }
-    expect(cpuMs).toBeLessThan(250);
+    const limit = process.env.CI === "true" || process.env.CI === "1" ? 250 : 50;
+    expect(cpuMs).toBeLessThan(limit);
   });
 });
 

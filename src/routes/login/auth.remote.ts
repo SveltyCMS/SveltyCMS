@@ -55,21 +55,16 @@ function isSecureConnection(event: RequestEvent): boolean {
   return isSecureCookieContext(event.url.protocol, event.url.hostname);
 }
 
-let limiterInstance: RateLimiter | undefined;
-
-function getLimiter(): RateLimiter {
-  limiterInstance ??= new RateLimiter({
-    IP: [10, "m"],
-    IPUA: [10, "m"],
-    cookie: {
-      name: "ratelimit",
-      secret: resolveRateLimitSecret(),
-      rate: [10, "m"],
-      preflight: true,
-    },
-  });
-  return limiterInstance;
-}
+const limiter = new RateLimiter({
+  IP: [10, "m"],
+  IPUA: [10, "m"],
+  cookie: {
+    name: "ratelimit",
+    secret: () => resolveRateLimitSecret(),
+    rate: [10, "m"],
+    preflight: true,
+  },
+});
 
 /**
  * 🛡️ PENDING-2FA TOKEN (HARDENING):
@@ -443,7 +438,7 @@ export const prefetch = prefetchFirstCollection;
 // ────────────────────────────────────────────────────────────
 
 async function signInInternal(event: RequestEvent, input: any) {
-  if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
+  if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
     try {
       event.setHeaders({ "Retry-After": "60" });
     } catch (error) {
@@ -707,7 +702,7 @@ async function signInInternal(event: RequestEvent, input: any) {
 }
 
 async function signUpInternal(event: RequestEvent, input: any) {
-  if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
+  if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
     try {
       event.setHeaders({ "Retry-After": "60" });
     } catch (error) {
@@ -850,7 +845,7 @@ function resetLinkExposureAllowed(env: Record<string, string | undefined> = proc
 }
 
 async function forgotPWInternal(event: RequestEvent, input: any) {
-  if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
+  if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
     try {
       event.setHeaders({ "Retry-After": "60" });
     } catch (error) {
@@ -949,7 +944,7 @@ async function forgotPWInternal(event: RequestEvent, input: any) {
 }
 
 async function resetPWInternal(event: RequestEvent, input: any) {
-  if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
+  if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
     try {
       event.setHeaders({ "Retry-After": "60" });
     } catch (error) {
@@ -1075,7 +1070,7 @@ async function resetPWInternal(event: RequestEvent, input: any) {
 }
 
 async function requestMagicLinkInternal(event: RequestEvent, input: any) {
-  if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
+  if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
     try {
       event.setHeaders({ "Retry-After": "60" });
     } catch (error) {

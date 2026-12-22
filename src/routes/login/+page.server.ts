@@ -63,21 +63,16 @@ const AUTH_SERVICE_TIMEOUT_MS = 10_000;
 const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 const DB_HEALTH_CACHE_TTL_MS = 30_000;
 
-let limiterInstance: RateLimiter | undefined;
-
-function getLimiter(): RateLimiter {
-  limiterInstance ??= new RateLimiter({
-    IP: [10, "m"],
-    IPUA: [10, "m"],
-    cookie: {
-      name: "ratelimit",
-      secret: resolveRateLimitSecret(),
-      rate: [10, "m"],
-      preflight: true,
-    },
-  });
-  return limiterInstance;
-}
+const limiter = new RateLimiter({
+  IP: [10, "m"],
+  IPUA: [10, "m"],
+  cookie: {
+    name: "ratelimit",
+    secret: () => resolveRateLimitSecret(),
+    rate: [10, "m"],
+    preflight: true,
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -304,10 +299,6 @@ export const load: PageServerLoad = async ({
         }),
       );
       throw redirect(302, returnTo);
-    }
-
-    if ((getLimiter() as any).cookieLimiter?.preflight) {
-      await (getLimiter() as any).cookieLimiter.preflight({ request, cookies } as any);
     }
 
     // Magic Link Verification
@@ -604,7 +595,7 @@ export const actions: Actions = {
   prefetch: async () => prefetchFn(),
 
   signInOAuth: async (event) => {
-    if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
+    if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
       event.setHeaders({ "Retry-After": "60" });
       return fail(429, { message: "Too many requests." });
     }
@@ -614,7 +605,7 @@ export const actions: Actions = {
   },
 
   signInOAuthGithub: async (event) => {
-    if (process.env.TEST_MODE !== "true" && (await getLimiter().isLimited(event))) {
+    if (process.env.TEST_MODE !== "true" && (await limiter.isLimited(event))) {
       event.setHeaders({ "Retry-After": "60" });
       return fail(429, { message: "Too many requests." });
     }

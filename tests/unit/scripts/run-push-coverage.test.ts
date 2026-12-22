@@ -29,8 +29,9 @@ describe("planPushCoverage", () => {
     expect(result.changedSelection).toBe(false);
   });
 
-  it("runs the full suite when the shared setup file changed", () => {
+  it("runs the full suite when the shared setup or its mock module changed", () => {
     expect(plan({ changedPaths: ["tests/unit/setup.ts"] }).mode).toBe("full");
+    expect(plan({ changedPaths: ["tests/unit/setup-mocks.ts"] }).mode).toBe("full");
   });
 
   it("runs the full suite when the vitest config changed", () => {

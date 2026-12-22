@@ -48,7 +48,7 @@ const BASELINE_PATH = "scripts/test/coverage-budget.json";
 const PATCH_THRESHOLD = 80;
 
 const FULL_SUITE_PATH_RE =
-  /^(scripts\/test\/|tests\/config\/|tests\/unit\/setup\.ts|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock)/;
+  /^(scripts\/test\/|tests\/config\/|tests\/unit\/setup(?:-mocks)?\.ts|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock)/;
 
 export type PushCoverageMode = "full" | "p0-scoped" | "patch-only" | "scoped";
 

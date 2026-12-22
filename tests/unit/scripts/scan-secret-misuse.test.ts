@@ -162,6 +162,12 @@ describe("hardcoded credential comparisons", () => {
   it("accepts a typeof guard", () => {
     expect(scan('if (typeof password === "string") {')).toEqual([]);
   });
+
+  it("accepts every typeof result literal, including function resolvers", () => {
+    for (const type of ["string", "number", "boolean", "function", "undefined", "object"]) {
+      expect(scan(`if (typeof secret === "${type}") {`)).toEqual([]);
+    }
+  });
 });
 
 describe("credential shapes", () => {

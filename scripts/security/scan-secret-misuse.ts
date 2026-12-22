@@ -268,12 +268,22 @@ function findHardcodedComparison(line: string): string | null {
   return postfix?.[1] ?? yoda?.[1] ?? method?.[1] ?? null;
 }
 
+/** `typeof <expr>` results are type guards, never credentials. */
+const TYPEOF_RESULT_LITERALS = new Set([
+  "string",
+  "number",
+  "boolean",
+  "function",
+  "undefined",
+  "object",
+  "symbol",
+  "bigint",
+]);
+
 /** Typeof guards, Svelte templates, type annotations and hash markers are not backdoors. */
 function isSafeComparisonLiteral(value: string, line: string): boolean {
   return (
-    value === "string" ||
-    value === "number" ||
-    value === "boolean" ||
+    TYPEOF_RESULT_LITERALS.has(value) ||
     /^<[a-z]/.test(value) ||
     line.trim().endsWith(">") ||
     isKnownSafe(value) ||

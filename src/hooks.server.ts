@@ -534,10 +534,6 @@ const HEALTH_HEADERS_WITH_LANE = {
   "x-svelty-lane": "HEALTH",
 } as const;
 
-let cachedHealthUptimeAt = -1;
-let cachedHealthUptimeStr = "0";
-let cachedHealthDbType = "";
-let cachedHealthDbTypeJson = '"unknown"';
 let cachedHealthState = "";
 let cachedHealthStateJson = '"SETUP"';
 
@@ -1021,24 +1017,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 
       const ready = isSystemReady();
       if (!diagnosticsEnabled) {
-        const now = Date.now();
-        if (cachedHealthUptimeAt < 0 || now - cachedHealthUptimeAt >= 200) {
-          cachedHealthUptimeAt = now;
-          cachedHealthUptimeStr = String(Math.round(process.uptime() * 1000) / 1000);
-        }
-        const rawDbType = process.env.DB_TYPE || "unknown";
-        if (rawDbType !== cachedHealthDbType) {
-          cachedHealthDbType = rawDbType;
-          cachedHealthDbTypeJson = JSON.stringify(rawDbType);
-        }
         const rawState = String(state);
         if (rawState !== cachedHealthState) {
           cachedHealthState = rawState;
           cachedHealthStateJson = JSON.stringify(rawState);
         }
-        const lanes = getFastLaneLiveness();
-        const lanesJson = `{"registry":${lanes.registry},"entry":${lanes.entry},"active":${lanes.active}}`;
-        const fastBody = `{"status":"${isReady ? "healthy" : "unhealthy"}","overallStatus":${cachedHealthStateJson},"ready":${ready},"database":"${isDbConnected ? "connected" : "disconnected"}","timestamp":${now},"uptime":${cachedHealthUptimeStr},"dbType":${cachedHealthDbTypeJson},"lanes":${lanesJson}}`;
+        // Minimal liveness payload: no uptime, DB engine/connection, or lane details.
+        const fastBody = `{"status":"${isReady ? "healthy" : "unhealthy"}","overallStatus":${cachedHealthStateJson},"ready":${ready}}`;
         return new Response(fastBody, { status: 200, headers: HEALTH_HEADERS_WITH_LANE });
       }
 
