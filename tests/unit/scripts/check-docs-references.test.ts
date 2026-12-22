@@ -156,6 +156,24 @@ describe("findBrokenDocReferences", () => {
     expect(find(root, ["docs/guides/generated-types.mdx"])).toEqual([]);
   });
 
+  it("does NOT ignore unrelated missing src types references (pattern is exact)", () => {
+    const root = createRoot();
+    writeFixture(
+      root,
+      "docs/guides/types-notes.mdx",
+      ["See `src/types/sveltycms-types-extra.ts` and `src/types/missing-entry-types.ts`.", ""].join(
+        "\n",
+      ),
+    );
+
+    const issues = find(root, ["docs/guides/types-notes.mdx"]);
+
+    expect(issues.map((issue) => issue.path)).toEqual([
+      "src/types/sveltycms-types-extra.ts",
+      "src/types/missing-entry-types.ts",
+    ]);
+  });
+
   it("accepts .mdx and .md fallbacks for docs references", () => {
     const root = createRoot();
     writeFixture(root, "docs/foo.mdx", "# Foo\n");
