@@ -196,8 +196,13 @@ export const verify2FA = command(
       };
     }
 
+    const tenantId = (event.locals.tenantId as DatabaseId | null | undefined) ?? null;
     const { getDefaultTwoFactorAuthService } = await import("@src/databases/auth/two-factor-auth");
-    const twoFactorService = getDefaultTwoFactorAuthService(auth as any);
+    // TwoFactorAuthService expects the adapter auth interface (DatabaseResult shape),
+    // not the Auth facade whose getUserById returns a bare User.
+    const twoFactorService = getDefaultTwoFactorAuthService(
+      (auth as { authInterface?: typeof auth }).authInterface ?? (auth as any),
+    );
     if (!twoFactorService) return { success: false, message: "2FA service unavailable." };
 
     // Build device fingerprint for trusted-device support
@@ -211,7 +216,7 @@ export const verify2FA = command(
     const twoFaResult = await twoFactorService.verify2FA(
       userId as any as DatabaseId,
       code,
-      undefined,
+      tenantId,
       deviceFingerprint,
     );
     if (!twoFaResult.success) {
@@ -221,7 +226,7 @@ export const verify2FA = command(
       };
     }
 
-    const user = await auth.getUserById(userId);
+    const user = await auth.getUserById(userId, tenantId ? { tenantId } : undefined);
     if (!user) return { success: false, message: "User not found." };
     if (user.blocked) {
       return {

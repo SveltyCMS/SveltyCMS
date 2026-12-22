@@ -32,6 +32,7 @@ import {
 } from "@src/hooks/handle-turbo-get";
 import { lazyModule } from "@utils/lazy-module";
 import { logger } from "@utils/logger";
+import { bindHotTimerDispose } from "@utils/hmr-dispose";
 import { resetMultiTenantCache } from "@utils/tenant-isolation.server";
 
 const getSessionManagerLazy = /* @__PURE__ */ lazyModule(
@@ -246,14 +247,7 @@ if (typeof globalThis !== "undefined" && typeof globalThis.setInterval === "func
   // Never keep the process alive purely for cache housekeeping (clean Ctrl+C exit).
   void (sessionCleanupTimer as { unref?: () => void }).unref?.();
   globalScope[SESSION_CLEANUP_KEY] = sessionCleanupTimer;
-  if (import.meta.hot) {
-    import.meta.hot.dispose(() => {
-      clearInterval(sessionCleanupTimer);
-      if (globalScope[SESSION_CLEANUP_KEY] === sessionCleanupTimer) {
-        delete globalScope[SESSION_CLEANUP_KEY];
-      }
-    });
-  }
+  bindHotTimerDispose(import.meta.hot, sessionCleanupTimer, globalScope, SESSION_CLEANUP_KEY);
 }
 
 /**

@@ -114,6 +114,22 @@ Renders selected media files as thumbnails for display purposes.
 		void fetchAll();
 	});
 
+	// Refresh visible rows when an in-place edit publishes a new DTO.
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		const onMediaUpdated = (event: Event) => {
+			const id = (event as CustomEvent<{ id?: unknown }>).detail?.id;
+			if (typeof id !== 'string' || !id) return;
+			const cached = mediaCache.get(id);
+			if (!cached) return;
+			if (files.some((file) => file._id === id)) {
+				files = files.map((file) => (file._id === id ? cached : file));
+			}
+		};
+		document.addEventListener('mediaUpdated', onMediaUpdated);
+		return () => document.removeEventListener('mediaUpdated', onMediaUpdated);
+	});
+
 	const visibleFiles = $derived(files.slice(0, compact ? 3 : 6));
 	const overflowCount = $derived(Math.max(0, files.length - visibleFiles.length));
 </script>

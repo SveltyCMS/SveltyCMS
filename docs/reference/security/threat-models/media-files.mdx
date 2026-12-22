@@ -24,6 +24,18 @@ fields), system-ops (file delivery and security headers). **Critical paths:** th
 media handlers, permission checks, file-delivery routes and `src/utils/media/**` —
 a change there fails the gate even when the rest of the surface is unchanged.
 
+> **Review 2026-12-22 (picker cache coherence after in-place edits)** — the
+> MediaUpload widget now keeps its DTO cache and raw document cache in sync via
+> `primeMediaCacheEntry()` / `invalidateMediaCacheEntry()` with per-id generation
+> fencing, so an in-flight pre-edit batch response cannot overwrite a freshly
+> saved asset. Open pickers, display widgets and the Media Gallery refresh on the
+> `mediaUpdated` event, and editor saves prime both cache layers with the stored
+> record (size, hash, URL, thumbnails and dimensions). The media list cache key
+> and invalidation scope now share one tenant key (`mediaListTenantKey`) and the
+> `cacheService.set` write is awaited so a late cache write cannot resurrect a
+> pre-edit projection; `bypassCache` / `nocache` / `refresh` remain supported.
+> Permission gates, tenant scoping and share-link redaction are unchanged.
+
 > **Review 2026-12-22 (media list cache freshness)** — `GET /api/media` list
 > projections are cached for 5 seconds (the previous call passed milliseconds to
 > a seconds-based TTL, retaining pre-edit rows for over an hour) and every

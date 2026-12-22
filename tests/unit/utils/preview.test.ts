@@ -12,7 +12,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { createLivePreviewListener } from "@src/utils/preview";
+import {
+  createLivePreviewListener,
+  normalizePreviewOrigin,
+  resolvePreviewParentOrigin,
+} from "@src/utils/preview";
 
 const parentDescriptor = Object.getOwnPropertyDescriptor(window, "parent");
 const originalAddEventListener = window.addEventListener;
@@ -50,6 +54,21 @@ function dispatchMessage(
 function click(element: Element): boolean {
   return element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 }
+
+describe("preview origin helpers", () => {
+  it("normalizes only absolute http(s) origins", () => {
+    expect(normalizePreviewOrigin("https://cms.example/path?x=1")).toBe("https://cms.example");
+    expect(normalizePreviewOrigin(" * ")).toBeNull();
+    expect(normalizePreviewOrigin("null")).toBeNull();
+    expect(normalizePreviewOrigin("ftp://cms.example")).toBeNull();
+    expect(normalizePreviewOrigin("not a url")).toBeNull();
+    expect(normalizePreviewOrigin(123)).toBeNull();
+  });
+
+  it("returns null when the window is not embedded in a parent frame", () => {
+    expect(resolvePreviewParentOrigin()).toBeNull();
+  });
+});
 
 describe("LivePreview Utility", () => {
   beforeEach(() => {

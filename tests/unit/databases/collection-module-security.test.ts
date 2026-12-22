@@ -60,3 +60,45 @@ describe("CollectionModule.createIndexes identifier hardening", () => {
     expect(exec).not.toHaveBeenCalled();
   });
 });
+
+describe("CollectionModule.listSchemas physical-table fallback", () => {
+  function createFallbackHarness(type: "mariadb" | "postgresql" | "sqlite") {
+    const rawExecute = vi.fn().mockResolvedValue([{ name: "collection_posts" }]);
+    const dbExecute = vi
+      .fn()
+      .mockResolvedValue([[{ data: JSON.stringify({ title: "Hello", tenantId: "t1" }) }]]);
+    const adapter = {
+      type,
+      wrap: async (fn: () => Promise<unknown>) => ({ success: true, data: await fn() }),
+      crud: { findMany: vi.fn().mockResolvedValue({ success: true, data: [] }) },
+      raw: { execute: rawExecute },
+      db: { execute: dbExecute },
+      modelRegistry: new Map(),
+      tableRegistry: new Map(),
+    };
+    const module = new CollectionModule(adapter as any);
+    return { module, rawExecute, dbExecute };
+  }
+
+  it("discovers MariaDB tables and samples their JSON data for fields", async () => {
+    const { module, rawExecute, dbExecute } = createFallbackHarness("mariadb");
+
+    const result = await module.listSchemas();
+
+    expect(rawExecute).toHaveBeenCalledWith(expect.stringContaining("information_schema.TABLES"), [
+      "sveltycms",
+    ]);
+    expect(dbExecute).toHaveBeenCalledWith(
+      expect.stringContaining("SELECT data FROM `collection_posts`"),
+    );
+    expect(result.success).toBe(true);
+    const schemas = (result as unknown as { data: Array<Record<string, unknown>> }).data;
+    expect(schemas).toHaveLength(1);
+    expect(schemas[0]).toMatchObject({
+      _id: "posts",
+      name: "Posts",
+      slug: "posts",
+      fields: [{ db_fieldName: "title", label: "title", type: "string" }],
+    });
+  });
+});

@@ -55,3 +55,25 @@ describe("watchdog readMemory constrained guard", () => {
     expect(snap.constrained).toBe(2048 * MB);
   });
 });
+
+describe("watchdog cache trimming", () => {
+  it("loads both local cache handles and trims them", async () => {
+    const { watchdog } = await import("@src/services/system/watchdog");
+    const { responseCache } = await import("@src/services/cache/response-cache");
+    const { cacheService } = await import("@src/databases/cache/cache-service");
+    const responseTrim = vi.spyOn(responseCache, "trimLocal");
+    const l1Trim = vi.spyOn(cacheService, "trimLocal");
+    const internals = watchdog as unknown as {
+      governor: { deps: { trimCaches: () => Promise<void> } };
+      responseCache: { trimLocal: () => void } | null;
+      l1Cache: { trimLocal: () => void } | null;
+    };
+
+    await internals.governor.deps.trimCaches();
+
+    expect(internals.responseCache).not.toBeNull();
+    expect(internals.l1Cache).not.toBeNull();
+    expect(responseTrim).toHaveBeenCalledTimes(1);
+    expect(l1Trim).toHaveBeenCalledTimes(1);
+  });
+});

@@ -351,6 +351,7 @@ export async function countEntries(
   const { tenantId, filter = {} } = options;
   const schema = await ctx.schemaOf(collectionId, tenantId);
   if (
+    schema.permissions &&
     collectionMatrixDecisionForActor(
       schema.permissions,
       { user: options.user, roles: options.roles, system: options.system },
@@ -904,6 +905,7 @@ export async function executeFind(
   const ttl = options.ttl ? Number(options.ttl) : undefined;
   const schema = options.collection ?? (await ctx.schemaOf(collectionId, tenantId));
   if (
+    schema.permissions &&
     collectionMatrixDecisionForActor(
       schema.permissions,
       { user: options.user, roles: options.roles, system: options.system },

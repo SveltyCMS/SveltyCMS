@@ -200,14 +200,25 @@
 			payload && typeof payload === 'object' && '_id' in (payload as Record<string, unknown>)
 				? (payload as Record<string, unknown>)
 				: null;
-		if (!file) return record ?? file;
-		if (!record) return { ...file, metadata: { ...file.metadata, ...metadataPatch } };
+		const withDimensions = (target: Record<string, unknown>): Record<string, unknown> => {
+			const meta = target.metadata as Record<string, unknown> | undefined;
+			if (typeof meta?.width === 'number') target.width = meta.width;
+			if (typeof meta?.height === 'number') target.height = meta.height;
+			return target;
+		};
+		if (!file) return record ? withDimensions({ ...record }) : file;
+		if (!record) {
+			return withDimensions({
+				...file,
+				metadata: { ...file.metadata, ...metadataPatch }
+			});
+		}
 
 		const merged: Record<string, unknown> = { ...file };
 		for (const [key, value] of Object.entries(record)) {
 			if (value !== undefined) merged[key] = value;
 		}
-		return merged;
+		return withDimensions(merged);
 	}
 
 	// Tab State

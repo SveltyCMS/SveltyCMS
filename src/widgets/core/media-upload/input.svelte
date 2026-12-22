@@ -48,7 +48,7 @@
 	import { page } from '$app/state';
 	import type { FieldType } from './';
 	import type { MediaFile } from './types';
-	import { loadMediaDocs, mediaCache } from './media-cache';
+	import { loadMediaDocs, mediaCache, primeMediaCacheEntry } from './media-cache';
 	import {
 		IMAGE_EDITOR_MODAL_CLASSES,
 		IMAGE_EDITOR_MODAL_SIZE
@@ -94,6 +94,7 @@
 	} = $props();
 
 	let selectedFiles = $state<MediaFile[]>([]);
+	let syncRequestToken = 0;
 	let showMediaLibrary = $state(false);
 	let aspectPreviewFile = $state<MediaFile | null>(null);
 	const focalPointPluginEnabled = $derived(page.data?.pluginStates?.['focal-point'] === true);
@@ -137,6 +138,19 @@
 		const original = normalizePath(
 			typeof found.url === 'string' ? found.url : (found.path as string | undefined)
 		);
+		const metadata = (found.metadata as Record<string, unknown> | undefined) ?? undefined;
+		const width =
+			typeof found.width === 'number'
+				? found.width
+				: typeof metadata?.width === 'number'
+					? metadata.width
+					: undefined;
+		const height =
+			typeof found.height === 'number'
+				? found.height
+				: typeof metadata?.height === 'number'
+					? metadata.height
+					: undefined;
 		return {
 			_id: String(found._id ?? fallbackId),
 			name: String(found.filename ?? found.name ?? ''),
@@ -144,10 +158,11 @@
 			size: typeof found.size === 'number' ? found.size : 0,
 			url: original,
 			thumbnailUrl: mediaDisplayUrl(found as { url?: string | null }, 'sm') || original,
-			metadata: (found.metadata as Record<string, unknown> | undefined) ?? undefined,
-			aiTags: Array.isArray((found.metadata as Record<string, unknown> | undefined)?.aiTags)
-				? ((found.metadata as Record<string, unknown>).aiTags as string[])
-				: []
+			hash: typeof found.hash === 'string' ? found.hash : undefined,
+			width,
+			height,
+			metadata,
+			aiTags: Array.isArray(metadata?.aiTags) ? (metadata.aiTags as string[]) : []
 		} as MediaFile;
 	}
 
@@ -220,20 +235,39 @@
 						: ''
 			)
 			.filter(Boolean);
-		if (ids.length > 0) {
-			// Check if we need to fetch - either missing IDs or selectedFiles is empty
-			const missingIds = ids.filter((id) => !selectedFiles.some((f) => f._id === id));
-			if (missingIds.length > 0 || selectedFiles.length === 0) {
-				fetchMediaData(ids).then((files) => {
-					// Merge with existing files, avoiding duplicates
-					const existingIds = new Set(selectedFiles.map((f) => f._id));
-					const newFiles = files.filter((f) => !existingIds.has(f._id));
-					if (newFiles.length > 0) {
-						selectedFiles = [...selectedFiles, ...newFiles];
-					}
-				});
-			}
+		const token = ++syncRequestToken;
+		if (ids.length === 0) {
+			if (selectedFiles.length > 0) selectedFiles = [];
+			return;
 		}
+
+		const selectedIds = new Set(selectedFiles.map((file) => file._id));
+		const missingIds = ids.filter((id) => !selectedIds.has(id));
+		const staleIds = selectedFiles.some((file) => !ids.includes(file._id));
+		const cacheChanged = selectedFiles.some((file) => {
+			const cached = mediaCache.get(file._id);
+			return (
+				cached &&
+				(cached.size !== file.size ||
+					cached.url !== file.url ||
+					cached.thumbnailUrl !== file.thumbnailUrl)
+			);
+		});
+		if (missingIds.length === 0 && !staleIds && !cacheChanged) return;
+
+		fetchMediaData(ids).then((files) => {
+			if (token !== syncRequestToken) return;
+			const fresh = new Map(files.map((file) => [file._id, file]));
+			const existing = new Map(selectedFiles.map((file) => [file._id, file]));
+			// Reconcile to the value's ids/order: drop removed rows and replace
+			// every kept row with the newest cached DTO.
+			const next = ids
+				.map((id) => fresh.get(id) ?? existing.get(id))
+				.filter((file): file is MediaFile => Boolean(file));
+			if (next.length > 0 || staleIds) {
+				selectedFiles = next;
+			}
+		});
 	});
 
 	$effect(() => {
@@ -268,14 +302,30 @@
 			return;
 		}
 
-		const mappedFiles: MediaFile[] = files.map((f) => ({
-			_id: f._id as string,
-			name: (f as any).filename,
-			type: (f as any).mimeType,
-			size: (f as any).size,
-			url: (f as any).url,
-			thumbnailUrl: (f as any).thumbnails?.md?.url || (f as any).url
-		}));
+		const mappedFiles: MediaFile[] = files.map((f) => {
+			const item = f as unknown as Record<string, unknown>;
+			const metadata = (item.metadata as Record<string, unknown> | undefined) ?? undefined;
+			const url = normalizePath(
+				typeof item.url === 'string' ? item.url : (item.path as string | undefined)
+			);
+			const widthRaw = item.width ?? metadata?.width;
+			const heightRaw = item.height ?? metadata?.height;
+			const mapped: MediaFile = {
+				_id: String(item._id ?? ''),
+				name: String(item.filename ?? item.name ?? ''),
+				type: String(item.mimeType ?? item.type ?? ''),
+				size: typeof item.size === 'number' ? item.size : 0,
+				url,
+				thumbnailUrl: mediaDisplayUrl(item as { url?: string | null }, 'md') || url,
+				hash: typeof item.hash === 'string' ? item.hash : undefined,
+				width: typeof widthRaw === 'number' ? widthRaw : undefined,
+				height: typeof heightRaw === 'number' ? heightRaw : undefined,
+				metadata,
+				aiTags: Array.isArray(metadata?.aiTags) ? (metadata.aiTags as string[]) : []
+			};
+			primeMediaCacheEntry(mapped._id, item, mapped);
+			return mapped;
+		});
 
 		const validFiles = mappedFiles.filter((file) => {
 			const validation = validateFile(file);
@@ -287,7 +337,11 @@
 		});
 
 		if (field.multiupload) {
-			selectedFiles = [...selectedFiles, ...validFiles];
+			const existingIds = new Set(selectedFiles.map((file) => file._id));
+			selectedFiles = [
+				...selectedFiles,
+				...validFiles.filter((file) => !existingIds.has(file._id))
+			];
 		} else if (validFiles.length > 0) {
 			selectedFiles = [validFiles[0]];
 		}
@@ -345,17 +399,37 @@
 				return;
 			}
 
-			// The hash (and therefore the URL) changes on save — replace the cached
-			// DTO so the field preview cannot keep serving the old renditions.
+			// The hash (and therefore the URL) changes on save — replace BOTH cache
+			// layers (DTO + coalescer raw doc) so neither the field preview nor a
+			// later `loadMediaDocs()` can resurrect the pre-edit renditions.
 			const updated = toMediaFile(payload.data, mediaId);
-			mediaCache.set(mediaId, updated);
+			primeMediaCacheEntry(mediaId, payload.data, updated);
 			selectedFiles = selectedFiles.map((file) => (file._id === mediaId ? updated : file));
+			if (aspectPreviewFile?._id === mediaId) aspectPreviewFile = updated;
+			if (typeof document !== 'undefined') {
+				document.dispatchEvent(new CustomEvent('mediaUpdated', { detail: { id: mediaId } }));
+			}
 			toast.success('Image updated');
 		} catch (err) {
 			logger.error('Failed to save the edited image from the media widget', err);
 			toast.error('Could not save the edited image');
 		}
 	}
+
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		const onMediaUpdated = (event: Event) => {
+			const id = (event as CustomEvent<{ id?: unknown }>).detail?.id;
+			if (typeof id !== 'string' || !id) return;
+			const cached = mediaCache.get(id);
+			if (!cached) return;
+			if (selectedFiles.some((file) => file._id === id)) {
+				selectedFiles = selectedFiles.map((file) => (file._id === id ? cached : file));
+			}
+		};
+		document.addEventListener('mediaUpdated', onMediaUpdated);
+		return () => document.removeEventListener('mediaUpdated', onMediaUpdated);
+	});
 
 	function removeFile(fileId: string) {
 		selectedFiles = selectedFiles.filter((file) => file._id !== fileId);

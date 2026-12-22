@@ -7,11 +7,13 @@
  * meant one `GET /api/media/:id` per row — a 25-row list cost 25 requests even
  * though the documents are small and shareable.
  *
- * Two layers fix that:
+ * Features:
  * - `mediaCache` keeps the mapped `MediaFile` DTO per id (unchanged contract).
  * - `loadMediaDocs()` collects every id requested within the same task and
  *   issues ONE `GET /api/media/batch-get?ids=…` per ≤100 uncached ids, so a list
  *   of N rows costs one request instead of N.
+ * - `primeMediaCacheEntry()` / `invalidateMediaCacheEntry()` keep both layers
+ *   consistent after a mutation or a fresh picker selection.
  *
  * Server contract: `GET /api/media/batch-get?ids=a,b,c` answers
  * `{ success, data: MediaDoc[] }`.
@@ -46,6 +48,44 @@ let pendingIds = new Set<string>();
 let pendingWaiters = new Map<string, Array<(doc: MediaDoc | null) => void>>();
 let flushScheduled = false;
 
+/**
+ * Per-id mutation clock. A batch response that started before an edit (or an
+ * invalidation) must not write the pre-edit row back into `docCache` or hand
+ * it to a caller that rendered after the mutation.
+ */
+const docGeneration = new FastLRU<string, number>({ max: MEDIA_DOC_CACHE_MAX_ENTRIES });
+const pendingGeneration = new Map<string, number>();
+let generationClock = 0;
+let baselineGeneration = 0;
+
+function currentGeneration(id: string): number {
+  return Math.max(docGeneration.get(id) ?? 0, baselineGeneration);
+}
+
+function bumpGeneration(id: string): void {
+  docGeneration.set(id, ++generationClock);
+}
+
+/**
+ * Update both cache layers for one id after a mutation (editor save) or a fresh
+ * picker selection. Without the raw-doc update, `loadMediaDocs()` could serve
+ * the pre-edit size/URL/thumbnails back into `mediaCache` for the rest of the TTL.
+ */
+export function primeMediaCacheEntry(id: string, doc: MediaDoc, file: MediaFile): void {
+  if (!id) return;
+  bumpGeneration(id);
+  docCache.set(id, doc);
+  mediaCache.set(id, file);
+}
+
+/** Drop one id from both cache layers so the next read fetches the stored row. */
+export function invalidateMediaCacheEntry(id: string): void {
+  if (!id) return;
+  bumpGeneration(id);
+  mediaCache.delete(id);
+  docCache.delete(id);
+}
+
 /** Server rejects more than this per request; stay below it. */
 export const MEDIA_BATCH_LIMIT = 100;
 
@@ -56,9 +96,12 @@ export const mediaBatchStats = { requests: 0 };
 export function resetMediaCache(): void {
   mediaCache.clear();
   docCache.clear();
+  docGeneration.clear();
+  pendingGeneration.clear();
   pendingIds.clear();
   pendingWaiters.clear();
   flushScheduled = false;
+  baselineGeneration = ++generationClock;
   mediaBatchStats.requests = 0;
 }
 
@@ -75,13 +118,21 @@ function unwrapDoc(payload: unknown): MediaDoc | null {
 async function flushPending(): Promise<void> {
   flushScheduled = false;
   const batch = [...pendingIds];
+  const batchGenerations = new Map<string, number>();
+  for (const id of batch) {
+    batchGenerations.set(id, pendingGeneration.get(id) ?? currentGeneration(id));
+  }
   pendingIds = new Set();
   const waiters = pendingWaiters;
   pendingWaiters = new Map();
 
   const settle = (id: string, doc: MediaDoc | null) => {
-    if (doc) docCache.set(id, doc);
-    for (const resolve of waiters.get(id) ?? []) resolve(doc);
+    const expected = batchGenerations.get(id);
+    if (pendingGeneration.get(id) === expected) pendingGeneration.delete(id);
+    const fresh = expected === currentGeneration(id);
+    if (fresh && doc) docCache.set(id, doc);
+    const resolved = fresh ? doc : (docCache.get(id) ?? null);
+    for (const resolve of waiters.get(id) ?? []) resolve(resolved);
   };
 
   if (batch.length === 0) return;
@@ -149,6 +200,10 @@ export function loadMediaDocs(ids: readonly string[]): Promise<Map<string, Media
     (id) =>
       new Promise<MediaDoc | null>((resolve) => {
         pendingIds.add(id);
+        const generation = currentGeneration(id);
+        if (pendingGeneration.get(id) !== generation) {
+          pendingGeneration.set(id, generation);
+        }
         const list = pendingWaiters.get(id);
         if (list) list.push(resolve);
         else pendingWaiters.set(id, [resolve]);

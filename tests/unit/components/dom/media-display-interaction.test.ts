@@ -11,6 +11,7 @@
  * - unwraps the API envelope before reading filename/thumbnails
  * - prefers the stored thumbnail over the original
  * - renders hydrated media objects without a network round-trip
+ * - refreshes a mounted cell from the shared DTO cache on `mediaUpdated`
  * - keeps an en dash for an empty value
  * - CONTROL: 25 mounted cells cost ONE `/api/media/batch-get` request and ZERO
  *   `/api/media/<id>` requests (the pre-fix per-cell shape)
@@ -18,7 +19,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MediaDisplay from "@src/widgets/core/media-upload/display.svelte";
-import { resetMediaCache } from "@src/widgets/core/media-upload/media-cache";
+import { primeMediaCacheEntry, resetMediaCache } from "@src/widgets/core/media-upload/media-cache";
 import { createMediaRequestLog } from "../../widgets/media-request-log";
 import { renderComponent, settle } from "./render";
 
@@ -162,6 +163,50 @@ describe("Media widget display (entry list)", () => {
       const img = target.querySelector<HTMLImageElement>("img");
       expect(img?.getAttribute("src")).toBe("/files/inline.jpg");
       expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("refreshes a mounted cell from the shared DTO cache on mediaUpdated", async () => {
+    const { log } = stubMediaFetch({
+      "media-3": mediaDoc("media-3", { size: 1_010_000 }),
+    });
+    const { target, cleanup } = renderComponent(MediaDisplay, { value: "media-3" });
+    try {
+      await settle();
+      await vi.waitFor(() => {
+        expect(target.querySelector("img")?.getAttribute("src")).toBe(
+          "/files/thumbnail/media-3.jpg",
+        );
+      });
+
+      const edited = {
+        _id: "media-3",
+        name: "edited.jpg",
+        type: "image/jpeg",
+        size: 605_184,
+        url: "/files/new-hash/original/edited.jpg",
+        thumbnailUrl: "/files/new-hash/thumbnail/edited.jpg",
+      };
+      primeMediaCacheEntry(
+        "media-3",
+        mediaDoc("media-3", {
+          filename: "edited.jpg",
+          size: 605_184,
+          url: "/files/new-hash/original/edited.jpg",
+          thumbnails: { thumbnail: { url: "/files/new-hash/thumbnail/edited.jpg" } },
+        }),
+        edited,
+      );
+      document.dispatchEvent(new CustomEvent("mediaUpdated", { detail: { id: "media-3" } }));
+
+      await vi.waitFor(() => {
+        expect(target.querySelector("img")?.getAttribute("src")).toBe(
+          "/files/new-hash/thumbnail/edited.jpg",
+        );
+      });
+      expect(log.urls).toHaveLength(1);
     } finally {
       cleanup();
     }

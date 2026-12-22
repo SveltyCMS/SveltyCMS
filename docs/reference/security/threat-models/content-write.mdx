@@ -42,7 +42,10 @@ write }`) is now enforced server-side as a restrictive layer on top of RBAC:
 > REST list/detail paths go through those SDK reads). Admins and system callers
 > bypass the matrix, a collection with no matrix or the legacy
 > `read/create/write/delete` shape defers to RBAC unchanged, and a named role
-> with a falsy or missing flag is denied (fail closed). The matrix is read from
+> with a falsy or missing flag is denied (fail closed). Read paths skip the
+> matrix decision entirely when `schema.permissions` is absent and the decision
+> helper short-circuits on non-matrix values, so ordinary point/list reads pay
+> no matrix allocation. The matrix is read from
 > the resolved collection schema, never from the request body. The
 > `[...collection]` list load resolves the distinct `createdBy`/`updatedBy` ids
 > on the page to display labels within the request tenant and ships only the

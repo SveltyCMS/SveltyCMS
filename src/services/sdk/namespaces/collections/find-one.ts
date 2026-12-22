@@ -228,6 +228,7 @@ export async function executeFindById(
   if (!schema) return { success: true, data: null };
 
   if (
+    schema.permissions &&
     collectionMatrixDecisionForActor(
       schema.permissions,
       { user: options.user, roles: options.roles, system: options.system },

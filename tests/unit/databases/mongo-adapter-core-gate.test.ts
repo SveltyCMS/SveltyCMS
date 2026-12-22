@@ -11,7 +11,7 @@
  * - replica set (`setName`) and sharded cluster (`msg: "isdbgrid"`) enable transactions; standalone stays false
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IBatchAdapter, ICrudAdapter } from "@src/databases/db-interface";
 
 const mocks = vi.hoisted(() => ({
@@ -278,5 +278,183 @@ describe("MongoAdapterCore transaction capability detection", () => {
 
     expect(res.success).toBe(true);
     expect(adapter.capabilities.supportsTransactions).toBe(false);
+  });
+
+  it("keeps transactions disabled when hello fails", async () => {
+    armConnection({
+      buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
+      hello: "reject",
+    });
+    const adapter = new TestMongoCore();
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(true);
+    expect(adapter.capabilities.supportsTransactions).toBe(false);
+  });
+
+  it("disables transactions when topology detection has no database handle", async () => {
+    const adapter = new TestMongoCore();
+    (adapter as unknown as { _connection: unknown })._connection = { db: null };
+
+    await (
+      adapter as unknown as { detectTransactionSupport: () => Promise<void> }
+    ).detectTransactionSupport();
+
+    expect(adapter.capabilities.supportsTransactions).toBe(false);
+  });
+});
+
+describe("MongoAdapterCore connection env and cleanup branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.registerSystemModels.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("probes explicit compressors and tolerates unavailable optional peers", async () => {
+    vi.stubEnv("MONGO_COMPRESSORS", "zstd,snappy");
+    armConnection({
+      buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
+      hello: {},
+    });
+    const adapter = new TestMongoCore();
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(true);
+    expect(mocks.createConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs env-parser warnings through the connect-time callback", async () => {
+    vi.stubEnv("MONGO_COMPRESSORS", "bogus-mode");
+    armConnection({
+      buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
+      hello: {},
+    });
+    const adapter = new TestMongoCore();
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(true);
+  });
+
+  it("retries without compressors when the driver reports a missing dependency", async () => {
+    const created = makeConnection({
+      buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
+      hello: {},
+    });
+    const missing = Object.assign(new Error("snappy is not installed"), {
+      name: "MongoMissingDependencyError",
+    });
+    mocks.createConnection
+      .mockReturnValueOnce({ asPromise: vi.fn().mockRejectedValue(missing) })
+      .mockReturnValue({ asPromise: vi.fn().mockResolvedValue(created.connection) });
+    const adapter = new TestMongoCore();
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(true);
+    expect(mocks.createConnection).toHaveBeenCalledTimes(2);
+    const fallbackOptions = mocks.createConnection.mock.calls[1][1] as Record<string, unknown>;
+    expect(fallbackOptions).not.toHaveProperty("compressors");
+  });
+
+  it("logs a close failure after startup validation rejects the connection", async () => {
+    const { close } = armConnection({ buildInfo: "reject" });
+    close.mockRejectedValueOnce(new Error("close failed"));
+    const adapter = new TestMongoCore();
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(false);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(adapter.isConnected()).toBe(false);
+  });
+
+  it("logs a close failure when connect fails after the connection opened", async () => {
+    const { close } = armConnection({
+      buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
+      hello: {},
+    });
+    close.mockRejectedValueOnce(new Error("close failed"));
+    mocks.registerSystemModels.mockRejectedValueOnce(new Error("model registration failed"));
+    const adapter = new TestMongoCore();
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(false);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(adapter.isConnected()).toBe(false);
+  });
+
+  it("rejects index provisioning when there is no connection", async () => {
+    const adapter = new TestMongoCore();
+
+    await expect(
+      (adapter as unknown as { ensureModelIndexes: () => Promise<void> }).ensureModelIndexes(),
+    ).rejects.toThrow(/no connection/);
+  });
+
+  it("skips models without indexes and falls back to collection.createIndexes", async () => {
+    const emptyModel = makeModel("empty_model", { indexes: false });
+    const fallbackModel = makeModel("collection_fallback");
+    delete (fallbackModel as { createIndexes?: unknown }).createIndexes;
+    armConnection({
+      buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
+      hello: {},
+      models: { empty_model: emptyModel, collection_fallback: fallbackModel },
+    });
+    const adapter = new TestMongoCore();
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(true);
+    expect(emptyModel.createIndexes).not.toHaveBeenCalled();
+    expect(fallbackModel.collection.createIndexes).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed when a model exposes no index provisioning method", async () => {
+    const brokenModel = {
+      modelName: "broken_model",
+      schema: { indexes: () => [[{ tenantId: 1 }, {}]] },
+      collection: { name: "broken_model" },
+    };
+    armConnection({
+      buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
+      hello: {},
+      models: { broken_model: brokenModel as never },
+    });
+    const adapter = new TestMongoCore();
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.message).toMatch(/index provisioning failed/i);
+      expect(res.message).toContain("broken_model");
+    }
+  });
+
+  it("aggregates failures from the system index guards", async () => {
+    armConnection({
+      buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
+      hello: {},
+    });
+    const adapter = new TestMongoCore();
+    (
+      adapter as unknown as { ensureAuditChainForkGuard: () => Promise<void> }
+    ).ensureAuditChainForkGuard = vi.fn().mockRejectedValue(new Error("guard boom"));
+
+    const res = await adapter.connect("mongodb://127.0.0.1:27017/test");
+
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.message).toMatch(/index provisioning failed/i);
+      expect(res.message).toContain("guard boom");
+    }
   });
 });

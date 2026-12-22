@@ -155,7 +155,7 @@ export class MediaNamespace {
       throw new AppError("Tenant ID required", 400, "TENANT_MISSING");
     }
 
-    const cacheKey = `${tenantId ?? "global"}:media:folder:${folderId ?? "root"}:${limit}:${recursive}:${sortField}:${sortDirection}`;
+    const cacheKey = `${tenantId ?? "global"}:media:folder:${folderId ?? "root"}:${limit}:${recursive}:${sortField}:${sortDirection}:${prefix ?? ""}`;
     if (!bypassCache && MediaNamespace._requestCache.has(cacheKey)) {
       return MediaNamespace._requestCache.get(cacheKey);
     }

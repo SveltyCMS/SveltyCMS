@@ -5,13 +5,19 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetCollections, mockCleanupMediaVersions, mockIsMultiTenantEnabled } = vi.hoisted(
-  () => ({
-    mockGetCollections: vi.fn(),
-    mockCleanupMediaVersions: vi.fn(),
-    mockIsMultiTenantEnabled: vi.fn(() => false),
-  }),
-);
+const {
+  mockGetCollections,
+  mockCleanupMediaVersions,
+  mockIsMultiTenantEnabled,
+  mockSweepAuditRetention,
+  mockResolveAuditRetentionSettings,
+} = vi.hoisted(() => ({
+  mockGetCollections: vi.fn(),
+  mockCleanupMediaVersions: vi.fn(),
+  mockIsMultiTenantEnabled: vi.fn(() => false),
+  mockSweepAuditRetention: vi.fn(),
+  mockResolveAuditRetentionSettings: vi.fn(() => ({ retentionDays: 0, archiveDir: "/tmp/audit" })),
+}));
 
 vi.mock("@src/content/index.server", () => ({
   contentSystem: {
@@ -26,6 +32,11 @@ vi.mock("@utils/media/media-lifecycle.server", () => ({
 
 vi.mock("@utils/tenant-isolation.server", () => ({
   isMultiTenantEnabled: mockIsMultiTenantEnabled,
+}));
+
+vi.mock("@src/services/security/audit-retention", () => ({
+  resolveAuditRetentionSettings: mockResolveAuditRetentionSettings,
+  sweepAuditRetention: mockSweepAuditRetention,
 }));
 
 import { hasTenantBypass } from "@src/databases/system-tenant-scope";
@@ -63,6 +74,21 @@ describe("Background retention sweep", () => {
     delete process.env.BENCHMARK;
     vi.clearAllMocks();
     mockIsMultiTenantEnabled.mockReturnValue(false);
+    mockResolveAuditRetentionSettings.mockReturnValue({
+      retentionDays: 0,
+      archiveDir: "/tmp/audit",
+    });
+    mockSweepAuditRetention.mockResolvedValue({
+      skipped: false,
+      retentionDays: 30,
+      archiveDir: "/tmp/audit",
+      tenantsProcessed: 1,
+      archivedEntries: 0,
+      purgedEntries: 0,
+      retainedEntries: 0,
+      archiveFiles: [],
+      errors: [],
+    });
     mockGetCollections.mockResolvedValue([{ _id: "col-posts" }]);
     mockCleanupMediaVersions.mockResolvedValue({
       dryRun: false,
@@ -177,5 +203,54 @@ describe("Background retention sweep", () => {
       db,
       expect.objectContaining({ tenantId: "tenant-2", keepVersions: 10 }),
     );
+  });
+
+  it("runs the audit retention sweep and collects its partial errors", async () => {
+    const db = createMockDb();
+    mockSweepAuditRetention.mockResolvedValueOnce({
+      skipped: false,
+      retentionDays: 30,
+      archiveDir: "logs/audit",
+      tenantsProcessed: 1,
+      archivedEntries: 2,
+      purgedEntries: 3,
+      retainedEntries: 1,
+      archiveFiles: [],
+      errors: ["partial failure"],
+    });
+
+    const summary = await runRetentionSweep({
+      db,
+      softDeleteRetentionDays: 0,
+      mediaVersionRetention: 0,
+      auditRetentionDays: 30,
+      auditArchiveDir: "logs/audit",
+    });
+
+    expect(summary.archivedAuditEntries).toBe(2);
+    expect(summary.purgedAuditEntries).toBe(3);
+    expect(summary.errors).toEqual(["audit: partial failure"]);
+    expect(mockSweepAuditRetention).toHaveBeenCalledWith(
+      expect.objectContaining({
+        retentionDays: 30,
+        archiveDir: "logs/audit",
+        tenantScopes: [null],
+      }),
+    );
+  });
+
+  it("records an audit sweep failure without aborting the rest of the sweep", async () => {
+    const db = createMockDb();
+    mockSweepAuditRetention.mockRejectedValueOnce(new Error("audit store unavailable"));
+
+    const summary = await runRetentionSweep({
+      db,
+      softDeleteRetentionDays: 0,
+      mediaVersionRetention: 0,
+      auditRetentionDays: 30,
+      auditArchiveDir: "logs/audit",
+    });
+
+    expect(summary.errors).toEqual(["audit: audit store unavailable"]);
   });
 });

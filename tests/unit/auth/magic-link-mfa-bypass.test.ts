@@ -12,6 +12,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { signIn, verifyPasskeyAuth } from "@src/routes/login/auth.remote";
 import { auth } from "@src/databases/db";
+import { primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { verifyPending2faToken } from "@src/utils/server/pending-2fa-token.server";
 import {
   consumeWebAuthnChallenge,
@@ -45,8 +46,18 @@ vi.mock("$app/server", () => ({
   getRequestEvent: () => testEnv.event,
 }));
 
+vi.mock("@src/databases/auth/session-cache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/auth/session-cache")>();
+  return { ...actual, primeSessionMemoryCache: vi.fn() };
+});
+
+vi.mock("@src/plugins", () => ({
+  pluginRegistry: { runAuthHooks: vi.fn().mockResolvedValue(null) },
+}));
+
 vi.mock("@src/databases/db", () => ({
   auth: {
+    authenticate: vi.fn(),
     checkUser: vi.fn(),
     createToken: vi.fn(),
     consumeToken: vi.fn(),
@@ -225,6 +236,51 @@ describe("isToken login MFA gating", () => {
   });
 });
 
+describe("password login MFA gating", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.TEST_MODE = "true";
+    testEnv.event.locals = {};
+    testEnv.event.cookies.get.mockReset();
+    (auth.getAllRoles as any).mockResolvedValue([]);
+    (auth.createSessionCookie as any).mockReturnValue({
+      name: "session_id",
+      value: "sess-pwd",
+      attributes: {},
+    });
+  });
+
+  afterEach(() => {
+    if (originalTestMode === undefined) delete process.env.TEST_MODE;
+    else process.env.TEST_MODE = originalTestMode;
+  });
+
+  it("challenges password login for an enrolled 2FA user", async () => {
+    const user = {
+      _id: "user-pwd-2fa",
+      email: "pwd-2fa@test.com",
+      role: "user",
+      is2FAEnabled: true,
+      tenantId: null,
+    };
+    (auth.authenticate as any).mockResolvedValue({ user, sessionId: "sess-pwd" });
+
+    const result = (await signIn({
+      email: "pwd-2fa@test.com",
+      password: "Password123!",
+    })) as any;
+
+    expect(result).toMatchObject({
+      success: false,
+      requires2FA: true,
+      userId: "user-pwd-2fa",
+      pending2faToken: expect.any(String),
+      message: "2FA required",
+    });
+    expect(auth.createSessionCookie).not.toHaveBeenCalled();
+  });
+});
+
 describe("verifyPasskeyAuth session AMR", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -292,5 +348,53 @@ describe("verifyPasskeyAuth session AMR", () => {
     const sessionArgs = (auth.createSession as any).mock.calls[0][0];
     expect(sessionArgs.amr).toEqual(["webauthn"]);
     expect(typeof sessionArgs.mfaVerifiedAt).toBe("string");
+  });
+
+  it("still succeeds when priming the session memory cache throws", async () => {
+    const user = {
+      _id: "user-passkey-prime",
+      email: "passkey-prime@test.com",
+      role: "user",
+      permissions: [],
+      is2FAEnabled: false,
+      tenantId: "tenant-1",
+      authenticators: [
+        {
+          credentialID: "cred-2",
+          credentialPublicKey: "key",
+          counter: 1,
+          credentialDeviceType: "singleDevice",
+          credentialBackedUp: false,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    };
+    (auth.checkUser as any).mockResolvedValue(user);
+    (consumeWebAuthnChallenge as any).mockResolvedValue({ userId: "user-passkey-prime" });
+    (findAuthenticatorByCredentialId as any).mockReturnValue(user.authenticators[0]);
+    (verifyAuthenticationResponse as any).mockReturnValue({ verified: true, newCounter: 2 });
+    vi.mocked(primeSessionMemoryCache).mockImplementationOnce(() => {
+      throw new Error("session cache unavailable");
+    });
+    const clientDataJSON = Buffer.from(
+      JSON.stringify({ challenge: "challenge-prime", type: "webauthn.get" }),
+    ).toString("base64url");
+
+    const result = (await verifyPasskeyAuth({
+      email: "passkey-prime@test.com",
+      assertion: {
+        id: "cred-2",
+        rawId: "cred-2",
+        type: "public-key",
+        response: {
+          authenticatorData: "AAAA",
+          clientDataJSON,
+          signature: "sig",
+        },
+      },
+    })) as any;
+
+    expect(result.success).toBe(true);
+    expect(auth.createSession).toHaveBeenCalledTimes(1);
   });
 });

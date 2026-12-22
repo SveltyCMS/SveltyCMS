@@ -27,6 +27,16 @@ bitmask/catalog, `can()`, the auth service, the session manager, SSO, and the
 authentication/authorization/security hooks — a change there fails the gate even
 when the rest of the surface is unchanged.
 
+> **Review 2026-12-22 (verify2FA adapter + tenant scope)** — the remote
+> `verify2FA` completion path now passes the adapter auth interface (the
+> `DatabaseResult` shape `TwoFactorAuthService` expects) rather than the Auth
+> facade, and forwards the request's tenant id into both the 2FA verification and
+> the user lookup. Pending-token signing/binding, rate limiting, TOTP replay
+> protection and session cookie/CSRF issuance are unchanged. The session-cache
+> HMR cleanup was extracted to `bindHotTimerDispose()` (clears the interval and
+> the global slot only when it still owns it); session storage semantics are
+> unchanged.
+
 > **Review 2026-12-02** — a role-assignment change re-derives the stored
 > `isAdmin` flag from the assigned role rows (demotion clears admin authority in
 > the same session), the assigned `roleIds` stay in step with `role`, and role

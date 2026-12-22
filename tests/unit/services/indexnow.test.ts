@@ -5,10 +5,15 @@
  * fixed keyLocation, urlList).
  */
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const checkEntitlement = vi.hoisted(() => vi.fn());
+vi.mock("@src/utils/entitlement-registry", () => ({ checkEntitlement }));
+
 import {
   buildIndexNowSubmission,
   generateIndexNowKey,
+  notifyIndexNowOnPublish,
 } from "@src/services/content/seo/indexnow.server";
 
 describe("generateIndexNowKey", () => {
@@ -46,5 +51,22 @@ describe("buildIndexNowSubmission", () => {
 
   it("throws on a malformed origin (fail-fast, never submits a bad host)", () => {
     expect(() => buildIndexNowSubmission("not-a-url", "key", [])).toThrow();
+  });
+});
+
+describe("notifyIndexNowOnPublish entitlement gate", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    checkEntitlement.mockResolvedValue({ entitled: false });
+  });
+
+  it("returns early for published content when the SEO entitlement is inactive", async () => {
+    await expect(
+      notifyIndexNowOnPublish({
+        collectionId: "posts",
+        document: { status: "publish", slug: "hello-world" },
+      }),
+    ).resolves.toBeUndefined();
+    expect(checkEntitlement).toHaveBeenCalledWith("widget", "seo");
   });
 });

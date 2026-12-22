@@ -83,6 +83,27 @@ describe("handleMediaList projection cache", () => {
     );
   });
 
+  it("serves a cached list projection without querying the SDK", async () => {
+    cacheServiceMock.getSync.mockReturnValueOnce({
+      success: true,
+      data: { items: [{ _id: "media-cached" }], total: 1 },
+    });
+    const find = vi.fn();
+    const cms = { media: { find } } as unknown as Parameters<typeof handleMediaList>[1];
+    const event = requestEvent("/api/media?limit=10");
+
+    const response = await handleMediaList(
+      event as never,
+      cms,
+      TENANT,
+      (event as unknown as { url: URL }).url,
+    );
+
+    expect(response.status).toBe(200);
+    expect(find).not.toHaveBeenCalled();
+    expect(cacheServiceMock.set).not.toHaveBeenCalled();
+  });
+
   it("skips the projection cache read and write when bypassCache=true", async () => {
     const find = vi.fn(async () => ({ success: true, data: { items: [], total: 0 } }));
     const cms = { media: { find } } as unknown as Parameters<typeof handleMediaList>[1];
@@ -121,6 +142,30 @@ describe("handleMediaRoutes list-cache invalidation", () => {
 
     expect(response.status).toBe(200);
     expect(cacheServiceMock.clearByPattern).toHaveBeenCalledWith("media:list:", TENANT);
+  });
+
+  it("still returns the mutation response when cache invalidation rejects", async () => {
+    cacheServiceMock.clearByPattern.mockRejectedValueOnce(new Error("redis down"));
+    const cms = {
+      media: {
+        getPublishedReferences: vi.fn(async () => []),
+        manipulate: vi.fn(async () => ({
+          success: true,
+          data: { _id: "media-2", hash: "cropped-hash-2", size: 123 },
+        })),
+      },
+    } as unknown as Parameters<typeof handleMediaRoutes>[1];
+    const event = requestEvent("/api/media/manipulate/media-2", "POST", {
+      manipulations: { resize: { width: 800 }, saveBehavior: "overwrite" },
+    });
+
+    const response = await handleMediaRoutes(event as never, cms, TENANT, [
+      "media",
+      "manipulate",
+      "media-2",
+    ]);
+
+    expect(response.status).toBe(200);
   });
 
   it("does not clear media:list: on a GET list request", async () => {

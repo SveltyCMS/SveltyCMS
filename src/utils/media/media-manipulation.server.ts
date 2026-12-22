@@ -198,7 +198,7 @@ export interface MediaManipulationContext {
  * its hash (neither as an active original nor through a retained version).
  * Best-effort: failures are logged and never fail the already-persisted edit.
  */
-async function releaseReplacedOriginalStorage(
+export async function releaseReplacedOriginalStorage(
   ctx: MediaManipulationContext,
   existing: DbMediaItem,
   tenantId?: DatabaseId | null,

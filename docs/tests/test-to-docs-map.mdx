@@ -6,7 +6,7 @@ order: 5
 icon: "mdi:file-document-check"
 author: "SveltyCMS Team"
 created: "2026-08-23"
-updated: "2026-11-29"
+updated: "2026-12-22"
 tags:
   - "tests"
   - "documentation"
@@ -387,3 +387,22 @@ tags:
 | `tests/unit/plugins/webmcp-transport.test.ts` | `src/plugins/webmcp/webmcp.mdx` (JSON-RPC method table + scopes), `docs/reference/security/threat-models/auth-session.mdx` |
 | `tests/unit/security/test-mode-gate.test.ts` | `docs/reference/security/threat-models/auth-session.mdx` (`resolveTestMode` production gate), `docs/reference/security/security-case.mdx` |
 | `tests/unit/media/files-route-transform.test.ts` | `docs/reference/api/media-uploads.mdx`, `docs/reference/security/threat-models/media-files.mdx` (scriptable-MIME attachment headers) |
+| `tests/unit/auth/mfa-policy-server.test.ts` | `docs/reference/security/login-security.mdx` (role-mandated MFA policy resolution), `docs/reference/security/threat-models/auth-session.mdx` |
+| `tests/unit/databases/cache-service-hardware-fallback.test.ts` | `docs/reference/architecture/cache-system.mdx` (L1 byte-budget), `docs/reference/database/performance-architecture.mdx` (hardware-adaptive profile) |
+| `tests/unit/databases/mongo-modules-coverage.test.ts` | `docs/reference/database/mongodb-implementation.mdx` |
+| `tests/unit/databases/relational-system.test.ts` | `docs/reference/database/database-methods.mdx` (preferences and jobs), `docs/reference/database/write-path.mdx` (engine `UPDATE ... RETURNING`) |
+| `tests/unit/databases/sqlite-adapter-core-coverage.test.ts` | `docs/reference/database/sqlite-implementation.mdx` |
+| `tests/unit/plugins/commerce-fulfillment-entitlement.test.ts` | `docs/guides/content/ecommerce.mdx`, `docs/reference/security/license-endpoint-inventory.mdx` |
+| `tests/unit/plugins/entitlement-gates.test.ts` | `docs/reference/security/license-endpoint-inventory.mdx` (central entitlement gates), `docs/reference/architecture/marketplace.mdx` |
+| `tests/unit/plugins/redirect-manager-migration.test.ts` | `docs/development/plugins/architecture.mdx` (plugin migrations), `docs/tests/routes/redirects.mdx` (`redirects_mv` provisioning) |
+| `tests/unit/plugins/smart-importer-job-queue-load-failure.test.ts` | `src/plugins/smart-importer/smart-importer.mdx` (background job queue), `docs/reference/architecture/background-jobs.mdx` |
+| `tests/unit/plugins/smart-importer-migration-detect.test.ts` | `src/plugins/smart-importer/smart-importer.mdx` (target-collection detection), `src/plugins/smart-importer/docs/wordpress-migration.mdx` |
+| `tests/unit/routes/app-layout-server.test.ts` | `docs/reference/security/threat-models/admin-pages.mdx` (server-resolved publish/delete capabilities) |
+| `tests/unit/routes/login-page-load.test.ts` | `docs/reference/security/login-security.mdx` (magic-link/OAuth MFA outcomes), `docs/reference/security/threat-models/auth-session.mdx` |
+| `tests/unit/routes/oauth-page-server.test.ts` | `docs/reference/security/login-security.mdx` (OAuth callback MFA gate), `docs/reference/security/threat-models/auth-session.mdx` |
+| `tests/unit/routes/site-layout-server.test.ts` | `docs/development/site-starter.mdx`, `docs/reference/architecture/live-preview-architecture.mdx` (cross-origin preview framing) |
+| `tests/unit/services/audit-service-write-fallback.test.ts` | `docs/reference/enterprise-identity-audit-inventory.mdx` (write durability, SIEM dispatch, retention) |
+| `tests/unit/services/media-manipulation-storage-release.test.ts` | `docs/reference/architecture/media-system.mdx`, `docs/reference/security/threat-models/media-files.mdx` (replaced-original storage release) |
+| `tests/unit/services/preview-service.test.ts` | `docs/reference/architecture/live-preview-architecture.mdx` (signed preview tokens) |
+| `tests/unit/utils/hmr-dispose.test.ts` | `AGENTS.md` (HMR-safe module timers), `docs/reference/architecture/server-hooks.mdx` (HMR-safe singletons) |
+| `tests/unit/utils/site-preview-bridge.test.ts` | `docs/reference/architecture/live-preview-architecture.mdx` (bridge origin resolution) |

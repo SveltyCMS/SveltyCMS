@@ -78,6 +78,11 @@ type MockDb = IDBAdapter & {
     findMany: ReturnType<typeof vi.fn>;
     deleteMany: ReturnType<typeof vi.fn>;
   };
+  system: {
+    tenants: {
+      list: ReturnType<typeof vi.fn>;
+    };
+  };
 };
 
 function createMockDb(entries: Record<string, unknown>[] = []): MockDb {
@@ -313,5 +318,55 @@ describe("Audit retention policy", () => {
       { timestamp: { $lt: EXPECTED_CUTOFF }, tenantId: "tenant-1" },
       expect.objectContaining({ tenantId: "tenant-1" }),
     );
+  });
+
+  it("reads numeric and boolean private settings", () => {
+    (globalThis as { privateEnv?: Record<string, unknown> }).privateEnv = {
+      [AUDIT_RETENTION_DAYS_SETTING]: 21,
+      [AUDIT_ARCHIVE_DIR_SETTING]: true,
+    };
+
+    const resolved = resolveAuditRetentionSettings();
+
+    expect(resolved.retentionDays).toBe(21);
+    expect(resolved.archiveDir).toBe(path.resolve(process.cwd(), "true"));
+  });
+
+  it("falls back to the global scope when multi-tenancy is off", async () => {
+    mockIsMultiTenantEnabled.mockReturnValue(false);
+    const db = createMockDb([]);
+
+    const result = await sweepAuditRetention({
+      db,
+      retentionDays: RETENTION_DAYS,
+      archiveDir: "logs/audit-test",
+      nowMs: NOW_MS,
+    });
+
+    expect(result.tenantsProcessed).toBe(1);
+    expect(db.crud.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves unique tenant scopes from the tenant list in multi-tenant mode", async () => {
+    mockIsMultiTenantEnabled.mockReturnValue(true);
+    const db = createMockDb([]);
+    db.system.tenants.list.mockResolvedValueOnce({
+      success: true,
+      data: [{ _id: "tenant-1" }, { _id: "tenant-1" }, {}, { _id: "tenant-2" }],
+    });
+
+    const result = await sweepAuditRetention({
+      db,
+      retentionDays: RETENTION_DAYS,
+      archiveDir: "logs/audit-test",
+      nowMs: NOW_MS,
+    });
+
+    expect(result.tenantsProcessed).toBe(2);
+    expect(db.crud.findMany).toHaveBeenCalledTimes(2);
+    const scopedTenants = db.crud.findMany.mock.calls.map(
+      (call) => (call[2] as { tenantId?: string }).tenantId,
+    );
+    expect(scopedTenants).toEqual(["tenant-1", "tenant-2"]);
   });
 });

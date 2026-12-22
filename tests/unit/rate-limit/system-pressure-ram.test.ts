@@ -79,4 +79,31 @@ describe("system-pressure RAM denominator", () => {
     expect(pressure.getPressureScale("guest")).toBeLessThan(1);
     pressure.stopPressureMonitor();
   });
+
+  it("falls back to host total and yields zero RAM score when no denominator exists", async () => {
+    vi.spyOn(os, "platform").mockReturnValue("linux");
+    vi.spyOn(os, "totalmem").mockReturnValue(0);
+    vi.spyOn(process, "constrainedMemory").mockReturnValue(0);
+    vi.spyOn(process, "memoryUsage").mockReturnValue(memoryUsage(100 * MB));
+    vi.spyOn(process, "cpuUsage").mockReturnValue({ user: 0, system: 0 });
+    vi.spyOn(os, "loadavg").mockReturnValue([0, 0, 0]);
+    vi.doMock("@utils/hardware-profile", () => ({
+      getHardwareProfile: () => {
+        throw new Error("profile unavailable");
+      },
+      isMemoryConstrained: (reported: number, host: number) =>
+        reported > 0 && host > 0 && reported < host * 0.9,
+    }));
+
+    try {
+      const pressure = await loadPressure();
+      pressure.startPressureMonitor();
+      vi.advanceTimersByTime(5000);
+
+      expect(pressure.getPressureScore()).toBe(0);
+      pressure.stopPressureMonitor();
+    } finally {
+      vi.doUnmock("@utils/hardware-profile");
+    }
+  });
 });

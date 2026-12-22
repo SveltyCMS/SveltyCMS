@@ -75,4 +75,38 @@ describe("MongoCollectionModule dynamic index provisioning", () => {
       module.createModel({ _id: "posts", name: "posts", fields: [] } as never),
     ).rejects.toThrow(/Failed to create .* index\(es\) for posts/);
   });
+
+  it("rejects index provisioning when the connection is not ready", async () => {
+    const createIndex = vi.fn().mockResolvedValue("ok");
+    const { module, connection } = makeModule(createIndex);
+    connection.readyState = 0;
+
+    await expect(
+      module.createModel({ _id: "posts", name: "posts", fields: [] } as never),
+    ).rejects.toThrow(/MongoDB connection is not ready/);
+    expect(createIndex).not.toHaveBeenCalled();
+  });
+
+  it("reports a closed client while creating indexes", async () => {
+    const closedError = Object.assign(new Error("client was closed"), {
+      name: "MongoClientClosedError",
+    });
+    const createIndex = vi.fn().mockRejectedValue(closedError);
+    const { module } = makeModule(createIndex);
+
+    await expect(
+      module.createModel({ _id: "posts", name: "posts", fields: [] } as never),
+    ).rejects.toThrow(/connection closed while creating/);
+  });
+
+  it("tolerates indexes that already exist (code 85)", async () => {
+    const existsError = Object.assign(new Error("index already exists"), { code: 85 });
+    const createIndex = vi.fn().mockRejectedValue(existsError);
+    const { module } = makeModule(createIndex);
+
+    await expect(
+      module.createModel({ _id: "posts", name: "posts", fields: [] } as never),
+    ).resolves.toBeUndefined();
+    expect(createIndex).toHaveBeenCalled();
+  });
 });

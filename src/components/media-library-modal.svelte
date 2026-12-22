@@ -150,6 +150,17 @@
 	const isLoading = $derived(mediaResource.loading);
 	const error = $derived(mediaResource.error ? 'Failed to load media library.' : null);
 
+	// An in-place edit (image editor save) replaces the stored size/URL/thumbnails.
+	// Refresh an open picker immediately instead of waiting for the next mount.
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		const onMediaUpdated = () => {
+			if (standalone || modalState.active) mediaResource.refresh();
+		};
+		document.addEventListener('mediaUpdated', onMediaUpdated);
+		return () => document.removeEventListener('mediaUpdated', onMediaUpdated);
+	});
+
 	function getFileId(file: MediaBase | MediaImage) {
 		return file._id?.toString() || file.filename;
 	}

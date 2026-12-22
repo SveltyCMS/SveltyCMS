@@ -156,6 +156,28 @@ describe("RelationalContentModule.bulkUpdate stale-id cleanup", () => {
     expect(fake.db.delete).not.toHaveBeenCalled();
     expect(fake.db.insert).not.toHaveBeenCalled();
   });
+
+  it.each(["mariadb", "sqlite"])(
+    "routes content-node upserts through the dialect's conflict clause (%s)",
+    async (type) => {
+      const fake = createFakeDb([]);
+      const module = new RelationalContentModule(createAdapter(type, fake.db), { contentNodes });
+
+      await (
+        module as unknown as {
+          executeContentNodeUpsert: (db: unknown, values: Record<string, unknown>) => Promise<void>;
+        }
+      ).executeContentNodeUpsert(fake.db, {
+        path: "/unit-batching-upsert",
+        tenantId: TENANT,
+        data: "{}",
+      });
+
+      expect(fake.upsertCalls).toEqual([
+        type === "mariadb" ? "onDuplicateKeyUpdate" : "onConflictDoUpdate",
+      ]);
+    },
+  );
 });
 
 describe("RelationalContentModule.reorderStructure read batching", () => {

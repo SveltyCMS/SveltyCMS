@@ -22,6 +22,7 @@ vi.mock("@plugins/smart-importer/index.server", () => ({
 interface QueueInternals {
   jobs: Map<string, ImportJob>;
   pending: unknown[];
+  processing: boolean;
 }
 
 function makeEnvelope(index: number): SNCEnvelope {
@@ -65,6 +66,7 @@ describe("smart-importer job queue retention", () => {
     vi.clearAllMocks();
     internal.jobs.clear();
     internal.pending.length = 0;
+    internal.processing = false;
     mocks.execute.mockResolvedValue({ imported: 1, failed: 0, failures: [] });
   });
 
@@ -138,5 +140,38 @@ describe("smart-importer job queue retention", () => {
     expect(internal.pending.length).toBe(0);
     expect(internal.jobs.size).toBeLessThanOrEqual(100);
     expect(importJobQueue.listJobs().length).toBeLessThanOrEqual(100);
+  });
+
+  it("marks a job failed when ingestion throws", async () => {
+    mocks.execute.mockRejectedValueOnce(new Error("ingest exploded"));
+    const job = importJobQueue.enqueue(makeEnvelope(0), NO_MAPPINGS, "posts", null, {
+      importMedia: false,
+      overwrite: false,
+      batchSize: 10,
+    });
+
+    const finished = await waitForTerminal(job.id);
+
+    expect(finished.status).toBe("failed");
+    expect(finished.error).toContain("ingest exploded");
+    expect(internal.processing).toBe(false);
+  });
+
+  it("cancels a queued job and ignores re-entrant processing", async () => {
+    internal.processing = true;
+    const job = importJobQueue.enqueue(makeEnvelope(0), NO_MAPPINGS, "posts", null, {
+      importMedia: false,
+      overwrite: false,
+      batchSize: 10,
+    });
+
+    expect(job.status).toBe("queued");
+    expect(importJobQueue.cancel(job.id)).toBe(true);
+    expect(importJobQueue.cancel("missing-job")).toBe(false);
+    expect(internal.pending).toHaveLength(0);
+
+    await (importJobQueue as unknown as { processQueue: () => Promise<void> }).processQueue();
+    expect(mocks.execute).not.toHaveBeenCalled();
+    internal.processing = false;
   });
 });

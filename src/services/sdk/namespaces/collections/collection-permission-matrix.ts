@@ -142,6 +142,9 @@ export function collectionMatrixDecisionForActor(
 ): CollectionMatrixDecision {
   if (!actor) return "unset";
   if (actor.system === true || isAdmin(actor.user)) return "allow";
+  // Hot path: almost every collection has no permission matrix. Avoid building
+  // role-key arrays (and re-walking the matrix) on every point/list read.
+  if (!isCollectionPermissionMatrix(permissions)) return "unset";
   return collectionMatrixDecision(
     permissions,
     collectionMatrixRoleKeys(

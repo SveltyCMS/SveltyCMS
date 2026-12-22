@@ -48,6 +48,11 @@ export interface MediaFile {
   type: string; // MIME Type
   url: string; // URL to the original file
   hash?: string;
+  /** Original pixel dimensions when known (image editor round-trip). */
+  width?: number;
+  height?: number;
   /** Technical metadata (focalPoint, aiTags, …) so the editor round-trips it. */
   metadata?: Record<string, unknown>;
+  /** Flattened metadata.aiTags preview tags for the widget tile. */
+  aiTags?: string[];
 }

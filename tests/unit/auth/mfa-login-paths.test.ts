@@ -199,6 +199,37 @@ describe("API handleLogin MFA and AMR", () => {
     expect(mocks.primeSessionMemoryCache).not.toHaveBeenCalled();
   });
 
+  it("cleans up an unexpectedly minted session when 2FA is required", async () => {
+    const user = {
+      _id: "u-cleanup",
+      email: "cleanup@example.com",
+      role: "editor",
+      is2FAEnabled: true,
+    };
+    mocks.cmsLogin.mockResolvedValueOnce({
+      success: true,
+      data: { user, session: { _id: "session-leaked" } },
+    });
+    mocks.invalidateSessionCache.mockImplementationOnce(() => {
+      throw new Error("cache invalidation failed");
+    });
+    const { event, cookies } = makeLoginEvent("cleanup@example.com", "pw", "10.1.0.4");
+
+    const response = (await handleLogin(
+      event as never,
+      makeCms() as never,
+      TENANT_ID,
+      cookies as never,
+    )) as Response;
+    const body = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(body.requires2FA).toBe(true);
+    expect(mocks.cmsLogout).toHaveBeenCalledWith("session-leaked");
+    expect(mocks.invalidateSessionCache).toHaveBeenCalledWith("session-leaked", TENANT_ID);
+    expect(cookies.set).not.toHaveBeenCalled();
+  });
+
   it("establishes a cookie and primes with the truthful pwd AMR for a non-MFA user", async () => {
     const user = {
       _id: "u-plain",

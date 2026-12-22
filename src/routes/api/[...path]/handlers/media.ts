@@ -110,6 +110,11 @@ function extractErrorMessage(err: unknown): string | undefined {
 const MEDIA_LIST_CACHE_TTL_S = 5;
 const MEDIA_LIST_CACHE_PREFIX = "media:list:";
 
+/** One tenant key for both the projection key and its invalidation scope. */
+function mediaListTenantKey(tenantId?: DatabaseId | null): string {
+  return tenantId ? String(tenantId) : "default";
+}
+
 /**
  * Drop cached media list projections for a tenant.
  *
@@ -118,7 +123,7 @@ const MEDIA_LIST_CACHE_PREFIX = "media:list:";
  * `handleMediaList`'s cache.
  */
 async function invalidateMediaListCache(tenantId?: DatabaseId | null): Promise<void> {
-  const tenantKey = tenantId ? String(tenantId) : "default";
+  const tenantKey = mediaListTenantKey(tenantId);
   try {
     await cacheService.clearByPattern(MEDIA_LIST_CACHE_PREFIX, tenantKey);
   } catch (err) {
@@ -547,13 +552,14 @@ export async function handleMediaList(
   tenantId: DatabaseId,
   url: URL,
 ) {
-  const cacheKey = `media:list:${tenantId || "global"}:${url.search}`;
+  const tenantKey = mediaListTenantKey(tenantId);
+  const cacheKey = `media:list:${tenantKey}:${url.search}`;
   const bypassCache =
     url.searchParams.get("bypassCache") === "true" ||
     url.searchParams.get("nocache") === "true" ||
     url.searchParams.get("refresh") === "true";
   if (!bypassCache) {
-    const cached = cacheService.getSync<DatabaseResult<unknown>>(cacheKey, tenantId as string);
+    const cached = cacheService.getSync<DatabaseResult<unknown>>(cacheKey, tenantKey);
     if (cached) return rawResponse(event, redactMediaPayload(cached));
   }
 
@@ -576,7 +582,9 @@ export async function handleMediaList(
   // out on a later request, and the raw token has no read-side use anyway.
   const redacted = res ? redactMediaPayload(res) : res;
   if (!bypassCache && redacted && redacted.success) {
-    cacheService.set(cacheKey, redacted, MEDIA_LIST_CACHE_TTL_S, tenantId as string);
+    // Await the write: an un-awaited set can land after a mutation's
+    // `clearByPattern("media:list:")` and resurrect the pre-edit projection.
+    await cacheService.set(cacheKey, redacted, MEDIA_LIST_CACHE_TTL_S, tenantKey);
   }
   return rawResponse(event, redacted);
 }

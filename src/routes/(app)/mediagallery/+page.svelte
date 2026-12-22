@@ -72,6 +72,7 @@
 		readMediaStructuredFilters
 	} from '@utils/media/media-query-filters';
 	import { mediaUrl, updateMediaMetadata, MEDIA_UPLOAD_ACCEPT } from '@utils/media/media-utils';
+	import { invalidateMediaCacheEntry } from '@src/widgets/core/media-upload/media-cache';
 	import {
 		DownloadTooLargeError,
 		MAX_INLINE_DOWNLOAD_BYTES,
@@ -983,7 +984,14 @@
 			});
 
 			if (response.ok) {
-				await response.json();
+				await response.json().catch(() => null);
+				// Drop any cached DTO/raw row from the widget's per-page media cache so
+				// entering a Media field later in the SPA session cannot show the
+				// pre-edit size/URL inside the 60s client TTL.
+				invalidateMediaCacheEntry(mediaId);
+				if (typeof document !== 'undefined') {
+					document.dispatchEvent(new CustomEvent('mediaUpdated', { detail: { id: mediaId } }));
+				}
 				toast.success('Image processed and saved');
 
 				await refreshAll();

@@ -307,5 +307,20 @@ describe("GDPRService", () => {
       expect(ok).toBe(false);
       expect(auditLogMock.log).not.toHaveBeenCalled();
     });
+
+    it("tolerates session and token cleanup failures and still erases the user", async () => {
+      dbAdapterMock.auth.deleteUserAndSessions.mockResolvedValue({
+        success: false,
+        data: { deletedUser: false },
+      });
+      dbAdapterMock.crud.deleteMany.mockRejectedValue(new Error("cleanup failed"));
+      dbAdapterMock.crud.delete.mockResolvedValue({ success: true });
+      dbAdapterMock.auth.deleteUser.mockResolvedValue({ success: true });
+
+      const ok = await gdprService.eraseUser("user-12345678", "tenant-1", "Article 17 request");
+
+      expect(ok).toBe(true);
+      expect(auditLogMock.log).toHaveBeenCalledTimes(1);
+    });
   });
 });
