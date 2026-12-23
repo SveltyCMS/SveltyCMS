@@ -27,6 +27,17 @@ grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
 
+> **Review 2026-12-23 (extended write JSON guard parity + idempotent raw-text scan)** —
+> `readExtendedWriteBody` now applies `assertSafeJsonObject` before the WAF
+> scan, so prototype-pollution keys and depth/key-count abuse on extended
+> writes (bulk create/update, batch/batch-clone, increment, status) return the
+> shared 400 envelope exactly like the simple write lane. The idempotent POST
+> helper `readAndCacheSafeIdempotentBody` reads and caches the raw body text
+> alongside the parsed JSON (invalid JSON maps to 400 `BAD_REQUEST`, prototype
+> keys to 400 `PROTOTYPE_POLLUTION`), so the warm lane's raw-text scan runs on
+> idempotent requests too. Publication, permission and tenant guards are
+> unchanged.
+
 > **Review 2026-12-23 (warm GraphQL + extended write payload WAF parity)** —
 > `tryGraphqlWriteLane` now reads/parses a warm GraphQL POST body once, caps
 > it at 100 KB (matching `handle-security`), caches it in

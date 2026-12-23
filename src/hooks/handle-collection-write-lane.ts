@@ -546,6 +546,16 @@ async function readExtendedWriteBody(event: RequestEvent): Promise<unknown> {
     }
     locals.__parsedJsonBody = parsed;
   }
+  // Parity with the simple write lane: reject prototype-pollution keys and
+  // depth/key-count abuse with the shared 400 envelope before the WAF scan.
+  try {
+    assertSafeJsonObject(parsed);
+  } catch (err) {
+    if (err instanceof JsonGuardError) {
+      raise(400, err.message, err.code);
+    }
+    throw err;
+  }
   assertWarmJsonPayloadSafe(locals, parsed, rawText);
   return parsed;
 }

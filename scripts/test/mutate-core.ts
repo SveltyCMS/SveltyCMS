@@ -1004,7 +1004,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     description: "verifyMagicLink: skip the MFA challenge for enrolled or role-mandated users",
     find: [
       "    const policy = await resolveLoginMfaPolicy(user as User);",
-      "    if (policy.requires2FA) {",
+      "    if (policy.requires2FA || authHookResult?.requires2FA === true) {",
     ].join("\n"),
     replace: [
       "    const policy = await resolveLoginMfaPolicy(user as User);",
@@ -1059,7 +1059,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     description: "signIn isToken: skip the MFA challenge after a valid token",
     find: [
       "    const policy = await resolveLoginMfaPolicy(user);",
-      "    if (policy.requires2FA) {",
+      "    if (policy.requires2FA || authHookResult?.requires2FA === true) {",
     ].join("\n"),
     replace: ["    const policy = await resolveLoginMfaPolicy(user);", "    if (false) {"].join(
       "\n",
@@ -1070,14 +1070,8 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     id: "auth-api-login-mfa-challenge",
     file: "src/routes/api/[...path]/handlers/auth-session.ts",
     description: "handleLogin: mint a session for an MFA-required user instead of challenging",
-    find: [
-      "    const mfaPolicy = await resolveLoginMfaPolicy(result.user, { tenantId });",
-      "    if (mfaPolicy.requires2FA) {",
-    ].join("\n"),
-    replace: [
-      "    const mfaPolicy = await resolveLoginMfaPolicy(result.user, { tenantId });",
-      "    if (false) {",
-    ].join("\n"),
+    find: ["    if (mfaPolicy.requires2FA || authHookResult?.requires2FA === true) {"].join("\n"),
+    replace: ["    if (false) {"].join("\n"),
     tests: ["tests/unit/auth/mfa-login-paths.test.ts"],
   },
 ];

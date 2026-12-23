@@ -112,11 +112,14 @@ async function waitForDatabaseReady(page: Page, timeoutMs = 20_000): Promise<voi
         async () => {
           try {
             const res = await page.request.get("/api/system/health?verbose=true", {
-              headers: { "x-refresh": "true" },
+              headers: { ...TEST_API_HEADERS, "x-refresh": "true" },
             });
             const body = await res.json().catch(() => null);
             if (res.ok() && body?.database === "connected") return true;
             if (res.ok() && body?.data?.database === "connected") return true;
+            // Diagnostics need the test secret; when the payload is the minimal
+            // liveness shape, a strict healthy + ready:true is the same predicate.
+            if (res.ok() && body?.status === "healthy" && body?.ready === true) return true;
           } catch (err) {
             lastError = err;
           }

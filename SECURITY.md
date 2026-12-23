@@ -128,9 +128,6 @@ This commitment applies only to in-scope targets and does not authorize testing 
 SveltyCMS is an open-source project and does **not** offer monetary bounties or operate a bug-bounty programme. We recognize valid reports through non-monetary credit:
 
 - **Credit**: named in release notes, the Security Advisory, and this file (unless you prefer anonymity).
-- **Hall of Fame**: listed on [sveltycms.com/security/hall-of-fame](https://sveltycms.com/security/hall-of-fame).
-- **Swag**: SveltyCMS stickers and merchandise for critical findings.
-- **Advisory acknowledgement**: your name or handle in the published advisory when you agree to be credited.
 
 ### Disclosure rules
 

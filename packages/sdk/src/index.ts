@@ -118,7 +118,11 @@ export class SveltyClient {
     if (!config?.baseUrl || typeof config.baseUrl !== "string") {
       throw new Error("SveltyClient requires a non-empty baseUrl.");
     }
-    this.baseUrl = config.baseUrl.replace(/\/+$/, "");
+    // Strip trailing slashes with a linear scan (no regex backtracking on
+    // attacker-influenced config input).
+    let end = config.baseUrl.length;
+    while (end > 0 && config.baseUrl.charCodeAt(end - 1) === 47 /* / */) end--;
+    this.baseUrl = config.baseUrl.slice(0, end);
     this.token = config.token;
     this.tenantId = config.tenantId;
     this.fetchImpl = config.fetch ?? globalThis.fetch;

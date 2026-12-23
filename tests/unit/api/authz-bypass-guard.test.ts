@@ -372,6 +372,11 @@ const PUBLIC_ROUTE_CONTRACT: readonly PublicRouteExpectation[] = [
 
   // Unauthenticated API flows.
   { path: "/api/system/health", kind: "exact", reason: "liveness probe, read-only" },
+  {
+    path: "/api/health",
+    kind: "exact",
+    reason: "dispatcher health report, read-only (GET/HEAD only), cookie-stripped and read-limited",
+  },
   { path: "/api/user/login", kind: "exact", reason: "credential login (user alias)" },
   { path: "/api/user/2fa/verify", kind: "exact", reason: "second-factor submission (pre-session)" },
   { path: "/api/auth/login", kind: "exact", reason: "credential login" },
@@ -1219,6 +1224,12 @@ describe("authz bypass guard (dispatcher gate + public-route allowlist)", () => 
       expect(isPublicRoute("/api/token/validate-token/some-token-value", false)).toBe(true);
       // Same guarantee for the versioned alias the dispatcher strips.
       expect(isPublicRoute("/api/v1/token/some-token-id", false)).toBe(false);
+    });
+
+    it("keeps /api/health public for reads only", () => {
+      expect(isPublicRoute("/api/health", false, "GET")).toBe(true);
+      expect(isPublicRoute("/api/health", false, "HEAD")).toBe(true);
+      expect(isPublicRoute("/api/health", false, "POST")).toBe(false);
     });
 
     it("keeps the retired version probe out of public AND bootstrap classification", () => {

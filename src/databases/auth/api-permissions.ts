@@ -22,7 +22,10 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   "api:token": ["admin"], // Token management (user invitations)
   "api:permission": ["admin"], // Permission management
   "api:settings": ["admin"], // System settings (database-driven configuration)
-  "api:system-preferences": ["admin"], // System preferences (user dashboard layout/sizes)
+  // Any authenticated role may reach the namespace: the endpoint gate requires a
+  // dashboard capability and the handler keeps `scope=system` admin-only, while
+  // `scope=user` is the caller's personal dashboard layout.
+  "api:system-preferences": ["*"],
   "api:system-settings": ["admin"], // System settings export/import
   "api:config-sync": ["admin"], // Configuration sync (import/export)
   "api:export": ["admin"], // Full system export
@@ -47,6 +50,8 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   // Authentication & Security - All authenticated users can manage their own auth/2FA
   "api:auth": ["*"], // Authentication endpoints (2FA setup, disable, backup codes, etc.)
   "api:events": ["*"], // Real-time collaboration stream
+  // GDPR self-service: any authenticated principal; the handler enforces self-or-admin.
+  "api:gdpr": ["*"],
 
   // User Management — directory & admin writes stay admin/editor; self-service
   // profile/security sub-routes are open to any authenticated role (each handler
@@ -84,6 +89,8 @@ export const API_PERMISSIONS: Record<string, string[]> = {
   "api:content-structure": ["admin", "editor"], // Content structure management
   "api:content": ["admin", "editor"], // Content version and management
   "api:seo": ["admin", "editor"], // Internal link suggestions and SEO tools
+  // The endpoint gate requires `ai:use`; seeded editors carry it.
+  "api:ai": ["admin", "editor"], // AI assistant, enrichment and scoring
   "api:chat": ["admin", "editor"], // AI Assistant and collaboration chat
 
   // Theme Management - Admin and Editor (content creators need themes)

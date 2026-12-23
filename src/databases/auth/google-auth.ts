@@ -79,6 +79,8 @@ async function setCredentials(credentials: Credentials): Promise<void> {
  * they are short-lived in-flight CSRF tokens, so no compatibility path exists.
  */
 function computeOAuthStateSignature(statePayload: string, secret: string): string {
+  // codeql[js/insufficient-password-hash]: OAuth state MAC, not a password hash
+  // (login uses Argon2id).
   return createHmac("sha256", `oauth-state:${secret}`).update(statePayload).digest("hex");
 }
 

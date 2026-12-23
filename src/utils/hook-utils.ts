@@ -210,6 +210,9 @@ const PUBLIC_EXACT_ROUTES = new Set([
   "/setup",
   "/share",
   "/api/system/health",
+  // The dispatcher health report is the same public liveness surface as
+  // `/api/system/health`; the route-table policy strips cookies + read-limits it.
+  "/api/health",
   "/api/user/login",
   "/api/user/2fa/verify",
   "/api/auth/login",
@@ -825,7 +828,7 @@ for (const prefix of PUBLIC_PREFIX_ROUTES) {
   }
 }
 
-const PUBLIC_READ_ONLY_EXACT_ROUTES = new Set(["/api/auth/sso-providers"]);
+const PUBLIC_READ_ONLY_EXACT_ROUTES = new Set(["/api/auth/sso-providers", "/api/health"]);
 
 export function isPublicRoute(pathname: string, testMode = false, method?: string): boolean {
   // 1. O(1) Exact match (read-only exact routes reject mutations when method is provided)

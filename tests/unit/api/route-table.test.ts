@@ -82,6 +82,7 @@ describe("API_ROUTE_TABLE permission resolvers", () => {
     expect(API_ROUTE_TABLE.ai!.permission).toBe("ai:use");
     expect(API_ROUTE_TABLE.security!.permission).toBe("system:admin");
     expect(API_ROUTE_TABLE.webhooks!.permission).toBe("config:webhooks");
+    expect(API_ROUTE_TABLE.seo!.permission).toBe("collections:read");
   });
 
   it("marks every route entry with a tenantScoped boolean", () => {
@@ -103,11 +104,12 @@ describe("buildNamespaceConfig", () => {
     expect(config["config-sync"]).toEqual(config.config);
   });
 
-  it("omits permission-only entries without handler or fn", () => {
+  it("omits entries without handler or fn and keeps sub-route namespaces out of the table", () => {
     const config = buildNamespaceConfig();
 
+    // Drafts is a sub-route (`/api/collections/:id/drafts…`), not a namespace.
+    expect(API_ROUTE_TABLE.drafts).toBeUndefined();
     expect(config.drafts).toBeUndefined();
-    expect(API_ROUTE_TABLE.drafts!.permission).toBeDefined();
     expect(config.auth).toEqual({ handler: "auth", fn: "handleAuthUserRoutes" });
   });
 
@@ -139,10 +141,11 @@ describe("buildEndpointPermissions", () => {
     expect(map["not-a-namespace"]).toBeUndefined();
   });
 
-  it("includes permission-only entries and aliases, skips public namespaces", () => {
+  it("includes aliases and skips public and removed namespaces", () => {
     const map = buildEndpointPermissions();
 
-    expect(map.drafts).toBe(API_ROUTE_TABLE.drafts!.permission);
+    expect(API_ROUTE_TABLE.drafts).toBeUndefined();
+    expect(map.drafts).toBeUndefined();
     expect(map["website-tokens"]).toBe(API_ROUTE_TABLE.token!.permission);
     expect(map["config_sync"]).toBe(API_ROUTE_TABLE.config!.permission);
     expect(map["config-sync"]).toBe(API_ROUTE_TABLE.config!.permission);

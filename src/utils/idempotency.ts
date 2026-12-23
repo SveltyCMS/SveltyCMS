@@ -130,11 +130,27 @@ function buildReplayResponse(record: CachedIdempotencyRecord): Response {
  * so downstream create handlers do not attempt to re-read a consumed stream.
  */
 export async function readAndCacheSafeIdempotentBody(event: RequestEvent): Promise<unknown> {
-  const locals = event.locals as unknown as { __parsedJsonBody?: unknown };
+  const locals = event.locals as unknown as {
+    __parsedJsonBody?: unknown;
+    __collectionWriteBodyText?: string;
+  };
   if (locals.__parsedJsonBody !== undefined) {
     return locals.__parsedJsonBody;
   }
-  const body = await event.request.json();
+  // Read the text once so the warm write lane also gets the raw body for its
+  // text WAF scan; `request.json()` would consume the stream with no text left.
+  let rawText: string;
+  try {
+    rawText = await event.request.text();
+  } catch {
+    raise(400, "Invalid JSON body in request", "BAD_REQUEST");
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(rawText) as unknown;
+  } catch {
+    raise(400, "Invalid JSON body in request", "BAD_REQUEST");
+  }
   try {
     assertSafeJsonObject(body);
   } catch (err) {
@@ -143,6 +159,7 @@ export async function readAndCacheSafeIdempotentBody(event: RequestEvent): Promi
     }
     throw err;
   }
+  locals.__collectionWriteBodyText = rawText;
   locals.__parsedJsonBody = body;
   return body;
 }

@@ -58,6 +58,8 @@ const NON_HTTP_PROTOCOLS = ["mailto:", "tel:", "javascript:", "data:", "blob:"];
 
 /** Decodes the small HTML-entity set used by href/id attributes. */
 function decodeHtml(value: string): string {
+  // codeql[js/double-escaping]: fixed single-pass entity decode for the docs
+  // link audit, not a sanitizer.
   return value
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')

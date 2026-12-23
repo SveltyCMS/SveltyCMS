@@ -37,6 +37,26 @@ when the rest of the surface is unchanged.
 > the global slot only when it still owns it); session storage semantics are
 > unchanged.
 
+> **Review 2026-12-23 (CodeQL false-positive annotations only)** — inline
+> `// codeql[js/insufficient-password-hash]` notes added to the API-key HMAC and
+> OAuth-state MAC helpers; both are keyed digests over high-entropy values, not
+> password KDFs (login remains Argon2id). No behavior or security decision changed.
+
+> **Review 2026-12-23 (API namespace role parity, public health probe, dead drafts key)** —
+> `API_PERMISSIONS` now lets seeded editors reach `/api/ai` (`api:ai`:
+> admin/editor; the endpoint gate still requires `ai:use`), grants authenticated
+> self-service to `/api/gdpr` (`api:gdpr`: `*`; the handler enforces
+> self-or-admin), and delegates `/api/system-preferences` namespace access (`*`)
+> to the dashboard-capability endpoint gate while `scope=system` stays
+> admin-only in the handler; `api:ai`/`api:gdpr` were added to the permission
+> catalog so dynamic role grants resolve. `/api/health` is now a public
+> read-only exact route (GET/HEAD only) matching its `STRIP_COOKIES` route
+> policy; mutating methods stay denied. The `seo` endpoint permission uses
+> `collections:read` (the seeded editor grant) instead of the legacy singular
+> `collection:read`, and the dead permission-only top-level `drafts` key was
+> removed — draft routes remain under `/api/collections/:id/drafts` and the
+> unknown namespace fails closed.
+
 > **Review 2026-12-23 (plugin auth hooks on all login paths, pre-MFA cleanup, conditional passkey UV)** —
 > `afterAuthenticate` plugin hooks now run once per successful credential
 > verification across password (form + API), magic-link, email token, OIDC,

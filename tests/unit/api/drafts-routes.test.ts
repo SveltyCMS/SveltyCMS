@@ -70,6 +70,7 @@ vi.mock("@src/services/core/settings-service", () => ({
 
 import { handleCollectionsRoutes } from "@src/routes/api/[...path]/handlers/collections";
 import { _checkEndpointPermission } from "@src/routes/api/[...path]/+server";
+import { API_ROUTE_TABLE } from "@src/routes/api/[...path]/route-table";
 import { contentSystem } from "@src/content/index.server";
 import { AppError } from "@utils/error-handling";
 import { LocalCMS } from "@src/services/sdk";
@@ -527,18 +528,13 @@ describe("draft endpoint permissions (fail-closed)", () => {
     expect(_checkEndpointPermission(admin, [], "DELETE", "collections", draftSegments)).toBe(true);
   });
 
-  it("maps a top-level drafts namespace to the collection capability", () => {
+  it("fails closed for the removed top-level drafts namespace", () => {
+    expect(API_ROUTE_TABLE.drafts).toBeUndefined();
     expect(
       _checkEndpointPermission(writeEditor, editorWrite, "POST", "drafts", ["drafts", "posts"]),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       _checkEndpointPermission(readOnlyEditor, editorReadOnly, "GET", "drafts", [
-        "drafts",
-        "posts",
-      ]),
-    ).toBe(true);
-    expect(
-      _checkEndpointPermission(readOnlyEditor, editorReadOnly, "POST", "drafts", [
         "drafts",
         "posts",
       ]),

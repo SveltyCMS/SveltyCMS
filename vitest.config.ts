@@ -218,8 +218,8 @@ export default defineConfig({
       // honest without blocking full-suite unit runs that omit --coverage.
       // Measured 2026-12-23 after adding the called-engine scope (rate-limit
       // engine 11 files, tenant helpers, route table, field-redaction gate; 133
-      // files / 13,533 statements under the P0 profile): lines 91.22, functions
-      // 91.46, branches 81.99, statements 89.18. Floors sit ~1–2 points below so
+      // files / 13,539 statements under the P0 profile): lines 91.31, functions
+      // 91.46, branches 82.10, statements 89.33. Floors sit ~1–2 points below so
       // ordinary refactors do not red the gate while every P0 metric stays locked.
       thresholds:
         patchCoverageFiles.length > 0 || coverageAll

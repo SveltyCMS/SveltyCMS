@@ -268,9 +268,19 @@ export const API_NAMESPACE_COVERAGE: Readonly<Record<string, NamespaceCoverage>>
         },
         { body: {} },
       ),
-      editor("POST", "/api/gdpr", editorRoleDenied("gdpr"), {
-        body: { action: "export", userId: "someone-else" },
-      }),
+      editor(
+        "POST",
+        "/api/gdpr",
+        {
+          status: 403,
+          success: false,
+          code: "FORBIDDEN",
+          message: "Forbidden: can only manage your own data",
+        },
+        {
+          body: { action: "export", userId: "someone-else" },
+        },
+      ),
     ],
   },
   scim: {
@@ -360,21 +370,6 @@ export const API_NAMESPACE_COVERAGE: Readonly<Record<string, NamespaceCoverage>>
         hasKeys: ["success", "data"],
       }),
       editor("GET", "/api/collections", { status: 200, success: true }),
-    ],
-  },
-  drafts: {
-    dispatch: null,
-    dangerous: false,
-    note: "Permission-only key in API_ROUTE_TABLE (no handler/fn). The dispatcher resolves the namespace and fails closed with NAMESPACE_FORBIDDEN; /api/collections/:id/drafts is served through the collections handler.",
-    probes: [
-      unauth("GET", "/api/drafts"),
-      admin("GET", "/api/drafts", {
-        status: 403,
-        success: false,
-        code: "NAMESPACE_FORBIDDEN",
-        message: 'API Namespace "/api/drafts" not found',
-      }),
-      editor("GET", "/api/drafts", editorRoleDenied("drafts")),
     ],
   },
   "virtual-collections": {
@@ -549,11 +544,10 @@ export const API_NAMESPACE_COVERAGE: Readonly<Record<string, NamespaceCoverage>>
         status: 200,
         success: true,
       }),
-      editor("GET", `/api/system-preferences?key=${PREFERENCE_KEY}`, {
-        status: 403,
+      editor("GET", "/api/system-preferences?key=__api_namespace_missing_pref__", {
+        status: 404,
         success: false,
-        code: "FORBIDDEN",
-        message: "Forbidden: Role editor denied for system-preferences",
+        message: "Preference not found",
       }),
     ],
   },
@@ -642,7 +636,11 @@ export const API_NAMESPACE_COVERAGE: Readonly<Record<string, NamespaceCoverage>>
         success: false,
         message: "AI action undefined not found",
       }),
-      editor("GET", "/api/ai", editorRoleDenied("ai")),
+      editor("GET", "/api/ai", {
+        status: 404,
+        success: false,
+        message: "AI action undefined not found",
+      }),
     ],
   },
   "ai-builder": {
@@ -812,10 +810,21 @@ export const API_NAMESPACE_COVERAGE: Readonly<Record<string, NamespaceCoverage>>
   },
   health: {
     dispatch: { handler: "system", fn: "handleHealthRoutes" },
-    note: "Product gap: the route table assigns /api/health a STRIP_COOKIES public policy while the dispatcher requires a session (isPublicRoute does not list /api/health). A normal cookie session therefore answers 401; only the x-test-secret terminal bypass reaches the handler.",
     probes: [
-      unauth("GET", "/api/health"),
-      admin("GET", "/api/health", UNAUTH),
+      unauth("GET", "/api/health", {
+        status: 200,
+        success: true,
+        hasKeys: ["success", "status", "overallStatus", "ready", "data"],
+        check: (result) => {
+          expect(result.body.status, "health status").toBe("healthy");
+          expect(result.body.ready, "health ready").toBe(true);
+        },
+      }),
+      admin("GET", "/api/health", {
+        status: 200,
+        success: true,
+        hasKeys: ["success", "status", "overallStatus", "ready", "data"],
+      }),
       adminTestSecret("GET", "/api/health", {
         status: 200,
         success: true,
@@ -1349,7 +1358,18 @@ export const API_NAMESPACE_COVERAGE: Readonly<Record<string, NamespaceCoverage>>
         },
         { body: {} },
       ),
-      editor("POST", "/api/seo/link-suggestions", EDITOR_INSUFFICIENT, { body: {} }),
+      editor(
+        "POST",
+        "/api/seo/link-suggestions",
+        {
+          status: 200,
+          success: true,
+          check: (result) => {
+            expect(Array.isArray(result.body.suggestions), "SEO suggestions array").toBe(true);
+          },
+        },
+        { body: {} },
+      ),
     ],
   },
 

@@ -351,6 +351,8 @@ export function computeChainHash(entry: ChainedAuditEntry, previousHash: string)
   if (typeof cryptoHash === "function") {
     return cryptoHash("sha256", input, "hex");
   }
+  // codeql[js/insufficient-password-hash]: audit-chain integrity digest, not a
+  // password hash (login uses Argon2id).
   return createHash("sha256").update(input).digest("hex");
 }
 

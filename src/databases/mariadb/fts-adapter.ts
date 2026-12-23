@@ -141,6 +141,8 @@ export class MariaDBFtsAdapter implements IFtsAdapter {
     const colNames = columns.map((c) => `\`${assertSafeSqlIdentifier(c.name, "column")}\``);
     const safeLimit = clampFtsLimit(limit);
     const safeOffset = clampFtsOffset(offset);
+    // codeql[js/incomplete-sanitization]: LIKE wildcard escaping applied after
+    // SQL-literal escaping; not an HTML/URL sanitizer.
     const escapedQuery = escapeMariaSqlLiteral(query).replace(/%/g, "\\%").replace(/_/g, "\\_");
     const orConditions = colNames.map((col) => `${col} LIKE '%${escapedQuery}%'`).join(" OR ");
     const filterSQL = buildFtsFilterSql("mysql", {

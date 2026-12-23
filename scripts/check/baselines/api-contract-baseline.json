@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-20T20:00:36.635Z",
+  "generatedAt": "2026-12-23T07:46:38.424Z",
   "restRoutes": {
     "/api/[...path]": ["DELETE", "GET", "PATCH", "POST", "PUT"],
     "/api/collaboration/yjs": ["GET", "POST"],
@@ -34,7 +34,6 @@
     "dashboard",
     "database",
     "debug",
-    "drafts",
     "events",
     "export",
     "forms",

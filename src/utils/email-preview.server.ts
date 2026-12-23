@@ -83,6 +83,9 @@ export function preparePreviewHtml(html: string, origin: string): string {
   const assets = resolveInlineAssets();
 
   return (
+    // codeql[js/incomplete-multi-character-sanitization]: rendered in a sandboxed
+    // srcdoc iframe without allow-scripts; these strips are defense-in-depth for
+    // console noise, not the security boundary.
     html
       // Drop the renderer's <base>: nothing in a self-contained document needs it,
       // and it silently rebinds every relative URL to the app route.

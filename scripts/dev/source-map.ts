@@ -395,6 +395,8 @@ function escapeYaml(value: string): string {
 }
 
 function mdCell(value: string): string {
+  // codeql[js/incomplete-sanitization]: generated markdown table-cell escaping,
+  // not a security sanitizer.
   return value
     .replace(/\r?\n/g, " ")
     .replace(/&/g, "&amp;")

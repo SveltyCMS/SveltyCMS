@@ -27,6 +27,7 @@ import { cacheService } from "@src/databases/cache/cache-service";
 import {
   IDEMPOTENCY_TTL_SECONDS,
   fingerprintIdempotentPayload,
+  readAndCacheSafeIdempotentBody,
   readIdempotencyKey,
   runIdempotentPost,
 } from "@utils/idempotency";
@@ -40,6 +41,40 @@ function makePostEvent(pathname: string, key?: string, method = "POST"): Request
     locals: {},
   } as unknown as RequestEvent;
 }
+
+describe("readAndCacheSafeIdempotentBody", () => {
+  function makeBodyEvent(rawBody: string): RequestEvent {
+    return {
+      url: new URL("http://localhost/api/collections/posts"),
+      request: new Request("http://localhost/api/collections/posts", {
+        method: "POST",
+        body: rawBody,
+        headers: { "content-type": "application/json" },
+      }),
+      locals: {},
+    } as unknown as RequestEvent;
+  }
+
+  it("caches the raw text and parsed body together for the warm write lane", async () => {
+    const rawBody = '{"title":"A"}';
+    const event = makeBodyEvent(rawBody);
+    const locals = event.locals as unknown as Record<string, unknown>;
+
+    await expect(readAndCacheSafeIdempotentBody(event)).resolves.toEqual({ title: "A" });
+    expect(locals.__collectionWriteBodyText).toBe(rawBody);
+    expect(locals.__parsedJsonBody).toEqual({ title: "A" });
+  });
+
+  it("rejects prototype-pollution keys and maps invalid JSON to 400 envelopes", async () => {
+    await expect(
+      readAndCacheSafeIdempotentBody(makeBodyEvent('{"__proto__":{"polluted":true}}')),
+    ).rejects.toMatchObject({ status: 400, code: "PROTOTYPE_POLLUTION" });
+    await expect(readAndCacheSafeIdempotentBody(makeBodyEvent("{broken"))).rejects.toMatchObject({
+      status: 400,
+      code: "BAD_REQUEST",
+    });
+  });
+});
 
 describe("Idempotency-Key POST deduplication", () => {
   beforeEach(() => {

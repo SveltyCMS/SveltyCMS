@@ -26,7 +26,13 @@ test.describe("Global E2E quality, security & WCAG 3 gates", () => {
         }
       });
       page.on("response", (res) => {
-        if (res.status() === 403 && !res.url().includes("github.com")) {
+        let hostname = "";
+        try {
+          hostname = new URL(res.url()).hostname;
+        } catch {
+          hostname = "";
+        }
+        if (res.status() === 403 && hostname !== "github.com") {
           forbiddenResponses.push(`${res.status()} ${res.url()}`);
         }
       });

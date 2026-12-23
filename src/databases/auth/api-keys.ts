@@ -56,6 +56,8 @@ export function isValidApiKeyFormat(key: string): boolean {
  */
 export function hashApiKey(key: string): string {
   const secret = getHmacSecret();
+  // codeql[js/insufficient-password-hash]: keyed HMAC over a high-entropy
+  // CSPRNG API key for lookup, not a password KDF (login uses Argon2id).
   return crypto.createHmac("sha256", secret).update(key).digest("base64url");
 }
 

@@ -97,13 +97,7 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     permission: COLLECTIONS_RW,
     tenantScoped: true,
   },
-  // Explicit drafts mapping: `/api/collections/:id/drafts…` resolves through
-  // `collections`, and a future top-level `/api/drafts` namespace inherits the
-  // same fail-closed collection read/write capability instead of being unmapped.
-  drafts: {
-    permission: COLLECTIONS_RW,
-    tenantScoped: false,
-  },
+
   "virtual-collections": {
     handler: "virtual-collections",
     fn: "handleVirtualCollectionsRoutes",
@@ -416,7 +410,9 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
   seo: {
     handler: "utility",
     fn: "handleUtilityRoutes",
-    permission: "collection:read",
+    // Link suggestions is a POST that only reads content; the seeded editor
+    // roles carry `collections:read` (plural), not the legacy singular id.
+    permission: "collections:read",
     tenantScoped: false,
   },
 

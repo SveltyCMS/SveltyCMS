@@ -430,6 +430,23 @@ describe("warm extended collection write payload scan", () => {
     expect(textSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects prototype-pollution keys in an extended write with 400", async () => {
+    const sessionId = "ext-proto-pollution";
+    warmAdmin(sessionId);
+    const resolve = vi.fn();
+    const { event } = makeWriteEvent("/api/collections/posts/bulk", {
+      sessionId,
+      rawBody: '[{"__proto__":{"polluted":true}}]',
+    });
+
+    const res = await tryCollectionWriteLane({ event, resolve });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ success: false, code: "PROTOTYPE_POLLUTION" });
+    expect(mocks.bulkCreate).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
   const cleanCases = [
     {
       name: "bulk create",
