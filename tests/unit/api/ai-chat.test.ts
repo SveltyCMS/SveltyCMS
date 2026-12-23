@@ -1,19 +1,22 @@
 /**
  * @file tests/unit/api/ai-chat.test.ts
- * @description API tests for the chat memory window, processor seam, reset route, moderation, and AI auth/tenant gates.
+ * @description API tests for the chat memory window, processor seam, reset route,
+ * and moderation logic — invoked directly through `handleAiRoutes` (no dispatcher).
  *
  * ### Features:
  * - `/api/ai/chat` merges bounded memory with client history and records both turns
  * - the configured processor is resolved through the seam (never a raw SDK)
  * - `/api/ai/chat/reset` resets only the caller's tenant + conversation id
- * - the `/api/system/ai/chat` alias reaches the same handler
  * - blocked/unavailable moderation suppresses AI text
- * - AI endpoints reject unauthenticated callers (401) and missing tenants (400)
+ * - the handler rejects malformed conversation ids and missing tenants
+ *
+ * Dispatcher-enforced gates (unauthenticated 401, the `/api/system/ai/chat`
+ * alias) live in `dispatcher-security-matrix.test.ts`.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { aiService } from "@src/services/core/ai-service";
-import { invokeApi } from "../utils/mock-event";
+import { invokeHandler } from "../utils/api-handler-invoke";
+import { handleAiRoutes } from "@src/routes/api/[...path]/handlers/system/system-ai";
 
 const {
   appendMock,
@@ -107,7 +110,8 @@ function emittedAiResponses() {
 
 describe("POST /api/ai/chat", () => {
   it("merges bounded memory with client history and records both turns", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleAiRoutes, {
+      method: "POST",
       path: "ai/chat",
       user,
       tenantId: "tenant-1",
@@ -171,7 +175,8 @@ describe("POST /api/ai/chat", () => {
   it("uses the configured processor id from private settings", async () => {
     getSettingMock.mockResolvedValue("custom-processor");
 
-    await invokeApi("POST", {
+    await invokeHandler(handleAiRoutes, {
+      method: "POST",
       path: "ai/chat",
       user,
       tenantId: "tenant-1",
@@ -189,7 +194,8 @@ describe("POST /api/ai/chat", () => {
   it("suppresses output when moderation flags the response", async () => {
     moderateMock.mockResolvedValue({ allowed: false, reason: "moderation_flagged" });
 
-    await invokeApi("POST", {
+    await invokeHandler(handleAiRoutes, {
+      method: "POST",
       path: "ai/chat",
       user,
       tenantId: "tenant-1",
@@ -215,7 +221,8 @@ describe("POST /api/ai/chat", () => {
       }),
     );
 
-    await invokeApi("POST", {
+    await invokeHandler(handleAiRoutes, {
+      method: "POST",
       path: "ai/chat",
       user,
       tenantId: "tenant-1",
@@ -233,7 +240,8 @@ describe("POST /api/ai/chat", () => {
   });
 
   it("rejects a malformed conversationId", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleAiRoutes, {
+      method: "POST",
       path: "ai/chat",
       user,
       tenantId: "tenant-1",
@@ -246,7 +254,8 @@ describe("POST /api/ai/chat", () => {
 
 describe("POST /api/ai/chat/reset", () => {
   it("resets only the caller's tenant + conversation", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleAiRoutes, {
+      method: "POST",
       path: "ai/chat/reset",
       user,
       tenantId: "tenant-1",
@@ -258,7 +267,8 @@ describe("POST /api/ai/chat/reset", () => {
   });
 
   it("requires authentication", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleAiRoutes, {
+      method: "POST",
       path: "ai/chat/reset",
       user: null,
       tenantId: "tenant-1",
@@ -270,7 +280,8 @@ describe("POST /api/ai/chat/reset", () => {
   });
 
   it("rejects an invalid conversation id instead of touching cache", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleAiRoutes, {
+      method: "POST",
       path: "ai/chat/reset",
       user,
       tenantId: "tenant-1",
@@ -282,97 +293,16 @@ describe("POST /api/ai/chat/reset", () => {
   });
 });
 
-describe("POST /api/system/ai/chat alias", () => {
-  it("reaches the AI chat handler", async () => {
-    const response = await invokeApi("POST", {
-      path: "system/ai/chat",
+describe("AI Chat tenant isolation", () => {
+  it("rejects a missing tenantId in multi-tenant mode", async () => {
+    const response = await invokeHandler(handleAiRoutes, {
+      method: "POST",
+      path: "ai/chat",
+      body: { userMessage: "Hello" },
       user,
-      tenantId: "tenant-1",
-      body: { userMessage: "hello", conversationId: "conv-1" },
+      tenantId: null,
     });
-
-    expect(response.status).toBe(200);
-    await vi.waitFor(() => expect(processMock).toHaveBeenCalledTimes(1), {
-      timeout: 1000,
-      interval: 5,
-    });
-  });
-});
-
-describe("AI API Security - Authentication and Tenant Isolation", () => {
-  describe("AI Chat (POST /api/ai/chat)", () => {
-    it("rejects unauthenticated users", async () => {
-      const response = await invokeApi("POST", {
-        path: "ai/chat",
-        body: { userMessage: "Hello" },
-        user: null,
-        tenantId: "tenant-1",
-      });
-      expect(response.status).toBe(401);
-      expect(processMock).not.toHaveBeenCalled();
-    });
-
-    it("rejects a missing tenantId in multi-tenant mode", async () => {
-      const response = await invokeApi("POST", {
-        path: "ai/chat",
-        body: { userMessage: "Hello" },
-        user,
-        tenantId: null,
-      });
-      expect(response.status).toBe(400);
-      expect(processMock).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("AI Enrich (POST /api/ai/enrich)", () => {
-    it("rejects unauthenticated users", async () => {
-      const response = await invokeApi("POST", {
-        path: "ai/enrich",
-        body: { text: "Some text", action: "summarize" },
-        user: null,
-        tenantId: "tenant-1",
-      });
-      expect(response.status).toBe(401);
-      expect(aiService.enrichText).not.toHaveBeenCalled();
-    });
-
-    it("allows authenticated users with a tenantId", async () => {
-      const response = await invokeApi("POST", {
-        path: "ai/enrich",
-        body: {
-          text: "Some text",
-          action: "summarize",
-          language: "en",
-        },
-        user,
-        tenantId: "tenant-1",
-      });
-      expect(response.status).toBe(200);
-      expect(aiService.enrichText).toHaveBeenCalled();
-    });
-  });
-
-  describe("AI Generate Layout (POST /api/ai/generate-layout)", () => {
-    it("rejects unauthenticated users", async () => {
-      const response = await invokeApi("POST", {
-        path: "ai/generate-layout",
-        body: { prompt: "Design a form" },
-        user: null,
-        tenantId: "tenant-1",
-      });
-      expect(response.status).toBe(401);
-      expect(aiService.generateLayoutSpec).not.toHaveBeenCalled();
-    });
-
-    it("allows authenticated users with a tenantId", async () => {
-      const response = await invokeApi("POST", {
-        path: "ai/generate-layout",
-        body: { prompt: "Design a form" },
-        user,
-        tenantId: "tenant-1",
-      });
-      expect(response.status).toBe(200);
-      expect(aiService.generateLayoutSpec).toHaveBeenCalled();
-    });
+    expect(response.status).toBe(400);
+    expect(processMock).not.toHaveBeenCalled();
   });
 });

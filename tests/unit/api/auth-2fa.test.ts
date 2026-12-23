@@ -116,6 +116,9 @@ vi.mock("@utils/security", () => ({
 // Removed unused auth import
 import { _handler as dispatcher } from "@src/routes/api/[...path]/+server";
 import { dbAdapter as mockDbAdapter } from "@src/databases/db";
+import { getDefaultTwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
+import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
+import { verifyPassword } from "@src/databases/auth";
 
 const POST_SETUP = (event: any) => dispatcher(event);
 const POST_VERIFY_SETUP = (event: any) => dispatcher(event);
@@ -137,14 +140,11 @@ describe("2FA API Unit Tests", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
 
-    const { getDefaultTwoFactorAuthService } = await import("@src/databases/auth/two-factor-auth");
     mockTwoFactorService = getDefaultTwoFactorAuthService({} as any);
 
-    const { isMultiTenantEnabled } = await import("@utils/tenant-isolation.server");
     mockIsMultiTenantEnabled = isMultiTenantEnabled;
     mockIsMultiTenantEnabled.mockReturnValue(false);
 
-    const { verifyPassword } = await import("@src/databases/auth");
     mockVerifyPassword = verifyPassword;
   });
 

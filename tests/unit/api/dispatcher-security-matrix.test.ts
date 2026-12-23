@@ -12,6 +12,7 @@ import { describe, it, vi, beforeEach } from "vitest";
 import { expectApi } from "../utils/mock-event";
 import { runRbacMatrix } from "../utils/rbac-matrix";
 import { createMockUser, createDbAdapterStub } from "../utils/mock-factories";
+import { aiService } from "@src/services/core/ai-service";
 
 vi.mock("@src/databases/db", () => ({
   dbAdapter: {
@@ -26,6 +27,7 @@ vi.mock("@src/databases/db", () => ({
       getUserById: vi.fn().mockResolvedValue({ success: true, data: null }),
       validateSession: vi.fn().mockResolvedValue({ success: true, user: null }),
       getAllUsers: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      createUser: createUserMock,
     },
     media: {
       files: {
@@ -76,6 +78,46 @@ vi.mock("@src/services/core/settings-service", () => ({
   getUntypedSetting: vi.fn().mockResolvedValue(undefined),
   loadSettingsCache: vi.fn(),
   invalidateSettingsCache: vi.fn(),
+}));
+
+// AI gate tests (moved from ai-chat.test.ts) need the AI stack mocked so the
+// real dispatcher can route /api/ai/* and /api/system/ai/chat to handleAiRoutes.
+const { processMock, createUserMock } = vi.hoisted(() => ({
+  processMock: vi.fn().mockResolvedValue({ text: "AI answer" }),
+  createUserMock: vi.fn().mockResolvedValue({ success: true, data: { _id: "created-1" } }),
+}));
+
+vi.mock("@src/services/ai/chat-memory", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/services/ai/chat-memory")>();
+  return {
+    ...actual,
+    chatMemory: {
+      get: vi.fn().mockResolvedValue([]),
+      append: vi.fn().mockResolvedValue([]),
+      reset: vi.fn().mockResolvedValue(undefined),
+    },
+  };
+});
+
+vi.mock("@src/services/ai/chat-processor", () => ({
+  getChatProcessor: vi.fn(() => ({ id: "test-processor", process: processMock })),
+  DEFAULT_CHAT_PROCESSOR_ID: "default",
+}));
+
+vi.mock("@src/services/ai/moderation", () => ({
+  moderateAiText: vi.fn().mockResolvedValue({ allowed: true }),
+}));
+
+vi.mock("@src/services/core/ai-service", () => ({
+  aiService: {
+    chat: vi.fn().mockResolvedValue("AI Response"),
+    enrichText: vi.fn().mockResolvedValue("Enriched Text"),
+    generateLayoutSpec: vi.fn().mockResolvedValue({ root: "layout", elements: {} }),
+  },
+}));
+
+vi.mock("@src/services/background/automation/event-bus", () => ({
+  eventBus: { emit: vi.fn(), on: vi.fn(), off: vi.fn() },
 }));
 
 // Keep apiHandler real → status codes on Response, not throws.
@@ -166,6 +208,34 @@ describe("Dispatcher security matrix (real +server)", () => {
         { path: "collections", user: null, tenantId: "t1", bypass: false },
         401,
       );
+    });
+  });
+
+  describe("User namespace gates (real dispatcher)", () => {
+    it("returns 401 for unauthenticated GET /user (bypass off)", async () => {
+      await expectApi("GET", { path: "user", user: null, tenantId: "t1", bypass: false }, 401);
+    });
+
+    it("denies non-admin POST /user and never reaches the adapter", async () => {
+      await expectApi(
+        "POST",
+        {
+          path: "user",
+          body: {
+            email: "escalate@test.com",
+            password: "ValidPass1!",
+            username: "escalate",
+            role: "admin",
+            isAdmin: true,
+          },
+          user: editor,
+          roles: editorNoPerms,
+          tenantId: "t1",
+          bypass: false,
+        },
+        403,
+      );
+      expect(createUserMock).not.toHaveBeenCalled();
     });
   });
 
@@ -345,6 +415,97 @@ describe("Dispatcher security matrix (real +server)", () => {
         { path: "collections", user: admin, tenantId: "t1", bypass: true },
         [200, 404],
       );
+    });
+  });
+
+  describe("AI namespace gates (real dispatcher)", () => {
+    const aiUser = createMockUser({
+      _id: "ai-admin",
+      role: "admin",
+      isAdmin: true,
+      email: "ai@test.com",
+    } as any);
+
+    it("routes the /api/system/ai/chat alias to the AI chat handler", async () => {
+      await expectApi(
+        "POST",
+        {
+          path: "system/ai/chat",
+          user: aiUser,
+          tenantId: "tenant-1",
+          body: { userMessage: "hello", conversationId: "conv-1" },
+        },
+        200,
+      );
+      await vi.waitFor(() => expect(processMock).toHaveBeenCalledTimes(1), {
+        timeout: 1000,
+        interval: 5,
+      });
+    });
+
+    it("rejects unauthenticated AI chat", async () => {
+      await expectApi(
+        "POST",
+        { path: "ai/chat", body: { userMessage: "Hello" }, user: null, tenantId: "tenant-1" },
+        401,
+      );
+      expect(processMock).not.toHaveBeenCalled();
+    });
+
+    it("rejects unauthenticated AI enrich", async () => {
+      await expectApi(
+        "POST",
+        {
+          path: "ai/enrich",
+          body: { text: "Some text", action: "summarize" },
+          user: null,
+          tenantId: "tenant-1",
+        },
+        401,
+      );
+      expect(aiService.enrichText).not.toHaveBeenCalled();
+    });
+
+    it("allows authenticated AI enrich", async () => {
+      await expectApi(
+        "POST",
+        {
+          path: "ai/enrich",
+          body: { text: "Some text", action: "summarize", language: "en" },
+          user: aiUser,
+          tenantId: "tenant-1",
+        },
+        200,
+      );
+      expect(aiService.enrichText).toHaveBeenCalled();
+    });
+
+    it("rejects unauthenticated AI generate-layout", async () => {
+      await expectApi(
+        "POST",
+        {
+          path: "ai/generate-layout",
+          body: { prompt: "Design a form" },
+          user: null,
+          tenantId: "tenant-1",
+        },
+        401,
+      );
+      expect(aiService.generateLayoutSpec).not.toHaveBeenCalled();
+    });
+
+    it("allows authenticated AI generate-layout", async () => {
+      await expectApi(
+        "POST",
+        {
+          path: "ai/generate-layout",
+          body: { prompt: "Design a form" },
+          user: aiUser,
+          tenantId: "tenant-1",
+        },
+        200,
+      );
+      expect(aiService.generateLayoutSpec).toHaveBeenCalled();
     });
   });
 });

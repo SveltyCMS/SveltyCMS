@@ -5,7 +5,8 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockUser, createDbAdapterStub } from "../utils/mock-factories";
-import { invokeApi, expectApi } from "../utils/mock-event";
+import { invokeHandler, expectHandler } from "../utils/api-handler-invoke";
+import { handleGdprRoutes } from "@src/routes/api/[...path]/handlers/auth-users";
 
 const dbAdapter = createDbAdapterStub();
 (dbAdapter as any).auth.getUserById = vi.fn().mockResolvedValue({
@@ -51,7 +52,8 @@ describe("GDPR API", () => {
   });
 
   it("exports user data for authenticated self", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleGdprRoutes, {
+      method: "POST",
       path: "gdpr",
       body: { action: "export", userId: "u1" },
       user: adminUser,
@@ -66,7 +68,8 @@ describe("GDPR API", () => {
   });
 
   it("anonymizes user", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleGdprRoutes, {
+      method: "POST",
       path: "gdpr",
       body: { action: "anonymize", userId: "u1", reason: "test" },
       user: adminUser,
@@ -82,7 +85,8 @@ describe("GDPR API", () => {
   });
 
   it("erases user", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleGdprRoutes, {
+      method: "POST",
       path: "gdpr",
       body: { action: "erase", userId: "u1", reason: "test erase" },
       user: adminUser,
@@ -99,9 +103,10 @@ describe("GDPR API", () => {
   });
 
   it("rejects unauthenticated", async () => {
-    await expectApi(
-      "POST",
+    await expectHandler(
+      handleGdprRoutes,
       {
+        method: "POST",
         path: "gdpr",
         body: { action: "export", userId: "u1" },
         user: null,
@@ -114,9 +119,10 @@ describe("GDPR API", () => {
   });
 
   it("rejects unknown action", async () => {
-    await expectApi(
-      "POST",
+    await expectHandler(
+      handleGdprRoutes,
       {
+        method: "POST",
         path: "gdpr",
         body: { action: "explode", userId: "u1" },
         user: adminUser,

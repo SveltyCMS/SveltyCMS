@@ -1,15 +1,20 @@
 /**
  * @file tests/unit/api/user.test.ts
- * @description Unit tests for user management endpoints.
+ * @description Unit tests for user management endpoints — invoked directly through
+ * `handleAuthUserRoutes` (no catch-all dispatcher import).
  *
- * Uses shared createMockRequestEvent + callApiDispatcher (tests/unit/utils/mock-event.ts).
- * Covers list, PUT attributes, batch delete, auth rejection — aligned with integration.
- * Keeps real `apiHandler` so AppError → Response (same pattern as dispatcher-security-matrix).
+ * Uses the shared `invokeHandler`/`expectHandler` (tests/unit/utils/api-handler-invoke.ts)
+ * which wraps a namespace handler with the same AppError → Response conversion the
+ * dispatcher uses (`apiHandler`). Covers list, PUT attributes, batch delete, auth
+ * rejection, privilege-escalation stripping, account creation, and session management.
+ *
+ * Dispatcher-enforced gates (unauthenticated list 401, non-admin account-creation 403)
+ * live in `dispatcher-security-matrix.test.ts`.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockUser, createDbAdapterStub } from "../utils/mock-factories";
-import { invokeApi, expectApi } from "../utils/mock-event";
+import { invokeHandler, expectHandler } from "../utils/api-handler-invoke";
 import { hashPassword } from "@utils/security/crypto";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
@@ -54,6 +59,10 @@ vi.mock("@src/services/core/settings-service", () => ({
 }));
 
 // Do NOT mock apiHandler — need AppError → HTTP Response conversion.
+// The auth handler graph statically imports `@src/databases/db`, so it must be
+// loaded lazily here: `dbAdapter` is initialized above, and the `vi.mock` factory
+// for `@src/databases/db` captures it by reference.
+const { handleAuthUserRoutes } = await import("@src/routes/api/[...path]/handlers/auth");
 
 const adminUser = createMockUser({ _id: "u1", role: "admin", isAdmin: true } as any);
 const editorUser = createMockUser({
@@ -90,7 +99,8 @@ describe("User API Unit Tests", () => {
   });
 
   it("should list users (GET)", async () => {
-    const response = await invokeApi("GET", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "GET",
       path: "user",
       user: adminUser,
       tenantId: "t1",
@@ -106,7 +116,8 @@ describe("User API Unit Tests", () => {
   });
 
   it("should update user attributes via PUT (matches page + integration)", async () => {
-    const response = await invokeApi("PUT", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "PUT",
       path: "user/update-user-attributes",
       body: {
         user_id: "u1",
@@ -124,7 +135,8 @@ describe("User API Unit Tests", () => {
   });
 
   it("should also accept PATCH for update-user-attributes (compat)", async () => {
-    const response = await invokeApi("PATCH", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "PATCH",
       path: "user/update-user-attributes",
       body: {
         user_id: "u1",
@@ -140,9 +152,10 @@ describe("User API Unit Tests", () => {
   });
 
   it("should reject unauthenticated attribute update", async () => {
-    await expectApi(
-      "PUT",
+    await expectHandler(
+      handleAuthUserRoutes,
       {
+        method: "PUT",
         path: "user/update-user-attributes",
         body: { user_id: "self", newUserData: { username: "x" } },
         user: null,
@@ -156,7 +169,8 @@ describe("User API Unit Tests", () => {
   });
 
   it("should batch delete users via POST /user/batch", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "POST",
       path: "user/batch",
       body: { userIds: ["u2"], action: "delete" },
       user: adminUser,
@@ -173,9 +187,10 @@ describe("User API Unit Tests", () => {
   });
 
   it("should reject batch with empty userIds", async () => {
-    await expectApi(
-      "POST",
+    await expectHandler(
+      handleAuthUserRoutes,
       {
+        method: "POST",
         path: "user/batch",
         body: { userIds: [], action: "delete" },
         user: adminUser,
@@ -188,23 +203,9 @@ describe("User API Unit Tests", () => {
     );
   });
 
-  it("should reject unauthenticated list", async () => {
-    await expectApi(
-      "GET",
-      {
-        path: "user",
-        user: null,
-        tenantId: "t1",
-        roles: [],
-        dbAdapter,
-        bypass: false,
-      },
-      [401, 403],
-    );
-  });
-
   it("non-admin editor may still hit self attribute update path", async () => {
-    const response = await invokeApi("PUT", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "PUT",
       path: "user/update-user-attributes",
       body: {
         user_id: "self",
@@ -227,9 +228,10 @@ describe("User API Unit Tests", () => {
   });
 
   it("rejects editor POST /user/update-roles even with user:write", async () => {
-    await expectApi(
-      "POST",
+    await expectHandler(
+      handleAuthUserRoutes,
       {
+        method: "POST",
         path: "user/update-roles",
         body: [{ _id: "admin", name: "Administrator", isAdmin: true, permissions: [] }],
         user: editorUser,
@@ -263,7 +265,8 @@ describe("User API Unit Tests", () => {
       email: "guest@test.com",
     } as any);
 
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "POST",
       path: "user/update-user-attributes",
       body: {
         user_id: "guest-1",
@@ -294,7 +297,8 @@ describe("User API Unit Tests", () => {
   });
 
   it("rejects non-admin updating another user", async () => {
-    const response = await invokeApi("POST", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "POST",
       path: "user/update-user-attributes",
       body: {
         user_id: "u1",
@@ -340,7 +344,8 @@ describe("User API Unit Tests", () => {
       isAdmin: true,
     } as any);
 
-    const response = await invokeApi("PUT", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "PUT",
       path: "user/update-user-attributes",
       body: { user_id: "user-a", newUserData: { username: "x" } },
       user: caller,
@@ -379,7 +384,8 @@ describe("User API Unit Tests", () => {
       },
     });
 
-    const response = await invokeApi("PUT", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "PUT",
       path: "user/update-user-attributes",
       body: { user_id: "user-a", newUserData: { username: "x" } },
       user: caller,
@@ -423,7 +429,8 @@ describe("User API Unit Tests", () => {
       .update(`user-a:sess-a:${authExp}`)
       .digest("base64url");
 
-    const response = await invokeApi("PUT", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "PUT",
       path: "user/update-user-attributes",
       body: {
         user_id: "user-a",
@@ -451,7 +458,8 @@ describe("User API Unit Tests", () => {
     });
     (dbAdapter as any).auth.updateUserAttributes = updateSpy;
 
-    const response = await invokeApi("PUT", {
+    const response = await invokeHandler(handleAuthUserRoutes, {
+      method: "PUT",
       path: "user/u2",
       body: { role: "admin", isAdmin: true, username: "still-editor" },
       user: editorUser,
@@ -483,41 +491,6 @@ describe("User API Unit Tests", () => {
   });
 
   describe("POST /user account-creation gate (privilege-escalation regression)", () => {
-    const editorRoles = [
-      {
-        _id: "editor",
-        name: "Editor",
-        isAdmin: false,
-        permissions: ["user:read"],
-      },
-    ];
-
-    it("denies non-admin POST /user and never reaches the adapter", async () => {
-      const createSpy = vi.fn().mockResolvedValue({ success: true, data: { _id: "created-1" } });
-      (dbAdapter as any).auth.createUser = createSpy;
-
-      await expectApi(
-        "POST",
-        {
-          path: "user",
-          body: {
-            email: "escalate@test.com",
-            password: "ValidPass1!",
-            username: "escalate",
-            role: "admin",
-            isAdmin: true,
-          },
-          user: editorUser,
-          tenantId: "t1",
-          roles: editorRoles,
-          dbAdapter,
-          bypass: false,
-        },
-        403,
-      );
-      expect(createSpy).not.toHaveBeenCalled();
-    });
-
     it("allows admin POST /user and forwards the requested role", async () => {
       const createSpy = vi.fn().mockResolvedValue({
         success: true,
@@ -525,7 +498,8 @@ describe("User API Unit Tests", () => {
       });
       (dbAdapter as any).auth.createUser = createSpy;
 
-      const response = await invokeApi("POST", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "POST",
         path: "user",
         body: {
           email: "fresh@test.com",
@@ -564,7 +538,8 @@ describe("User API Unit Tests", () => {
         email: "manager@test.com",
       } as any);
 
-      const response = await invokeApi("POST", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "POST",
         path: "user",
         body: {
           email: "managed@test.com",
@@ -625,7 +600,8 @@ describe("User API Unit Tests", () => {
         success: true,
         data: { ...adminUser, password: await hashPassword("ValidPass1!") },
       });
-      const response = await invokeApi("POST", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "POST",
         path: "user/sessions/reauth",
         body: { password: "ValidPass1!" },
         user: adminUser,
@@ -652,7 +628,8 @@ describe("User API Unit Tests", () => {
         success: true,
         data: { ...adminUser, password: await hashPassword("ValidPass1!") },
       });
-      const response = await invokeApi("POST", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "POST",
         path: "user/sessions/reauth",
         body: { password: "WrongPass1!" },
         user: adminUser,
@@ -666,7 +643,8 @@ describe("User API Unit Tests", () => {
     });
 
     it("POST user/sessions/reauth requires a password (400)", async () => {
-      const response = await invokeApi("POST", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "POST",
         path: "user/sessions/reauth",
         body: {},
         user: adminUser,
@@ -680,7 +658,8 @@ describe("User API Unit Tests", () => {
     });
 
     it("cross-session revoke requires a re-auth token (403 REAUTH_REQUIRED)", async () => {
-      const response = await invokeApi("DELETE", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "DELETE",
         path: "user/sessions/sess-other",
         user: adminUser,
         tenantId: "t1",
@@ -702,7 +681,8 @@ describe("User API Unit Tests", () => {
         .update(`u1:sess-current:${exp}`)
         .digest("base64url");
 
-      const response = await invokeApi("DELETE", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "DELETE",
         path: "user/sessions/sess-other",
         user: adminUser,
         tenantId: "t1",
@@ -716,7 +696,8 @@ describe("User API Unit Tests", () => {
     });
 
     it("admin session console lists another user's sessions", async () => {
-      const response = await invokeApi("GET", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "GET",
         path: "user/sessions?admin=1&userId=u2",
         user: adminUser,
         tenantId: "t1",
@@ -741,7 +722,8 @@ describe("User API Unit Tests", () => {
         ],
       });
 
-      const response = await invokeApi("GET", {
+      const response = await invokeHandler(handleAuthUserRoutes, {
+        method: "GET",
         path: "user/sessions",
         user: adminUser,
         tenantId: "t1",

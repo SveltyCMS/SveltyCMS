@@ -138,6 +138,13 @@ vi.mock("@src/routes/api/collections/modify-request", () => ({
 }));
 
 import { createMockRequestEvent } from "../utils/mock-event";
+import {
+  handleCollectionDelete,
+  handleCollectionEntry,
+  handleCollectionFind,
+  handleCollectionStatusUpdate,
+  handleCollectionUpdate,
+} from "@src/routes/api/[...path]/handlers/collections";
 
 // apiHandler is mocked to unwrap — AppError throws instead of becoming Response.
 const dispatch = (event: any) => dispatcher(event);
@@ -613,8 +620,6 @@ describe("Collections API Unit Tests", () => {
 
   describe("PATCH /api/collections/[collectionId]/[entryId]/status - Unpublish permission (API-04)", () => {
     it("rejects unpublish when user lacks content:publish permission", async () => {
-      const { handleCollectionStatusUpdate } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const editorEvent = {
         ...event("PATCH", "collections/col-1/entry-1/status", { status: "unpublish" }),
         locals: {
@@ -642,8 +647,6 @@ describe("Collections API Unit Tests", () => {
     });
 
     it("rejects unpublished when user lacks content:publish permission", async () => {
-      const { handleCollectionStatusUpdate } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const editorEvent = {
         ...event("PATCH", "collections/col-1/entry-1/status", { status: "unpublished" }),
         locals: {
@@ -671,8 +674,6 @@ describe("Collections API Unit Tests", () => {
     });
 
     it("rejects draft when the target entry is live and the user lacks content:publish", async () => {
-      const { handleCollectionStatusUpdate } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const findByIds = vi
         .fn()
         .mockResolvedValue({ success: true, data: [{ _id: "entry-1", status: "publish" }] });
@@ -707,8 +708,6 @@ describe("Collections API Unit Tests", () => {
     });
 
     it("allows draft for a non-live entry without content:publish", async () => {
-      const { handleCollectionStatusUpdate } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const findByIds = vi
         .fn()
         .mockResolvedValue({ success: true, data: [{ _id: "entry-1", status: "draft" }] });
@@ -746,8 +745,6 @@ describe("Collections API Unit Tests", () => {
 
   describe("Missing entry answers 404 (API-11)", () => {
     it("GET returns 404 when the entry does not exist", async () => {
-      const { handleCollectionEntry } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const cms = {
         collections: { findById: vi.fn().mockResolvedValue({ success: true, data: null }) },
       };
@@ -764,8 +761,6 @@ describe("Collections API Unit Tests", () => {
     });
 
     it("PATCH returns 404 when no row was updated", async () => {
-      const { handleCollectionUpdate } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const cms = {
         collections: {
           update: vi.fn().mockResolvedValue({
@@ -788,8 +783,6 @@ describe("Collections API Unit Tests", () => {
     });
 
     it("DELETE returns 404 when no row was deleted", async () => {
-      const { handleCollectionDelete } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const cms = {
         collections: {
           delete: vi.fn().mockResolvedValue({
@@ -815,8 +808,6 @@ describe("Collections API Unit Tests", () => {
 
   describe("List pagination forwards page + includeCount (API-10)", () => {
     it("passes page, includeCount and the derived offset to the SDK find", async () => {
-      const { handleCollectionFind } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const find = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -846,8 +837,6 @@ describe("Collections API Unit Tests", () => {
 
   describe("Read locale selector (optional ?locale=)", () => {
     it("forwards a valid locale as the SDK language option instead of the stream lane", async () => {
-      const { handleCollectionFind } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const find = vi.fn().mockResolvedValue({ success: true, data: [] });
       const findStreaming = vi.fn();
       const cms = { collections: { find, count: vi.fn(), findStreaming } };
@@ -869,8 +858,6 @@ describe("Collections API Unit Tests", () => {
     });
 
     it("normalizes a regional locale tag", async () => {
-      const { handleCollectionFind } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const find = vi.fn().mockResolvedValue({ success: true, data: [] });
       const cms = { collections: { find, count: vi.fn(), findStreaming: vi.fn() } };
       const user = createMockUser({ _id: "user-123" });
@@ -887,8 +874,6 @@ describe("Collections API Unit Tests", () => {
     });
 
     it("rejects malformed locale values with a 400 before touching the SDK", async () => {
-      const { handleCollectionFind } =
-        await import("@src/routes/api/[...path]/handlers/collections");
       const find = vi.fn();
       const cms = { collections: { find, count: vi.fn(), findStreaming: vi.fn() } };
       const user = createMockUser({ _id: "user-123" });
