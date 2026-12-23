@@ -117,6 +117,37 @@ describe("handleMediaList projection cache", () => {
     expect(find).toHaveBeenCalledTimes(1);
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ bypassCache: true }));
   });
+
+  it("snapshots the pooled result before awaiting the cache write", async () => {
+    // Adapter.wrap() envelopes are pooled: a concurrent DB call recycles the
+    // same object while this handler awaits cacheService.set().
+    const pooled = {
+      success: true as const,
+      data: { items: [{ _id: "media-1" }], total: 1 },
+      meta: { executionTime: 0 },
+    };
+    cacheServiceMock.set.mockImplementationOnce(async () => {
+      (pooled as { data?: unknown }).data = undefined;
+    });
+    const cms = {
+      media: { find: vi.fn(async () => pooled) },
+    } as unknown as Parameters<typeof handleMediaList>[1];
+    const event = requestEvent("/api/media?limit=10");
+
+    const response = await handleMediaList(
+      event as never,
+      cms,
+      TENANT,
+      (event as unknown as { url: URL }).url,
+    );
+
+    expect(cacheServiceMock.set).toHaveBeenCalledTimes(1);
+    expect(cacheServiceMock.set.mock.calls[0]?.[1]).not.toBe(pooled);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      data: { items: [{ _id: "media-1" }], total: 1 },
+    });
+  });
 });
 
 describe("handleMediaRoutes list-cache invalidation", () => {

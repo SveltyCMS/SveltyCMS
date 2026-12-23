@@ -6,7 +6,7 @@ order: 73
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags:
   - "security"
   - "threat-model"
@@ -23,6 +23,13 @@ media handlers (`media.ts`, `media-permissions.ts`, `media-transcode.ts`).
 fields), system-ops (file delivery and security headers). **Critical paths:** the
 media handlers, permission checks, file-delivery routes and `src/utils/media/**` —
 a change there fails the gate even when the rest of the surface is unchanged.
+
+> **Review 2026-12-23 (pooled result envelope snapshot)** — `handleMediaList` now
+> takes a shallow snapshot of the `DatabaseResult` envelope before awaiting
+> `cacheService.set`, so the adapter's ring-buffer result pool cannot recycle the
+> envelope's `data` while the cache write is in flight or after the value is
+> stored in L1. Cache TTL, tenant keying, share-link redaction and permission
+> gates are unchanged.
 
 > **Review 2026-12-22 (picker cache coherence after in-place edits)** — the
 > MediaUpload widget now keeps its DTO cache and raw document cache in sync via

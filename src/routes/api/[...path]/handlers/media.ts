@@ -581,12 +581,16 @@ export async function handleMediaList(
   // Cache the redacted projection: a cached row must never carry the token back
   // out on a later request, and the raw token has no read-side use anyway.
   const redacted = res ? redactMediaPayload(res) : res;
-  if (!bypassCache && redacted && redacted.success) {
+  // `DatabaseModule.wrap()` returns pooled envelopes that the next wrap() call
+  // reuses; taking a shallow snapshot before awaiting/caching keeps this request's
+  // `data` pointer intact when a concurrent DB call recycles the pool slot.
+  const snapshot = redacted ? { ...redacted } : redacted;
+  if (!bypassCache && snapshot && snapshot.success) {
     // Await the write: an un-awaited set can land after a mutation's
     // `clearByPattern("media:list:")` and resurrect the pre-edit projection.
-    await cacheService.set(cacheKey, redacted, MEDIA_LIST_CACHE_TTL_S, tenantKey);
+    await cacheService.set(cacheKey, snapshot, MEDIA_LIST_CACHE_TTL_S, tenantKey);
   }
-  return rawResponse(event, redacted);
+  return rawResponse(event, snapshot);
 }
 
 /**

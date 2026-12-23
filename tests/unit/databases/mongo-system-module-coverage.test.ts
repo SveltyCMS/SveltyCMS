@@ -15,6 +15,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BaseEntity, DatabaseId, ISODateString, Theme } from "@src/databases/db-interface";
 import { MongoSystemModule } from "@src/databases/mongodb/system-module";
+import { logger } from "@utils/logger";
 
 const iso = "2026-01-01T00:00:00.000Z" as ISODateString;
 
@@ -196,6 +197,7 @@ describe("MongoSystemModule user-scoped preferences", () => {
   });
 
   it("deletes one or many user preference rows scoped by user", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     const prefs = makePreferenceModel();
     prefs.deleteOne
       .mockResolvedValueOnce({ deletedCount: 0 })
@@ -211,6 +213,8 @@ describe("MongoSystemModule user-scoped preferences", () => {
       scope: "user",
       userId: "user-1",
     });
+    // The await on deleteOne matters: a not-found row must still log the warning.
+    expect(warn).toHaveBeenCalledTimes(1);
 
     await expect(system.preferences.delete("theme", { scope: "user", userId })).resolves.toEqual({
       success: true,
@@ -221,6 +225,8 @@ describe("MongoSystemModule user-scoped preferences", () => {
       scope: "user",
       userId: "user-1",
     });
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
 
     await expect(
       system.preferences.deleteMany(["theme", "layout"], { scope: "user", userId }),
@@ -273,6 +279,49 @@ describe("MongoSystemModule user-scoped preferences", () => {
       visibility: "appearance",
     });
     expect(result).toEqual({ success: true, data: { theme: "dark" } });
+  });
+
+  it("upserts a single user preference with category visibility and the private default", async () => {
+    const prefs = makePreferenceModel();
+    const system = makeSystem({ SystemPreferences: prefs.model });
+
+    await expect(
+      system.preferences.set("theme", "dark", {
+        scope: "user",
+        userId,
+        category: "appearance",
+      }),
+    ).resolves.toEqual({ success: true, data: undefined });
+    expect(prefs.model.updateOne).toHaveBeenNthCalledWith(
+      1,
+      { key: "theme", scope: "user", userId: "user-1" },
+      {
+        $set: expect.objectContaining({
+          value: "dark",
+          scope: "user",
+          userId: "user-1",
+          visibility: "appearance",
+          tenantId: null,
+        }),
+      },
+      { upsert: true },
+    );
+
+    await expect(
+      system.preferences.set("layout", "compact", { scope: "user", userId }),
+    ).resolves.toEqual({ success: true, data: undefined });
+    expect(prefs.model.updateOne).toHaveBeenNthCalledWith(
+      2,
+      { key: "layout", scope: "user", userId: "user-1" },
+      {
+        $set: expect.objectContaining({
+          value: "compact",
+          visibility: "private",
+          tenantId: null,
+        }),
+      },
+      { upsert: true },
+    );
   });
 
   it("upserts user preferences and rejects entries missing a userId", async () => {
