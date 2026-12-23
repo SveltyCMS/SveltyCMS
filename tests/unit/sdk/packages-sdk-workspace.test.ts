@@ -116,4 +116,50 @@ describe("@sveltycms/sdk workspace client", () => {
       currentVersion: "2026-11-25T10:00:00.000Z",
     });
   });
+
+  it("maps a 401 missing-token response to status 401 with the surfaced error code", async () => {
+    const unauthorized = vi.fn(async () =>
+      jsonResponse(
+        { success: false, error: { code: "UNAUTHORIZED", message: "Missing or invalid token" } },
+        401,
+      ),
+    );
+
+    const client = createSveltyClient({
+      baseUrl: "https://cms.example.com",
+      fetch: unauthorized as unknown as typeof fetch,
+    });
+
+    let caught: unknown;
+    try {
+      await client.collection("posts").list();
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(SveltyClientError);
+    expect((caught as SveltyClientError).status).toBe(401);
+    expect((caught as SveltyClientError).code).toBe("UNAUTHORIZED");
+    expect((caught as SveltyClientError).message).toBe("Missing or invalid token");
+  });
+
+  it("falls back to HTTP_401 when a 401 body carries no error code", async () => {
+    const bare = vi.fn(async () => new Response(null, { status: 401 }));
+
+    const client = createSveltyClient({
+      baseUrl: "https://cms.example.com",
+      fetch: bare as unknown as typeof fetch,
+    });
+
+    let caught: unknown;
+    try {
+      await client.collection("posts").list();
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(SveltyClientError);
+    expect((caught as SveltyClientError).status).toBe(401);
+    expect((caught as SveltyClientError).code).toBe("HTTP_401");
+  });
 });

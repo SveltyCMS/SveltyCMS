@@ -24,6 +24,7 @@ import {
   clearBehavioralData,
   recordWriteAccess,
 } from "@src/services/intelligence/behavioral-learner";
+import { withEnv } from "@tests/helpers/env-restore";
 
 const USER = { _id: "user-1", role: "admin", username: "bench" };
 const TENANT = "warm-tenant";
@@ -50,7 +51,6 @@ describe("scheduleDefaultListWarm", () => {
   afterEach(() => {
     resetListWarmState();
     clearBehavioralData();
-    delete process.env.SVELTY_DISABLE_LIST_WARM;
   });
 
   it("skips system actors", async () => {
@@ -122,10 +122,11 @@ describe("scheduleDefaultListWarm", () => {
 
   it("respects the SVELTY_DISABLE_LIST_WARM kill switch", async () => {
     recordWriteAccess(TENANT, "posts", "entry-1");
-    process.env.SVELTY_DISABLE_LIST_WARM = "1";
     const { calls, runFind } = makeRecorder();
-    scheduleDefaultListWarm("posts", TENANT, USER, runFind);
-    await flushMicrotasks();
-    expect(calls).toHaveLength(0);
+    await withEnv({ SVELTY_DISABLE_LIST_WARM: "1" }, async () => {
+      scheduleDefaultListWarm("posts", TENANT, USER, runFind);
+      await flushMicrotasks();
+      expect(calls).toHaveLength(0);
+    });
   });
 });

@@ -20,9 +20,8 @@ import {
   type CompileRelationFiltersOptions,
 } from "@src/services/sdk/namespaces/collections/relation-filter";
 import { normalizeRelationshipFilter } from "@src/services/sdk/namespaces/collections/read-pipeline";
-import { CollectionsNamespace } from "@src/services/sdk/namespaces/collections-namespace";
-import { BaseAdapter } from "@src/databases/core/base-adapter";
-import type { IBatchAdapter, ICrudAdapter } from "@src/databases/db-interface";
+import { crudWith, mountCollections, TestAdapter } from "@tests/helpers/sdk-adapters";
+import type { ICrudAdapter } from "@src/databases/db-interface";
 import type { DatabaseId, Schema } from "@src/content/types";
 
 const schema = {
@@ -305,35 +304,6 @@ describe("normalizeRelationshipFilter logical preservation", () => {
 // Wiring: the namespace must compile before the parent query reaches the adapter
 // ---------------------------------------------------------------------------
 
-class TestAdapter extends BaseAdapter {
-  type = "sqlite" as never;
-  constructor(public crud: ICrudAdapter) {
-    super();
-    this.connected = true;
-  }
-  async connect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-  async disconnect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-  get batch(): IBatchAdapter {
-    return {} as IBatchAdapter;
-  }
-}
-
-function crudWith(overrides: Record<string, unknown>): ICrudAdapter {
-  return {
-    findMany: vi.fn(async () => ({ success: true, data: [] })),
-    findOne: vi.fn(async () => ({ success: true, data: null })),
-    insert: vi.fn(async () => ({ success: true, data: {} })),
-    update: vi.fn(async () => ({ success: true, data: {} })),
-    delete: vi.fn(async () => ({ success: true, data: undefined })),
-    count: vi.fn(async () => ({ success: true, data: 0 })),
-    ...overrides,
-  } as unknown as ICrudAdapter;
-}
-
 // `_hasActiveWidgets` short-circuits the schema-store widget warm-up in tests.
 const postsSchema = {
   _id: "Posts",
@@ -366,9 +336,10 @@ describe("CollectionsNamespace relation-filter wiring", () => {
       }
       return ok([{ _id: "post-1", author: "a1" }]);
     });
-    const ns = new CollectionsNamespace(new TestAdapter(crudWith({ findMany })) as never);
-    await ns.registerSchema("Posts", postsSchema);
-    await ns.registerSchema("authors", authorsSchema);
+    const ns = await mountCollections(new TestAdapter(crudWith({ findMany })) as never, [
+      { id: "Posts", schema: postsSchema },
+      { id: "authors", schema: authorsSchema },
+    ]);
 
     const result = await ns.find("Posts", {
       bypassCache: true,
@@ -394,9 +365,10 @@ describe("CollectionsNamespace relation-filter wiring", () => {
   it("resolves relation ids before the count query is built", async () => {
     const findMany = vi.fn(async () => ok([{ _id: "a1" }]));
     const count = vi.fn(async () => ({ success: true, data: 3 }));
-    const ns = new CollectionsNamespace(new TestAdapter(crudWith({ findMany, count })) as never);
-    await ns.registerSchema("Posts", postsSchema);
-    await ns.registerSchema("authors", authorsSchema);
+    const ns = await mountCollections(new TestAdapter(crudWith({ findMany, count })) as never, [
+      { id: "Posts", schema: postsSchema },
+      { id: "authors", schema: authorsSchema },
+    ]);
 
     const result = await ns.count("Posts", {
       user,

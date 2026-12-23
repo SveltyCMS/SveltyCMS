@@ -23,9 +23,8 @@ import {
 } from "@src/services/sdk/namespaces/collections-namespace";
 import { hasRequestCache } from "@src/services/sdk/namespaces/collections/request-cache";
 import { publicationCacheSuffix } from "@utils/security/publication-policy";
-import { BaseAdapter } from "@src/databases/core/base-adapter";
+import { crudWith, TestAdapter } from "@tests/helpers/sdk-adapters";
 import { cacheService } from "@src/databases/cache/cache-service";
-import type { IBatchAdapter, ICrudAdapter } from "@src/databases/db-interface";
 
 // Workflow module imports resolve against these fakes (same pattern as
 // workflow-service-completion.test.ts / workflow-namespace.test.ts).
@@ -47,36 +46,6 @@ const { fakeDbAdapter } = vi.hoisted(() => ({
 }));
 
 vi.mock("@src/databases/db", () => ({ dbAdapter: fakeDbAdapter }));
-
-/** Minimal in-memory adapter — only the CRUD lanes the tests exercise. */
-class TestAdapter extends BaseAdapter {
-  type = "sqlite" as any;
-  constructor(public crud: ICrudAdapter) {
-    super();
-    this.connected = true;
-  }
-  async connect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-  async disconnect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-  get batch(): IBatchAdapter {
-    return {} as IBatchAdapter;
-  }
-}
-
-function crudWith(overrides: Record<string, unknown>): ICrudAdapter {
-  return {
-    findMany: vi.fn(async () => ({ success: true, data: [], total: 0 })),
-    findOne: vi.fn(async () => ({ success: true, data: null })),
-    insert: vi.fn(async () => ({ success: true, data: {} })),
-    update: vi.fn(async () => ({ success: true, data: {} })),
-    delete: vi.fn(async () => ({ success: true, data: undefined })),
-    count: vi.fn(async () => ({ success: true, data: 0 })),
-    ...overrides,
-  } as unknown as ICrudAdapter;
-}
 
 const baseSchema = {
   _id: "Articles",

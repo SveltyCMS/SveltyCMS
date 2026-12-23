@@ -15,8 +15,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CollectionsNamespace } from "@src/services/sdk/namespaces/collections-namespace";
-import { BaseAdapter } from "@src/databases/core/base-adapter";
-import type { IBatchAdapter, ICrudAdapter } from "@src/databases/db-interface";
+import { crudWith, TestAdapter } from "@tests/helpers/sdk-adapters";
 
 vi.mock("@src/services/security/audit-service", () => ({
   auditLogService: { logEvent: vi.fn().mockResolvedValue(undefined) },
@@ -36,38 +35,6 @@ const { fakeDbAdapter } = vi.hoisted(() => ({
 }));
 
 vi.mock("@src/databases/db", () => ({ dbAdapter: fakeDbAdapter }));
-
-/** Minimal in-memory adapter — only the CRUD lanes these tests exercise. */
-class TestAdapter extends BaseAdapter {
-  type = "sqlite" as any;
-  constructor(public crud: ICrudAdapter) {
-    super();
-    this.connected = true;
-  }
-  async connect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-  async disconnect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-  get batch(): IBatchAdapter {
-    return {} as IBatchAdapter;
-  }
-}
-
-function crudWith(overrides: Record<string, unknown>): ICrudAdapter {
-  return {
-    findMany: vi.fn(async () => ({ success: true, data: [], total: 0 })),
-    findOne: vi.fn(async () => ({ success: true, data: null })),
-    findByIds: vi.fn(async () => ({ success: true, data: [] })),
-    insert: vi.fn(async () => ({ success: true, data: {} })),
-    update: vi.fn(async () => ({ success: true, data: {} })),
-    updateMany: vi.fn(async () => ({ success: true, data: { modifiedCount: 0 } })),
-    delete: vi.fn(async () => ({ success: true, data: undefined })),
-    count: vi.fn(async () => ({ success: true, data: 0 })),
-    ...overrides,
-  } as unknown as ICrudAdapter;
-}
 
 const requiredSchema = {
   _id: "Posts",
@@ -183,6 +150,39 @@ describe("bulk publish parity with the single write path", () => {
     expect((error as Error).message).toContain("p1:");
     expect((error as Error).message).toContain("p3:");
     expect((error as Error).message).not.toContain("p2:");
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("gates only the publishing entries of a mixed draft/publish batch", async () => {
+    const findByIds = vi.fn(async () => ({
+      success: true,
+      data: [
+        { _id: "draft-1", title: "Already filled", status: "draft" },
+        { _id: "pub-1", title: "", status: "draft" },
+      ],
+    }));
+    const updateMany = vi.fn(async () => ({ success: true, data: { modifiedCount: 1 } }));
+    const ns = new CollectionsNamespace(
+      new TestAdapter(crudWith({ findByIds, updateMany })) as any,
+    );
+    await ns.registerSchema("Posts", requiredSchema as any);
+
+    const error = await ns
+      .bulkUpdate(
+        "Posts",
+        [
+          { id: "draft-1", data: { status: "draft" } },
+          { id: "pub-1", data: { status: "publish" } },
+        ],
+        { user: ADMIN } as any,
+      )
+      .catch((e: Error) => e);
+
+    // The draft target keeps its already-filled required field, so only the
+    // publishing entry with a missing required field is named and nothing is written.
+    expect((error as Error).message).toContain("1 of 2 entries were rejected");
+    expect((error as Error).message).toContain("pub-1:");
+    expect((error as Error).message).not.toContain("draft-1:");
     expect(updateMany).not.toHaveBeenCalled();
   });
 });

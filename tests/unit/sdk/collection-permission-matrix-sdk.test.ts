@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CollectionsNamespace } from "@src/services/sdk/namespaces/collections-namespace";
 import { clearSchemaCache } from "@src/services/sdk/namespaces/collections/schema-store";
-import { BaseAdapter } from "@src/databases/core/base-adapter";
+import { crudWith, TestAdapter } from "@tests/helpers/sdk-adapters";
 import type { IDBAdapter, ICrudAdapter } from "@src/databases/db-interface";
 import type { Schema } from "@src/content/types";
 
@@ -23,37 +23,6 @@ vi.mock("@src/services/security/audit-service", () => ({
   AuditEventType: { WORKFLOW_TRANSITION: "workflow.transition" },
 }));
 vi.mock("@src/databases/db", () => ({ dbAdapter: {} }));
-
-/** Minimal in-memory adapter — only the CRUD lanes the tests exercise. */
-class TestAdapter extends BaseAdapter {
-  type = "sqlite" as any;
-  constructor(public crud: ICrudAdapter) {
-    super();
-    this.connected = true;
-  }
-  async connect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-  async disconnect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-  get batch(): any {
-    return {};
-  }
-}
-
-function crudWith(overrides: Record<string, unknown>): ICrudAdapter {
-  return {
-    findMany: vi.fn(async () => ({ success: true, data: [], total: 0 })),
-    findOne: vi.fn(async () => ({ success: true, data: null })),
-    insert: vi.fn(async () => ({ success: true, data: {} })),
-    update: vi.fn(async () => ({ success: true, data: {} })),
-    delete: vi.fn(async () => ({ success: true, data: undefined })),
-    count: vi.fn(async () => ({ success: true, data: 0 })),
-    streamMany: vi.fn(async () => ({ success: true, data: [] })),
-    ...overrides,
-  } as unknown as ICrudAdapter;
-}
 
 const baseSchema = {
   _id: "Articles",
@@ -225,4 +194,61 @@ const LANES: MatrixLane[] = [
 describe.each(LANES)("$method matrix deny", ({ denyTitle, allowTitle, runDenied, runAllowed }) => {
   it(denyTitle, runDenied);
   it(allowTitle, runAllowed);
+});
+
+describe("absent permission matrix defaults to allow", () => {
+  it("lets a named non-admin role read every lane when no matrix is set", async () => {
+    const findMany = vi.fn(async () => ({
+      success: true,
+      data: [{ _id: "doc-1", title: "Article 1", status: "publish" }],
+      total: 1,
+    }));
+    const count = vi.fn(async () => ({ success: true, data: 5 }));
+    const findOne = vi.fn(async () => ({
+      success: true,
+      data: { _id: "doc-1", title: "Doc", status: "publish" },
+    }));
+    const streamMany = vi.fn(async () => ({
+      success: true,
+      data: (async function* () {
+        yield { _id: "doc-1", title: "Article 1" };
+      })(),
+    }));
+
+    const crud = crudWith({ findMany, count, findOne, streamMany });
+    const ns = new CollectionsNamespace(new TestAdapter(crud) as unknown as IDBAdapter);
+    await ns.registerSchema("OpenArticles", {
+      ...baseSchema,
+      _id: "OpenArticles",
+    } as unknown as Schema);
+
+    const list = await ns.find("OpenArticles", {
+      user: editorUser,
+      bypassCache: true,
+      bypassRequestCache: true,
+      limit: 5,
+    });
+    expect(list.success).toBe(true);
+    expect(list.data).toHaveLength(1);
+    expect(findMany).toHaveBeenCalled();
+
+    const total = (await ns.count("OpenArticles", { user: editorUser })) as {
+      success: boolean;
+      data: number;
+    };
+    expect(total.success).toBe(true);
+    expect(total.data).toBe(5);
+    expect(count).toHaveBeenCalled();
+
+    const detail = await ns.findById("OpenArticles", "doc-1", { user: editorUser });
+    expect(detail.success).toBe(true);
+    expect((detail.data as { _id?: string })._id).toBe("doc-1");
+    expect(findOne).toHaveBeenCalled();
+
+    const stream = await ns.findStreaming("OpenArticles", { user: editorUser, roles: [] });
+    const rows: unknown[] = [];
+    for await (const row of stream) rows.push(row);
+    expect(rows).toHaveLength(1);
+    expect(streamMany).toHaveBeenCalled();
+  });
 });

@@ -17,13 +17,8 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { CollectionsNamespace } from "@src/services/sdk/namespaces/collections-namespace";
-import { BaseAdapter } from "@src/databases/core/base-adapter";
-import type {
-  DatabaseId,
-  IBatchAdapter,
-  ICrudAdapter,
-  IDBAdapter,
-} from "@src/databases/db-interface";
+import { crudWith as sharedCrudWith, TestAdapter } from "@tests/helpers/sdk-adapters";
+import type { DatabaseId, ICrudAdapter, IDBAdapter } from "@src/databases/db-interface";
 import type { Schema } from "@src/content/types";
 
 const UPDATED_AT = "2026-01-01T00:00:00.000Z";
@@ -40,28 +35,12 @@ const makeRevisionSpies = (): RevisionSpies => ({
   cleanup: vi.fn(async () => ({ success: true, data: { deletedCount: 0 } })),
 });
 
-class ReadCountingAdapter extends BaseAdapter {
+class ReadCountingAdapter extends TestAdapter {
   public content: { revisions: RevisionSpies };
 
-  constructor(
-    public crud: ICrudAdapter,
-    revisions: RevisionSpies = makeRevisionSpies(),
-  ) {
-    super();
-    this.connected = true;
+  constructor(crud: ICrudAdapter, revisions: RevisionSpies = makeRevisionSpies()) {
+    super(crud);
     this.content = { revisions };
-  }
-
-  async connect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-
-  async disconnect(): Promise<{ success: boolean; data: undefined }> {
-    return { success: true, data: undefined };
-  }
-
-  get batch(): IBatchAdapter {
-    return {} as IBatchAdapter;
   }
 }
 
@@ -87,16 +66,14 @@ const editor = { _id: "u1", role: "editor" };
 const tenantId = "tenant-a" as DatabaseId;
 
 function crudWith(overrides: Record<string, unknown>): ICrudAdapter {
-  return {
+  return sharedCrudWith({
+    // This file's default read/write rows carry the shared targetRow so the
+    // optimistic-lock and revision pipelines see a filled previous row.
     findOne: vi.fn(async () => ({ success: true, data: { ...targetRow } })),
-    findMany: vi.fn(async () => ({ success: true, data: [], total: 0 })),
-    insert: vi.fn(async () => ({ success: true, data: {} })),
     update: vi.fn(async () => ({ success: true, data: { ...targetRow } })),
     updateMany: vi.fn(async () => ({ success: true, data: { modifiedCount: 1 } })),
-    delete: vi.fn(async () => ({ success: true, data: undefined })),
-    count: vi.fn(async () => ({ success: true, data: 0 })),
     ...overrides,
-  } as unknown as ICrudAdapter;
+  });
 }
 
 function namespaceWith(crud: ICrudAdapter, revisions?: RevisionSpies) {
