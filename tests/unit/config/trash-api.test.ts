@@ -3,50 +3,50 @@
  * @description Unit tests for trash browser API client.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   unwrapTrashList,
   listTrash,
   restoreTrashItem,
 } from "../../../src/routes/(app)/config/trash/trash-api";
-import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
+import {
+  installFetchApiMock,
+  restoreFetchApiMock,
+  jsonResponse,
+  expectMutationWithCsrf,
+  expectGetWithoutCsrf,
+  type MockedFetch,
+} from "../helpers/fetch-api-mock";
 
 describe("trash-api", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: MockedFetch;
 
   beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, data: [] }),
-    });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    stubDocumentCookie(() => "csrf_token=trash-csrf");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=trash-csrf" });
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    vi.clearAllMocks();
+    restoreFetchApiMock();
   });
 
   it("unwrapTrashList handles success/failure", () => {
     expect(unwrapTrashList({ success: false })).toEqual([]);
-    expect(unwrapTrashList({ success: true, data: [{ _id: "1" }] } as any)).toHaveLength(1);
+    expect(unwrapTrashList({ success: true, data: [{ _id: "1" }] })).toHaveLength(1);
   });
 
   it("restore posts with CSRF", async () => {
     await restoreTrashItem("posts", "e1");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/trash/restore",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ "X-CSRF-Token": "trash-csrf" }),
-      }),
-    );
+    expectMutationWithCsrf(fetchMock, "/api/trash/restore", "POST", "trash-csrf");
   });
 
-  it("listTrash is GET", async () => {
+  it("listTrash is GET without CSRF", async () => {
     await listTrash();
-    expect(fetchMock.mock.calls[0][1].headers["X-CSRF-Token"]).toBeUndefined();
+    expectGetWithoutCsrf(fetchMock, "/api/trash");
+  });
+
+  it("restoreTrashItem surfaces a non-OK response as failure", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ success: false }, { ok: false, status: 403 }));
+    const result = await restoreTrashItem("posts", "e1");
+    expect(result.success).toBe(false);
   });
 });

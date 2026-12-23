@@ -3,70 +3,70 @@
  * @description Unit tests for extensions plugin toggle API client.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { togglePlugin } from "../../../src/routes/(app)/config/extensions/plugins-api";
-import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
+import {
+  installFetchApiMock,
+  restoreFetchApiMock,
+  jsonResponse,
+  expectMutationWithCsrf,
+  type MockedFetch,
+} from "../helpers/fetch-api-mock";
 
 describe("plugins-api", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: MockedFetch;
 
   beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true }),
-    });
-    globalThis.fetch = fetchMock as any;
-    stubDocumentCookie(() => "csrf_token=plugin-csrf");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=plugin-csrf" });
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    vi.clearAllMocks();
+    restoreFetchApiMock();
   });
 
-  it("POSTs toggle with CSRF", async () => {
+  it("POSTs toggle with CSRF and body", async () => {
     await togglePlugin("demo", true);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/plugins/toggle",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ "X-CSRF-Token": "plugin-csrf" }),
-        body: JSON.stringify({ pluginId: "demo", enabled: true }),
-      }),
-    );
+    expectMutationWithCsrf(fetchMock, "/api/plugins/toggle", "POST", "plugin-csrf");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      pluginId: "demo",
+      enabled: true,
+    });
   });
 
   it("toggle disables a plugin", async () => {
     await togglePlugin("my-plugin", false);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/plugins/toggle",
-      expect.objectContaining({
-        body: JSON.stringify({ pluginId: "my-plugin", enabled: false }),
-      }),
-    );
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      pluginId: "my-plugin",
+      enabled: false,
+    });
   });
 
   it("handles API error response gracefully", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      json: async () => ({ success: false, message: "Server error" }),
-    });
-
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ success: false, message: "Server error" }, { ok: false, status: 500 }),
+    );
     const result = await togglePlugin("demo", true);
     expect(result.success).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("surfaces a thrown network error as failure", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const result = await togglePlugin("demo", true);
+    expect(result.success).toBe(false);
+  });
+
   it("includes CSRF token from cookie", async () => {
-    stubDocumentCookie(() => "csrf_token=custom-value; other=stuff");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=custom-value; other=stuff" });
     await togglePlugin("test", true);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/plugins/toggle",
-      expect.objectContaining({
-        headers: expect.objectContaining({ "X-CSRF-Token": "custom-value" }),
-      }),
-    );
+    expectMutationWithCsrf(fetchMock, "/api/plugins/toggle", "POST", "custom-value");
+  });
+
+  it("prefers __Host-csrf_token over the plain cookie", async () => {
+    fetchMock = installFetchApiMock({
+      cookie: "__Host-csrf_token=host-token; csrf_token=plain-token",
+    });
+    await togglePlugin("test", true);
+    expectMutationWithCsrf(fetchMock, "/api/plugins/toggle", "POST", "host-token");
   });
 });

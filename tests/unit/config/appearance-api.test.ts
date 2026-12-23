@@ -3,86 +3,103 @@
  * @description Unit tests for appearance/theme browser API client.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   listThemes,
+  listMarketplaceThemes,
   activateTheme,
+  createTheme,
+  cloneTheme,
+  deleteTheme,
   saveAdminTheme,
-  updateUserThemePrefs,
   resetAdminTheme,
+  installMarketplaceTheme,
+  importThemePreset,
+  updateUserThemePrefs,
 } from "@utils/appearance-api";
-import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
+import {
+  installFetchApiMock,
+  restoreFetchApiMock,
+  jsonResponse,
+  expectMutationWithCsrf,
+  type MockedFetch,
+} from "../helpers/fetch-api-mock";
+
+type MutationCase = [name: string, method: string, invoke: () => Promise<unknown>, url: string];
+
+const mutations: MutationCase[] = [
+  ["activateTheme", "POST", () => activateTheme("theme-1"), "/api/theme/activate"],
+  ["createTheme", "POST", () => createTheme({ name: "N", settings: {} }), "/api/theme/create"],
+  ["cloneTheme", "POST", () => cloneTheme("src", "N"), "/api/theme/clone"],
+  ["deleteTheme", "POST", () => deleteTheme("t1"), "/api/theme/delete"],
+  ["saveAdminTheme", "POST", () => saveAdminTheme({ density: "cozy" }), "/api/theme/admin-theme"],
+  ["resetAdminTheme", "DELETE", () => resetAdminTheme(), "/api/theme/admin-theme"],
+  [
+    "installMarketplaceTheme",
+    "POST",
+    () => installMarketplaceTheme("m1"),
+    "/api/marketplace/install",
+  ],
+  ["importThemePreset", "POST", () => importThemePreset("{}"), "/api/theme/import-preset"],
+  [
+    "updateUserThemePrefs",
+    "PUT",
+    () => updateUserThemePrefs({ density: "compact" }),
+    "/api/user/update-user-attributes",
+  ],
+];
 
 describe("appearance-api", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: MockedFetch;
 
   beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, data: { id: "t1", name: "Default" } }),
-    });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    stubDocumentCookie(() => "csrf_token=theme-csrf");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=theme-csrf" });
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    vi.clearAllMocks();
+    restoreFetchApiMock();
   });
 
   it("listThemes handles raw array body", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => [{ id: "a", name: "A", isActive: true }],
-    });
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: "a", name: "A", isActive: true }]));
     const themes = await listThemes();
     expect(themes).toHaveLength(1);
     expect(themes[0].name).toBe("A");
   });
 
-  it("activateTheme posts with CSRF", async () => {
-    await activateTheme("theme-1");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/theme/activate",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ "X-CSRF-Token": "theme-csrf" }),
-      }),
-    );
+  it("listThemes returns [] on a network error", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    await expect(listThemes()).resolves.toEqual([]);
   });
 
-  it("saveAdminTheme posts with CSRF", async () => {
-    await saveAdminTheme({ density: "cozy" } as any);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/theme/admin-theme",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ "X-CSRF-Token": "theme-csrf" }),
-      }),
+  it("listMarketplaceThemes unwraps the data envelope", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: { items: [{ id: "m" }], source: "remote" } }),
     );
+    const result = await listMarketplaceThemes();
+    expect(result.source).toBe("remote");
+    expect(result.items).toHaveLength(1);
   });
 
-  it("resetAdminTheme is DELETE with CSRF", async () => {
-    await resetAdminTheme();
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/theme/admin-theme",
-      expect.objectContaining({
-        method: "DELETE",
-        headers: expect.objectContaining({ "X-CSRF-Token": "theme-csrf" }),
-      }),
-    );
+  it.each(mutations)("%s is %s with CSRF", async (_name, method, invoke, url) => {
+    await invoke();
+    expectMutationWithCsrf(fetchMock, url, method, "theme-csrf");
   });
 
-  it("updateUserThemePrefs is PUT with CSRF", async () => {
+  it("updateUserThemePrefs posts the nested user payload", async () => {
     await updateUserThemePrefs({ density: "compact" });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/user/update-user-attributes",
-      expect.objectContaining({
-        method: "PUT",
-        headers: expect.objectContaining({ "X-CSRF-Token": "theme-csrf" }),
-      }),
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body).toEqual({
+      user_id: "self",
+      newUserData: { preferences: { theme: { density: "compact" } } },
+    });
+  });
+
+  it("activateTheme surfaces non-OK responses as failure", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ success: false, message: "bad" }, { ok: false, status: 400 }),
     );
+    const result = await activateTheme("theme-1");
+    expect(result.success).toBe(false);
   });
 });

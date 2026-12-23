@@ -128,30 +128,41 @@ describe("defaultFieldValue / initializeGroupValues", () => {
 });
 
 describe("validateSettingField", () => {
-  it("requires non-empty for required fields", () => {
-    expect(validateSettingField(sampleFields[0], "")).toMatch(/required/i);
-    expect(validateSettingField(sampleFields[0], "host")).toBeNull();
-  });
+  const maxLengthField: SettingField = {
+    key: "SITE_NAME",
+    label: "Site Name",
+    description: "",
+    type: "text",
+    category: "public",
+    maxLength: 5,
+  };
+  const customField: SettingField = {
+    ...sampleFields[0],
+    required: false,
+    validation: (v) => (v === "bad" ? "Nope" : null),
+  };
 
-  it("validates email-like fields", () => {
-    expect(validateSettingField(sampleFields[1], "not-an-email")).toMatch(/email/i);
-    expect(validateSettingField(sampleFields[1], "user@example.com")).toBeNull();
-  });
+  const cases: Array<[name: string, field: SettingField, value: unknown, expected: string | null]> =
+    [
+      ["requires non-empty for required fields", sampleFields[0], "", "SMTP Host is required"],
+      ["accepts a value for required fields", sampleFields[0], "host", null],
+      [
+        "rejects an invalid email",
+        sampleFields[1],
+        "not-an-email",
+        "SMTP User Email must be a valid email address",
+      ],
+      ["accepts a valid email", sampleFields[1], "user@example.com", null],
+      ["rejects a number below min", sampleFields[2], 0, "Cache TTL must be at least 1"],
+      ["rejects a number above max", sampleFields[2], 101, "Cache TTL must be at most 100"],
+      ["accepts a number in range", sampleFields[2], 50, null],
+      ["runs custom validation", customField, "bad", "Nope"],
+      ["passes custom validation", customField, "ok", null],
+      ["enforces maxLength", maxLengthField, "toolong", "Max 5 characters"],
+    ];
 
-  it("enforces number min/max", () => {
-    expect(validateSettingField(sampleFields[2], 0)).toMatch(/at least/i);
-    expect(validateSettingField(sampleFields[2], 101)).toMatch(/at most/i);
-    expect(validateSettingField(sampleFields[2], 50)).toBeNull();
-  });
-
-  it("runs custom validation when present", () => {
-    const field: SettingField = {
-      ...sampleFields[0],
-      required: false,
-      validation: (v) => (v === "bad" ? "Nope" : null),
-    };
-    expect(validateSettingField(field, "bad")).toBe("Nope");
-    expect(validateSettingField(field, "ok")).toBeNull();
+  it.each(cases)("%s", (_name, field, value, expected) => {
+    expect(validateSettingField(field, value)).toBe(expected);
   });
 });
 
@@ -193,6 +204,15 @@ describe("validateAllSettingFields / hasEmptyConfigFields / unsaved", () => {
     expect(hasUnsavedSettingChanges({ a: 1 }, { a: 2 })).toBe(true);
     expect(hasUnsavedSettingChanges({ a: [1] }, { a: [1] })).toBe(false);
   });
+
+  it("detects unsaved changes in nested objects", () => {
+    expect(hasUnsavedSettingChanges({ a: { b: 1 } }, { a: { b: 1 } })).toBe(false);
+    expect(hasUnsavedSettingChanges({ a: { b: 1 } }, { a: { b: 2 } })).toBe(true);
+  });
+
+  it("compares JSON strings, so object key order matters", () => {
+    expect(hasUnsavedSettingChanges({ a: { x: 1, y: 2 } }, { a: { y: 2, x: 1 } })).toBe(true);
+  });
 });
 
 describe("parseImportedGroupJson / mergeImportedGroupValues", () => {
@@ -233,5 +253,14 @@ describe("parseImportedGroupJson / mergeImportedGroupValues", () => {
     );
     expect(merged.SMTP_HOST).toBe("new");
     expect(merged).not.toHaveProperty("EXTRA");
+  });
+
+  it("copies imported values without type coercion", () => {
+    const merged = mergeImportedGroupValues(sampleFields, initializeGroupValues(sampleFields, {}), {
+      SMTP_HOST: 123,
+      CACHE_TTL: "50",
+    });
+    expect(merged.SMTP_HOST).toBe(123);
+    expect(merged.CACHE_TTL).toBe("50");
   });
 });

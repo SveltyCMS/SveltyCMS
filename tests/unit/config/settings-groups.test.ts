@@ -21,6 +21,23 @@ describe("settingsGroups catalog", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("assigns unique permissionIds where set", () => {
+    const ids = settingsGroups.map((g) => g.permissionId).filter((id): id is string => Boolean(id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("keeps field keys unique within each group", () => {
+    for (const group of settingsGroups) {
+      const keys = group.fields.map((f) => f.key);
+      expect(new Set(keys).size, `duplicate field key in ${group.id}`).toBe(keys.length);
+    }
+  });
+
+  it("keeps field keys unique across the whole catalog", () => {
+    const keys = settingsGroups.flatMap((g) => g.fields.map((f) => f.key));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   it("every enabled group has fields or is a special panel (gdpr)", () => {
     for (const g of getEnabledSettingGroups()) {
       expect(g.name.length).toBeGreaterThan(0);

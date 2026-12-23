@@ -3,95 +3,54 @@
  * @description Unit tests for webhooks browser API client (reference Testing 2026).
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   listWebhooks,
   createWebhook,
   deleteWebhook,
-  saveWebhook,
   testWebhookDelivery,
+  saveWebhook,
 } from "../../../src/routes/(app)/config/webhooks/webhooks-api";
-import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
+import {
+  installFetchApiMock,
+  restoreFetchApiMock,
+  jsonResponse,
+  expectMutationWithCsrf,
+  expectGetWithoutCsrf,
+  type MockedFetch,
+} from "../helpers/fetch-api-mock";
 
 describe("webhooks-api + fetchApi CSRF", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: MockedFetch;
 
   beforeEach(() => {
-    fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    stubDocumentCookie(() => "csrf_token=unit-csrf-token");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=unit-csrf-token" });
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    vi.clearAllMocks();
+    restoreFetchApiMock();
   });
 
   it("listWebhooks uses GET without requiring CSRF", async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, data: [] }),
-    });
     await listWebhooks();
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/webhooks",
-      expect.objectContaining({
-        method: "GET",
-        headers: expect.not.objectContaining({ "X-CSRF-Token": expect.anything() }),
-      }),
-    );
+    expectGetWithoutCsrf(fetchMock, "/api/webhooks");
   });
 
-  it("createWebhook POSTs with CSRF from cookie", async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 201,
-      json: async () => ({ success: true, data: { id: "w1" } }),
-    });
+  it("createWebhook POSTs with CSRF and JSON body", async () => {
     await createWebhook({ name: "N", url: "https://ex.com", events: ["entry:publish"] });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/webhooks",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          "Content-Type": "application/json",
-          "X-CSRF-Token": "unit-csrf-token",
-        }),
-      }),
-    );
+    expectMutationWithCsrf(fetchMock, "/api/webhooks", "POST", "unit-csrf-token");
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body).toEqual({ name: "N", url: "https://ex.com", events: ["entry:publish"] });
   });
 
   it("deleteWebhook and testWebhookDelivery attach CSRF", async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true }),
-    });
     await deleteWebhook("w1");
     await testWebhookDelivery("w1");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/webhooks/w1",
-      expect.objectContaining({
-        method: "DELETE",
-        headers: expect.objectContaining({ "X-CSRF-Token": "unit-csrf-token" }),
-      }),
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/webhooks/w1/test",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ "X-CSRF-Token": "unit-csrf-token" }),
-      }),
-    );
+    expectMutationWithCsrf(fetchMock, "/api/webhooks/w1", "DELETE", "unit-csrf-token");
+    expectMutationWithCsrf(fetchMock, "/api/webhooks/w1/test", "POST", "unit-csrf-token");
   });
 
   it("saveWebhook routes to create vs update", async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true }),
-    });
     await saveWebhook({ name: "A", url: "https://a.com", events: [] });
     expect(fetchMock.mock.calls[0][0]).toBe("/api/webhooks");
     expect(fetchMock.mock.calls[0][1].method).toBe("POST");
@@ -99,5 +58,13 @@ describe("webhooks-api + fetchApi CSRF", () => {
     await saveWebhook({ id: "x", name: "B", url: "https://b.com", events: [] });
     expect(fetchMock.mock.calls[1][0]).toBe("/api/webhooks/x");
     expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
+  });
+
+  it("createWebhook surfaces a non-OK response as failure", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ success: false, message: "bad" }, { ok: false, status: 400 }),
+    );
+    const result = await createWebhook({ name: "N", url: "https://ex.com", events: [] });
+    expect(result.success).toBe(false);
   });
 });

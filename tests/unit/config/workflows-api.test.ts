@@ -3,47 +3,45 @@
  * @description Unit tests for workflow builder browser API client.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   listWorkflowCollections,
   loadWorkflow,
   saveWorkflowDefinition,
+  deleteWorkflowDefinition,
 } from "../../../src/routes/(app)/config/workflows/workflows-api";
-import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
+import {
+  installFetchApiMock,
+  restoreFetchApiMock,
+  jsonResponse,
+  expectMutationWithCsrf,
+  expectGetWithoutCsrf,
+  type MockedFetch,
+} from "../helpers/fetch-api-mock";
 
 describe("workflows-api mutations attach CSRF", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: MockedFetch;
 
   beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, data: { _id: "wf1", states: [], transitions: [] } }),
-    });
-    globalThis.fetch = fetchMock as any;
-    stubDocumentCookie(() => "csrf_token=wf-csrf");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=wf-csrf" });
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    vi.clearAllMocks();
+    restoreFetchApiMock();
   });
 
   it("listWorkflowCollections is GET without CSRF", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, data: [{ _id: "c1", name: "Posts" }] }),
-    });
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ success: true, data: [{ _id: "c1", name: "Posts" }] }),
+    );
     const cols = await listWorkflowCollections();
     expect(cols).toHaveLength(1);
-    expect(fetchMock.mock.calls[0][1]?.headers?.["X-CSRF-Token"]).toBeUndefined();
+    expectGetWithoutCsrf(fetchMock, "/api/collections");
   });
 
-  it("loadWorkflow is GET", async () => {
+  it("loadWorkflow is GET with the collection query", async () => {
     await loadWorkflow("posts");
-    expect(fetchMock.mock.calls[0][0]).toContain("/api/workflows?collectionId=posts");
-    expect(fetchMock.mock.calls[0][1]?.headers?.["X-CSRF-Token"]).toBeUndefined();
+    expectGetWithoutCsrf(fetchMock, "/api/workflows?collectionId=posts");
   });
 
   it("saveWorkflowDefinition posts with CSRF", async () => {
@@ -52,13 +50,30 @@ describe("workflows-api mutations attach CSRF", () => {
       name: "Test Workflow",
       states: [],
       transitions: [],
-    } as any);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/workflows",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ "X-CSRF-Token": "wf-csrf" }),
-      }),
+    });
+    expectMutationWithCsrf(fetchMock, "/api/workflows", "POST", "wf-csrf");
+  });
+
+  it("deleteWorkflowDefinition is DELETE with CSRF", async () => {
+    await deleteWorkflowDefinition("wf1");
+    expectMutationWithCsrf(fetchMock, "/api/workflows/wf1", "DELETE", "wf-csrf");
+  });
+
+  it("deleteWorkflowDefinition appends force=true when forced", async () => {
+    await deleteWorkflowDefinition("wf1", true);
+    expectMutationWithCsrf(fetchMock, "/api/workflows/wf1?force=true", "DELETE", "wf-csrf");
+  });
+
+  it("saveWorkflowDefinition surfaces a non-OK response as failure", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ success: false, message: "conflict" }, { ok: false, status: 409 }),
     );
+    const result = await saveWorkflowDefinition({
+      collectionId: "posts",
+      name: "Test Workflow",
+      states: [],
+      transitions: [],
+    });
+    expect(result.success).toBe(false);
   });
 });

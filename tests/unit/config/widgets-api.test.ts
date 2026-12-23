@@ -3,31 +3,31 @@
  * @description Unit tests for extensions widgets browser API client.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   listWidgets,
   setWidgetStatus,
   uninstallWidget,
   unwrapWidgetList,
 } from "../../../src/routes/(app)/config/extensions/widgets-api";
-import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
+import {
+  installFetchApiMock,
+  restoreFetchApiMock,
+  jsonResponse,
+  expectMutationWithCsrf,
+  expectGetWithoutCsrf,
+  type MockedFetch,
+} from "../helpers/fetch-api-mock";
 
 describe("widgets-api", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: MockedFetch;
 
   beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, data: { widgets: [{ name: "input", isActive: true }] } }),
-    });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    stubDocumentCookie(() => "csrf_token=widget-csrf");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=widget-csrf" });
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    vi.clearAllMocks();
+    restoreFetchApiMock();
   });
 
   it("unwrapWidgetList handles envelopes", () => {
@@ -36,37 +36,30 @@ describe("widgets-api", () => {
       unwrapWidgetList({
         success: true,
         data: { widgets: [{ name: "a", isActive: true }] },
-      } as any),
+      }),
     ).toHaveLength(1);
   });
 
   it("listWidgets is GET without CSRF", async () => {
     await listWidgets();
-    expect(fetchMock.mock.calls[0][1]?.headers?.["X-CSRF-Token"]).toBeUndefined();
+    expectGetWithoutCsrf(fetchMock, "/api/widgets/list");
   });
 
-  it("setWidgetStatus posts with CSRF", async () => {
+  it("setWidgetStatus posts with CSRF and tenant header", async () => {
     await setWidgetStatus("input", false, "tenant-1");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/widgets/status",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          "X-CSRF-Token": "widget-csrf",
-          "X-Tenant-ID": "tenant-1",
-        }),
-      }),
-    );
+    expectMutationWithCsrf(fetchMock, "/api/widgets/status", "POST", "widget-csrf");
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers["X-Tenant-ID"]).toBe("tenant-1");
   });
 
   it("uninstallWidget posts with CSRF", async () => {
     await uninstallWidget("custom-widget");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/widgets/uninstall",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ "X-CSRF-Token": "widget-csrf" }),
-      }),
-    );
+    expectMutationWithCsrf(fetchMock, "/api/widgets/uninstall", "POST", "widget-csrf");
+  });
+
+  it("setWidgetStatus surfaces a non-OK response as failure", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ success: false }, { ok: false, status: 500 }));
+    const result = await setWidgetStatus("input", false);
+    expect(result.success).toBe(false);
   });
 });

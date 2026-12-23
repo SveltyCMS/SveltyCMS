@@ -3,51 +3,69 @@
  * @description Unit tests for automations browser API (CSRF via fetchApi).
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   listAutomations,
   createAutomation,
+  updateAutomation,
   deleteAutomation,
-  saveAutomation,
   testAutomation,
   testUnsavedAutomation,
+  saveAutomation,
 } from "../../../src/routes/(app)/config/automations/automations-api";
-import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
+import {
+  installFetchApiMock,
+  restoreFetchApiMock,
+  jsonResponse,
+  expectMutationWithCsrf,
+  expectGetWithoutCsrf,
+  type MockedFetch,
+} from "../helpers/fetch-api-mock";
+
+type MutationCase = [name: string, method: string, invoke: () => Promise<unknown>, url: string];
+
+const mutations: MutationCase[] = [
+  ["createAutomation", "POST", () => createAutomation({ name: "X" }), "/api/automations"],
+  ["updateAutomation", "PATCH", () => updateAutomation("a1", { name: "Y" }), "/api/automations/a1"],
+  ["deleteAutomation", "DELETE", () => deleteAutomation("a1"), "/api/automations/a1"],
+  ["testAutomation", "POST", () => testAutomation("a1"), "/api/automations/a1/test"],
+  [
+    "testUnsavedAutomation",
+    "POST",
+    () => testUnsavedAutomation({ name: "Draft", operations: [] }, { title: "Sample" }),
+    "/api/automations/test",
+  ],
+];
 
 describe("automations-api mutations attach CSRF", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: MockedFetch;
 
   beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, data: { id: "a1" } }),
-    });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    stubDocumentCookie(() => "csrf_token=auto-csrf");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=auto-csrf" });
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    vi.clearAllMocks();
+    restoreFetchApiMock();
   });
 
   it("list is GET without CSRF requirement", async () => {
     await listAutomations();
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/automations");
-    expect(fetchMock.mock.calls[0][1].headers["X-CSRF-Token"]).toBeUndefined();
+    expectGetWithoutCsrf(fetchMock, "/api/automations");
   });
 
-  it("create/delete/test attach CSRF", async () => {
-    await createAutomation({ name: "X" });
-    await deleteAutomation("a1");
-    await testAutomation("a1");
-    for (const call of fetchMock.mock.calls.slice(0)) {
-      const method = call[1].method;
-      if (method && method !== "GET") {
-        expect(call[1].headers["X-CSRF-Token"]).toBe("auto-csrf");
-      }
-    }
+  it.each(mutations)("%s is %s with CSRF", async (_name, method, invoke, url) => {
+    await invoke();
+    expectMutationWithCsrf(fetchMock, url, method, "auto-csrf");
+  });
+
+  it("testUnsavedAutomation posts the full flow to /api/automations/test", async () => {
+    await testUnsavedAutomation({ name: "Draft", operations: [] }, { title: "Sample" });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/automations/test");
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body).toEqual({
+      flow: { name: "Draft", operations: [] },
+      payload: { title: "Sample" },
+    });
   });
 
   it("saveAutomation chooses POST vs PATCH", async () => {
@@ -58,14 +76,11 @@ describe("automations-api mutations attach CSRF", () => {
     expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
   });
 
-  it("testUnsavedAutomation posts the full flow to /api/automations/test", async () => {
-    await testUnsavedAutomation({ name: "Draft", operations: [] }, { title: "Sample" });
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/automations/test");
-    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-    expect(body).toEqual({
-      flow: { name: "Draft", operations: [] },
-      payload: { title: "Sample" },
-    });
+  it("createAutomation surfaces a non-OK response as failure", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ success: false, message: "nope" }, { ok: false, status: 500 }),
+    );
+    const result = await createAutomation({ name: "X" });
+    expect(result.success).toBe(false);
   });
 });

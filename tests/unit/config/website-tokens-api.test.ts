@@ -3,7 +3,7 @@
  * @description Unit tests for website-tokens browser API client.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   createWebsiteToken,
   deleteWebsiteTokenById,
@@ -12,24 +12,24 @@ import {
   unwrapWebsiteTokensList,
   bulkDeleteWebsiteTokens,
 } from "../../../src/routes/(app)/config/access-management/website-tokens-api";
-import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
+import {
+  installFetchApiMock,
+  restoreFetchApiMock,
+  jsonResponse,
+  expectMutationWithCsrf,
+  expectGetWithoutCsrf,
+  type MockedFetch,
+} from "../helpers/fetch-api-mock";
 
 describe("website-tokens-api", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: MockedFetch;
 
   beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, data: [] }),
-    });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    stubDocumentCookie(() => "csrf_token=token-csrf");
+    fetchMock = installFetchApiMock({ cookie: "csrf_token=token-csrf" });
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    vi.clearAllMocks();
+    restoreFetchApiMock();
   });
 
   it("unwrapWebsiteTokensList handles success/failure", () => {
@@ -42,46 +42,28 @@ describe("website-tokens-api", () => {
         success: true,
         data: [{ _id: "1" }],
         pagination: { totalItems: 5 },
-      } as any),
+      }),
     ).toEqual({ items: [{ _id: "1" }], totalItems: 5 });
   });
 
   it("listWebsiteTokens is GET without CSRF", async () => {
     await listWebsiteTokens(new URLSearchParams({ page: "1" }));
-    expect(fetchMock.mock.calls[0][1]?.headers?.["X-CSRF-Token"]).toBeUndefined();
+    expectGetWithoutCsrf(fetchMock, "/api/website-tokens?page=1");
   });
 
   it("createWebsiteToken posts with CSRF", async () => {
-    await createWebsiteToken({
-      name: "ci",
-      permissions: [],
-      expiresAt: null,
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/website-tokens",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ "X-CSRF-Token": "token-csrf" }),
-      }),
-    );
+    await createWebsiteToken({ name: "ci", permissions: [], expiresAt: null });
+    expectMutationWithCsrf(fetchMock, "/api/website-tokens", "POST", "token-csrf");
   });
 
   it("deleteWebsiteTokenById is DELETE with CSRF", async () => {
     await deleteWebsiteTokenById("tok-1");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/website-tokens/tok-1",
-      expect.objectContaining({
-        method: "DELETE",
-        headers: expect.objectContaining({ "X-CSRF-Token": "token-csrf" }),
-      }),
-    );
+    expectMutationWithCsrf(fetchMock, "/api/website-tokens/tok-1", "DELETE", "token-csrf");
   });
 
   it("listUsersForTokens keeps only id/email/username", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
         success: true,
         data: [
           {
@@ -93,16 +75,35 @@ describe("website-tokens-api", () => {
           },
         ],
       }),
-    });
+    );
     const users = await listUsersForTokens();
     expect(users).toEqual([{ _id: "u1", email: "a@b.co", username: "ada" }]);
     expect(users[0]).not.toHaveProperty("password");
     expect(users[0]).not.toHaveProperty("totpSecret");
   });
 
+  it("listUsersForTokens rejects on a null user entry", async () => {
+    // The client maps `user._id` directly, so a null row throws (documented contract).
+    fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: [null] }));
+    await expect(listUsersForTokens()).rejects.toThrow();
+  });
+
+  it("listUsersForTokens tolerates non-object entries without throwing", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: ["not-a-user"] }));
+    const users = await listUsersForTokens();
+    expect(users).toEqual([{ _id: undefined, email: undefined, username: undefined }]);
+  });
+
   it("bulkDeleteWebsiteTokens deletes each id", async () => {
     const { successCount } = await bulkDeleteWebsiteTokens(["a", "b"]);
     expect(successCount).toBe(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("bulkDeleteWebsiteTokens counts only successful deletes", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ success: false }, { ok: false, status: 500 }));
+    const { successCount } = await bulkDeleteWebsiteTokens(["a", "b"]);
+    expect(successCount).toBe(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
