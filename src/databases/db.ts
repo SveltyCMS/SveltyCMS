@@ -122,7 +122,18 @@ export const auth: any = new Proxy(
   {},
   {
     get(_target: any, prop: string) {
-      const instance = getGlobal(AUTH_KEY);
+      let instance = getGlobal(AUTH_KEY);
+      // During the topological boot window (before `ensureFullInitialization`
+      // promotes `adapter.authService` into `__AUTH_INSTANCE__`), the adapter
+      // already carries the same Auth facade once its `auth` plugin finishes. A
+      // request racing that window (observed on the slower MariaDB harness) used
+      // to resolve `auth.<method>` to `undefined` and throw "<method> is not a
+      // function". Resolve the facade early so it is available the moment it is
+      // constructed, exactly as it will be once the global is set.
+      if (!instance) {
+        const adapter = getGlobal<{ authService?: unknown }>(ADAPTER_KEY);
+        instance = adapter?.authService ?? undefined;
+      }
       if (!instance) return undefined;
       const val = (instance as Record<string, any>)[prop];
       if (typeof val !== "function") return val;

@@ -22,7 +22,6 @@ import type {
   Widget,
 } from "../db-interface";
 import { withSystemScope } from "../system-tenant-scope";
-import type { SystemPreferencesDocument } from "@src/content/types";
 import { logger } from "@utils/logger";
 import type { Model } from "mongoose";
 import type { MongoAdapterCore } from "./adapter-core";
@@ -32,6 +31,7 @@ import {
   systemSettingSchema,
   systemPreferencesSchema,
   type SystemSetting,
+  type SystemPreference,
   systemVirtualFolderSchema,
   websiteTokenSchema,
   mediaSchema,
@@ -106,11 +106,11 @@ function tenantIdOf(value: unknown): string | null {
 }
 
 class MongoSystemMethods {
-  private readonly SystemPreferencesModel: Model<SystemPreferencesDocument>;
+  private readonly SystemPreferencesModel: Model<SystemPreference>;
   private readonly SystemSettingModel: Model<SystemSetting>;
 
   constructor(
-    systemPreferencesModel: Model<SystemPreferencesDocument>,
+    systemPreferencesModel: Model<SystemPreference>,
     systemSettingModel: Model<SystemSetting>,
   ) {
     this.SystemPreferencesModel = systemPreferencesModel;
@@ -148,28 +148,13 @@ class MongoSystemMethods {
         };
       }
 
-      const userPrefs = await this.SystemPreferencesModel.findOne(
-        { userId: options.userId.toString() },
-        { [`preferences.${key}`]: 1 },
-      ).lean<{ preferences: Record<string, unknown> }>();
+      const pref = await this.SystemPreferencesModel.findOne({
+        key,
+        scope: "user",
+        userId: options.userId.toString(),
+      }).lean<SystemPreference>();
 
-      if (!userPrefs?.preferences) {
-        return { success: true, data: null };
-      }
-
-      const value = key
-        .split(".")
-        .reduce<unknown>(
-          (obj, k) =>
-            obj !== null &&
-            typeof obj === "object" &&
-            (obj as Record<string, unknown>)[k] !== undefined
-              ? (obj as Record<string, unknown>)[k]
-              : undefined,
-          userPrefs.preferences,
-        );
-
-      return { success: true, data: (value as T) ?? null };
+      return { success: true, data: (pref?.value as T) ?? null };
     } catch (error) {
       return {
         success: false,
@@ -226,8 +211,17 @@ class MongoSystemMethods {
       }
 
       await this.SystemPreferencesModel.updateOne(
-        { userId: options.userId.toString() },
-        { $set: { [`preferences.${key}`]: value }, updatedAt: new Date() },
+        { key, scope: "user", userId: options.userId.toString() },
+        {
+          $set: {
+            value,
+            scope: "user",
+            userId: options.userId.toString(),
+            visibility: options.category || "private",
+            tenantId: null,
+            updatedAt: new Date(),
+          },
+        },
         { upsert: true },
       );
       return { success: true, data: undefined };
@@ -280,12 +274,13 @@ class MongoSystemMethods {
         };
       }
 
-      const result = await this.SystemPreferencesModel.updateOne(
-        { userId: options.userId.toString() },
-        { $unset: { [`preferences.${key}`]: "" } },
-      );
+      const result = await this.SystemPreferencesModel.deleteOne({
+        key,
+        scope: "user",
+        userId: options.userId.toString(),
+      });
 
-      if (result.modifiedCount === 0) {
+      if (result.deletedCount === 0) {
         logger.warn(
           `User preference '${key}' not found for user '${options.userId}' during deletion.`,
         );
@@ -346,28 +341,15 @@ class MongoSystemMethods {
         };
       }
 
-      const projection = keys.reduce(
-        (acc, key) => {
-          acc[`preferences.${key}`] = 1;
-          return acc;
-        },
-        {} as Record<string, number>,
-      );
+      const prefs = await this.SystemPreferencesModel.find({
+        key: { $in: keys },
+        scope: "user",
+        userId: options.userId.toString(),
+      }).lean<SystemPreference[]>();
 
-      const userPrefs = await this.SystemPreferencesModel.findOne(
-        { userId: options.userId.toString() },
-        projection,
-      ).lean<{ preferences: Record<string, T> }>();
-
-      if (!userPrefs?.preferences) {
-        return { success: true, data: {} };
-      }
-
-      const result = keys.reduce(
-        (acc, key) => {
-          if (key in userPrefs.preferences) {
-            acc[key] = userPrefs.preferences[key];
-          }
+      const result = prefs.reduce(
+        (acc, pref) => {
+          acc[pref.key] = pref.value as T;
           return acc;
         },
         {} as Record<string, T>,
@@ -424,20 +406,15 @@ class MongoSystemMethods {
         };
       }
 
-      const userPrefs = await this.SystemPreferencesModel.findOne({
+      const prefs = await this.SystemPreferencesModel.find({
+        scope: "user",
         userId: options.userId.toString(),
-      }).lean<{ preferences?: Record<string, unknown> }>();
-
-      if (!userPrefs?.preferences) {
-        return { success: true, data: {} };
-      }
+        visibility: category,
+      }).lean<SystemPreference[]>();
 
       const result: Record<string, T> = {};
-      const prefix = `${category}.`;
-      for (const [key, val] of Object.entries(userPrefs.preferences)) {
-        if (key.startsWith(prefix)) {
-          result[key.slice(prefix.length)] = val as T;
-        }
+      for (const pref of prefs) {
+        result[pref.key] = pref.value as T;
       }
       return { success: true, data: result };
     } catch (error) {
@@ -497,38 +474,28 @@ class MongoSystemMethods {
       }
 
       if (userPrefs.length > 0) {
-        const prefsByUser = userPrefs.reduce(
-          (acc, pref) => {
-            if (!pref.userId) {
-              throw createDatabaseError(
-                new Error("MISSING_USER_ID"),
-                "VALIDATION_ERROR",
-                "User ID is required for user-scoped preferences.",
-              );
-            }
-            const userIdStr = pref.userId.toString();
-            if (!acc[userIdStr]) {
-              acc[userIdStr] = [];
-            }
-            acc[userIdStr].push(pref);
-            return acc;
-          },
-          {} as Record<string, typeof userPrefs>,
-        );
-
-        const operations = Object.entries(prefsByUser).map(([userIdStr, prefs]) => {
-          const setFields = prefs.reduce(
-            (acc, pref) => {
-              acc[`preferences.${pref.key}`] = pref.value;
-              return acc;
-            },
-            { updatedAt: new Date() } as Record<string, unknown>,
-          );
-
+        const operations = userPrefs.map((pref) => {
+          if (!pref.userId) {
+            throw createDatabaseError(
+              new Error("MISSING_USER_ID"),
+              "VALIDATION_ERROR",
+              "User ID is required for user-scoped preferences.",
+            );
+          }
+          const userIdStr = pref.userId.toString();
           return {
             updateOne: {
-              filter: { userId: userIdStr },
-              update: { $set: setFields },
+              filter: { key: pref.key, scope: "user", userId: userIdStr },
+              update: {
+                $set: {
+                  value: pref.value,
+                  scope: "user",
+                  userId: userIdStr,
+                  visibility: pref.category || "private",
+                  tenantId: null,
+                  updatedAt: new Date(),
+                },
+              },
               upsert: true,
             },
           };
@@ -591,18 +558,11 @@ class MongoSystemMethods {
         };
       }
 
-      const unsetFields = keys.reduce(
-        (acc, key) => {
-          acc[`preferences.${key}`] = "";
-          return acc;
-        },
-        {} as Record<string, string>,
-      );
-
-      await this.SystemPreferencesModel.updateOne(
-        { userId: options.userId.toString() },
-        { $unset: unsetFields },
-      );
+      await this.SystemPreferencesModel.deleteMany({
+        key: { $in: keys },
+        scope: "user",
+        userId: options.userId.toString(),
+      });
       return { success: true, data: undefined };
     } catch (error) {
       return {
@@ -646,6 +606,7 @@ class MongoSystemMethods {
 
       if (options.userId) {
         await this.SystemPreferencesModel.deleteMany({
+          scope: "user",
           userId: options.userId.toString(),
         });
       } else if (options.tenantId !== undefined) {
@@ -688,8 +649,10 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
       "SystemSetting",
       systemSettingSchema,
     );
-    const SystemPreferencesModelLocal: Model<SystemPreferencesDocument> =
-      this.adapter._getOrCreateModel("SystemPreferences", systemPreferencesSchema);
+    const SystemPreferencesModelLocal: Model<SystemPreference> = this.adapter._getOrCreateModel(
+      "SystemPreferences",
+      systemPreferencesSchema,
+    );
     const ThemeModel: Model<Theme> = this.adapter._getOrCreateModel("system_theme", themeSchema);
     const WidgetModel: Model<Widget> = this.adapter._getOrCreateModel(
       "system_widgets",

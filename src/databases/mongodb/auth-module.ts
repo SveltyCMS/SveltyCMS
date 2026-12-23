@@ -208,9 +208,13 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
     amr?: string[];
     mfaVerifiedAt?: ISODateString;
   }) {
+    // Parity with RelationalAuthModule.createSession: a plain session (no AMR
+    // supplied) must not be stamped with a fabricated `["pwd"]`. The `["pwd"]`
+    // default belongs to the login path (`createUserAndSession`), where a password
+    // proof is implied; `createSession` is a lower-level call and leaves AMR unset.
     return this.sessionAdapter.createSession({
       ...sessionData,
-      amr: sessionData.amr ?? ["pwd"],
+      amr: sessionData.amr,
     });
   }
   updateSessionExpiry(sessionId: DatabaseId, expires: ISODateString, options?: BaseQueryOptions) {
@@ -270,9 +274,7 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
     type: string,
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<{ status: boolean; message: string; code?: string }>> {
-    return this.tokenAdapter.consumeToken(token, userId, type, options) as unknown as Promise<
-      DatabaseResult<{ status: boolean; message: string; code?: string }>
-    >;
+    return this.tokenAdapter.consumeToken(token, userId, type, options);
   }
   getTokenByValue(token: string, options?: BaseQueryOptions) {
     return this.tokenAdapter.getTokenByValue(token, options);

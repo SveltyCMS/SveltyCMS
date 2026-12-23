@@ -75,6 +75,14 @@ const adapter = vi.hoisted(() => ({
   },
 }));
 
+const settingsMocks = vi.hoisted(() => ({
+  getUntypedSetting: vi.fn(async () => undefined as unknown),
+}));
+
+vi.mock("@src/services/core/settings-service", () => ({
+  getUntypedSetting: settingsMocks.getUntypedSetting,
+}));
+
 vi.mock("@src/databases/db", () => ({
   getDb: vi.fn(() => adapter),
   dbAdapter: adapter,
@@ -275,5 +283,14 @@ describe("inbox scope is the caller's own roles", () => {
       "msg-js-url": null,
       "msg-no-url": null,
     });
+  });
+
+  it("fails the SMTP host lookup closed when the settings store throws (smtpConfigured=false)", async () => {
+    settingsMocks.getUntypedSetting.mockRejectedValueOnce(new Error("preferences unavailable"));
+
+    const data = await callLoad(author);
+
+    expect(data.smtpConfigured).toBe(false);
+    expect(data.unavailable).toBe(false);
   });
 });

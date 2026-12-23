@@ -6,7 +6,7 @@
  * Ensures consistent UUID identifiers, indexing, timestamps, and multi-tenant scoping.
  */
 
-import mongoose, { type Model, Schema, type Document as MongooseDocument } from "mongoose";
+import mongoose, { Schema, type Document as MongooseDocument } from "mongoose";
 import type {
   BaseEntity,
   DatabaseId,
@@ -20,14 +20,7 @@ import type {
   TenantQuota,
   TenantUsage,
 } from "../db-interface";
-import type {
-  ContentNode,
-  Translation,
-  WebsiteToken,
-  DashboardWidgetConfig,
-  Layout,
-  SystemPreferencesDocument,
-} from "@src/content/types";
+import type { ContentNode, Translation, WebsiteToken } from "@src/content/types";
 import { StatusTypes } from "@src/content/types";
 import type { OutboxEvent } from "@src/services/outbox/outbox-service";
 import { generateId } from "./mongodb-utils";
@@ -458,16 +451,10 @@ export const themeSchema = new Schema<Theme>(
     path: { type: String, required: true },
     isActive: { type: Boolean, default: false },
     isDefault: { type: Boolean, default: false },
-    config: {
-      tailwindConfigPath: String,
-      assetsPath: String,
-      properties: {
-        type: Map,
-        of: String,
-        default: {},
-      },
-    },
+    config: { type: Schema.Types.Mixed, default: {} },
     previewImage: String,
+    customCss: { type: String },
+    tenantId: { type: String, default: null, index: true },
     createdAt: { type: String, default: () => nowISODateString() },
     updatedAt: { type: String, default: () => nowISODateString() },
   },
@@ -479,7 +466,10 @@ export const themeSchema = new Schema<Theme>(
 );
 
 themeSchema.index({ isActive: 1 });
-themeSchema.index({ name: 1 }, { unique: true });
+// Multi-tenant parity: uniqueness scoped by (name, tenantId) — the SQL adapters
+// declare `unique(name, tenantId)` (`themes_name_tenant_unique`). A bare unique
+// `name` index would reject a second tenant's same-named theme.
+themeSchema.index({ name: 1, tenantId: 1 }, { unique: true });
 
 if (!mongoose.models?.system_theme) {
   mongoose.model<Theme>("system_theme", themeSchema);
@@ -530,59 +520,27 @@ systemSettingSchema.index({ key: 1, tenantId: 1 }, { unique: true });
 // 8. System Preferences Schema
 // ============================================================================
 
-interface SystemPreferencesModelType extends Model<SystemPreferencesDocument> {
-  deletePreferencesByUser(userId: string): Promise<DatabaseResult<number>>;
-  getPreferenceByLayout(userId: string, layoutId: string): Promise<DatabaseResult<Layout | null>>;
-  setPreference(
-    userId: string,
-    layoutId: string,
-    layout: Layout,
-    options?: {
-      validateWidgets?: boolean;
-      getActiveWidgets?: () => Promise<string[]>;
-    },
-  ): Promise<DatabaseResult<{ layout: Layout; warnings?: string[] }>>;
-  validateLayoutWidgets(
-    layout: Layout,
-    activeWidgets: string[],
-  ): { layout: Layout; warnings: string[] };
+export interface SystemPreference {
+  _id: string;
+  key: string;
+  value: unknown;
+  scope: string;
+  userId?: string | null;
+  visibility?: string;
+  tenantId?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
-const widgetSubSchema = new Schema<DashboardWidgetConfig>(
-  {
-    id: { type: String, required: true, unique: true },
-    component: { type: String, required: true },
-    label: { type: String, required: true },
-    icon: { type: String, required: true },
-    size: {
-      w: { type: Number, required: true },
-      h: { type: Number, required: true },
-    },
-    settings: { type: Schema.Types.Mixed, default: {} },
-    gridPosition: { type: Number, required: false },
-    order: { type: Number, required: false },
-  },
-  { _id: false },
-);
-
-const layoutSubSchema = new Schema({
-  id: { type: String, required: true },
-  name: { type: String, required: true },
-  preferences: { type: [widgetSubSchema], default: [] },
-});
-
-export const systemPreferencesSchema = new Schema(
+export const systemPreferencesSchema = new Schema<SystemPreference>(
   {
     _id: { type: String, required: true, default: () => generateId() },
-    userId: { type: String, ref: "auth_users", required: false },
-    layoutId: { type: String, required: false },
-    layout: { type: layoutSubSchema, required: false },
-    preferences: { type: Schema.Types.Mixed, default: {} },
-    scope: {
-      type: String,
-      enum: ["user", "system", "widget"],
-      default: "user",
-    },
+    key: { type: String, required: true },
+    value: { type: Schema.Types.Mixed },
+    scope: { type: String, default: "system", index: true },
+    userId: { type: String, default: null },
+    visibility: { type: String, default: "private" },
+    tenantId: { type: String, default: null },
     createdAt: { type: String, default: () => nowISODateString() },
     updatedAt: { type: String, default: () => nowISODateString() },
   },
@@ -594,116 +552,15 @@ export const systemPreferencesSchema = new Schema(
   },
 );
 
-systemPreferencesSchema.index({ userId: 1, layoutId: 1, scope: 1 }, { unique: true });
+// SQL parity: `system_preferences` is a key/value table with `unique(key, tenantId)`
+// (`system_preferences_key_tenant_unique`). The previous layout-shaped schema
+// (`userId`/`layoutId`/`scope` unique) collided with soft-deleted key/value rows.
+systemPreferencesSchema.index({ key: 1, tenantId: 1 }, { unique: true });
 systemPreferencesSchema.index({ scope: 1, userId: 1 });
-systemPreferencesSchema.index({ scope: 1 });
-
-systemPreferencesSchema.statics = {
-  async getPreferenceByLayout(
-    userId: string,
-    layoutId: string,
-  ): Promise<DatabaseResult<Layout | null>> {
-    try {
-      const query = { userId, layoutId, scope: "user" };
-      const doc = await this.findOne(query).lean().exec();
-      if (!doc) {
-        logger.debug(`No preference found for userId: ${userId}, layoutId: ${layoutId}`);
-        return { success: true, data: null };
-      }
-      return { success: true, data: (doc as any).layout };
-    } catch (error) {
-      const message = `Failed to retrieve preference for userId: ${userId}, layoutId: ${layoutId}`;
-      logger.error(message, error);
-      return { success: false, message, error: { code: "PREFERENCE_GET_ERROR", message } };
-    }
-  },
-
-  async setPreference(
-    userId: string,
-    layoutId: string,
-    layout: Layout,
-    options?: {
-      validateWidgets?: boolean;
-      getActiveWidgets?: () => Promise<string[]>;
-    },
-  ): Promise<DatabaseResult<{ layout: Layout; warnings?: string[] }>> {
-    try {
-      let finalLayout = layout;
-      const warnings: string[] = [];
-
-      if (options?.validateWidgets && options?.getActiveWidgets) {
-        const activeWidgets = await options.getActiveWidgets();
-        const validatedResult = (
-          this as unknown as SystemPreferencesModelType
-        ).validateLayoutWidgets(layout, activeWidgets);
-        finalLayout = validatedResult.layout;
-        warnings.push(...validatedResult.warnings);
-      }
-
-      const query = { userId, layoutId, scope: "user" };
-      const documentId = `${userId}_${layoutId}`;
-      await this.updateOne(
-        query,
-        { $set: { layout: finalLayout, _id: documentId } },
-        { upsert: true },
-      ).exec();
-
-      return {
-        success: true,
-        data: {
-          layout: finalLayout,
-          warnings: warnings.length > 0 ? warnings : undefined,
-        },
-      };
-    } catch (error) {
-      const message = `Failed to set preference for userId: ${userId}, layoutId: ${layoutId}`;
-      logger.error(message, error);
-      return { success: false, message, error: { code: "PREFERENCE_SET_ERROR", message } };
-    }
-  },
-
-  validateLayoutWidgets(
-    layout: Layout,
-    activeWidgets: string[],
-  ): { layout: Layout; warnings: string[] } {
-    const warnings: string[] = [];
-    const validatedPreferences: DashboardWidgetConfig[] = [];
-
-    for (const widget of layout.preferences) {
-      if (!activeWidgets.includes(widget.component)) {
-        warnings.push(`Widget '${widget.component}' is not active, removing from layout`);
-        continue;
-      }
-      validatedPreferences.push(widget);
-    }
-
-    return {
-      layout: {
-        ...layout,
-        preferences: validatedPreferences,
-      },
-      warnings,
-    };
-  },
-
-  async deletePreferencesByUser(userId: string): Promise<DatabaseResult<number>> {
-    try {
-      const result = await this.deleteMany({ userId, scope: "user" }).exec();
-      logger.info(`Deleted ${result.deletedCount} system preferences for userId: ${userId}`);
-      return { success: true, data: result.deletedCount };
-    } catch (error) {
-      const message = `Failed to delete preferences for userId: ${userId}`;
-      logger.error(message, error);
-      return { success: false, message, error: { code: "PREFERENCE_DELETE_ERROR", message } };
-    }
-  },
-};
+systemPreferencesSchema.index({ tenantId: 1 });
 
 if (!mongoose.models?.SystemPreferences) {
-  void (mongoose.model<SystemPreferencesDocument>(
-    "SystemPreferences",
-    systemPreferencesSchema,
-  ) as unknown as SystemPreferencesModelType);
+  mongoose.model<SystemPreference>("SystemPreferences", systemPreferencesSchema);
 }
 
 // ============================================================================

@@ -552,7 +552,7 @@ test.describe("Token Management", () => {
       await deleteMenuItem.click({ timeout: ACTION_TIMEOUT });
     }
 
-    const confirmDialog = page.getByRole("dialog");
+    const confirmDialog = page.getByRole("alertdialog");
     await expect(confirmDialog).toBeVisible({ timeout: ACTION_TIMEOUT });
     await confirmDialog
       .getByRole("button", { name: /confirm/i })

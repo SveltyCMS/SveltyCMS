@@ -34,16 +34,10 @@ const themeSchema = new Schema<Theme>(
     path: { type: String, required: true },
     isActive: { type: Boolean, default: false },
     isDefault: { type: Boolean, default: false },
-    config: {
-      tailwindConfigPath: String,
-      assetsPath: String,
-      properties: {
-        type: Map,
-        of: String,
-        default: {},
-      },
-    },
+    config: { type: Schema.Types.Mixed, default: {} },
     previewImage: String,
+    customCss: { type: String },
+    tenantId: { type: String, default: null, index: true },
     createdAt: { type: String, default: () => nowISODateString() },
     updatedAt: { type: String, default: () => nowISODateString() },
   },
@@ -55,8 +49,11 @@ const themeSchema = new Schema<Theme>(
 );
 
 // Index
+// Multi-tenant parity: uniqueness is scoped by (name, tenantId) — the SQL
+// adapters declare `unique(name, tenantId)` (`themes_name_tenant_unique`). A
+// bare unique `name` index would reject a second tenant's same-named theme.
 themeSchema.index({ isActive: 1 });
-themeSchema.index({ name: 1 }, { unique: true });
+themeSchema.index({ name: 1, tenantId: 1 }, { unique: true });
 
 // Static methods
 themeSchema.statics = {

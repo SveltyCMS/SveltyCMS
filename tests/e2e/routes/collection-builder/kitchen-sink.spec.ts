@@ -343,7 +343,7 @@ test.describe("Kitchen Sink Master Collection — Editorial Lifecycle", () => {
     await closeButton.click();
 
     const dialog = page
-      .getByRole("dialog")
+      .getByRole("alertdialog")
       .filter({ hasText: /unsaved changes/i })
       .first();
     await expect(dialog).toBeVisible({ timeout: 10_000 });

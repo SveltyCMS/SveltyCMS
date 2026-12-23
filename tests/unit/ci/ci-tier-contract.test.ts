@@ -2,9 +2,9 @@
  * @file tests/unit/ci/ci-tier-contract.test.ts
  * @description Structural contract for the two-tier `ci.yml` split.
  *
- * The workflow runs a FAST tier (pull requests, pushes to `next`) and a FULL tier
- * (merge queue, nightly, manual dispatch, pushes to `main`). Two mistakes are
- * silent and expensive, so they are pinned here:
+ * The workflow runs a FAST tier (docs/unit-only pull requests) and a FULL tier
+ * (merge queue, nightly, manual dispatch, every push to `next` or `main`). Two
+ * mistakes are silent and expensive, so they are pinned here:
  *
  * 1. A gated job that references `needs.plan.outputs.tier` **without** `plan` in
  *    its `needs` list. The expression evaluates to an empty string, the job is
@@ -260,11 +260,14 @@ describe("ci tier classifier", () => {
       { eventName: "workflow_dispatch", ref: "refs/heads/next", base, expected: "full" },
       { eventName: "push", ref: "refs/heads/main", base, expected: "full" },
       {
+        // Pushes to `next` are the integration signal: even a docs/unit-only
+        // push runs the full DB/E2E matrix so a skipped lane can never land a
+        // green required check on the promotion branch.
         eventName: "push",
         ref: "refs/heads/next",
         base,
         changedPaths: ["docs/a.mdx"],
-        expected: "fast",
+        expected: "full",
       },
       {
         eventName: "pull_request",
@@ -370,7 +373,7 @@ describe("ci tier classifier", () => {
     }
   });
 
-  it("keeps docs and unit-only changes on the fast tier", () => {
+  it("keeps docs and unit-only pull-request changes on the fast tier", () => {
     for (const path of [
       "docs/guides/getting-started.mdx",
       "README.md",

@@ -25,9 +25,9 @@ export async function confirmModal(page: Page, timeout = ACTION_TIMEOUT) {
     return;
   }
 
-  // 2) App dialog only — exclude cookie / privacy banners
+  // 2) App confirm dialog only (ConfirmDialog renders role="alertdialog") — exclude cookie / privacy banners
   const appDialog = page
-    .getByRole("dialog")
+    .getByRole("alertdialog")
     .filter({ hasNotText: /we value your privacy|cookie|privacy policy/i })
     .filter({ hasText: /delete|confirm|are you sure|cannot be undone/i });
 
@@ -72,9 +72,10 @@ export async function confirmUnsavedLeave(
   { accept = true, timeout = 1_500 }: ConfirmUnsavedLeaveOptions = {},
 ): Promise<boolean> {
   // Gate on the dedicated unsaved prompt: an unrelated dialog (a migration plan,
-  // a delete confirmation) must not be clicked by this helper.
+  // a delete confirmation) must not be clicked by this helper. showConfirm
+  // renders ConfirmDialog with role="alertdialog".
   const prompt = page
-    .getByRole("dialog")
+    .getByRole("alertdialog")
     .filter({ hasText: /unsaved changes/i })
     .first();
   const appeared = await prompt

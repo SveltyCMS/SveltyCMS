@@ -786,7 +786,7 @@ export class RelationalAuthModule implements IAuthAdapter {
   }
 
   async deleteUsers(userIds: DatabaseId[], options?: BaseQueryOptions) {
-    return this.adapter.transaction(async (tx: any) => {
+    const runWork = async (tx: any): Promise<DatabaseResult<{ deletedCount: number }>> => {
       const userConditions = [inArray(this.schema.authUsers._id, userIds as string[])];
       // 🛡️ TENANT ISOLATION: sessions/tokens are tenant-scoped. Previously only the
       // user row was scoped, so a tenant-scoped delete still invalidated every
@@ -825,7 +825,17 @@ export class RelationalAuthModule implements IAuthAdapter {
 
       const deletedCount = rowsAffected(result) ?? userIds.length;
       return { success: true, data: { deletedCount } };
-    }, options as any);
+    };
+
+    // Reuse an outer transaction when one is in flight (e.g. deleteUserAndSessions)
+    // instead of opening a second connection, which deadlocks on SQL adapters that
+    // pool connections (PostgreSQL/MariaDB) once the outer txn has locked the same
+    // session/token rows. SQLite's single connection hides this with savepoints.
+    if (options?.transaction) {
+      return runWork(options.transaction);
+    }
+
+    return this.adapter.transaction(async (tx: any) => runWork(tx), options as any);
   }
 
   async updateSessionExpiry(

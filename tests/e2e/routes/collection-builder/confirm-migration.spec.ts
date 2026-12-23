@@ -106,10 +106,10 @@ async function clickSave(page: Page) {
   throw new Error("No enabled, visible Save button in the collection editor");
 }
 
-/** The native confirm modal that renders the returned migration plan. */
+/** The native confirm modal that renders the returned migration plan (role="alertdialog"). */
 function migrationModal(page: Page) {
   return page
-    .getByRole("dialog")
+    .getByRole("alertdialog")
     .filter({ hasText: /schema migration required/i })
     .first();
 }

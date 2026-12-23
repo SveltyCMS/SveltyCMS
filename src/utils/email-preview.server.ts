@@ -82,29 +82,28 @@ function toPublicPath(url: string, origin: string): string | null {
 export function preparePreviewHtml(html: string, origin: string): string {
   const assets = resolveInlineAssets();
 
-  return (
-    // codeql[js/incomplete-multi-character-sanitization]: rendered in a sandboxed
-    // srcdoc iframe without allow-scripts; these strips are defense-in-depth for
-    // console noise, not the security boundary.
-    html
-      // Drop the renderer's <base>: nothing in a self-contained document needs it,
-      // and it silently rebinds every relative URL to the app route.
-      .replace(/<base\b[^>]*>/gi, "")
-      // The frame is sandboxed without allow-scripts. Strip closed AND unclosed
-      // script tags plus inline handlers so Chrome logs no blocked-script error.
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-      .replace(/<script\b[^>]*>/gi, "")
-      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-      // Inline known assets so the preview fetches nothing at all.
-      .replace(/\s(src|href)="([^"]*)"/gi, (full: string, attr: string, url: string) => {
-        const publicPath = toPublicPath(url, origin);
-        const data = publicPath ? assets.get(publicPath) : undefined;
-        return data ? ` ${attr}="${data}"` : full;
-      })
-      // Fallback for anything else that is still root-relative.
-      .replace(
-        /\s(src|href)="\/(?!\/)([^"]*)"/gi,
-        (_full: string, attr: string, path: string) => ` ${attr}="${origin}/${path}"`,
-      )
+  // The preview renders in a sandboxed srcdoc iframe without allow-scripts;
+  // these strips are defense-in-depth for console noise, not the security boundary.
+  // Drop the renderer's <base>: nothing in a self-contained document needs it,
+  // and it silently rebinds every relative URL to the app route.
+  let out = html.replace(/<base\b[^>]*>/gi, "");
+  // The frame is sandboxed without allow-scripts. Strip closed AND unclosed
+  // script tags plus inline handlers so Chrome logs no blocked-script error.
+  // codeql[js/incomplete-multi-character-sanitization]: sandboxed srcdoc strip, not the security boundary.
+  out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "");
+  // codeql[js/incomplete-multi-character-sanitization]: sandboxed srcdoc strip, not the security boundary.
+  out = out.replace(/<script\b[^>]*>/gi, "");
+  // codeql[js/incomplete-multi-character-sanitization]: sandboxed srcdoc strip, not the security boundary.
+  out = out.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  // Inline known assets so the preview fetches nothing at all.
+  out = out.replace(/\s(src|href)="([^"]*)"/gi, (full: string, attr: string, url: string) => {
+    const publicPath = toPublicPath(url, origin);
+    const data = publicPath ? assets.get(publicPath) : undefined;
+    return data ? ` ${attr}="${data}"` : full;
+  });
+  // Fallback for anything else that is still root-relative.
+  return out.replace(
+    /\s(src|href)="\/(?!\/)([^"]*)"/gi,
+    (_full: string, attr: string, path: string) => ` ${attr}="${origin}/${path}"`,
   );
 }

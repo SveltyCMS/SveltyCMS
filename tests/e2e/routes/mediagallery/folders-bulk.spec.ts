@@ -300,7 +300,7 @@ test.describe("Media bulk actions", () => {
     await page.keyboard.press("Delete");
 
     const dialog = page
-      .getByRole("dialog")
+      .getByRole("alertdialog")
       .filter({ hasNotText: /we value your privacy|cookie|privacy policy/i })
       .filter({ hasText: /delete/i })
       .first();

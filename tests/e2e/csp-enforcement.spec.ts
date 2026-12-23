@@ -230,16 +230,30 @@ test.describe("CSP enforcement (chromium-csp project)", () => {
     });
 
     test("is blocked by CSP and reports a script-src violation", async ({ page }) => {
+      // Inject a *parser-inserted* inline script into the real `/login` document
+      // (the actual XSS vector: an inline `<script>` in HTML). This is the path a
+      // nonce + `strict-dynamic` policy must refuse, and the browser reports it as
+      // `blockedURI: "inline"` / `effectiveDirective: script-src-elem`.
+      //
+      // A `document.createElement("script")` DOM injection is deliberately NOT used
+      // here: Chromium 161 (bundled with Playwright 1.66.1) has a `strict-dynamic`
+      // regression that lets non-parser-inserted inline scripts run, so that variant
+      // would not exercise the policy the page actually emits.
+      await page.route(
+        (url) => url.pathname === "/login",
+        async (route) => {
+          const response = await route.fetch();
+          const html = await response.text();
+          const injected = html.replace(
+            "</head>",
+            '<script>window.__cspInlineProbe = "executed";</script></head>',
+          );
+          await route.fulfill({ response, body: injected });
+        },
+      );
+
       await page.goto("/login", { waitUntil: "load" });
       await waitForHydration(page);
-
-      await page.evaluate(() => {
-        const w = window as unknown as CspProbeWindow;
-        delete w.__cspInlineProbe;
-        const script = document.createElement("script");
-        script.textContent = "window.__cspInlineProbe = 'executed';";
-        document.head.appendChild(script);
-      });
 
       await expect
         .poll(

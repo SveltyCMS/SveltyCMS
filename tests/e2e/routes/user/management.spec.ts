@@ -115,10 +115,11 @@ async function runRowUserAction(page: Page, action: "block" | "unblock") {
   await rowButton.scrollIntoViewIfNeeded();
   await rowButton.click({ timeout: ACTION_TIMEOUT });
 
-  // Target the block/unblock confirm dialog by content — getByRole("dialog").first()
-  // can match the cookie-consent banner that portals ahead of the confirm dialog.
+  // Target the block/unblock confirm dialog by content — `showConfirm` renders
+  // ConfirmDialog with `role="alertdialog"` (see dialog-manager.svelte), so scope
+  // to that role. The cookie-consent banner is `role="dialog"` and is excluded.
   const dialog = page
-    .getByRole("dialog")
+    .getByRole("alertdialog")
     .filter({ hasText: /Please Confirm User/i })
     .first();
   await expect(dialog).toBeVisible({ timeout: ACTION_TIMEOUT });
@@ -165,8 +166,9 @@ async function bulkDeleteDeveloper(page: Page) {
   }
 
   // Target the delete-confirm dialog by content (avoids the cookie banner portal).
+  // `showDeleteConfirm` renders ConfirmDialog with `role="alertdialog"`.
   const dialog = page
-    .getByRole("dialog")
+    .getByRole("alertdialog")
     .filter({ hasText: /delete/i })
     .first();
   await expect(dialog).toBeVisible({ timeout: ACTION_TIMEOUT });

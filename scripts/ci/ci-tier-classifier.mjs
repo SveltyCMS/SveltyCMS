@@ -140,8 +140,14 @@ export function classifyCiTier(input) {
   if (eventName === "merge_group") return { tier: "full", reason: "merge queue" };
   if (eventName === "schedule") return { tier: "full", reason: "nightly" };
   if (eventName === "workflow_dispatch") return { tier: "full", reason: "manual dispatch" };
+  // Every push to an integration/release branch runs the full matrix. `next` is
+  // the branch the merge queue and release promote from, so a fast-only push
+  // could land DB/E2E regressions while showing a green required check.
   if (eventName === "push" && ref === "refs/heads/main") {
     return { tier: "full", reason: "push to main" };
+  }
+  if (eventName === "push" && ref === "refs/heads/next") {
+    return { tier: "full", reason: "push to next" };
   }
 
   if (!isValidDiffBase(input.base)) {

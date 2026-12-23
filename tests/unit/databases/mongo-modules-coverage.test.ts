@@ -203,7 +203,7 @@ describe("MongoAuthModule model setup and role lookup", () => {
     expect(roles).toEqual([]);
   });
 
-  it("defaults createSession AMR to ['pwd'] and preserves explicit AMR", async () => {
+  it("leaves createSession AMR unset unless supplied and preserves explicit AMR", async () => {
     const adapter = {
       capabilities: { supportsTransactions: false },
       connection: { models: {}, model: vi.fn() },
@@ -217,11 +217,33 @@ describe("MongoAuthModule model setup and role lookup", () => {
     ).sessionAdapter.createSession = createSession;
     const expires = "2030-01-01T00:00:00.000Z" as ISODateString;
 
+    // Parity with RelationalAuthModule.createSession: a plain session must not
+    // invent `amr: ["pwd"]`; the default belongs to the login path only.
     await authModule.createSession({ user_id: "u1" as DatabaseId, expires });
-    expect(createSession.mock.calls[0][0]).toMatchObject({ amr: ["pwd"] });
+    expect(createSession.mock.calls[0][0].amr).toBeUndefined();
 
     await authModule.createSession({ user_id: "u1" as DatabaseId, expires, amr: ["otp"] });
     expect(createSession.mock.calls[1][0]).toMatchObject({ amr: ["otp"] });
+  });
+
+  it("delegates consumeToken to the token adapter with the caller's arguments", async () => {
+    const adapter = {
+      capabilities: { supportsTransactions: false },
+      connection: { models: {}, model: vi.fn() },
+    };
+    const authModule = new MongoAuthModule(adapter as never);
+    const consumeToken = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { status: true, message: "Consumed" } });
+    (
+      authModule as unknown as { tokenAdapter: { consumeToken: typeof consumeToken } }
+    ).tokenAdapter.consumeToken = consumeToken;
+    const options = { tenantId: "global" as DatabaseId };
+
+    const result = await authModule.consumeToken("tok", "u1" as DatabaseId, "magic_link", options);
+
+    expect(consumeToken).toHaveBeenCalledWith("tok", "u1", "magic_link", options);
+    expect(result).toEqual({ success: true, data: { status: true, message: "Consumed" } });
   });
 });
 

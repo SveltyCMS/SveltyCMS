@@ -56,17 +56,22 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const USER_AGENT = "SveltyCMS-Docs-Audit/1.0";
 const NON_HTTP_PROTOCOLS = ["mailto:", "tel:", "javascript:", "data:", "blob:"];
 
+const HTML_ENTITIES = new Map<string, string>([
+  ["&amp;", "&"],
+  ["&quot;", '"'],
+  ["&#39;", "'"],
+  ["&lt;", "<"],
+  ["&gt;", ">"],
+  ["&nbsp;", " "],
+]);
+
+function decodeEntity(entity: string): string {
+  return HTML_ENTITIES.get(entity) ?? entity;
+}
+
 /** Decodes the small HTML-entity set used by href/id attributes. */
 function decodeHtml(value: string): string {
-  // codeql[js/double-escaping]: fixed single-pass entity decode for the docs
-  // link audit, not a sanitizer.
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ");
+  return value.replace(/&(?:amp|quot|#39|lt|gt|nbsp);/g, decodeEntity);
 }
 
 /** Extracts `href` values from anchor and area elements. */

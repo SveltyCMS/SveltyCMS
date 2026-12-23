@@ -178,7 +178,7 @@ export class TokenAdapter {
     userId: DatabaseId | undefined,
     type: string,
     options?: BaseQueryOptions,
-  ): Promise<DatabaseResult<void>> {
+  ): Promise<DatabaseResult<{ status: boolean; message: string; code?: string }>> {
     if (typeof type !== "string" || type.trim().length === 0) {
       return {
         success: false,
@@ -220,7 +220,11 @@ export class TokenAdapter {
       }
 
       if (found) {
-        return { success: true, data: undefined };
+        // Shape parity with RelationalAuthModule.consumeToken: the facade
+        // (`Auth.consumeToken`) reads `data.status`, so a Mongo claim must
+        // return `{ status: true }` — returning a bare `success: true` with no
+        // payload used to be misread as "Failed to consume token".
+        return { success: true, data: { status: true, message: "Consumed", code: undefined } };
       }
 
       // Diagnose: missing vs expired vs blocked (hashed first, then legacy)

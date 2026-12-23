@@ -6,7 +6,7 @@
  * auth guard. The route's own fallback chain and error classification run for real.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createMockRequestEvent } from "../utils/mock-event";
 
 vi.mock("@src/content/index.server", () => ({
@@ -109,5 +109,58 @@ describe("[language] redirect +page.server", () => {
       status: 302,
       location: "/config/collectionbuilder",
     });
+  });
+});
+
+describe("[language] redirect production cache", () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getAuthenticatedUser).mockReturnValue({ _id: "u1" } as unknown as ReturnType<
+      typeof getAuthenticatedUser
+    >);
+    vi.mocked(getPublicSettingSync).mockImplementation(((key: string) =>
+      key === "AVAILABLE_CONTENT_LANGUAGES"
+        ? ["en", "de"]
+        : undefined) as unknown as typeof getPublicSettingSync);
+    vi.mocked(isSystemReady).mockReturnValue(false);
+    vi.mocked(contentSystem.initialize).mockResolvedValue(undefined);
+    vi.mocked(contentSystem.getFirstCollectionRedirectUrl).mockResolvedValue("/en/posts");
+  });
+
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  function makeProdEvent(language: string, tenantId: string): Parameters<typeof load>[0] {
+    return {
+      ...createMockRequestEvent({
+        url: `http://localhost/${language}`,
+        locals: { tenantId },
+        bypass: false,
+      }),
+      params: { language },
+    } as unknown as Parameters<typeof load>[0];
+  }
+
+  it("serves a warm tenant-scoped cache entry without re-resolving the collection", async () => {
+    process.env.NODE_ENV = "production";
+
+    await expect(load(makeProdEvent("en", "prod-tenant-1"))).rejects.toMatchObject({
+      status: 302,
+      location: "/en/posts",
+    });
+    expect(vi.mocked(contentSystem.initialize)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(contentSystem.getFirstCollectionRedirectUrl)).toHaveBeenCalledTimes(1);
+
+    // A second request for the same tenant + language hits the warm cache and
+    // skips both re-initialization and collection resolution.
+    await expect(load(makeProdEvent("en", "prod-tenant-1"))).rejects.toMatchObject({
+      status: 302,
+      location: "/en/posts",
+    });
+    expect(vi.mocked(contentSystem.initialize)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(contentSystem.getFirstCollectionRedirectUrl)).toHaveBeenCalledTimes(1);
   });
 });

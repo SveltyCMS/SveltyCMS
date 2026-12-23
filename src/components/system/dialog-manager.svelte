@@ -107,6 +107,20 @@
 		// ConfirmDialog defaults `body` to 'Are you sure?' when omitted; only an explicit empty string removes the <p>.
 		return value === undefined || (typeof value === 'string' && value.length > 0);
 	});
+
+	// Only spread these onto the shared <Modal> for ConfirmDialog. Passing them as
+	// `undefined` for every other dialog would override `useDialog`'s own
+	// `aria-labelledby` (which points at the Modal `title`) and strip the accessible
+	// name — Svelte's attribute spread lets a later `undefined` win.
+	const confirmAria = $derived.by(() =>
+		isConfirmDialog
+			? {
+					role: 'alertdialog',
+					'aria-labelledby': confirmHasTitle ? CONFIRM_DIALOG_TITLE_ID : undefined,
+					'aria-describedby': confirmHasBody ? CONFIRM_DIALOG_DESC_ID : undefined
+				}
+			: {}
+	);
 </script>
 
 <Modal
@@ -117,9 +131,7 @@
 	{dialogClass}
 	{contentClass}
 	{...!title && ariaLabel ? { 'aria-label': ariaLabel } : {}}
-	role={isConfirmDialog ? 'alertdialog' : undefined}
-	aria-labelledby={isConfirmDialog && confirmHasTitle ? CONFIRM_DIALOG_TITLE_ID : undefined}
-	aria-describedby={isConfirmDialog && confirmHasBody ? CONFIRM_DIALOG_DESC_ID : undefined}
+	{...confirmAria}
 >
 	{#if ActiveComponent}
 		<div

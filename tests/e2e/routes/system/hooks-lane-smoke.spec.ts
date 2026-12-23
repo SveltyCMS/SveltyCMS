@@ -69,10 +69,14 @@ test.describe("Hooks / lane router smoke (admin session)", () => {
       expect(lane).toBe("HEALTH");
     }
     const body = await res.json();
+    // Anonymous `/health` is hardened to liveness/readiness only:
+    // `status`, `overallStatus` and `ready`. Diagnostics (uptime, database,
+    // dbType, timestamp, lanes) are gated behind `?verbose` + the test secret
+    // and must NOT leak to unauthenticated callers.
+    expect(body).toHaveProperty("status");
     expect(body).toHaveProperty("overallStatus");
-    // `/health` always reports process uptime (api/[...path]); a missing or
-    // non-numeric field is a contract regression, not an accepted shape.
-    expect(typeof body.uptime).toBe("number");
-    expect(body.uptime).toBeGreaterThanOrEqual(0);
+    expect(typeof body.ready).toBe("boolean");
+    expect(body).not.toHaveProperty("uptime");
+    expect(body).not.toHaveProperty("database");
   });
 });

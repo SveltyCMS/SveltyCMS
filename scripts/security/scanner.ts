@@ -677,8 +677,8 @@ async function auditHostHeaderInjection() {
       continue;
     }
 
-    // codeql[js/incomplete-url-substring-sanitization]: detection probe — checks
-    // whether the response echoes the injected host, not a URL allowlist check.
+    // Detection probe: checks whether the response echoes the injected host, not an allowlist check.
+    // codeql[js/incomplete-url-substring-sanitization]: detection probe substring read, not an allowlist check.
     const echoesHost = res.body.toLowerCase().includes(HOST_INJECTION_VALUE);
     if (res.status >= 200 && res.status < 300) {
       report(

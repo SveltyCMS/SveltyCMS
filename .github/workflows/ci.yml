@@ -4,11 +4,11 @@ name: CI
 #
 # Two tiers, selected by the `plan` job:
 #
-#   FAST  (required, ~6 min) — docs/unit-only pull requests and pushes to `next`
+#   FAST  (required, ~6 min) — docs/unit-only pull requests
 #         bootstrap · Static/Policy/Quality · Unit + components + mutation · Build
 #
-#   FULL  (merge queue, nightly, manual, every push to `main`, and any
-#         runtime/security/gate path change on PR/next)
+#   FULL  (merge queue, nightly, manual, every push to `main` or `next`, and any
+#         runtime/security/gate path change on a pull request)
 #         everything in FAST + Docker images · DB ×4 · Bench ×4 · E2E ×11 shards
 #
 # Branch protection requires **✅ All Green** only. The gate treats a skipped job
@@ -91,8 +91,8 @@ jobs:
           AFTER: ${{ github.sha }}
         # Plain Node (installed on the runner, no Bun needed yet) runs the same
         # pure classifier the unit tests exercise: FULL on merge queue/nightly/
-        # manual/main pushes, any runtime/security/gate path, a missing base, or
-        # a failed diff; FAST only for docs/unit-only changes.
+        # manual, every push to main or next, any runtime/security/gate path, a
+        # missing base, or a failed diff; FAST only for docs/unit-only PRs.
         run: node scripts/ci/ci-tier-classifier.mjs
 
   # ------------------------------------------------

@@ -99,10 +99,10 @@ async function seedEntry(page: Page, collectionId: string): Promise<void> {
   expect(response.ok(), `insert failed: ${response.status()}`).toBeTruthy();
 }
 
-/** The app-level confirm dialog raised by `showConfirm`. */
+/** The app-level confirm dialog raised by `showConfirm` (ConfirmDialog role="alertdialog"). */
 function unsavedDialog(page: Page): Locator {
   return page
-    .getByRole("dialog")
+    .getByRole("alertdialog")
     .filter({ hasText: /unsaved/i })
     .first();
 }

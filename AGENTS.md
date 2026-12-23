@@ -97,12 +97,12 @@ All public-facing documentation, marketing, and competitive comparisons MUST com
 
 `ci.yml` runs in one of two tiers, decided by the `plan` job and shown in the run summary:
 
-| Tier                | Triggered by                                                           | Jobs                                                                          | Wall clock |
-| :------------------ | :--------------------------------------------------------------------- | :---------------------------------------------------------------------------- | :--------- |
-| **fast** (required) | `pull_request`, push to `next`                                         | `plan`, `bootstrap`, `whitebox` (policy/quality + unit), `build`, `all-green` | ~6 min     |
-| **full**            | `merge_group`, nightly `schedule`, `workflow_dispatch`, push to `main` | everything above + Docker images, DB ×4, bench ×4, E2E ×12 shards             | ~12 min    |
+| Tier                | Triggered by                                                                                                               | Jobs                                                                          | Wall clock |
+| :------------------ | :------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------- | :--------- |
+| **fast** (required) | docs/unit-only `pull_request`                                                                                              | `plan`, `bootstrap`, `whitebox` (policy/quality + unit), `build`, `all-green` | ~6 min     |
+| **full**            | `merge_group`, nightly `schedule`, `workflow_dispatch`, every push to `main` or `next`, runtime/security/gate path on a PR | everything above + Docker images, DB ×4, bench ×4, E2E ×12 shards             | ~12 min    |
 
-Branch protection requires **`✅ All Green`** only. The gate counts `skipped` as not-failed, so the same check is valid in both tiers: a PR proves the fast tier, and the merge queue re-runs the full matrix on the merge commit before it can land. `pull_request` deliberately has **no** `paths-ignore` — GitHub never reports a required check for a workflow that path filters skip, which would make docs-only PRs unmergeable.
+Branch protection requires **`✅ All Green`** only. The gate counts `skipped` as not-failed, so the same check is valid in both tiers: a PR proves the fast tier, and the merge queue re-runs the full matrix on the merge commit before it can land. Pushes to `next` always run the full matrix so a skipped DB/E2E lane can never land a green required check on the promotion branch. `pull_request` deliberately has **no** `paths-ignore` — GitHub never reports a required check for a workflow that path filters skip, which would make docs-only PRs unmergeable.
 
 Repository settings this file assumes (not configurable from the repo):
 

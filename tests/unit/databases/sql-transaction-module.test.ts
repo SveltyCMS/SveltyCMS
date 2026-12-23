@@ -156,6 +156,30 @@ describe("SqlTransactionModule", () => {
     expect(noRollback).toBe(readMiss);
   });
 
+  it("re-throws RollbackSignal when the callback swallows rollback()", async () => {
+    const { core } = createMockCore();
+    const onRollback = vi.fn();
+    const mod = new SqlTransactionModule(core, {
+      isReady: () => true,
+      runInTransaction: async (_c, _opts, runBody) =>
+        runBody({ txnHandle: { db: "tx-db" }, onRollback }),
+    });
+
+    const res = await mod.execute(async (tx) => {
+      try {
+        await tx.rollback();
+      } catch {
+        // Swallow the RollbackSignal so runBody observes isRolledBack instead of
+        // letting the signal propagate out of the callback.
+      }
+      return { success: true, data: "swallowed" };
+    });
+
+    expect(res.success).toBe(false);
+    expect((res as { error?: { code?: string } }).error?.code).toBe("TRANSACTION_ROLLED_BACK");
+    expect(onRollback).toHaveBeenCalledTimes(1);
+  });
+
   it("supports rollbackOnFailureEnvelope='return' with autoCommit", async () => {
     const { core } = createMockCore();
     const onCommit = vi.fn();

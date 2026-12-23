@@ -394,19 +394,24 @@ function escapeYaml(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
+const MD_CELL_ENTITIES = new Map<string, string>([
+  ["\r\n", " "],
+  ["\n", " "],
+  ["\\", "\\\\"],
+  ["&", "&amp;"],
+  ["<", "&lt;"],
+  [">", "&gt;"],
+  ["{", "&#123;"],
+  ["}", "&#125;"],
+  ["`", "'"],
+  ["|", "\\|"],
+]);
+
+const MD_CELL_RE = /\r?\n|\\|&|<|>|\{|\}|`|\|/g;
+
 function mdCell(value: string): string {
-  // codeql[js/incomplete-sanitization]: generated markdown table-cell escaping,
-  // not a security sanitizer.
-  return value
-    .replace(/\r?\n/g, " ")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\{/g, "&#123;")
-    .replace(/\}/g, "&#125;")
-    .replace(/`/g, "'")
-    .replace(/\|/g, "\\|")
-    .trim();
+  // codeql[js/incomplete-sanitization]: generated markdown table-cell escaping, not a security sanitizer.
+  return value.replace(MD_CELL_RE, (match) => MD_CELL_ENTITIES.get(match) ?? match).trim();
 }
 
 function codeCell(value: string): string {
