@@ -233,7 +233,7 @@ Pipeline: pre-commit = test-db-safety → format/lint/**typecheck** → risk aud
 - **Docs workflow**: `roadmap-2026.mdx` = TODO list (planned/in-progress); completed items move to `achievements-2026.mdx` (achievements log); competitive differentiators go to `competitive-comparison.mdx` (EU/DE-compliant).
 - **Key reference maps**: documentation matrix + key files: `docs/contributing/agent-reference.mdx`; test↔docs: `docs/tests/test-to-docs-map.mdx`.
 - **Docs layout**: `docs/reference/` (API, architecture, security, database), `docs/guides/` (configuration, content, deployment), `docs/development/` (widgets, plugins, and `docs/development/ui/` for the native admin kit), `docs/tests/`, `docs/contributing/`, `docs/project/`.
-- **Links**: GitHub https://github.com/SveltyCMS/SveltyCMS · Discord https://discord.gg/qKQRB6mP · https://sveltycms.com · https://docs.sveltycms.com · https://marketplace.sveltycms.com · security@sveltycms.com.
+- **Links**: GitHub https://github.com/SveltyCMS/SveltyCMS · Discord https://discord.gg/qKQRB6mP · https://sveltycms.com · https://docs.sveltycms.com · https://marketplace.sveltycms.com.
 - **Security policy**: only the latest release on `next` is supported. Report vulnerabilities via the GitHub Security tab (private) — 48h response, 7-day critical fix target.
 
 ---

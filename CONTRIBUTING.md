@@ -175,7 +175,7 @@ Key entry points:
 
 ## Security
 
-Do not open a public issue for a vulnerability. Report it privately through the [GitHub Security tab](https://github.com/SveltyCMS/SveltyCMS/security/advisories) or security@sveltycms.com.
+Do not open a public issue for a vulnerability. Report it privately through the [GitHub Security tab](https://github.com/SveltyCMS/SveltyCMS/security/advisories) (the only intake channel).
 
 See [`SECURITY.md`](./SECURITY.md) for the policy and response targets. The non-negotiable security rules — CSPRNG, secrets handling, fail-closed API authorization, account lockout, session cookies, setup gating, tenant scoping, SSRF and SVG handling — are in [`AGENTS.md`](./AGENTS.md) §2.
 

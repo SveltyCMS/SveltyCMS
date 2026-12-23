@@ -20,10 +20,10 @@ function field(name: string): string[] {
 }
 
 describe("security.txt (RFC 9116)", () => {
-  it("exposes at least one Contact (mailto or URL)", () => {
+  it("exposes at least one Contact URL", () => {
     const contacts = field("Contact");
     expect(contacts.length).toBeGreaterThan(0);
-    expect(contacts.some((c) => c.startsWith("mailto:") || c.startsWith("https://"))).toBe(true);
+    expect(contacts.every((c) => c.startsWith("https://"))).toBe(true);
   });
 
   it("publishes the private advisory form as a Contact", () => {
@@ -57,10 +57,9 @@ describe("security.txt (RFC 9116)", () => {
     expect(policy).toMatch(/SECURITY\.md/);
   });
 
-  it("declares an Acknowledgments URL", () => {
-    const acknowledgments = field("Acknowledgments")[0];
-    expect(acknowledgments).toBeDefined();
-    expect(acknowledgments).toMatch(/^https:\/\/sveltycms\.com\/security\/hall-of-fame$/);
+  it("does not declare a hall-of-fame acknowledgments URL", () => {
+    expect(field("Acknowledgments")).toEqual([]);
+    expect(SECURITY_TXT).not.toContain("hall-of-fame");
   });
 
   it("keeps required field values non-empty", () => {
@@ -71,9 +70,10 @@ describe("security.txt (RFC 9116)", () => {
     }
   });
 
-  it("uses the correct security contact email (no .org drift)", () => {
+  it("uses GitHub Security Advisories as the only intake channel", () => {
     const contacts = field("Contact");
-    expect(contacts.some((c) => c.includes("security@sveltycms.com"))).toBe(true);
+    expect(contacts).toEqual(["https://github.com/SveltyCMS/SveltyCMS/security/advisories"]);
+    expect(SECURITY_TXT).not.toContain("mailto:");
     expect(SECURITY_TXT).not.toContain("sveltycms.org");
   });
 });

@@ -26,18 +26,18 @@ before the project can claim SLSA Build Level 3.
 > **As of 2026-12-23, an external penetration test has not been performed.**
 > `penetration_test` remains `pending` in the machine-readable record. This page is
 > readiness preparation, not evidence of a completed assessment. SveltyCMS is an
-> open-source project and does **not** offer monetary bounties or operate a bug-bounty
-> programme.
+> open-source project and does **not** offer monetary bounties, operate a bug-bounty
+> programme, or run a credit/recognition programme.
 
 ## Status at a glance
 
-| Evidence item     | Status (2026-12-23)  | What exists in the repository                                                                             | What remains external                                                          |
-| :---------------- | :------------------- | :-------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- |
-| Penetration test  | `pending`            | This engagement plan, the in-repo scanners, and the security regression suite                             | Budget, RFP, signed SOW, testing window, dated independent report, retest      |
-| Disclosure        | credit-only          | Disclosure policy, safe-harbor language, RFC 9116 `security.txt`, private GitHub Security Advisories      | None — no monetary bounty is offered or planned (open-source project)          |
-| OpenSSF Scorecard | `tracked` (8.45/10)  | `.github/workflows/scorecard.yml`; target 8.0 in the external-validation record                           | Keep the score at or above target and re-run on change                         |
-| SLSA              | `achieved` (level 2) | `actions/attest-build-provenance` on the release tarball; SHA-256 release trust manifest; Sigstore-backed | Isolated/reusable build path and a verified level-3 release (see last section) |
-| Sigstore          | `enabled`            | GitHub artifact attestations and public-good Sigstore signing for release provenance                      | Optional standalone `.sig`/`.pem` bundle if a consumer requires one            |
+| Evidence item     | Status (2026-12-23)  | What exists in the repository                                                                             | What remains external                                                                     |
+| :---------------- | :------------------- | :-------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
+| Penetration test  | `pending`            | This engagement plan, the in-repo scanners, and the security regression suite                             | Budget, RFP, signed SOW, testing window, dated independent report, retest                 |
+| Disclosure        | advisories-only      | Disclosure policy, safe-harbor language, RFC 9116 `security.txt`, private GitHub Security Advisories      | None — no monetary bounty or credit programme is offered or planned (open-source project) |
+| OpenSSF Scorecard | `tracked` (8.45/10)  | `.github/workflows/scorecard.yml`; target 8.0 in the external-validation record                           | Keep the score at or above target and re-run on change                                    |
+| SLSA              | `achieved` (level 2) | `actions/attest-build-provenance` on the release tarball; SHA-256 release trust manifest; Sigstore-backed | Isolated/reusable build path and a verified level-3 release (see last section)            |
+| Sigstore          | `enabled`            | GitHub artifact attestations and public-good Sigstore signing for release provenance                      | Optional standalone `.sig`/`.pem` bundle if a consumer requires one                       |
 
 The machine-readable record has a 180-day review limit, so the next review is due by
 **2027-06-21**. The [security case](./security-case.mdx) and
@@ -185,7 +185,7 @@ date on the advisory; do not silently extend the SLA.
 - Agree a retention period (for example, 90 days after the retest or the contract term)
   and delete evidence after it. Record the deletion date.
 - Publish only a coordinated advisory summary after fixes ship, unless the reporter and
-  provider agree otherwise. Credit the provider if they wish to be named.
+  provider agree otherwise. Name the provider only with their written agreement.
 
 ### Report template
 
@@ -255,22 +255,22 @@ date on the advisory; do not silently extend the SLA.
 Budget and timeline fields stay open until an RFP is issued; this table is the place to
 record them:
 
-| Field              | Value as of 2026-12-23                 |
-| :----------------- | :------------------------------------- |
-| Budget band        | Open — no budget committed             |
-| Target window      | Open — to be set with the RFP          |
-| RFP owner          | Maintainers via security@sveltycms.com |
-| Proposal/reference | To be recorded per quote               |
-| Selected provider  | Pending                                |
+| Field              | Value as of 2026-12-23          |
+| :----------------- | :------------------------------ |
+| Budget band        | Open — no budget committed      |
+| Target window      | Open — to be set with the RFP   |
+| RFP owner          | Maintainers (GitHub repository) |
+| Proposal/reference | To be recorded per quote        |
+| Selected provider  | Pending                         |
 
 ## Responsible disclosure (no monetary bounties)
 
-SveltyCMS is an open-source project. **It will not operate a bug-bounty programme or
-offer monetary rewards.** Researchers who report valid issues in good faith receive
-non-monetary credit; see [SECURITY.md](https://github.com/SveltyCMS/SveltyCMS/blob/next/SECURITY.md).
-The intake route remains the private
+SveltyCMS is an open-source project. **It will not operate a bug-bounty, credit, or
+recognition programme and does not offer monetary rewards.** Reports are handled
+privately through the
 [GitHub Security Advisory](https://github.com/SveltyCMS/SveltyCMS/security/advisories)
-form and security@sveltycms.com, and
+form, which is the only intake channel; see
+[SECURITY.md](https://github.com/SveltyCMS/SveltyCMS/blob/next/SECURITY.md).
 [`static/.well-known/security.txt`](https://github.com/SveltyCMS/SveltyCMS/blob/next/static/.well-known/security.txt)
 points to the policy.
 
@@ -281,8 +281,8 @@ points to the policy.
 - Reproduce with the test-mode deployment, record the affecting commit, and add or update
   a regression test before the fix.
 - Mirror accepted findings into the advisory ledger and the staged disclosure timeline.
-- Reporters are credited in the advisory and release notes unless they prefer anonymity;
-  non-monetary recognition is listed in `SECURITY.md`.
+- Reporter identity stays private; advisories describe the issue, the fix, and the
+  affected versions without a public credit list.
 - `SECURITY.md` defines good-faith safe harbor, in-scope and out-of-scope targets, and
   reporting rules; no monetary award, payout decision, or platform onboarding exists.
 
@@ -355,9 +355,8 @@ In the repository as of 2026-12-23:
 
 - [x] Engagement plan, scope, rules of engagement, environment bootstrap, and RFP checklist.
 - [x] Report template, evidence handling, severity/SLA mapping, and retest cadence.
-- [x] Responsible-disclosure policy, safe-harbor language, and non-monetary credit in `SECURITY.md` (no monetary bounties).
-- [x] RFC 9116 `security.txt` with contact, expiry, policy, canonical URL, and
-      acknowledgments fields.
+- [x] Responsible-disclosure policy and safe-harbor language in `SECURITY.md` (no monetary bounties or credit programme; GitHub Security Advisories only).
+- [x] RFC 9116 `security.txt` with contact, expiry, policy, and canonical URL.
 - [x] External-validation record reviewed and dated 2026-12-23.
 - [x] SLSA Build Level 2 release attestations and the release trust manifest.
 
@@ -370,8 +369,7 @@ Open external actions:
 
 ## Contacts and review
 
-- Security reports: [GitHub Security Advisories](https://github.com/SveltyCMS/SveltyCMS/security/advisories)
-  or [security@sveltycms.com](mailto:security@sveltycms.com).
+- Security reports: [GitHub Security Advisories](https://github.com/SveltyCMS/SveltyCMS/security/advisories) (the only intake channel).
 - Machine-readable policy: [`/.well-known/security.txt`](https://sveltycms.com/.well-known/security.txt).
 - Related pages: [security case](./security-case.mdx),
   [security posture](./security-posture.mdx),

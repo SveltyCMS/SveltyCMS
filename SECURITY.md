@@ -27,7 +27,7 @@ SveltyCMS is built with defense in depth: a fail-closed API permission map, a li
 - **Advisory process**: [docs/reference/security/advisory-process.mdx](./docs/reference/security/advisory-process.mdx)
 - **Patch latency**: [docs/reference/security/patch-latency.mdx](./docs/reference/security/patch-latency.mdx)
 
-As of 2026-12-23, an external penetration test **has not been performed**. The machine-readable record in [`scripts/security/external-validation.json`](./scripts/security/external-validation.json) shows `pending` for the penetration test, `tracked` for the OpenSSF Scorecard (8.45/10), and `achieved` at SLSA Build Level 2 with `enabled` Sigstore-backed release attestations (`.github/workflows/auto-release.yaml`). SveltyCMS is an open-source project and does **not** offer monetary bounties or run a bug-bounty programme. The engagement plan, environment bootstrap, RFP checklist, coordinated-disclosure process, and the remaining SLSA L3 work are in the [external assurance readiness pack](./docs/reference/security/penetration-test-readiness.mdx). Internal scanner and regression results are self-assessments, not an audit.
+As of 2026-12-23, an external penetration test **has not been performed**. The machine-readable record in [`scripts/security/external-validation.json`](./scripts/security/external-validation.json) shows `pending` for the penetration test, `tracked` for the OpenSSF Scorecard (8.45/10), and `achieved` at SLSA Build Level 2 with `enabled` Sigstore-backed release attestations (`.github/workflows/auto-release.yaml`). SveltyCMS is an open-source project and does **not** offer monetary bounties, run a bug-bounty programme, or maintain a public credit list. The engagement plan, environment bootstrap, RFP checklist, coordinated-disclosure process, and the remaining SLSA L3 work are in the [external assurance readiness pack](./docs/reference/security/penetration-test-readiness.mdx). Internal scanner and regression results are self-assessments, not an audit.
 
 ### AI-assisted security
 
@@ -52,13 +52,10 @@ them. End-of-support for a release is the publication of its successor.
 
 ## Reporting a Vulnerability
 
-**Preferred method (private & recommended):**
+**Reporting channel (GitHub Security Advisories only):**
 
 1. Go to the [Security tab](https://github.com/SveltyCMS/SveltyCMS/security/advisories) → **Report a vulnerability**
 2. Use the private form (GitHub will notify only maintainers)
-
-**Alternative:**
-Email security@sveltycms.com (PGP key available on request).
 
 **Machine-readable endpoint:** [`/.well-known/security.txt`](https://sveltycms.com/.well-known/security.txt) (RFC 9116) points to this policy.
 
@@ -69,7 +66,6 @@ Email security@sveltycms.com (PGP key available on request).
 - Step-by-step reproduction with a minimal, non-destructive proof of concept.
 - Whether the issue is already public or has been reported elsewhere.
 - Redacted logs or screenshots, if useful.
-- Your preferred credit name and contact, or a request for anonymity.
 
 **Report quality:**
 
@@ -83,7 +79,7 @@ We aim to reply within **48 hours** and fix critical issues within **7 days**. S
 
 ## Staged Disclosure Timeline (coordinated)
 
-Follows the coordinated-disclosure model used by mature OSS CMS projects: reporters get credit, fixes ship before public details, and the community gets a complete advisory at patch time.
+Follows the coordinated-disclosure model used by mature OSS CMS projects: fixes ship before public details, and the community gets a complete advisory at patch time.
 
 | Severity                                   | Initial reply | Fix window | Advisory publication                                      |
 | ------------------------------------------ | ------------- | ---------- | --------------------------------------------------------- |
@@ -93,7 +89,6 @@ Follows the coordinated-disclosure model used by mature OSS CMS projects: report
 
 - **Embargo**: public disclosure of a non-public report is expected to wait for the fix (or 90 days, whichever is earlier) so users can patch.
 - **Missed window**: if a fix window is at risk, the reporter is notified before the deadline and the advisory records the revised date; a missed SLA is reported on the [patch-latency page](https://docs.sveltycms.com/reference/security/patch-latency), not silently extended.
-- **Credit**: reporters are credited in release notes and this file unless they prefer anonymity.
 - **Retest**: critical and high fixes are retested with the reporter where practical before the advisory is published.
 
 ## Scope
@@ -121,19 +116,17 @@ For an independent penetration test, the broader engagement scope (including the
 
 We consider good-faith security research that follows this policy to be authorized research. To the extent permitted by applicable law, we will not initiate legal action or refer the matter to law enforcement for accidental or good-faith violations of this policy, and we will not pursue civil claims for such research. If a third party initiates legal action against you for research conducted in accordance with this policy, we will make it clear that the research was considered authorized.
 
-This commitment applies only to in-scope targets and does not authorize testing of third-party systems, access to customer data, destructive testing, denial of service, or activity that is unlawful or violates another party's rights. If you are unsure whether an action is permitted, contact [security@sveltycms.com](mailto:security@sveltycms.com) before testing.
+This commitment applies only to in-scope targets and does not authorize testing of third-party systems, access to customer data, destructive testing, denial of service, or activity that is unlawful or violates another party's rights. If you are unsure whether an action is permitted, ask privately through a draft [GitHub Security Advisory](https://github.com/SveltyCMS/SveltyCMS/security/advisories) before testing.
 
 ## Responsible Disclosure
 
-SveltyCMS is an open-source project and does **not** offer monetary bounties or operate a bug-bounty programme. We recognize valid reports through non-monetary credit:
-
-- **Credit**: named in release notes, the Security Advisory, and this file (unless you prefer anonymity).
+SveltyCMS is an open-source project and does **not** offer monetary bounties, operate a bug-bounty programme, or run a credit or hall-of-fame programme. Reports are handled privately through [GitHub Security Advisories](https://github.com/SveltyCMS/SveltyCMS/security/advisories), which is the only intake channel.
 
 ### Disclosure rules
 
 - Report in good faith and stay within the [scope](#scope).
 - The vulnerability must affect the latest tagged release on `main` or the `next` branch, not only older tags.
-- No automated scanning without prior approval — contact [security@sveltycms.com](mailto:security@sveltycms.com) first.
+- No automated scanning without prior approval — open a draft [GitHub Security Advisory](https://github.com/SveltyCMS/SveltyCMS/security/advisories) first and describe the planned tooling and rate limits.
 - Allow 90 days before public disclosure (see the [staged timeline](#staged-disclosure-timeline-coordinated) above), or earlier if a fix ships first.
 - Do not extort, threaten disclosure, or demand payment; coordinated disclosure is the only supported path.
 
