@@ -164,12 +164,30 @@ describe("pre-push hook", () => {
     expect(lib).toContain("scripts/runs/gate-cache.ts");
     expect(preCommit).toContain("record_gate --index check");
     expect(prePush).toContain("gate_cached check");
-    expect(prePush).toContain("gate_cached unit");
+    // The unit gate is split into diff-scoped full/scoped names (see the
+    // dedicated test below) so a scoped run can never satisfy a full-suite key.
+    expect(prePush).toContain('gate_cached "$UNIT_GATE"');
     // Diff-scoped gates must key on the diff base as well as the tree, so a
     // rebase re-runs them instead of borrowing a result from another diff.
     expect(prePush).toContain('gate_cached "integration@${DIFF_SCOPE}"');
     expect(prePush).toContain('gate_cached "e2e@${DIFF_SCOPE}"');
     expect(prePush).toContain("No source or test changes");
+  });
+
+  it("splits the unit gate into diff-scoped full and scoped names", () => {
+    const preCommit = readFileSync(join(ROOT, ".githooks/pre-commit"), "utf8");
+    const prePush = readFileSync(join(ROOT, ".githooks/pre-push"), "utf8");
+
+    expect(prePush).toContain('UNIT_GATE="unit-full@${DIFF_SCOPE}"');
+    expect(prePush).toContain('UNIT_GATE="unit-scoped@${DIFF_SCOPE}"');
+    expect(prePush).toContain('record_gate "$UNIT_GATE"');
+    // The pre-commit full-unit run has no coverage budget / patch coverage, so
+    // it must not be recorded under the pre-push coverage gate's key.
+    expect(preCommit).not.toContain("record_gate --index unit");
+    // The genuinely equivalent pre-commit gates stay reusable.
+    expect(preCommit).toContain("record_gate --index check");
+    expect(preCommit).toContain("record_gate --index risk");
+    expect(preCommit).toContain("record_gate --index components");
   });
 
   it("runs the independent probes concurrently and keeps the deploy probe late", () => {

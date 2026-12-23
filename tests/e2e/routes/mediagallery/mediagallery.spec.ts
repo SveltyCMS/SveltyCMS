@@ -224,7 +224,10 @@ test.describe("Media Gallery", () => {
       await expect(item).toBeVisible({ timeout: 20_000 });
       await openMediaCardAction(item, page, /delete/i);
 
-      const dialog = page.locator("dialog[open]").first();
+      // The delete action raises a ConfirmDialog (role="alertdialog"), never a
+      // generic modal — scope to the precise role so a co-existing details/search
+      // dialog can't be mistaken for the confirm.
+      const dialog = page.getByRole("alertdialog").first();
       await expect(dialog).toBeVisible({ timeout: 5_000 });
       await dialog
         .getByTestId("modal-confirm")

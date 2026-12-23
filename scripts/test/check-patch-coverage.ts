@@ -245,6 +245,24 @@ function usage(): string {
   ].join("\n");
 }
 
+/**
+ * argv for the child `run-push-coverage.ts --run-only --mode=patch` that
+ * instruments the same diff. The resolved `base` MUST be forwarded: the child
+ * re-resolves its own diff base, so without it a local `--base=main` run would
+ * select tests and instrument files against `HEAD~1` (or the merge-base) while
+ * this gate scores the report against `main` — an under-selected/"unmeasured"
+ * run that fails for the wrong reason.
+ */
+export function buildPatchRunArgs(base: string): string[] {
+  return [
+    "run",
+    "scripts/test/run-push-coverage.ts",
+    "--run-only",
+    "--mode=patch",
+    `--base=${base}`,
+  ];
+}
+
 function main(): number {
   let options: CliOptions;
   try {
@@ -285,15 +303,11 @@ function main(): number {
     console.log(
       `🧪 Related unit tests with patch coverage for ${files.length} file(s): ${files.join(", ")}`,
     );
-    const run = spawnSync(
-      "bun",
-      ["run", "scripts/test/run-push-coverage.ts", "--run-only", "--mode=patch"],
-      {
-        cwd: ROOT,
-        stdio: "inherit",
-        shell: false,
-      },
-    );
+    const run = spawnSync("bun", buildPatchRunArgs(base), {
+      cwd: ROOT,
+      stdio: "inherit",
+      shell: false,
+    });
     if (run.error) {
       console.error(`❌ could not start the unit suite: ${String(run.error)}`);
       return 2;

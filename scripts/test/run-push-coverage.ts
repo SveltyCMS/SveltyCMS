@@ -5,13 +5,12 @@
  * changed-path unit gate, the P0 coverage budget and patch coverage together.
  *
  * Selection is planned from the push diff (never two coverage passes):
- * - full: `--full`, FULL_GATE/PREPUSH_FULL, or a core harness path changed →
- *   whole unit suite, all P0 areas, patch surface included.
+ * - full: `--full`, FULL_GATE/PREPUSH_FULL, or a P0 control / harness path
+ *   changed (vitest config, coverage tooling, test setup, manifest) → whole
+ *   unit suite, all P0 areas, patch surface included.
  * - p0-scoped: P0-covered source changed → Vitest `--changed=<base>` (only the
  *   tests related to the diff), coverage union of P0 + patch files, only the
  *   touched P0 areas are checked against the baseline.
- * - p0-control: P0 control files (vitest config, coverage tooling, manifest)
- *   changed → the P0 test directories, every P0 area checked.
  * - patch-only: other `src/**` changed → related tests, patch surface only.
  * - scoped: only tests changed → related plain unit run, no coverage.
  *

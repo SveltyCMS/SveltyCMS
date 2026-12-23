@@ -102,13 +102,15 @@ fi
 # Step 5 — Unit tests (skip if only docs changed). By default runs changed-only
 # tests (`--changed --passWithNoTests`) for fast commits (~15s). Set
 # `PRECOMMIT_FULL=1` to run the full unit suite and enforce the inventory floor.
+# No gate is recorded here: the pre-push `test:push:coverage` gate also enforces
+# the P0 coverage budget and patch coverage, so a unit-only pass must never be
+# reused to satisfy it (the pre-push `unit-*` keys are recorded there instead).
 if has_staged_changes '\.(md|mdx)$' && ! has_staged_changes '\.(ts|js|svelte)$'; then
   warn "Only docs changed — skipping unit tests"
   TOTAL=$((TOTAL - 1))
 elif [ "${PRECOMMIT_FULL:-0}" = "1" ]; then
   if run "🧪  Unit tests (full)" pm_run scripts/test/run-unit-suite.ts; then
     OK=$((OK + 1))
-    record_gate --index unit
   fi
 else
   if run "🧪  Unit tests (changed)" pm_run scripts/test/run-unit-suite.ts --changed --passWithNoTests; then

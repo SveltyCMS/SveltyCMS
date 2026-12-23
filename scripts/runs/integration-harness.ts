@@ -251,7 +251,11 @@ export const privateEnv = {
   REDIS_HOST: ${JSON.stringify(redis.host)},
   REDIS_PORT: ${redis.port},${redisPasswordLine}
   MULTI_TENANT: ${process.env.MULTI_TENANT === "true"},
-  DEMO: ${process.env.DEMO === "true"},
+  // Demo mode must never leak from the operator's shell into the test server:
+  // the test-side harness (tests/integration/harness.ts) pins DEMO false and
+  // no integration test sets it. Leaking DEMO=true would silently flip a whole
+  // lane into demo behavior (demo-cleanup / login flows) with no assertion change.
+  DEMO: false,
   HOST_PROD: ${JSON.stringify(apiBaseUrl)},
 };
 export const privateConfig = privateEnv;
@@ -349,6 +353,9 @@ export function buildIntegrationServerEnv(
     ...(redis.password ? { REDIS_PASSWORD: redis.password } : {}),
     ...(redis.enabled ? { REDIS_URL: redis.url } : {}),
     MULTI_TENANT: process.env.MULTI_TENANT === "true" ? "true" : "false",
+    // Pin demo mode off regardless of the caller's environment — matches
+    // writePrivateTestConfig and the test-side harness (deterministic lanes).
+    DEMO: "false",
     ADMIN_PASSWORD: secrets.adminPassword,
     ...extra,
   };

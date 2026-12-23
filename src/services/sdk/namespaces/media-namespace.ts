@@ -199,7 +199,10 @@ export class MediaNamespace {
       result.data.items = result.data.items.map(
         (item: any) => this.mediaService.enrichMediaWithUrl(item, prefix) as any,
       );
-      if (!bypassCache) MediaNamespace._requestCache.set(cacheKey, result);
+      // `getByFolder` returns a pooled `DatabaseModule.wrap()` envelope that the
+      // next wrap() call recycles; snapshot it before the request cache retains
+      // the reference across the await window (same class as the media-list cache fix).
+      if (!bypassCache) MediaNamespace._requestCache.set(cacheKey, { ...result });
     }
 
     return result;
@@ -349,7 +352,9 @@ export class MediaNamespace {
 
     if (result.success && result.data) {
       result.data = this.mediaService.enrichMediaWithUrl(result.data as any, prefix) as any;
-      MediaNamespace._requestCache.set(cacheKey, result);
+      // `crud.findOne` returns a pooled wrap() envelope; snapshot before caching so
+      // the request cache never retains a ring-buffer slot that a later query recycles.
+      MediaNamespace._requestCache.set(cacheKey, { ...result });
     }
 
     return result;

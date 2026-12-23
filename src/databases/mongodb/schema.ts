@@ -552,10 +552,37 @@ export const systemPreferencesSchema = new Schema<SystemPreference>(
   },
 );
 
-// SQL parity: `system_preferences` is a key/value table with `unique(key, tenantId)`
-// (`system_preferences_key_tenant_unique`). The previous layout-shaped schema
-// (`userId`/`layoutId`/`scope` unique) collided with soft-deleted key/value rows.
-systemPreferencesSchema.index({ key: 1, tenantId: 1 }, { unique: true });
+// Correct uniqueness model for `system_preferences`:
+// - system-scope rows are unique per (key, tenantId);
+// - user-scope rows are unique per (key, userId).
+//
+// Partial indexes are required, not cosmetic:
+// 1. A bare unique `(key, tenantId)` index treats the user-scope `tenantId: null`
+//    as an equal value, so two users saving the same key collide (E11000).
+// 2. MongoDB treats a missing field as null, so legacy layout-shaped documents
+//    (no `key`) would also collide on the unique index and abort boot. Filtering
+//    on `scope` keeps the two scopes disjoint, and `key: { $exists: true }`
+//    excludes pre-migration rows so an upgrade can still provision indexes.
+//
+// The legacy non-partial `key_1_tenantId_1` and layout-shaped
+// `userId_1_layoutId_1_scope_1` indexes are dropped at connect (see
+// `ensureSystemPreferenceIndexGuard` in adapter-core.ts).
+systemPreferencesSchema.index(
+  { key: 1, tenantId: 1 },
+  {
+    unique: true,
+    name: "system_preferences_key_tenant_unique",
+    partialFilterExpression: { scope: "system", key: { $exists: true } },
+  },
+);
+systemPreferencesSchema.index(
+  { key: 1, userId: 1 },
+  {
+    unique: true,
+    name: "system_preferences_key_user_unique",
+    partialFilterExpression: { scope: "user", key: { $exists: true } },
+  },
+);
 systemPreferencesSchema.index({ scope: 1, userId: 1 });
 systemPreferencesSchema.index({ tenantId: 1 });
 

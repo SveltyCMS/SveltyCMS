@@ -131,10 +131,14 @@ export default privateEnv;
 /**
  * True when the existing generated config still matches the env overrides a new
  * server run would be started with. A cached private.test.ts must not pin an
- * older USE_REDIS / MULTI_TENANT / Redis endpoint across lanes.
+ * older DB_TYPE / DB_NAME / USE_REDIS / MULTI_TENANT / Redis endpoint across
+ * lanes: switching DB_TYPE (e.g. postgresql → sqlite) or DB_NAME without
+ * touching the Redis/multi-tenant flags used to leave a stale adapter config
+ * in place and every test file would boot against the wrong engine.
  */
 function privateTestConfigMatchesEnv(existing: string): boolean {
   const redis = resolveIntegrationRedisConfig(process.env);
+  const db = getDbDefaults();
   const multiTenant = process.env.MULTI_TENANT === "true";
   const boolField = (name: string) =>
     new RegExp(`\\b${name}\\s*:\\s*(true|false)`).exec(existing)?.[1];
@@ -143,6 +147,8 @@ function privateTestConfigMatchesEnv(existing: string): boolean {
   const numberField = (name: string) => new RegExp(`\\b${name}\\s*:\\s*(\\d+)`).exec(existing)?.[1];
 
   return (
+    stringField("DB_TYPE") === db.type &&
+    stringField("DB_NAME") === db.name &&
     boolField("USE_REDIS") === String(redis.enabled) &&
     boolField("MULTI_TENANT") === String(multiTenant) &&
     stringField("REDIS_HOST") === redis.host &&

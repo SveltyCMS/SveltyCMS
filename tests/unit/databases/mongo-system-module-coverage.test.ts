@@ -351,7 +351,7 @@ describe("MongoSystemModule user-scoped preferences", () => {
                 userId: "user-1",
                 visibility: "appearance",
                 tenantId: null,
-                updatedAt: expect.any(Date),
+                updatedAt: expect.any(String),
               },
             },
             upsert: true,

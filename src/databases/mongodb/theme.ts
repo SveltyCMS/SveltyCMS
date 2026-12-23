@@ -526,7 +526,7 @@ export class MongoThemeMethods {
       const result = await this.themeModel
         .findOneAndUpdate(
           { _id: themeId, tenantId: effectiveTenantId } as any,
-          { $set: { ...themeData, updatedAt: new Date() } },
+          { $set: { ...themeData, updatedAt: nowISODateString() } },
           { returnDocument: "after" },
         )
         .lean()

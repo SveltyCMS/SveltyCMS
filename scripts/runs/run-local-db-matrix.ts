@@ -218,10 +218,6 @@ async function main(): Promise<void> {
 
     console.log(`\n🧪 Executing ${options.tests.length} contract suite(s) for ${target.label}...`);
     const start = Date.now();
-    // One child process per suite. Running every suite inside a single process poisons
-    // Bun's module registry after the first client-side import, and the following suite
-    // aborts with "Export named 'getContext' not found in svelte/src/index-server.js".
-    // Reproduced on the untouched base commit, so this is the runner, not a suite.
     const env = {
       ...process.env,
       DB_TYPE: target.name,
@@ -234,36 +230,40 @@ async function main(): Promise<void> {
       ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || DEFAULT_INTEGRATION_ADMIN_PASSWORD,
     };
 
-    const failedSuites: string[] = [];
-    for (const suite of options.tests) {
-      const suiteStart = Date.now();
-      const run = spawnSync(
-        "bun",
-        ["run", "scripts/runs/run-integration.ts", ...(options.build ? [] : ["--no-build"]), suite],
-        { cwd: ROOT, stdio: "inherit", env },
-      );
-      const suiteMs = Date.now() - suiteStart;
-      if (run.status !== 0) {
-        failedSuites.push(suite);
-        console.error(`   ❌ ${suite} (${suiteMs}ms)`);
-      } else {
-        console.log(`   ✅ ${suite} (${suiteMs}ms)`);
-      }
-    }
+    // One orchestrator invocation per engine. run-integration.ts boots a single
+    // preview server and runs every suite as its own `bun test` child (a fresh
+    // module registry per file), so passing all suites at once reuses the
+    // build-check / private.test.ts generation / preview boot / health-wait /
+    // teardown sequence exactly once instead of N times. The old per-suite loop
+    // re-spawned the whole orchestrator for every suite — each paying a full
+    // server boot + health poll + shutdown — with no coverage benefit.
+    const run = spawnSync(
+      "bun",
+      [
+        "run",
+        "scripts/runs/run-integration.ts",
+        ...(options.build ? [] : ["--no-build"]),
+        // Match CI (test:integration uses --strict-no-build --summary): a clean
+        // pass/fail summary at the end, and failures stream per-file above.
+        "--summary",
+        ...options.tests,
+      ],
+      { cwd: ROOT, stdio: "inherit", env },
+    );
 
     const durationMs = Date.now() - start;
-    if (failedSuites.length === 0) {
-      console.log(`✅ ${target.label} passed in ${durationMs}ms`);
-      results.push({ target, status: "PASS", durationMs });
-    } else {
-      console.error(`❌ ${target.label} failed in ${durationMs}ms`);
+    if (run.status !== 0) {
+      console.error("   ❌ contract suite(s) failed — see run-integration output above");
       results.push({
         target,
         status: "FAIL",
-        reason: `Test assertions failed: ${failedSuites.join(", ")}`,
+        reason: "run-integration reported test failures (see output above)",
         durationMs,
       });
+      continue;
     }
+    console.log(`✅ ${target.label} passed in ${durationMs}ms`);
+    results.push({ target, status: "PASS", durationMs });
   }
 
   // Summary

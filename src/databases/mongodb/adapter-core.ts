@@ -430,6 +430,7 @@ export abstract class MongoAdapterCore extends BaseAdapter {
     const systemGuards: Array<[string, () => Promise<void>]> = [
       ["audit_logs_chain_unique", () => this.ensureAuditChainForkGuard()],
       ["content_relations_indexes", () => this.ensureContentRelationIndexes()],
+      ["system_preferences_indexes", () => this.ensureSystemPreferenceIndexGuard()],
     ];
     for (const [target, run] of systemGuards) {
       try {
@@ -508,6 +509,58 @@ export abstract class MongoAdapterCore extends BaseAdapter {
       { tenantId: 1, sourceCollection: 1, sourceId: 1 },
       { name: "content_relations_source_idx" },
     );
+  }
+
+  /**
+   * Upgrade guard for the `system_preferences` and `system_theme` collections.
+   *
+   * Older releases stored user dashboard layouts on `system_preferences` with a
+   * unique `(userId, layoutId, scope)` index, and the theme schema carried a
+   * global unique `name` index. Both were later replaced (key/value preferences
+   * with partial `(key, tenantId)` / `(key, userId)` uniqueness; themes with
+   * `(name, tenantId)`). `createIndexes()` only creates, never drops, so this
+   * guard removes the legacy indexes that would otherwise keep the old
+   * constraints alive — `key_1_tenantId_1` in particular collides with every
+   * user-scope row's `tenantId: null`.
+   *
+   * Idempotent (missing indexes are skipped). Failures propagate to
+   * `ensureModelIndexes`, which logs the target and aborts the connection.
+   */
+  private async ensureSystemPreferenceIndexGuard(): Promise<void> {
+    const connection = this._connection;
+    if (!connection) throw new Error("Database not connected");
+
+    await this._dropLegacyIndexes(connection.models?.SystemPreferences, [
+      "key_1_tenantId_1",
+      "userId_1_layoutId_1_scope_1",
+    ]);
+    await this._dropLegacyIndexes(connection.models?.system_theme, ["name_1"]);
+  }
+
+  /**
+   * Drops legacy indexes by name if they still exist on a model's collection.
+   * Tolerates missing models/collections and mock collections without the
+   * `indexes`/`dropIndex` methods so it stays a no-op in unit harnesses.
+   */
+  private async _dropLegacyIndexes(
+    model: mongoose.Model<any> | undefined,
+    legacyNames: string[],
+  ): Promise<void> {
+    const collection = model?.collection;
+    if (!collection) return;
+    if (typeof collection.indexes !== "function" || typeof collection.dropIndex !== "function") {
+      return;
+    }
+    const existing = (await collection.indexes()) as Array<{ name?: string }>;
+    const present = new Set(
+      (existing ?? []).map((index) => index?.name).filter((name): name is string => !!name),
+    );
+    for (const name of legacyNames) {
+      if (present.has(name)) {
+        await collection.dropIndex(name);
+        logger.info(`[MongoDB] Dropped legacy index '${name}' on '${model.modelName}'`);
+      }
+    }
   }
 
   public _getOrCreateModel(collection: string, schema?: mongoose.Schema): mongoose.Model<any> {

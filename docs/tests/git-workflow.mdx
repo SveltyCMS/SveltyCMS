@@ -87,7 +87,7 @@ SveltyCMS uses native Git hooks for local quality gates — no external precheck
 
 Measured end to end on 2026-11-07 before the cache and the parallel probe group: **14m23s** (18/18 steps), including a 50s 4-adapter rebuild, 4m02s coverage, 1m41s integration, 1m35s E2E, 1m12s mutation and both DB-parity profiles (55s + 1m00s).
 
-**Tree-scoped cache.** `check`, coverage, components, integration, E2E, mutation, parity and the deploy probe record a pass in `.git/svelty-gate-cache.json`, keyed on the Git tree hash plus `package.json`, `bun.lock`, the Vitest/Playwright configs, the Node/Bun runtime and the DB mode. Diff-scoped gates (integration, E2E, parity, mutation) also key on the diff base, so a rebase re-runs them. A dirty or untracked worktree can never record or hit; `bun run scripts/runs/gate-cache.ts clear` forces a full run. On the baseline cycle this removes the repeated `check` + component runs (~80s) and the parallel probe group saves ~15s of serial boot latency; a retried push of an unchanged commit reuses the remaining gates instead of re-running the 4-minute coverage job.
+**Tree-scoped cache.** `check`, coverage, components, integration, E2E, mutation, parity and the deploy probe record a pass in `.git/svelty-gate-cache.json`, keyed on the Git tree hash plus `package.json`, `bun.lock`, the Vitest/Playwright configs, the Node/Bun runtime and the DB mode. Diff-scoped gates (unit, integration, E2E, parity, mutation) also key on the diff base, so a rebase re-runs them. A dirty or untracked worktree can never record or hit; `bun run scripts/runs/gate-cache.ts clear` forces a full run. On the baseline cycle this removes the repeated `check` + component runs (~80s) and the parallel probe group saves ~15s of serial boot latency; a retried push of an unchanged commit reuses the remaining gates instead of re-running the 4-minute coverage job.
 
 **`next` and `main` run the same gate.** Both compute the browser targets from the same diff base (`origin/next`) and the same path mapping, so the release bump (`package.json` + `sbom.json`) is the only difference between them. The full serial suite is **CI-only**: it is split into 12 shards with isolated databases, because one shared local database takes ~17 min and surfaces spec-isolation artefacts rather than product regressions.
 
@@ -96,8 +96,10 @@ same changed-path mapping the pre-commit hook uses — instead of the complete s
 13m10s per branch for a result CI recomputes anyway. A push that touches a kernel surface
 (`src/databases/`, `src/hooks/`, `src/utils/security/`, `src/services/core/`, the test harness, the Vitest
 configs or the dependency manifest) still runs the complete suite locally, and `FULL_GATE=1` forces it for
-a release push. The scoped result is cached under its own gate name, so it can never satisfy the full-suite
-cache. The CI unit job, coverage job and the kernel/extension jobs remain the authority.
+a release push. The scoped and full results are cached under distinct, diff-scoped gate names
+(`unit-scoped@<diff-base>` and `unit-full@<diff-base>`), so a scoped run can never satisfy a later
+full-suite requirement and a moved diff base re-runs both. The CI unit job, coverage job and the
+kernel/extension jobs remain the authority.
 
 **Multi-adapter DB matrix, benchmarks, and the CI shard partitioning remain CI-only.** Pre-push runs the SQLite suite plus the mapped browser contracts; the 4-engine matrix and the 12-shard split only exist on CI. Docs-only pushes skip build + integration + browser + mutation.
 

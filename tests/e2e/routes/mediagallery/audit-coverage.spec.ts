@@ -140,7 +140,8 @@ test.describe("Media Gallery audit coverage", () => {
       await expect(item).toBeVisible({ timeout: 25_000 });
       await openMediaCardAction(item, page, /delete/i);
 
-      const dialog = page.locator("dialog[open]").first();
+      // Delete raises ConfirmDialog (role="alertdialog") — match the precise role.
+      const dialog = page.getByRole("alertdialog").first();
       await expect(dialog).toBeVisible({ timeout: 5_000 });
       await dialog
         .getByTestId("modal-confirm")

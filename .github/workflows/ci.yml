@@ -9,7 +9,7 @@ name: CI
 #
 #   FULL  (merge queue, nightly, manual, every push to `main` or `next`, and any
 #         runtime/security/gate path change on a pull request)
-#         everything in FAST + Docker images · DB ×4 · Bench ×4 · E2E ×11 shards
+#         everything in FAST + Docker images · DB ×4 · Bench ×4 · E2E shards
 #
 # Branch protection requires **✅ All Green** only. The gate treats a skipped job
 # as not-failed, so the same required check is valid in both tiers: a PR proves

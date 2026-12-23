@@ -102,11 +102,13 @@ export class RelationalSystemModule implements ISystemAdapter {
       return this.adapter.wrap(async () => {
         const conditions: any[] = [eq(this.schema.systemPreferences.key, key)];
         if (scope === "system") {
+          conditions.push(eq(this.schema.systemPreferences.scope, "system"));
           const tid = this.normalizeSystemTenant(tenantId);
           if (tid) conditions.push(eq(this.schema.systemPreferences.tenantId, tid));
           else conditions.push(isNull(this.schema.systemPreferences.tenantId));
-        } else if (userId) {
-          conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
+        } else {
+          conditions.push(eq(this.schema.systemPreferences.scope, "user"));
+          if (userId) conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
         }
 
         const [result] = await this.getDb(options as any)
@@ -136,11 +138,13 @@ export class RelationalSystemModule implements ISystemAdapter {
         if (!keys || keys.length === 0) return {};
         const conditions: any[] = [inArray(this.schema.systemPreferences.key, keys)];
         if (scope === "system") {
+          conditions.push(eq(this.schema.systemPreferences.scope, "system"));
           const tid = this.normalizeSystemTenant(tenantId);
           if (tid) conditions.push(eq(this.schema.systemPreferences.tenantId, tid));
           else conditions.push(isNull(this.schema.systemPreferences.tenantId));
-        } else if (userId) {
-          conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
+        } else {
+          conditions.push(eq(this.schema.systemPreferences.scope, "user"));
+          if (userId) conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
         }
 
         const results = await this.getDb(options as any)
@@ -171,11 +175,13 @@ export class RelationalSystemModule implements ISystemAdapter {
       return this.adapter.wrap(async () => {
         const conditions: any[] = [eq(this.schema.systemPreferences.visibility, category)];
         if (scope === "system") {
+          conditions.push(eq(this.schema.systemPreferences.scope, "system"));
           const tid = this.normalizeSystemTenant(tenantId);
           if (tid) conditions.push(eq(this.schema.systemPreferences.tenantId, tid));
           else conditions.push(isNull(this.schema.systemPreferences.tenantId));
-        } else if (userId) {
-          conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
+        } else {
+          conditions.push(eq(this.schema.systemPreferences.scope, "user"));
+          if (userId) conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
         }
 
         const results = await this.getDb(options as any)
@@ -224,8 +230,15 @@ export class RelationalSystemModule implements ISystemAdapter {
           };
 
           const conditions = [eq(this.schema.systemPreferences.key, String(key))];
-          if (tid) conditions.push(eq(this.schema.systemPreferences.tenantId, tid));
-          else conditions.push(isNull(this.schema.systemPreferences.tenantId));
+          if (scope === "system") {
+            conditions.push(eq(this.schema.systemPreferences.scope, "system"));
+            if (tid) conditions.push(eq(this.schema.systemPreferences.tenantId, tid));
+            else conditions.push(isNull(this.schema.systemPreferences.tenantId));
+          } else {
+            conditions.push(eq(this.schema.systemPreferences.scope, "user"));
+            if (uid) conditions.push(eq(this.schema.systemPreferences.userId, String(uid)));
+            else conditions.push(isNull(this.schema.systemPreferences.userId));
+          }
 
           const exists = await this.getDb(options as any)
             .select({ _id: this.schema.systemPreferences._id })
@@ -320,11 +333,13 @@ export class RelationalSystemModule implements ISystemAdapter {
       return this.adapter.wrap(async () => {
         const conditions: any[] = [eq(this.schema.systemPreferences.key, key)];
         if (scope === "system") {
+          conditions.push(eq(this.schema.systemPreferences.scope, "system"));
           if (tenantId)
             conditions.push(eq(this.schema.systemPreferences.tenantId, tenantId as string));
           else conditions.push(isNull(this.schema.systemPreferences.tenantId));
-        } else if (userId) {
-          conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
+        } else {
+          conditions.push(eq(this.schema.systemPreferences.scope, "user"));
+          if (userId) conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
         }
         await this.getDb(options as any)
           .delete(this.schema.systemPreferences)
@@ -348,11 +363,13 @@ export class RelationalSystemModule implements ISystemAdapter {
         if (!keys || keys.length === 0) return;
         const conditions: any[] = [inArray(this.schema.systemPreferences.key, keys)];
         if (scope === "system") {
+          conditions.push(eq(this.schema.systemPreferences.scope, "system"));
           if (tenantId)
             conditions.push(eq(this.schema.systemPreferences.tenantId, tenantId as string));
           else conditions.push(isNull(this.schema.systemPreferences.tenantId));
-        } else if (userId) {
-          conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
+        } else {
+          conditions.push(eq(this.schema.systemPreferences.scope, "user"));
+          if (userId) conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
         }
         await this.getDb(options as any)
           .delete(this.schema.systemPreferences)
@@ -372,11 +389,13 @@ export class RelationalSystemModule implements ISystemAdapter {
       return this.adapter.wrap(async () => {
         const conditions: any[] = [];
         if (scope === "system") {
+          conditions.push(eq(this.schema.systemPreferences.scope, "system"));
           if (tenantId)
             conditions.push(eq(this.schema.systemPreferences.tenantId, tenantId as string));
           else conditions.push(isNull(this.schema.systemPreferences.tenantId));
-        } else if (userId) {
-          conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
+        } else {
+          conditions.push(eq(this.schema.systemPreferences.scope, "user"));
+          if (userId) conditions.push(eq(this.schema.systemPreferences.userId, userId.toString()));
         }
         await this.getDb(options as any)
           .delete(this.schema.systemPreferences)

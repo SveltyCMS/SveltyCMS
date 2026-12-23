@@ -3,10 +3,11 @@
 # SveltyCMS Pre-Push — Fast-Tier CI Mirror (or Full Matrix with PREPUSH_FULL=1)
 #
 # Pre-commit already ran: format, lint, changed unit tests, component interactions.
-# By default, this hook mirrors the fast-tier CI gate (~60-90s): lockfile,
-# codegen/sync, docs lint, risk audit, DB safety, build, SQLite integration
-# (diff-scoped), bundle size, probes, quality check, full unit tests, tenant
-# tests, P0 coverage, components, and changed-seam mutation.
+# By default, this hook mirrors the fast-tier CI gate: lockfile, codegen/sync,
+# docs lint, risk audit, DB safety, build, SQLite integration (diff-scoped),
+# bundle size, probes, quality check, unit tests + P0/patch coverage gates
+# (full suite on kernel paths, scoped otherwise), tenant tests, components, and
+# changed-seam mutation.
 #
 # Heavy multi-minute local steps (DB parity matrix, E2E browser contract gate,
 # Deploy Backdoor Probe) are gated behind PREPUSH_FULL=1 since GitHub Actions
@@ -171,7 +172,7 @@ info "Pre-commit already verified: format, lint, changed unit tests, component i
 if [ "${PREPUSH_FULL:-0}" = "1" ]; then
   info "Pre-push (PREPUSH_FULL=1): fast-tier + SQLite integration + DB parity + E2E contract gate + deploy probe"
 else
-  info "Pre-push (fast-tier): lockfile + codegen + docs + risk + build + SQLite integration + quality + full unit + tenant"
+  info "Pre-push (fast-tier): lockfile + codegen + docs + risk + build + SQLite integration + quality + unit + coverage + tenant"
 fi
 echo ""
 
@@ -325,35 +326,44 @@ elif run "✅  Quality Gate (check)" pm_run check; then
   record_gate check
 fi
 
-# Step 4a — Unit tests, scoped by what the push actually touches.
+# Step 4a — Unit tests + coverage gates, scoped by what the push actually touches.
 #
 # CI runs the complete suite on every PR (unit job, coverage job, kernel and
 # extension jobs). Running the same 10k tests again on the developer's machine
 # before every push cost a measured 13m10s per branch for a gate that CI
 # re-runs anyway, which is how a gate gets bypassed with --no-verify.
 #
-# So: changed paths run their related tests (`test:unit:changed`, the same
-# mapping pre-commit uses). A push that reaches into a kernel surface — auth,
-# databases, hooks, security utilities, the test harness or the dependency
-# manifest — still runs the full suite, and `FULL_GATE=1` forces it for a
-# release push. The full-suite result is cached under its own gate name so a
-# scoped run can never satisfy it.
+# So: changed paths run their related tests. A push that reaches into a kernel
+# surface — auth, databases, hooks, security utilities, the test harness or the
+# dependency manifest — still runs the full suite, and `FULL_GATE=1` forces it
+# for a release push. Full and scoped runs are cached under distinct,
+# diff-scoped gate names so a scoped run can never satisfy a later full-suite
+# requirement, and a moved diff base (rebase) re-runs both instead of borrowing
+# a result that measured a different patch surface.
 UNIT_CORE_PATHS='^(src/databases/|src/hooks/|src/utils/security/|src/services/core/|scripts/test/|tests/config/|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock)'
-if gate_cached unit; then
-  info "Full unit tests + coverage gates already passed for this tree — skipping"
+if [ "${FULL_GATE:-0}" = "1" ] || [ "${PREPUSH_FULL:-0}" = "1" ] || has_push_changes "$UNIT_CORE_PATHS"; then
+  UNIT_GATE="unit-full@${DIFF_SCOPE}"
+  UNIT_FULL=true
+else
+  UNIT_GATE="unit-scoped@${DIFF_SCOPE}"
+  UNIT_FULL=false
+fi
+
+if gate_cached "$UNIT_GATE"; then
+  info "Unit tests + coverage gates already passed for this tree + diff base — skipping"
   OK=$((OK + 1))
 elif ! has_push_changes '^(src/|tests/|vitest|package\.json|bun\.lock)'; then
   info "No source or test changes — skipping unit tests"
   OK=$((OK + 1))
-elif [ "${FULL_GATE:-0}" = "1" ] || [ "${PREPUSH_FULL:-0}" = "1" ] || has_push_changes "$UNIT_CORE_PATHS"; then
+elif [ "$UNIT_FULL" = true ]; then
   if run "🧪  Unit tests + coverage gates (full suite, one pass)" pm_run test:push:coverage --full; then
     OK=$((OK + 1))
-    record_gate unit
+    record_gate "$UNIT_GATE"
   fi
 else
   if run "🧪  Unit tests + coverage gates (changed paths, one pass)" pm_run test:push:coverage; then
     OK=$((OK + 1))
-    record_gate unit
+    record_gate "$UNIT_GATE"
   fi
 fi
 
@@ -434,8 +444,8 @@ OK=$((OK + 1))
 # serial repeat would only add their boot latencies back.
 
 # ── Heavy DB parity / E2E / deploy-probe matrix ─────────────────────────────
-# Gated behind PREPUSH_FULL=1 so default local pushes stay fast (~60-90s);
-# GitHub Actions ci.yml runs the full matrix automatically.
+# Gated behind PREPUSH_FULL=1 so default local pushes stay lean; GitHub Actions
+# ci.yml runs the full matrix automatically.
 if [ "${PREPUSH_FULL:-0}" = "1" ]; then
   TOTAL=$((TOTAL + 4))
 

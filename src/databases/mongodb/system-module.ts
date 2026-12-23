@@ -184,7 +184,7 @@ class MongoSystemMethods {
         const queryTenantId = options.tenantId || null;
         const updateData: Record<string, unknown> = {
           value,
-          updatedAt: new Date(),
+          updatedAt: nowISODateString(),
           tenantId: queryTenantId,
         };
         if (options.category) {
@@ -219,7 +219,7 @@ class MongoSystemMethods {
             userId: options.userId.toString(),
             visibility: options.category || "private",
             tenantId: null,
-            updatedAt: new Date(),
+            updatedAt: nowISODateString(),
           },
         },
         { upsert: true },
@@ -493,7 +493,7 @@ class MongoSystemMethods {
                   userId: userIdStr,
                   visibility: pref.category || "private",
                   tenantId: null,
-                  updatedAt: new Date(),
+                  updatedAt: nowISODateString(),
                 },
               },
               upsert: true,

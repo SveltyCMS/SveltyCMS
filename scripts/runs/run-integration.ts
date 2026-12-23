@@ -856,6 +856,8 @@ async function phaseSetup(ctx: ValidatedContext): Promise<{
     /** True once the runner itself is stopping the preview (cleanup kill). */
     expected: boolean;
   };
+  /** Adapter suites that may run — reused by phaseRun (single docker ps per run). */
+  dockerHints: string[];
 }> {
   cleanupTestArtifacts(ctx.root);
   writePrivateTestConfig(ctx);
@@ -944,7 +946,7 @@ async function phaseSetup(ctx: ValidatedContext): Promise<{
     }
     throw err;
   }
-  return { server, serverLog, serverExit };
+  return { server, serverLog, serverExit, dockerHints };
 }
 
 /** Phase 4: Run — execute the test suite with optional retry. */
@@ -1122,8 +1124,7 @@ async function main() {
   await phaseBuild(args);
 
   // Phase 3: Setup
-  const dockerHints = (await detectDockerAdapterHints()).available;
-  const { server, serverLog, serverExit } = await phaseSetup(ctx);
+  const { server, serverLog, serverExit, dockerHints } = await phaseSetup(ctx);
 
   // Phase 4: Run
   let exitCode = 1;
