@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
-import { fetchApi } from "@utils/http-client";
+import { fetchApi, unwrapList } from "@utils/http-client";
 import { invalidateCollectionCache } from "@src/utils/api";
 import { stubDocumentCookie, unstubAllGlobals } from "../helpers/stub-global";
 
@@ -133,5 +133,25 @@ describe("HTTP Client Transport", () => {
       expect("fetchApi" in apiModule).toBe(false);
       expect("unwrapList" in apiModule).toBe(false);
     });
+  });
+});
+
+describe("unwrapList", () => {
+  it("returns [] for a failed response", () => {
+    expect(unwrapList({ success: false, message: "nope" })).toEqual([]);
+  });
+
+  it("returns a flat data array", () => {
+    const rows = [{ id: "1" }, { id: "2" }];
+    expect(unwrapList({ success: true, data: rows })).toEqual(rows);
+  });
+
+  it("unwraps a nested data array", () => {
+    const rows = [{ id: "1" }];
+    expect(unwrapList({ success: true, data: { data: rows } })).toEqual(rows);
+  });
+
+  it("returns [] when the payload is not a list", () => {
+    expect(unwrapList({ success: true, data: { id: "1" } })).toEqual([]);
   });
 });

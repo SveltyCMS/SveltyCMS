@@ -24,9 +24,6 @@
  *    unpassable by construction.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { isConfigSourceSafeForTesting, isUnsafeLiveDeveloperDbName } from "@utils/test-db-safety";
 import { getBenchmarkDbName } from "@utils/test-db-credentials";
@@ -36,14 +33,18 @@ import {
   printLatencyVarianceReport,
   type LatencyVarianceSummary,
 } from "../../../scripts/verify-benchmark-local";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+  writePolicyFixture,
+} from "./scripts-policy-test-fixtures";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
 const REPLICA = "competitive-workload-replica";
-const scratchDirs: string[] = [];
 
 afterAll(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  cleanupPolicyTempWorkspaces();
 });
 
 /** A recorded workload row, shaped like the harness's `exportResult()` output. */
@@ -66,10 +67,9 @@ function recordedRow(overrides: Record<string, unknown> = {}): Record<string, un
 
 /** Writes result JSONs (or raw strings) into a fresh scratch results directory. */
 function resultsDir(files: Record<string, Record<string, unknown> | string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "svelty-variance-"));
-  scratchDirs.push(dir);
+  const dir = createPolicyTempWorkspace("svelty-variance-");
   for (const [name, content] of Object.entries(files)) {
-    writeFileSync(join(dir, name), typeof content === "string" ? content : JSON.stringify(content));
+    writePolicyFixture(dir, name, typeof content === "string" ? content : JSON.stringify(content));
   }
   return dir;
 }

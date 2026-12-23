@@ -8,25 +8,28 @@
  * in `test-*` roots.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanupTestArtifacts } from "../../../scripts/runs/integration-harness.ts";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+} from "./scripts-policy-test-fixtures";
 
 describe("integration harness cleanup — live folder protection", () => {
   let root: string;
   const liveDir = () => join(root, "config", "database");
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "svelty-int-cleanup-"));
+    root = createPolicyTempWorkspace("svelty-int-cleanup-");
     mkdirSync(liveDir(), { recursive: true });
     mkdirSync(join(root, "config", "test-database"), { recursive: true });
     writeFileSync(join(root, "config", "private.test.ts"), "export const privateEnv = {};\n");
   });
 
   afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    cleanupPolicyTempWorkspaces();
   });
 
   it("removes harness DB shells (+ WAL sidecars) and keeps live-named files", () => {

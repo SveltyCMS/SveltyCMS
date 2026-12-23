@@ -11,6 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 import { validateMediaFolder } from "@utils/media/media-utils";
+import { folderDeletionBlocker } from "@utils/media/folder-tree";
 
 function accepted(value: string): string {
   const result = validateMediaFolder(value);
@@ -83,5 +84,25 @@ describe("validateMediaFolder", () => {
   it("caps the value length", () => {
     expect(accepted("a".repeat(255))).toHaveLength(255);
     rejected("a".repeat(256));
+  });
+});
+
+describe("folderDeletionBlocker", () => {
+  it("allows an empty folder", () => {
+    expect(folderDeletionBlocker({ childFolderCount: 0, fileCount: 0 })).toBeNull();
+  });
+
+  it("refuses a folder that still has subfolders", () => {
+    expect(folderDeletionBlocker({ childFolderCount: 2, fileCount: 0 })).toMatch(/2 subfolders?/);
+  });
+
+  it("refuses a folder that still has files", () => {
+    expect(folderDeletionBlocker({ childFolderCount: 0, fileCount: 3 })).toMatch(/3 files?/);
+  });
+
+  it("names both blockers when the folder has children and files", () => {
+    const message = folderDeletionBlocker({ childFolderCount: 1, fileCount: 1 });
+    expect(message).toMatch(/1 subfolder/);
+    expect(message).toMatch(/1 file/);
   });
 });

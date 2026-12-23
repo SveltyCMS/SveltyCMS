@@ -1,13 +1,16 @@
 /**
  * @file tests/unit/scripts/preflight-gate.test.ts
- * @description Unit tests for the preflight gate's pure Redis decision.
+ * @description Unit tests for the preflight gate's pure Redis decision and the
+ * environment doctor's pure summary helper.
  *
- * The probe itself opens a socket, so only the deterministic resolution and the
- * log redaction are covered here; the PING path is exercised by running
+ * The probe itself opens a socket and the doctor touches ports and the
+ * filesystem, so only the deterministic resolution, log redaction and check
+ * aggregation are covered here; the PING path is exercised by running
  * `bun run scripts/dev/preflight-gate.ts` with and without a local Redis.
  */
 
 import { describe, expect, it } from "vitest";
+import { summarizeChecks, type CheckResult } from "../../../scripts/doctor";
 import {
   LOCAL_REDIS_URL,
   redactRedisUrl,
@@ -86,5 +89,33 @@ describe("redactRedisUrl", () => {
     const resolution = resolveRedisUrl({ TEST_REDIS_URL: "" }, { reachable: false });
     expect(JSON.stringify(resolution)).not.toContain(password);
     expect(redactRedisUrl(`redis://:${password}@127.0.0.1:6379/15`)).not.toContain(password);
+  });
+});
+
+function checkResult(status: CheckResult["status"]): CheckResult {
+  return { id: status, label: status, status };
+}
+
+describe("summarizeChecks", () => {
+  it("counts failures and warnings separately", () => {
+    expect(
+      summarizeChecks([
+        checkResult("pass"),
+        checkResult("warn"),
+        checkResult("fail"),
+        checkResult("warn"),
+      ]),
+    ).toEqual({ failed: 1, warned: 2 });
+  });
+
+  it("returns zeroes for a clean report", () => {
+    expect(summarizeChecks([checkResult("pass"), checkResult("pass")])).toEqual({
+      failed: 0,
+      warned: 0,
+    });
+  });
+
+  it("treats an empty report as clean", () => {
+    expect(summarizeChecks([])).toEqual({ failed: 0, warned: 0 });
   });
 });

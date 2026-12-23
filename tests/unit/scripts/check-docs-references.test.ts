@@ -8,28 +8,19 @@
  * fallbacks.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   findBrokenDocReferences,
   type DocReferenceIssue,
 } from "../../../scripts/check/check-docs-references";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+  writePolicyFixture,
+} from "./scripts-policy-test-fixtures";
 
-const tempRoots: string[] = [];
-
-function createRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), "docs-refs-"));
-  tempRoots.push(root);
-  return root;
-}
-
-function writeFixture(root: string, relativePath: string, content: string): void {
-  const absolutePath = join(root, relativePath);
-  mkdirSync(dirname(absolutePath), { recursive: true });
-  writeFileSync(absolutePath, content, "utf8");
-}
+const createRoot = (): string => createPolicyTempWorkspace("docs-refs-");
+const writeFixture = writePolicyFixture;
 
 function find(
   root: string,
@@ -40,9 +31,7 @@ function find(
 }
 
 afterEach(() => {
-  for (const root of tempRoots.splice(0)) {
-    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
-  }
+  cleanupPolicyTempWorkspaces();
 });
 
 describe("findBrokenDocReferences", () => {

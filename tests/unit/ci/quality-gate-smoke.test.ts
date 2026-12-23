@@ -5,18 +5,33 @@
  * Ghost scripts (quality-gate.ts, run-integration-tests.ts, security-regression.ts)
  * must not reappear as the source of truth — hooks + package.json are canonical.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync as readTextFile } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FAST_CHECKS } from "../../../scripts/check/rule-registry";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
+// Tests read package.json, hooks and workflow text repeatedly; cache by path so
+// each repository file is read from disk once per suite.
+const repoTextCache = new Map<string, string>();
+function readFileSync(filePath: string, encoding: BufferEncoding = "utf8"): string {
+  const cached = repoTextCache.get(filePath);
+  if (cached !== undefined) return cached;
+  const text = readTextFile(filePath, encoding);
+  repoTextCache.set(filePath, text);
+  return text;
+}
+
+let cachedPkgScripts: Record<string, string> | undefined;
 function readPkgScripts(): Record<string, string> {
-  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
-    scripts: Record<string, string>;
-  };
-  return pkg.scripts;
+  if (!cachedPkgScripts) {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    cachedPkgScripts = pkg.scripts;
+  }
+  return cachedPkgScripts;
 }
 
 describe("package gate scripts", () => {

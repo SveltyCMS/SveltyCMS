@@ -16,8 +16,7 @@
  * - Also pins the fixture-side helpers (`isCollectableScriptUrl`, file naming)
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -52,6 +51,10 @@ import {
   type RawV8FunctionCoverage,
   type RawV8ScriptCoverage,
 } from "../../../tests/e2e/helpers/coverage.ts";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+} from "./scripts-policy-test-fixtures";
 
 const CODE = [
   "function add(a, b) {",
@@ -183,18 +186,10 @@ function makeIo(): { io: CliIo; stdout: string[]; stderr: string[] } {
   };
 }
 
-const tempDirs: string[] = [];
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "svelty-e2e-coverage-"));
-  tempDirs.push(dir);
-  return dir;
-}
+const makeTempDir = (): string => createPolicyTempWorkspace("svelty-e2e-coverage-");
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  cleanupPolicyTempWorkspaces();
 });
 
 describe("fixture-side coverage helpers", () => {

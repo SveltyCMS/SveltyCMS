@@ -46,10 +46,10 @@ Run everything with `bun run test:unit`; the counts above are structure, not pas
 
 The backbone of the CMS — every core widget has a dedicated file asserting its data contract:
 
-- ✅ `checkbox.test.ts` · `date-time.test.ts` · `email.test.ts` · `group.test.ts`
-- ✅ `input.test.ts` · `number.test.ts` · `radio.test.ts` · `select.test.ts`
-- ✅ `relation.test.ts` · `rich-text.test.ts` · `slug.test.ts`
-- ✅ `media-upload.test.ts` + `media-upload-process.test.ts`
+- ✅ `core-widget-validation.test.ts` (email, number, select, radio, date-time, media-upload, slug schema contracts)
+- ✅ `checkbox.test.ts` · `group.test.ts` · `input.test.ts` · `required-constraint.test.ts`
+- ✅ `relation.test.ts` · `rich-text.test.ts`
+- ✅ `media-upload-process.test.ts`
 
 ### 2. Portable Custom Widget Suites (`src/widgets/custom/<name>/tests/`)
 

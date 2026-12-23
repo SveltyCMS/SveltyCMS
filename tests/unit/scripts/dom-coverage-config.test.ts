@@ -51,12 +51,17 @@ const METRIC_KEYS: ReadonlyArray<keyof CoverageThresholds> = [
 ];
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
-/** Resolve a coverage glob to sorted, repo-relative in-scope UI files. */
+/** Resolve a coverage glob to sorted, repo-relative in-scope UI files (cached per glob). */
+const sourceFileCache = new Map<string, string[]>();
 function sourceFiles(glob: string): string[] {
-  return globSync(glob, { cwd: ROOT })
+  const cached = sourceFileCache.get(glob);
+  if (cached) return cached;
+  const files = globSync(glob, { cwd: ROOT })
     .map((file) => normalizeCoveragePath(file))
     .filter((file) => isDomUiSourceFile(file))
     .sort();
+  sourceFileCache.set(glob, files);
+  return files;
 }
 
 describe("DOM coverage config", () => {

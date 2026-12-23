@@ -28,8 +28,9 @@ import {
   type RouteEntry,
   type RouteSegment,
 } from "../../../scripts/check/check-route-behaviour";
+import { POLICY_REPO_ROOT } from "./scripts-policy-test-fixtures";
 
-const ROOT = process.cwd();
+const ROOT = POLICY_REPO_ROOT;
 
 /** Recorded 2026-10-24: 99/99 applicable cells (100%). Floor only — never drop. */
 const SCORE_FLOOR = 99;

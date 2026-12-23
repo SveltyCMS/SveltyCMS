@@ -11,12 +11,17 @@
  * - No legacy database escape hatch exists in adapters or docs
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  collectPolicyFiles,
+  createPolicyScan,
+  POLICY_REPO_ROOT,
+  readPolicyRepoJson,
+} from "./scripts-policy-test-fixtures";
 
-const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const ROOT = POLICY_REPO_ROOT;
 const SRC_DIR = join(ROOT, "src");
 const SCRIPTS_DIR = join(ROOT, "scripts");
 const DOCS_DIR = join(ROOT, "docs");
@@ -37,32 +42,11 @@ interface InstalledPackageJson {
   dependencies?: Record<string, string>;
 }
 
-function readJson<T>(filePath: string): T {
-  return JSON.parse(readFileSync(filePath, "utf8")) as T;
+function collectTsFiles(dir: string): string[] {
+  return collectPolicyFiles(dir, [".ts", ".mts"], { skipDirs: SKIP_DIRS });
 }
 
-function collectFiles(dir: string, extensions: readonly string[], out: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) collectFiles(join(dir, entry.name), extensions, out);
-    } else if (entry.isFile() && extensions.some((ext) => entry.name.endsWith(ext))) {
-      out.push(join(dir, entry.name));
-    }
-  }
-  return out;
-}
-
-function collectTsFiles(dir: string, out: string[] = []): string[] {
-  return collectFiles(dir, [".ts", ".mts"], out);
-}
-
-function findOffenders(files: string[], pattern: RegExp): string[] {
-  return files
-    .filter((file) => pattern.test(readFileSync(file, "utf8")))
-    .map((file) => relative(ROOT, file).replaceAll("\\", "/"));
-}
-
-const packageJson = readJson<PackageJson>(join(ROOT, "package.json"));
+const packageJson = readPolicyRepoJson<PackageJson>("package.json");
 const mongoosePackagePath = join(ROOT, "node_modules", "mongoose", "package.json");
 const nestedMongodbPackagePath = join(
   ROOT,
@@ -74,6 +58,13 @@ const nestedMongodbPackagePath = join(
 );
 const mongodbPackagePath = join(ROOT, "node_modules", "mongodb", "package.json");
 
+// One walk + read per tree, shared across every rule below.
+const adapterScan = createPolicyScan(collectTsFiles(ADAPTER_DIR));
+const codeScan = createPolicyScan([...collectTsFiles(SRC_DIR), ...collectTsFiles(SCRIPTS_DIR)]);
+const docsScan = createPolicyScan(
+  collectPolicyFiles(DOCS_DIR, [".md", ".mdx"], { skipDirs: SKIP_DIRS }),
+);
+
 describe("MongoDB driver v8 compatibility boundary", () => {
   it("declares top-level mongodb v8 alongside Mongoose v9", () => {
     expect(packageJson.optionalDependencies?.mongodb).toMatch(/^\^8\./);
@@ -82,40 +73,41 @@ describe("MongoDB driver v8 compatibility boundary", () => {
 
   it("keeps Mongoose 9.x on its installed nested mongodb 7.9.x runtime driver until upstream v8 support", () => {
     expect(existsSync(mongoosePackagePath)).toBe(true);
-    const mongoosePackage = readJson<InstalledPackageJson>(mongoosePackagePath);
+    const mongoosePackage = readPolicyRepoJson<InstalledPackageJson>(
+      "node_modules/mongoose/package.json",
+    );
     expect(mongoosePackage.version).toMatch(/^9\./);
     expect(mongoosePackage.dependencies?.mongodb).toBe("~7.9");
 
     expect(existsSync(nestedMongodbPackagePath)).toBe(true);
-    const nestedMongodbPackage = readJson<InstalledPackageJson>(nestedMongodbPackagePath);
+    const nestedMongodbPackage = readPolicyRepoJson<InstalledPackageJson>(
+      "node_modules/mongoose/node_modules/mongodb/package.json",
+    );
     expect(nestedMongodbPackage.version).toMatch(/^7\.9\.\d+$/);
 
     expect(existsSync(mongodbPackagePath)).toBe(true);
-    const mongodbPackage = readJson<InstalledPackageJson>(mongodbPackagePath);
+    const mongodbPackage = readPolicyRepoJson<InstalledPackageJson>(
+      "node_modules/mongodb/package.json",
+    );
     expect(Number(mongodbPackage.version?.split(".")[0])).toBeGreaterThanOrEqual(8);
   });
 
   it("keeps src/databases/mongodb Mongoose-only with no direct mongodb imports", () => {
-    expect(findOffenders(collectTsFiles(ADAPTER_DIR), DIRECT_MONGODB_IMPORT_RE)).toEqual([]);
+    expect(adapterScan.matching(DIRECT_MONGODB_IMPORT_RE)).toEqual([]);
   });
 
   it("uses no API removed by MongoDB driver 8 anywhere in src/ or scripts/", () => {
-    const files = [...collectTsFiles(SRC_DIR), ...collectTsFiles(SCRIPTS_DIR)];
-    expect(findOffenders(files, REMOVED_DRIVER_8_API_RE)).toEqual([]);
+    expect(codeScan.matching(REMOVED_DRIVER_8_API_RE)).toEqual([]);
   });
 
   it("keeps the raw benchmark engine as the only direct mongodb driver consumer", () => {
-    const files = [...collectTsFiles(SRC_DIR), ...collectTsFiles(SCRIPTS_DIR)];
-    expect(findOffenders(files, DIRECT_MONGODB_IMPORT_RE)).toEqual([
+    expect(codeScan.matching(DIRECT_MONGODB_IMPORT_RE)).toEqual([
       "scripts/benchmark-matrix/raw-db-ceiling.ts",
     ]);
   });
 
   it("does not expose a legacy database bypass in adapters or docs", () => {
-    const codeFiles = [...collectTsFiles(SRC_DIR), ...collectTsFiles(SCRIPTS_DIR)];
-    const docFiles = collectFiles(DOCS_DIR, [".md", ".mdx"]);
-
-    expect(findOffenders(codeFiles, LEGACY_DB_BYPASS_RE)).toEqual([]);
-    expect(findOffenders(docFiles, LEGACY_DB_BYPASS_RE)).toEqual([]);
+    expect(codeScan.matching(LEGACY_DB_BYPASS_RE)).toEqual([]);
+    expect(docsScan.matching(LEGACY_DB_BYPASS_RE)).toEqual([]);
   });
 });

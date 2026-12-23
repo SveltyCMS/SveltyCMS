@@ -13,8 +13,7 @@
  * - `--update` writes a sorted baseline with metadata total
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -25,19 +24,18 @@ import {
   runIntegrationStatusStrictness,
   type IntegrationStatusStrictnessBaseline,
 } from "../../../scripts/check/check-integration-status-strictness";
-
-const tempRoots: string[] = [];
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+  writePolicyFixture,
+} from "./scripts-policy-test-fixtures";
 
 function makeTempRepo(): string {
-  const root = mkdtempSync(join(tmpdir(), "status-strictness-"));
-  tempRoots.push(root);
-  return root;
+  return createPolicyTempWorkspace("status-strictness-");
 }
 
 function writeApiTest(root: string, name: string, content: string): void {
-  const dir = join(root, "tests", "integration", "api");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, name), content, "utf8");
+  writePolicyFixture(root, `tests/integration/api/${name}`, content);
 }
 
 function baselineFor(findings: ReturnType<typeof findLooseStatusAssertions>) {
@@ -45,9 +43,7 @@ function baselineFor(findings: ReturnType<typeof findLooseStatusAssertions>) {
 }
 
 afterEach(() => {
-  for (const root of tempRoots.splice(0)) {
-    rmSync(root, { recursive: true, force: true });
-  }
+  cleanupPolicyTempWorkspaces();
 });
 
 describe("findLooseStatusAssertions", () => {

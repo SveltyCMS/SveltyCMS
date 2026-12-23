@@ -193,3 +193,32 @@ describe("BatchLoader", () => {
     expect(fn).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("BatchLoader timed prime", () => {
+  it("prime entries honor cacheTtlMs expiry (timed wrapper path)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    const fn = vi.fn(async (keys: readonly string[]) => keys.map((k) => `v:${k}`));
+    const loader = new BatchLoader(fn, { cacheTtlMs: 100 });
+
+    loader.prime("a", "va");
+    await expect(loader.load("a")).resolves.toBe("va");
+    expect(fn).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(150);
+    await expect(loader.load("a")).resolves.toBe("v:a"); // expired → batchFn refetch
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("prime entries never expire when TTL is disabled (bare-promise path)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    const fn = vi.fn(async (keys: readonly string[]) => keys.map((k) => `v:${k}`));
+    const loader = new BatchLoader(fn);
+
+    loader.prime("a", "va");
+    vi.advanceTimersByTime(600_000); // 10 minutes later
+    await expect(loader.load("a")).resolves.toBe("va");
+    expect(fn).not.toHaveBeenCalled();
+  });
+});

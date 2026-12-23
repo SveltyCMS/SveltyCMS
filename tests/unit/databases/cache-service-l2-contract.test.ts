@@ -20,12 +20,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { CacheService } from "@src/databases/cache/cache-service";
 import { FakeRedis } from "./fake-redis";
-
-async function getCacheServiceClass(): Promise<any> {
-  const module = await import("@src/databases/cache/cache-service?bun-unmock=" + Date.now());
-  return module.CacheService;
-}
 
 interface L2Driver {
   makeService(): Promise<any>;
@@ -251,8 +247,7 @@ describe("CacheService L2 contract — in-memory FakeRedis (always on)", () => {
 
   runL2Contract("fake", {
     makeService: async () => {
-      const CacheServiceClass = await getCacheServiceClass();
-      const service = new CacheServiceClass();
+      const service = new CacheService();
       await service.connectL2ForTest(fake, fake);
       return service;
     },
@@ -295,7 +290,6 @@ describe.skipIf(!redisUrl)("CacheService L2 contract — real Redis (TEST_REDIS_
   runL2Contract("real", {
     makeService: async () => {
       const { createClient } = await import("redis");
-      const CacheServiceClass = await getCacheServiceClass();
       // Separate clients for commands vs pub/sub — node-redis requires this.
       const cmd = createClient({ url: redisIsolatedUrl });
       const sub = createClient({ url: redisIsolatedUrl });
@@ -305,7 +299,7 @@ describe.skipIf(!redisUrl)("CacheService L2 contract — real Redis (TEST_REDIS_
       try {
         await cmd.flushDb();
       } catch {}
-      const service = new CacheServiceClass();
+      const service = new CacheService();
       await service.connectL2ForTest(cmd, sub);
       // Stash for teardown (avoid shared openClients array races)
       (service as any).__testClients = [cmd, sub];

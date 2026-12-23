@@ -20,6 +20,7 @@
  */
 
 import { describe, it, expect, afterEach } from "vitest";
+import { CacheService } from "@src/databases/cache/cache-service";
 import { FakeRedis } from "./fake-redis";
 
 type AnyService = {
@@ -45,8 +46,7 @@ type AnyService = {
 };
 
 async function freshService(): Promise<AnyService> {
-  const module = await import("@src/databases/cache/cache-service?bun-unmock=" + Date.now());
-  const service = new module.CacheService() as AnyService;
+  const service = new CacheService() as unknown as AnyService;
   await service.connectL2ForTest(new FakeRedis());
   return service;
 }
@@ -155,8 +155,7 @@ describe("CacheService SWR + L2 invalidation", () => {
     // TTL. `clearByTags` therefore drains the batcher before it reads the tag
     // index — otherwise the stale list came back for another full SWR window.
     const l2 = new FakeRedis();
-    const module = await import("@src/databases/cache/cache-service?bun-unmock=" + Date.now());
-    const cache = new module.CacheService() as AnyService & {
+    const cache = new CacheService() as unknown as AnyService & {
       generateKey: (key: string, tenantId: string | null) => string;
     };
     services.push(cache);
@@ -219,9 +218,8 @@ describe("CacheService SWR + L2 invalidation", () => {
     // the pre-write list in L1 for the whole SWR window — SSR then served the old
     // rows (and the old status counts) until the TTL ran out.
     const l2 = new FakeRedis();
-    const module = await import("@src/databases/cache/cache-service?bun-unmock=" + Date.now());
-    const writer = new module.CacheService() as AnyService;
-    const reader = new module.CacheService() as AnyService;
+    const writer = new CacheService() as unknown as AnyService;
+    const reader = new CacheService() as unknown as AnyService;
     services.push(writer, reader);
     await writer.connectL2ForTest(l2);
     await reader.connectL2ForTest(l2);

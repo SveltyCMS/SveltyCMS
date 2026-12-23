@@ -11,6 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 import { decideMediaAccess, isPrivateAccessEnforced } from "../../../src/utils/media/media-access";
+import { isPublicRoute, isStaticOrInternalRequest } from "@utils/hook-utils";
 
 const base = { pathTenant: "tenant-a", authenticated: true, callerTenantId: "tenant-a" } as const;
 
@@ -107,5 +108,17 @@ describe("isPrivateAccessEnforced", () => {
 
   it("only an explicit false opts out", () => {
     expect(isPrivateAccessEnforced(false)).toBe(false);
+  });
+});
+
+describe("/files/** middleware classification", () => {
+  it("is a static/public surface (no login redirect)", () => {
+    const url = "/files/global/abc123/original/hero.png";
+    expect(isStaticOrInternalRequest(url)).toBe(true);
+    expect(isPublicRoute(url, false, "GET")).toBe(true);
+  });
+
+  it("also classifies an extensionless storage path", () => {
+    expect(isStaticOrInternalRequest("/files/tenant-a/abc123/variants/thumbnail-200")).toBe(true);
   });
 });

@@ -217,3 +217,73 @@ describe("benchmark-sandbox", () => {
     ).not.toThrow();
   });
 });
+
+describe("benchmark isolation pre-flight", () => {
+  it("refuses to run without an explicit DB name", () => {
+    expect(() => sandbox.assertBenchmarkIsolation({}, ROOT)).toThrow(/DB_NAME is not set/);
+  });
+
+  it("rejects the live developer database name", () => {
+    expect(() => sandbox.assertBenchmarkIsolation({ DB_NAME: "sveltycms" }, ROOT)).toThrow(
+      /not an isolated test\/benchmark database/,
+    );
+  });
+
+  it("accepts the isolated benchmark database names", () => {
+    expect(() =>
+      sandbox.assertBenchmarkIsolation({ DB_NAME: "benchmark_shared" }, ROOT),
+    ).not.toThrow();
+    expect(() =>
+      sandbox.assertBenchmarkIsolation({ DB_NAME: "sveltycms_test" }, ROOT),
+    ).not.toThrow();
+  });
+
+  it("rejects media and Config-Sync roots inside the live trees", () => {
+    expect(() =>
+      sandbox.assertBenchmarkIsolation(
+        { DB_NAME: "benchmark_shared", MEDIA_FOLDER: path.join(ROOT, "mediaFolder") },
+        ROOT,
+      ),
+    ).toThrow(/MEDIA_FOLDER/);
+
+    expect(() =>
+      sandbox.assertBenchmarkIsolation(
+        { DB_NAME: "benchmark_shared", MEDIA_FOLDER: path.join(ROOT, "media", "global") },
+        ROOT,
+      ),
+    ).toThrow(/MEDIA_FOLDER/);
+
+    expect(() =>
+      sandbox.assertBenchmarkIsolation(
+        {
+          DB_NAME: "benchmark_shared",
+          SVELTY_CONFIG_SYNC_DIR: path.join(ROOT, "config", "sync"),
+        },
+        ROOT,
+      ),
+    ).toThrow(/SVELTY_CONFIG_SYNC_DIR/);
+  });
+
+  it("rejects a path-shaped SQLite host that points at the live database directory", () => {
+    expect(() =>
+      sandbox.assertBenchmarkIsolation(
+        { DB_NAME: "benchmark_shared", DB_HOST: path.join(ROOT, "config", "database") },
+        ROOT,
+      ),
+    ).toThrow(/DB_HOST/);
+  });
+
+  it("accepts the sandbox roots the harness supplies", () => {
+    expect(() =>
+      sandbox.assertBenchmarkIsolation(
+        {
+          DB_NAME: "benchmark_shared",
+          MEDIA_FOLDER: sandbox.getLocalSandboxMediaRoot(),
+          SVELTY_CONFIG_SYNC_DIR: sandbox.getLocalSandboxConfigSyncRoot(),
+          DB_HOST: "127.0.0.1",
+        },
+        ROOT,
+      ),
+    ).not.toThrow();
+  });
+});

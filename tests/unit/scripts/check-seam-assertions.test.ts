@@ -16,8 +16,9 @@ import {
   hasFailurePathSignal,
   hasPersistenceSignal,
 } from "../../../scripts/check/check-seam-assertions";
+import { POLICY_REPO_ROOT } from "./scripts-policy-test-fixtures";
 
-const ROOT = process.cwd();
+const ROOT = POLICY_REPO_ROOT;
 
 describe("checkSeamAssertions (repo)", () => {
   it("passes on the current tree with every seam-critical file present", () => {

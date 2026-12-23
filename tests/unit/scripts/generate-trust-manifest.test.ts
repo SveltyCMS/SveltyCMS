@@ -15,13 +15,14 @@ import {
   verifyTrustManifestIntegrity,
   type ReleaseTrustManifest,
 } from "../../../scripts/release/generate-trust-manifest";
+import { POLICY_REPO_ROOT } from "./scripts-policy-test-fixtures";
 
 const SHA256_HEX_REGEX = /^[a-f0-9]{64}$/;
 
 describe("generate-trust-manifest", () => {
   it("builds a complete manifest with valid SHA-256 digests from repo baselines", () => {
     const manifest = buildTrustManifest({
-      rootDir: process.cwd(),
+      rootDir: POLICY_REPO_ROOT,
       generatedAt: "2026-11-28T21:00:00.000Z",
       gitCommit: "0123456789abcdef0123456789abcdef01234567",
     });
@@ -57,7 +58,7 @@ describe("generate-trust-manifest", () => {
 
   it("passes integrity verification on an intact manifest", () => {
     const manifest = buildTrustManifest({
-      rootDir: process.cwd(),
+      rootDir: POLICY_REPO_ROOT,
       generatedAt: "2026-11-28T21:00:00.000Z",
       gitCommit: "abcdef0123456789abcdef0123456789abcdef01",
     });
@@ -69,7 +70,7 @@ describe("generate-trust-manifest", () => {
 
   it("fails closed when any single field is tampered", () => {
     const base = buildTrustManifest({
-      rootDir: process.cwd(),
+      rootDir: POLICY_REPO_ROOT,
       generatedAt: "2026-11-28T21:00:00.000Z",
       gitCommit: "abcdef0123456789abcdef0123456789abcdef01",
     });

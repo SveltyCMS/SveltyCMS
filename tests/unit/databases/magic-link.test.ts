@@ -37,18 +37,10 @@ vi.mock("@src/databases/db", () => ({
 
 // Full settings export surface — incomplete mocks from other files can omit
 // getPublicSettingSync and break the publicEnv import chain under full suite.
-vi.mock("@src/services/core/settings-service", () => ({
-  getPrivateSettingSync: vi.fn(() => false),
-  getPublicSettingSync: vi.fn((key: string) =>
-    key === "SITE_NAME" ? "SveltyCMS Test" : undefined,
-  ),
-  getPrivateSetting: vi.fn(async () => null),
-  getPublicSetting: vi.fn(async () => null),
-  loadSettingsCache: vi.fn(async () => ({ loaded: true, private: {}, public: {} })),
-  invalidateSettingsCache: vi.fn(async () => {}),
-  isCacheLoaded: vi.fn(() => true),
-  getAllSettings: vi.fn(async () => ({ public: {}, private: {} })),
-}));
+vi.mock("@src/services/core/settings-service", async () => {
+  const { createSettingsServiceMock } = await import("./helpers/settings-service-mock");
+  return createSettingsServiceMock();
+});
 
 vi.mock("@utils/email.server", () => ({
   sendMail: vi.fn().mockResolvedValue({ success: true }),

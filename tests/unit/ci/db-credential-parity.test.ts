@@ -22,6 +22,8 @@ function readRepoFile(relativePath: string): string {
   return readFileSync(join(ROOT, relativePath), "utf8");
 }
 
+const CI_YML = readRepoFile(".github/workflows/ci.yml");
+
 describe("Docker default DB credential parity", () => {
   it("docker-compose uses official image defaults (no custom testuser)", () => {
     const compose = readRepoFile("tests/docker-compose.yml");
@@ -56,13 +58,13 @@ describe("Docker default DB credential parity", () => {
     expect(pgEnv.PASSWORD_MIN_LENGTH).toBe("8");
     expect(pgEnv.BENCHMARK_NO_REDIS).toBe("1");
 
-    const ci = readRepoFile(".github/workflows/ci.yml");
+    const ci = CI_YML;
     expect(ci).toContain("UDH_PG_DATABASE:");
     expect(ci).toContain("sveltycms_udh_fixture");
   });
 
   it("ci.yml db-tests and bench-core use matrix db_user/db_password from the bootstrap matrix outputs", () => {
-    const ci = readRepoFile(".github/workflows/ci.yml");
+    const ci = CI_YML;
 
     expect(ci).toContain("DB_USER: ${{ matrix.db_user }}");
     expect(ci).toContain("DB_PASSWORD: ${{ matrix.db_password }}");

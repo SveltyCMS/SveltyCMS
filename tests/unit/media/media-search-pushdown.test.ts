@@ -19,6 +19,7 @@ import { advancedSearch, type SearchCriteria } from "@utils/media/advanced-searc
 import type { MediaImage, MediaItem } from "@utils/media/media-models";
 import {
   criteriaToQueryFilter,
+  isPostgresMediaAdapter,
   MEDIA_MAX_MIME_FILTERS,
   MEDIA_SEARCH_IN_MEMORY_CRITERIA,
   type MediaSearchQueryFilter,
@@ -425,5 +426,25 @@ describe("resolveMediaSearchScanLimit", () => {
     expect(resolveMediaSearchScanLimit("0")).toBe(MEDIA_SEARCH_SCAN_LIMIT);
     expect(resolveMediaSearchScanLimit("-5")).toBe(MEDIA_SEARCH_SCAN_LIMIT);
     expect(resolveMediaSearchScanLimit("abc")).toBe(MEDIA_SEARCH_SCAN_LIMIT);
+  });
+});
+
+describe("isPostgresMediaAdapter", () => {
+  it("recognises the PostgreSQL adapter's `type`", () => {
+    expect(isPostgresMediaAdapter({ type: "postgresql" })).toBe(true);
+    expect(isPostgresMediaAdapter({ type: "postgres" })).toBe(true);
+    expect(isPostgresMediaAdapter({ type: "pg" })).toBe(true);
+  });
+
+  it("recognises a dialect-only descriptor", () => {
+    expect(isPostgresMediaAdapter({ dialect: "postgresql" })).toBe(true);
+    expect(isPostgresMediaAdapter({ dialect: "postgres" })).toBe(true);
+  });
+
+  it("rejects the other SQL engines and an unknown adapter", () => {
+    expect(isPostgresMediaAdapter({ type: "sqlite" })).toBe(false);
+    expect(isPostgresMediaAdapter({ type: "mariadb" })).toBe(false);
+    expect(isPostgresMediaAdapter({})).toBe(false);
+    expect(isPostgresMediaAdapter({ dialect: "sqlite" })).toBe(false);
   });
 });

@@ -1,19 +1,27 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+/**
+ * @file tests/unit/scripts/generate-extension.test.ts
+ * @description Unit tests for the extension scaffolder and extractor: widget,
+ * plugin and dashboard scaffolds are generated from the canonical templates and
+ * round-trip through `extractExtension`, while invalid names, unknown types and
+ * existing directories are rejected.
+ */
+
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { extractExtension } from "../../../scripts/extract-extension";
 import { extensionSourceDir, generateExtension } from "../../../scripts/generate-extension";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+} from "./scripts-policy-test-fixtures";
 
-const roots: string[] = [];
 function makeRoot(): string {
-  const dir = mkdtempSync(join(tmpdir(), "sveltycms-ext-gen-"));
-  roots.push(dir);
-  return dir;
+  return createPolicyTempWorkspace("sveltycms-ext-gen-");
 }
 
 afterEach(() => {
-  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
+  cleanupPolicyTempWorkspaces();
 });
 
 describe("extension generate", () => {

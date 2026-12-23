@@ -7,13 +7,11 @@
  * fresh runner (and must never be touched by tests). These assertions keep the
  * setup on `tests/e2e/.media`, `config/test-database` and `config/test-collections`.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { e2eCleanupTargets, requiredE2EDirs } from "../../e2e/global.setup";
+import { readPolicyRepoFile } from "./scripts-policy-test-fixtures";
 
-const ROOT = join(import.meta.dirname, "../../..");
 const toPosix = (value: string): string => value.replaceAll("\\", "/");
 
 describe("e2e global setup paths", () => {
@@ -52,7 +50,7 @@ describe("e2e global setup paths", () => {
   });
 
   test("never writes a .gitkeep into the live tree", () => {
-    const source = readFileSync(join(ROOT, "tests/e2e/global.setup.ts"), "utf8");
+    const source = readPolicyRepoFile("tests/e2e/global.setup.ts");
 
     expect(source).toContain("E2E_MEDIA_FOLDER");
     // The old block wrote `mediaFolder/.gitkeep` without creating the directory,

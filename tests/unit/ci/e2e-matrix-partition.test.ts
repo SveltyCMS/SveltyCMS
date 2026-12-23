@@ -74,6 +74,18 @@ function haystackFor(file: string): string {
 }
 
 const specs = collectSpecs(E2E_DIR);
+// One spec read + one compiled grep per group, reused by every assertion below.
+const haystacks = new Map(specs.map((file) => [file, haystackFor(file)]));
+const shardMatchers = SHARD_GROUPS.map((group) => ({
+  name: group.name,
+  pattern: new RegExp(group.grep),
+}));
+
+function haystackOf(file: string): string {
+  const value = haystacks.get(file);
+  if (value === undefined) throw new Error(`missing haystack for ${file}`);
+  return value;
+}
 
 describe("CI E2E matrix partition", () => {
   it("declares unique, non-empty shard groups", () => {
@@ -90,10 +102,10 @@ describe("CI E2E matrix partition", () => {
     const duplicated: string[] = [];
 
     for (const file of specs) {
-      const haystack = haystackFor(file);
-      const hits = SHARD_GROUPS.filter((group) => new RegExp(group.grep).test(haystack)).map(
-        (group) => group.name,
-      );
+      const haystack = haystackOf(file);
+      const hits = shardMatchers
+        .filter((group) => group.pattern.test(haystack))
+        .map((group) => group.name);
       const rel = file.slice(E2E_DIR.length + 1).replaceAll("\\", "/");
       if (hits.length === 0) unmatched.push(rel);
       if (hits.length > 1) duplicated.push(`${rel} → ${hits.join(" + ")}`);
@@ -105,8 +117,8 @@ describe("CI E2E matrix partition", () => {
 
   it("leaves no shard empty", () => {
     // An empty grep group spins up a runner that fails on "no tests found".
-    const empty = SHARD_GROUPS.filter(
-      (group) => !specs.some((file) => new RegExp(group.grep).test(haystackFor(file))),
+    const empty = shardMatchers.filter(
+      (group) => !specs.some((file) => group.pattern.test(haystackOf(file))),
     );
     expect(empty.map((group) => group.name)).toEqual([]);
   });

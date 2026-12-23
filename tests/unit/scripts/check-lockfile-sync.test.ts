@@ -8,10 +8,7 @@
  * / non-registry escape hatches) plus the tolerant lockfile parser.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   findDuplicateJsonKeys,
   findLockfileOffenders,
@@ -25,6 +22,15 @@ import {
   type DeclaredDependency,
   type LockEntry,
 } from "../../../scripts/check/check-lockfile-sync";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+  writePolicyFixture,
+} from "./scripts-policy-test-fixtures";
+
+afterEach(() => {
+  cleanupPolicyTempWorkspaces();
+});
 
 function lock(entries: Record<string, string>): Record<string, LockEntry> {
   return Object.fromEntries(
@@ -167,24 +173,50 @@ describe("findDuplicateJsonKeys", () => {
 
 describe("workspace and override lockfile parity", () => {
   it("expands workspace globs and detects missing workspace entries in bun.lock", () => {
-    const root = mkdtempSync(join(tmpdir(), "lockfile-ws-"));
-    try {
-      mkdirSync(join(root, "packages", "sdk"), { recursive: true });
-      writeFileSync(
-        join(root, "packages", "sdk", "package.json"),
-        JSON.stringify({ name: "@sveltycms/sdk", version: "0.1.0" }),
-      );
-      expect(resolveWorkspaceDirs(root, ["packages/*"])).toEqual(["packages/sdk"]);
+    const root = createPolicyTempWorkspace("lockfile-ws-");
+    writePolicyFixture(
+      root,
+      "packages/sdk/package.json",
+      JSON.stringify({ name: "@sveltycms/sdk", version: "0.1.0" }),
+    );
+    expect(resolveWorkspaceDirs(root, ["packages/*"])).toEqual(["packages/sdk"]);
 
-      const emptyLock = parseBunLockData(
-        JSON.stringify({
-          lockfileVersion: 1,
-          workspaces: { "": { name: "root" } },
-          packages: {},
-        }),
-      );
+    const emptyLock = parseBunLockData(
+      JSON.stringify({
+        lockfileVersion: 1,
+        workspaces: { "": { name: "root" } },
+        packages: {},
+      }),
+    );
 
-      const missingOffenders = findWorkspaceLockfileOffenders(
+    const missingOffenders = findWorkspaceLockfileOffenders(
+      [
+        {
+          dir: "packages/sdk",
+          raw: '{"name":"@sveltycms/sdk","version":"0.1.0"}',
+          manifest: { name: "@sveltycms/sdk", version: "0.1.0" },
+        },
+      ],
+      emptyLock,
+    );
+    expect(missingOffenders).toEqual([
+      'workspace "packages/sdk" is missing from bun.lock "workspaces"',
+    ]);
+
+    const syncedLock = parseBunLockData(
+      JSON.stringify({
+        lockfileVersion: 1,
+        workspaces: {
+          "": { name: "root" },
+          "packages/sdk": { name: "@sveltycms/sdk", version: "0.1.0" },
+        },
+        packages: {
+          "@sveltycms/sdk": ["@sveltycms/sdk@workspace:packages/sdk"],
+        },
+      }),
+    );
+    expect(
+      findWorkspaceLockfileOffenders(
         [
           {
             dir: "packages/sdk",
@@ -192,39 +224,9 @@ describe("workspace and override lockfile parity", () => {
             manifest: { name: "@sveltycms/sdk", version: "0.1.0" },
           },
         ],
-        emptyLock,
-      );
-      expect(missingOffenders).toEqual([
-        'workspace "packages/sdk" is missing from bun.lock "workspaces"',
-      ]);
-
-      const syncedLock = parseBunLockData(
-        JSON.stringify({
-          lockfileVersion: 1,
-          workspaces: {
-            "": { name: "root" },
-            "packages/sdk": { name: "@sveltycms/sdk", version: "0.1.0" },
-          },
-          packages: {
-            "@sveltycms/sdk": ["@sveltycms/sdk@workspace:packages/sdk"],
-          },
-        }),
-      );
-      expect(
-        findWorkspaceLockfileOffenders(
-          [
-            {
-              dir: "packages/sdk",
-              raw: '{"name":"@sveltycms/sdk","version":"0.1.0"}',
-              manifest: { name: "@sveltycms/sdk", version: "0.1.0" },
-            },
-          ],
-          syncedLock,
-        ),
-      ).toEqual([]);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+        syncedLock,
+      ),
+    ).toEqual([]);
   });
 
   it("flags mismatched overrides between package.json and bun.lock", () => {
@@ -280,28 +282,26 @@ describe("workspace and override lockfile parity", () => {
   });
 
   it("flags bare third-party imports missing from declared dependencies", () => {
-    const root = mkdtempSync(join(tmpdir(), "lockfile-imports-"));
-    try {
-      mkdirSync(join(root, "src"), { recursive: true });
-      writeFileSync(
-        join(root, "src", "ok.ts"),
-        'import { formatDate } from "@utils/date";\nimport { parseAllDocuments } from "yaml";\nimport fs from "node:fs";\n',
-      );
-      writeFileSync(
-        join(root, "src", "bad.ts"),
-        'import { DOMParser } from "@xmldom/xmldom";\nexport const x = DOMParser;\n',
-      );
-      writeFileSync(
-        join(root, "src", "comp.svelte"),
-        '<script lang="ts">import { readVarUint } from "lib0/decoding";</script><p>import { ghost } from "fake";</p>',
-      );
+    const root = createPolicyTempWorkspace("lockfile-imports-");
+    writePolicyFixture(
+      root,
+      "src/ok.ts",
+      'import { formatDate } from "@utils/date";\nimport { parseAllDocuments } from "yaml";\nimport fs from "node:fs";\n',
+    );
+    writePolicyFixture(
+      root,
+      "src/bad.ts",
+      'import { DOMParser } from "@xmldom/xmldom";\nexport const x = DOMParser;\n',
+    );
+    writePolicyFixture(
+      root,
+      "src/comp.svelte",
+      '<script lang="ts">import { readVarUint } from "lib0/decoding";</script><p>import { ghost } from "fake";</p>',
+    );
 
-      const offenders = findUndeclaredPackageImports(root, new Set(["yaml"]), ["src"]);
-      expect(offenders).toHaveLength(2);
-      expect(offenders.some((line) => line.includes("@xmldom/xmldom"))).toBe(true);
-      expect(offenders.some((line) => line.includes('"lib0"'))).toBe(true);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    const offenders = findUndeclaredPackageImports(root, new Set(["yaml"]), ["src"]);
+    expect(offenders).toHaveLength(2);
+    expect(offenders.some((line) => line.includes("@xmldom/xmldom"))).toBe(true);
+    expect(offenders.some((line) => line.includes('"lib0"'))).toBe(true);
   });
 });

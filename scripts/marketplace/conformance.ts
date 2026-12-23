@@ -702,9 +702,33 @@ function listTestFiles(root: string): string[] {
 }
 
 /**
+ * Consolidated package-contract suite: plugins that share the parameterized
+ * `assertPluginContract` suite register as `["<id>", plugin]` alongside an
+ * `@src/plugins/<id>` import in `tests/unit/plugins/plugin-package-contract.test.ts`.
+ * Both markers must be present so removing a plugin from the registry fails the
+ * audit instead of inheriting coverage from a stale import.
+ */
+function findConsolidatedPluginTest(repoRoot: string, directory: string): string | null {
+  const contractPath = join(
+    repoRoot,
+    "tests",
+    "unit",
+    "plugins",
+    "plugin-package-contract.test.ts",
+  );
+  if (!existsSync(contractPath)) return null;
+  const source = readFileSync(contractPath, "utf8");
+  const escaped = directory.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const registered = new RegExp(`\\[\\s*"${escaped}"\\s*,`).test(source);
+  const imported = new RegExp(`from\\s+["']@src/plugins/${escaped}["']`).test(source);
+  return registered && imported ? contractPath : null;
+}
+
+/**
  * Plugin test evidence, in contract order:
  * 1. `tests/unit/plugins/<id>*.test.ts` (or the `<id>/` directory)
  * 2. `src/plugins/<id>/tests/**\/*.test.ts`
+ * 3. The shared package-contract registry in `plugin-package-contract.test.ts`
  */
 function findPluginTestEvidence(repoRoot: string, directory: string): string | null {
   const unitRoot = join(repoRoot, "tests", "unit", "plugins");
@@ -718,7 +742,9 @@ function findPluginTestEvidence(repoRoot: string, directory: string): string | n
   if (nested.length > 0) return nested[0];
 
   const packageTests = listTestFiles(join(repoRoot, "src", "plugins", directory, "tests"));
-  return packageTests[0] ?? null;
+  if (packageTests.length > 0) return packageTests[0];
+
+  return findConsolidatedPluginTest(repoRoot, directory);
 }
 
 function validatePlugin(plugin: ParsedPlugin, context: ValidationContext): PluginAudit {
@@ -889,7 +915,7 @@ function validatePlugin(plugin: ParsedPlugin, context: ValidationContext): Plugi
 
   if (context.enforceTests) {
     const evidence = findPluginTestEvidence(context.repoRoot, candidate.directory);
-    const expected = `tests/unit/plugins/${candidate.directory}*.test.ts or src/plugins/${candidate.directory}/tests/**/*.test.ts`;
+    const expected = `tests/unit/plugins/${candidate.directory}*.test.ts, src/plugins/${candidate.directory}/tests/**/*.test.ts, or the tests/unit/plugins/plugin-package-contract.test.ts registry`;
     checks.push(
       makeCheck(
         "tests",

@@ -8,9 +8,7 @@
  * so the tests use temp dirs and never touch `build/` or `config/`.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ALL_FORBIDDEN_KEYS } from "../../../scripts/security/scan-secret-misuse";
 import {
@@ -28,24 +26,17 @@ import {
   scanTenantHeaderReads,
   sourcemapGateFails,
 } from "../../../scripts/security/verify-prod-build-backdoor";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+  writePolicyFixture,
+} from "./scripts-policy-test-fixtures";
 
-const tempDirs: string[] = [];
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "svelty-backdoor-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function writeFixture(dir: string, relativePath: string, content: string): string {
-  const full = join(dir, relativePath);
-  mkdirSync(dirname(full), { recursive: true });
-  writeFileSync(full, content);
-  return full;
-}
+const makeTempDir = (): string => createPolicyTempWorkspace("svelty-backdoor-");
+const writeFixture = writePolicyFixture;
 
 afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop() as string, { recursive: true, force: true });
+  cleanupPolicyTempWorkspaces();
 });
 
 describe("inspectChunk", () => {
@@ -275,8 +266,8 @@ describe("tenant-header reads in server chunks", () => {
 
   it("reports only files that still read a tenant-override header", () => {
     const dir = makeTempDir();
-    writeFileSync(join(dir, "a.js"), 'request.headers.get("x-tenant-id")');
-    writeFileSync(join(dir, "b.js"), "export const ok=1;");
+    writeFixture(dir, "a.js", 'request.headers.get("x-tenant-id")');
+    writeFixture(dir, "b.js", "export const ok=1;");
     const hits = scanTenantHeaderReads(collectFiles(dir, [".js"]));
     expect(hits.map((h) => h.file.split(/[\\/]/).pop())).toEqual(["a.js"]);
   });

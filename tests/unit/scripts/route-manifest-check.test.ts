@@ -8,15 +8,19 @@
  * full unit suite.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { APP_ROUTE_COVERAGE } from "../../route-test-coverage";
 import { validateRouteManifest } from "../../../scripts/check/check-route-manifest";
 import { FAST_CHECKS } from "../../../scripts/check/rule-registry";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+  POLICY_REPO_ROOT,
+} from "./scripts-policy-test-fixtures";
 
-const PROJECT_ROOT = resolve(import.meta.dirname, "../../..");
+afterEach(() => {
+  cleanupPolicyTempWorkspaces();
+});
 
 describe("route manifest fast check", () => {
   it("is registered in the fast-check suite", () => {
@@ -27,22 +31,17 @@ describe("route manifest fast check", () => {
   });
 
   it("accepts the current repository", () => {
-    expect(validateRouteManifest(PROJECT_ROOT)).toEqual([]);
+    expect(validateRouteManifest(POLICY_REPO_ROOT)).toEqual([]);
   });
 
   it("checks every manifest row, not just one", () => {
     // An empty project has no routes and no test files, so every manifest row
     // must be reported as stale. A gate that only inspected a single row would
     // return one gap here.
-    const empty = mkdtempSync(join(tmpdir(), "route-manifest-"));
+    const empty = createPolicyTempWorkspace("route-manifest-");
+    const gaps = validateRouteManifest(empty);
 
-    try {
-      const gaps = validateRouteManifest(empty);
-
-      expect(gaps.length).toBeGreaterThanOrEqual(APP_ROUTE_COVERAGE.length);
-      expect(gaps.every((gap) => gap.startsWith("[stale-route]"))).toBe(true);
-    } finally {
-      rmSync(empty, { recursive: true, force: true });
-    }
+    expect(gaps.length).toBeGreaterThanOrEqual(APP_ROUTE_COVERAGE.length);
+    expect(gaps.every((gap) => gap.startsWith("[stale-route]"))).toBe(true);
   });
 });

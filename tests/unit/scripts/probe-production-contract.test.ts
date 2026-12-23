@@ -9,7 +9,7 @@
  * - Exact HTTP contract evaluators for /api/testing, /api/setup, 401, redirects, 429
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -38,19 +38,15 @@ import {
   type ProbeHttpObservation,
   type ProbeRuntimeInput,
 } from "../../../scripts/probe/probe-production-contract";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+} from "./scripts-policy-test-fixtures";
 
-const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
+const makeTempDir = (prefix: string): string => createPolicyTempWorkspace(prefix);
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  cleanupPolicyTempWorkspaces();
 });
 
 function runtimeInput(overrides: Partial<ProbeRuntimeInput> = {}): ProbeRuntimeInput {

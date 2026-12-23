@@ -4,36 +4,51 @@
  * and the rule that every gate script referenced by the push hook is tested.
  */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { collectAddedLines, collectChangedPaths } from "../../../scripts/test/lib/diff-scope.ts";
-import { evaluateBudget } from "../../../scripts/test/check-coverage-budget.ts";
-
-const tempDirs: string[] = [];
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+import {
+  evaluateBudget,
+  type AreaCoverage,
+  type BudgetBaseline,
+  type CoverageSummary,
+} from "../../../scripts/test/check-coverage-budget.ts";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+} from "./scripts-policy-test-fixtures";
 
 // setup.ts mocks node:child_process globally; reach the real module directly.
-const realChildProcess = (process as any).getBuiltinModule("node:child_process");
+const { execFileSync: realExecFileSync } =
+  await vi.importActual<typeof import("node:child_process")>("node:child_process");
 
 function git(cwd: string, ...args: string[]): string {
-  return realChildProcess.execFileSync("git", args, { cwd, encoding: "utf8" });
+  return realExecFileSync("git", args, { cwd, encoding: "utf8" });
 }
 
+let templateRepo = "";
+
+beforeAll(() => {
+  templateRepo = createPolicyTempWorkspace("diff-scope-template-");
+  git(templateRepo, "init", "-b", "main");
+  git(templateRepo, "config", "user.email", "test@example.invalid");
+  git(templateRepo, "config", "user.name", "Test");
+  writeFileSync(join(templateRepo, "a.ts"), "export const a = 1;\n");
+  writeFileSync(join(templateRepo, "gone.ts"), "export const g = 1;\n");
+  git(templateRepo, "add", ".");
+  git(templateRepo, "commit", "-m", "init");
+});
+
+afterAll(() => {
+  cleanupPolicyTempWorkspaces();
+});
+
+/** Copy the committed template repo into a fresh temp workspace. */
 function makeRepo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "diff-scope-"));
-  tempDirs.push(dir);
-  git(dir, "init", "-b", "main");
-  git(dir, "config", "user.email", "test@example.invalid");
-  git(dir, "config", "user.name", "Test");
-  writeFileSync(join(dir, "a.ts"), "export const a = 1;\n");
-  writeFileSync(join(dir, "gone.ts"), "export const g = 1;\n");
-  git(dir, "add", ".");
-  git(dir, "commit", "-m", "init");
+  const dir = createPolicyTempWorkspace("diff-scope-");
+  cpSync(templateRepo, dir, { recursive: true });
   return dir;
 }
 
@@ -74,26 +89,33 @@ describe("collectChangedPaths", () => {
   });
 });
 
-function summary(areas: Record<string, number>, total: number) {
-  const toArea = (percent: number) => ({
-    percent,
-    covered: percent,
-    total: 100,
-    lines: percent,
-  });
+function area(percent: number): AreaCoverage {
   return {
-    files: Object.keys(areas).length + 1,
-    areas: Object.fromEntries(Object.entries(areas).map(([k, v]) => [k, toArea(v)])),
-    total: toArea(total),
-  } as any;
+    statements: 100,
+    coveredStatements: percent,
+    lines: 100,
+    coveredLines: percent,
+    percent,
+    linePercent: percent,
+  };
 }
 
-function baseline(areas: Record<string, number>, total: number) {
-  const out: Record<string, unknown> = {
-    areas: Object.fromEntries(Object.entries(areas).map(([k, v]) => [k, { percent: v }])),
-    total: { percent: total },
+function summary(areas: Record<string, number>, total: number): CoverageSummary {
+  return {
+    files: Object.keys(areas).length + 1,
+    areas: Object.fromEntries(Object.entries(areas).map(([k, v]) => [k, area(v)])),
+    total: area(total),
   };
-  return out as any;
+}
+
+function baseline(areas: Record<string, number>, total: number): BudgetBaseline {
+  return {
+    generatedAt: "2026-11-06",
+    note: "test fixture",
+    tolerance: 0.5,
+    areas: Object.fromEntries(Object.entries(areas).map(([k, v]) => [k, area(v)])),
+    total: area(total),
+  };
 }
 
 describe("evaluateBudget scoped areas", () => {

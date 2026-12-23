@@ -5,7 +5,6 @@
  *   future `engines.node` edit cannot silently drop below a patched release.
  */
 
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkNodeRuntime,
@@ -16,6 +15,7 @@ import {
   shouldSkipNodeRuntimeCheck,
   skipOverrideAllowed,
 } from "../../../scripts/security/check-node-runtime";
+import { readPolicyRepoJson } from "./scripts-policy-test-fixtures";
 
 /** CVE-2026-111497 first patched 24.x release. */
 const PATCHED_24 = { major: 24, minor: 22, patch: 1 };
@@ -113,9 +113,7 @@ describe("skip override", () => {
 
 describe("package.json floor", () => {
   it("stays at or above the CVE-2026-111497 patched 24.x release", () => {
-    const pkg = JSON.parse(
-      readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
-    ) as { engines?: { node?: string } };
+    const pkg = readPolicyRepoJson<{ engines?: { node?: string } }>("package.json");
     const floor = parseNodeFloor(pkg.engines?.node);
     expect(floor).not.toBeNull();
     expect(compareVersions(floor!, PATCHED_24)).toBeGreaterThanOrEqual(0);

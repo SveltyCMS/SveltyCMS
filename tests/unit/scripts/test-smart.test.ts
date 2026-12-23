@@ -1,7 +1,16 @@
+/**
+ * @file tests/unit/scripts/test-smart.test.ts
+ * @description Unit tests for the smart test selector: container-scope dedupe,
+ * synthetic dependency edges, changed-file → integration path mapping, and
+ * mutate-core diff filtering.
+ */
+
 import { describe, test, expect, vi, beforeEach } from "vitest";
+import { mapChangedFileToIntegrationPaths } from "../../../scripts/runs/run-integration.ts";
 
 // Dynamic import after suppressing module-level main() call
-(globalThis as any).__TEST_SMART_IMPORT = true;
+const testSmartGlobal = globalThis as typeof globalThis & { __TEST_SMART_IMPORT?: boolean };
+testSmartGlobal.__TEST_SMART_IMPORT = true;
 const mod = await import("../../../scripts/test/test-smart.ts");
 const { expandSyntheticEdges } = mod;
 
@@ -133,9 +142,7 @@ describe("expandSyntheticEdges", () => {
 });
 
 describe("mapChangedFileToIntegrationPaths", () => {
-  test("narrows media changes to media integration contracts + share-password route test", async () => {
-    const { mapChangedFileToIntegrationPaths } =
-      await import("../../../scripts/runs/run-integration.ts");
+  test("narrows media changes to media integration contracts + share-password route test", () => {
     const paths = mapChangedFileToIntegrationPaths("src/utils/media/sharing.ts");
     expect(paths).toContain("tests/integration/routes/share-password.test.ts");
     expect(paths).toContain("tests/integration/api/media.test.ts");
@@ -143,9 +150,7 @@ describe("mapChangedFileToIntegrationPaths", () => {
     expect(paths).not.toContain("tests/integration/api/");
   });
 
-  test("narrows adapter-specific changes to that adapter and core parity contracts", async () => {
-    const { mapChangedFileToIntegrationPaths } =
-      await import("../../../scripts/runs/run-integration.ts");
+  test("narrows adapter-specific changes to that adapter and core parity contracts", () => {
     const paths = mapChangedFileToIntegrationPaths("src/databases/sqlite/modules/crud.ts");
     expect(paths).toEqual([
       "tests/integration/databases/sqlite-adapter.test.ts",
@@ -154,9 +159,7 @@ describe("mapChangedFileToIntegrationPaths", () => {
     ]);
   });
 
-  test("narrows workflow and messaging changes to workflow-enterprise-parity", async () => {
-    const { mapChangedFileToIntegrationPaths } =
-      await import("../../../scripts/runs/run-integration.ts");
+  test("narrows workflow and messaging changes to workflow-enterprise-parity", () => {
     expect(mapChangedFileToIntegrationPaths("src/services/background/workflow-service.ts")).toEqual(
       ["tests/integration/api/workflow-enterprise-parity.test.ts"],
     );
@@ -165,9 +168,7 @@ describe("mapChangedFileToIntegrationPaths", () => {
     ]);
   });
 
-  test("widens harness changes to the full integration suite", async () => {
-    const { mapChangedFileToIntegrationPaths } =
-      await import("../../../scripts/runs/run-integration.ts");
+  test("widens harness changes to the full integration suite", () => {
     expect(mapChangedFileToIntegrationPaths("scripts/runs/integration-harness.ts")).toEqual([
       "tests/integration/",
     ]);

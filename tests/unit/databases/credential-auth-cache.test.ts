@@ -6,18 +6,35 @@
  * points at a real CacheService instance so this file never uses cacheMock as the
  * only proof — works alone and inside the full databases directory run.
  *
- * Note: Bun's vitest shim may not provide vi.hoisted — use a plain module holder.
+ * Note: the holder is created via `vi.hoisted` so the hoisted `vi.mock` factory
+ * can populate it before the credential-auth-cache module binds its imports.
  */
 
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+import {
+  CREDENTIAL_AUTH_CACHE_TTL_S,
+  apiKeyCacheKey,
+  getApiKeyAuthCacheSync,
+  getWebsiteTokenAuthCacheSync,
+  invalidateApiKeyAuth,
+  invalidateWebsiteTokenAuth,
+  isWebsiteTokenAuthNegativeHit,
+  recordWebsiteTokenAuthMiss,
+  setApiKeyAuthCache,
+  setWebsiteTokenAuthCache,
+  websiteTokenAuthTags,
+  websiteTokenCacheKey,
+} from "@src/databases/auth/credential-auth-cache";
 
-/** Shared holder — populated in beforeAll with a real CacheService. */
-const real: { service: any; CacheService: any } = {
-  service: null,
-  CacheService: null,
-};
+/** Shared holder — populated from the real module by the mock factory. */
+const real = vi.hoisted(() => ({
+  service: null as any,
+  CacheService: null as any,
+}));
 
-vi.mock("@src/databases/cache/cache-service", () => {
+vi.mock("@src/databases/cache/cache-service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/cache/cache-service")>();
+  real.CacheService = actual.CacheService;
   const facade = new Proxy(
     {},
     {
@@ -41,9 +58,7 @@ vi.mock("@src/databases/cache/cache-service", () => {
 
 describe("credential-auth-cache (real CacheService)", () => {
   beforeAll(async () => {
-    const mod = await import("@src/databases/cache/cache-service?bun-unmock=" + Date.now());
-    real.CacheService = mod.CacheService;
-    real.service = new mod.CacheService();
+    real.service = new real.CacheService();
     await real.service.initialize({ USE_REDIS: false } as any);
   });
 
@@ -51,24 +66,18 @@ describe("credential-auth-cache (real CacheService)", () => {
     await real.service.invalidateAll();
   });
 
-  it("websiteTokenCacheKey / apiKeyCacheKey use hash prefixes", async () => {
-    const { websiteTokenCacheKey, apiKeyCacheKey } =
-      await import("@src/databases/auth/credential-auth-cache");
+  it("websiteTokenCacheKey / apiKeyCacheKey use hash prefixes", () => {
     expect(websiteTokenCacheKey("abc123")).toBe("apitoken:abc123");
     expect(apiKeyCacheKey("xyz")).toBe("apikey:xyz");
   });
 
-  it("websiteTokenAuthTags include token-scoped invalidation tag", async () => {
-    const { websiteTokenAuthTags } = await import("@src/databases/auth/credential-auth-cache");
+  it("websiteTokenAuthTags include token-scoped invalidation tag", () => {
     expect(websiteTokenAuthTags("tok-1")).toEqual(
       expect.arrayContaining(["auth", "website-token", "website-token:tok-1"]),
     );
   });
 
   it("setWebsiteTokenAuthCache round-trips via real L1 getSync", async () => {
-    const { setWebsiteTokenAuthCache, getWebsiteTokenAuthCacheSync } =
-      await import("@src/databases/auth/credential-auth-cache");
-
     const entry = { user: { _id: "token:1" }, tenantId: "t1" };
     await setWebsiteTokenAuthCache("hash1", entry, "tok-1", "t1");
 
@@ -76,22 +85,12 @@ describe("credential-auth-cache (real CacheService)", () => {
     expect(getWebsiteTokenAuthCacheSync("hash1", "t2")).toBeNull();
   });
 
-  it("recordWebsiteTokenAuthMiss marks negative bloom hit", async () => {
-    const { recordWebsiteTokenAuthMiss, isWebsiteTokenAuthNegativeHit } =
-      await import("@src/databases/auth/credential-auth-cache");
-
+  it("recordWebsiteTokenAuthMiss marks negative bloom hit", () => {
     recordWebsiteTokenAuthMiss("bad-hash", "global");
     expect(isWebsiteTokenAuthNegativeHit("bad-hash", "global")).toBe(true);
   });
 
   it("set clears negative bloom so a prior miss can be populated", async () => {
-    const {
-      recordWebsiteTokenAuthMiss,
-      isWebsiteTokenAuthNegativeHit,
-      setWebsiteTokenAuthCache,
-      getWebsiteTokenAuthCacheSync,
-    } = await import("@src/databases/auth/credential-auth-cache");
-
     recordWebsiteTokenAuthMiss("recover-hash", "t1");
     expect(isWebsiteTokenAuthNegativeHit("recover-hash", "t1")).toBe(true);
 
@@ -109,9 +108,6 @@ describe("credential-auth-cache (real CacheService)", () => {
   });
 
   it("invalidateWebsiteTokenAuth clears positive cache by tag and hash key", async () => {
-    const { setWebsiteTokenAuthCache, getWebsiteTokenAuthCacheSync, invalidateWebsiteTokenAuth } =
-      await import("@src/databases/auth/credential-auth-cache");
-
     await setWebsiteTokenAuthCache(
       "stored-hash",
       { user: { _id: "u9" }, tenantId: "tenant-a" },
@@ -125,9 +121,6 @@ describe("credential-auth-cache (real CacheService)", () => {
   });
 
   it("api key cache set + invalidate works on real CacheService", async () => {
-    const { setApiKeyAuthCache, getApiKeyAuthCacheSync, invalidateApiKeyAuth } =
-      await import("@src/databases/auth/credential-auth-cache");
-
     await setApiKeyAuthCache("key-hash", { user: { _id: "api:1" }, tenantId: "t1" }, "key-1", "t1");
     expect(getApiKeyAuthCacheSync("key-hash", "t1")).toEqual({
       user: { _id: "api:1" },
@@ -138,9 +131,7 @@ describe("credential-auth-cache (real CacheService)", () => {
     expect(getApiKeyAuthCacheSync("key-hash", "t1")).toBeNull();
   });
 
-  it("exports SESSION-aligned TTL constant", async () => {
-    const { CREDENTIAL_AUTH_CACHE_TTL_S } =
-      await import("@src/databases/auth/credential-auth-cache");
+  it("exports SESSION-aligned TTL constant", () => {
     // Short positive-cache TTL (seconds) — balances SESSION category with fast revocation
     expect(CREDENTIAL_AUTH_CACHE_TTL_S).toBe(60);
   });

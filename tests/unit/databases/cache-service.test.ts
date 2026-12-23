@@ -3,38 +3,39 @@
  * @description Whitebox unit tests for CacheService: generation, tenant isolation,
  *              invalidation, TTL, pattern clearing, concurrent safety.
  */
-import { vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FastLRU } from "@utils/native-utils";
+import { CacheService } from "@src/databases/cache/cache-service";
 import { expectedCollectionCacheTags } from "../helpers/collection-cache-tags";
 
 // Full settings mock — incomplete factories leak into later suite files (e.g. magic-link).
-vi.mock("@src/services/core/settings-service", () => ({
-  getPrivateSettingSync: vi.fn((key: string) => {
-    if (key === "MULTI_TENANT") return false;
-    if (key.startsWith("CACHE_TTL_")) return 300;
-    if (key === "USE_REDIS") return false;
-    return null;
-  }),
-  getPublicSettingSync: vi.fn((key: string) =>
-    key === "SITE_NAME" ? "SveltyCMS Test" : undefined,
-  ),
-  getPrivateSetting: vi.fn(async () => null),
-  getPublicSetting: vi.fn(async () => null),
-  loadSettingsCache: vi.fn(async () => ({ loaded: true, private: {}, public: {} })),
-  invalidateSettingsCache: vi.fn(async () => {}),
-  isCacheLoaded: vi.fn(() => true),
-  getAllSettings: vi.fn(async () => ({ public: {}, private: {} })),
-}));
+vi.mock("@src/services/core/settings-service", async () => {
+  const { cacheSettingsPrivate, createSettingsServiceMock } =
+    await import("./helpers/settings-service-mock");
+  return createSettingsServiceMock(cacheSettingsPrivate);
+});
+
+const l1Of = (service: CacheService): FastLRU<string, unknown> =>
+  (service as unknown as { l1: FastLRU<string, unknown> }).l1;
+const collectionEpochsOf = (service: CacheService): Map<string, number> =>
+  (service as unknown as { collectionEpochs: Map<string, number> }).collectionEpochs;
 
 describe("CacheService (Whitebox)", () => {
-  let service: any;
-  let CacheServiceClass: any;
+  let service: CacheService;
 
-  beforeEach(async () => {
-    const module = await import("@src/databases/cache/cache-service?bun-unmock=" + Date.now());
-    CacheServiceClass = module.CacheService;
-    service = new CacheServiceClass();
-    await service.initialize(true);
+  beforeAll(async () => {
+    // Boot path (config load + L2 teardown) once; each test gets a fresh instance.
+    const bootstrap = new CacheService();
+    await bootstrap.initialize(true);
+    await bootstrap.destroy();
+  });
+
+  beforeEach(() => {
+    service = new CacheService();
+  });
+
+  afterEach(async () => {
+    await service.destroy();
   });
 
   // ── Key Generation ──────────────────────────────────────────────────────
@@ -309,14 +310,14 @@ describe("CacheService (Whitebox)", () => {
 
   describe("L1 wiring (byte-budgeted FastLRU)", () => {
     it("uses a FastLRU with a byte budget and per-entry cap", () => {
-      expect(service.l1).toBeInstanceOf(FastLRU);
-      expect(service.l1.maxSize).toBeGreaterThan(0);
-      expect(service.l1.calculatedSize).toBe(0);
+      expect(l1Of(service)).toBeInstanceOf(FastLRU);
+      expect(l1Of(service).maxSize).toBeGreaterThan(0);
+      expect(l1Of(service).calculatedSize).toBe(0);
     });
 
     it("tracks L1 byte usage through calculatedSize", async () => {
       await service.set("sized-key", { body: "x".repeat(100) });
-      expect(service.l1.calculatedSize).toBeGreaterThan(0);
+      expect(l1Of(service).calculatedSize).toBeGreaterThan(0);
     });
   });
 
@@ -337,7 +338,7 @@ describe("CacheService (Whitebox)", () => {
     it("persists the epoch so a cold in-memory map can hydrate", async () => {
       service.bumpCollectionEpoch("articles", "t1");
       expect(service.getSync("col-epoch:articles", "t1")).toBe(1);
-      service.collectionEpochs.clear();
+      collectionEpochsOf(service).clear();
       expect(service.getCollectionEpoch("articles", "t1")).toBe(1);
     });
   });

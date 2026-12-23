@@ -10,6 +10,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logger } from "@utils/logger";
+import { CacheService } from "@src/databases/cache/cache-service";
 
 type MockFn = ReturnType<typeof vi.fn>;
 
@@ -70,12 +71,13 @@ const REDIS_CONFIG = {
   REDIS_PORT: "6379",
 };
 
-async function loadCacheServiceClass() {
-  const module = await import("@src/databases/cache/cache-service?bun-unmock=" + Date.now());
-  return module.CacheService;
-}
+let services: CacheService[] = [];
 
-let services: Array<{ destroy: () => Promise<void> }> = [];
+function createService(): CacheService {
+  const service = new CacheService();
+  services.push(service);
+  return service;
+}
 
 beforeEach(() => {
   redisMock.state.clients.length = 0;
@@ -95,9 +97,7 @@ afterEach(async () => {
 
 describe("CacheService L2 connect order", () => {
   it("does not expose an offline client while connect() is in flight", async () => {
-    const CacheService = await loadCacheServiceClass();
-    const service = new CacheService();
-    services.push(service);
+    const service = createService();
 
     let signalStarted!: () => void;
     const started = new Promise<void>((resolve) => {
@@ -135,9 +135,7 @@ describe("CacheService L2 connect order", () => {
   });
 
   it("destroys a failed client and exposes no offline client when connect() rejects", async () => {
-    const CacheService = await loadCacheServiceClass();
-    const service = new CacheService();
-    services.push(service);
+    const service = createService();
 
     redisMock.state.connectBehavior = async () => {
       throw new Error("ECONNREFUSED");
@@ -155,9 +153,7 @@ describe("CacheService L2 connect order", () => {
   });
 
   it("does not publish an offline subscriber when its connect() rejects", async () => {
-    const CacheService = await loadCacheServiceClass();
-    const service = new CacheService();
-    services.push(service);
+    const service = createService();
 
     redisMock.state.connectBehavior = async (clientIndex, client) => {
       if (clientIndex === 1) throw new Error("sub-refused");
@@ -179,9 +175,7 @@ describe("CacheService L2 connect order", () => {
   });
 
   it("destroys any previous L2 client and subscriber before reconnecting", async () => {
-    const CacheService = await loadCacheServiceClass();
-    const service = new CacheService();
-    services.push(service);
+    const service = createService();
 
     await service.initializeL2(REDIS_CONFIG);
     const firstClient = redisMock.state.clients[0]!;
@@ -196,9 +190,7 @@ describe("CacheService L2 connect order", () => {
   });
 
   it("logs debug when destroying a failed L2 client throws", async () => {
-    const CacheService = await loadCacheServiceClass();
-    const service = new CacheService();
-    services.push(service);
+    const service = createService();
 
     redisMock.state.connectBehavior = async (clientIndex, client) => {
       if (clientIndex === 0) {
@@ -220,9 +212,7 @@ describe("CacheService L2 connect order", () => {
   });
 
   it("logs debug when a failed subscriber destroy throws", async () => {
-    const CacheService = await loadCacheServiceClass();
-    const service = new CacheService();
-    services.push(service);
+    const service = createService();
 
     redisMock.state.connectBehavior = async (clientIndex, client) => {
       if (clientIndex === 1) {
@@ -243,9 +233,7 @@ describe("CacheService L2 connect order", () => {
   });
 
   it("logs L2 client and subscriber error events", async () => {
-    const CacheService = await loadCacheServiceClass();
-    const service = new CacheService();
-    services.push(service);
+    const service = createService();
 
     await service.initializeL2(REDIS_CONFIG);
     const [client, subscriber] = redisMock.state.clients;

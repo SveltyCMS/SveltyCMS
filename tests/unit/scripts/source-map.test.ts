@@ -11,8 +11,7 @@
  * - API permission summaries and generated-doc drift detection
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -29,26 +28,20 @@ import {
   summarizePermission,
   type SourceEntry,
 } from "../../../scripts/dev/source-map";
+import {
+  cleanupPolicyTempWorkspaces,
+  createPolicyTempWorkspace,
+  writePolicyFixture,
+} from "./scripts-policy-test-fixtures";
 
-const tempDirs: string[] = [];
-
-function createTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "svelty-source-map-"));
-  tempDirs.push(dir);
-  return dir;
-}
+const createTempDir = (): string => createPolicyTempWorkspace("svelty-source-map-");
 
 function writeFixture(root: string, relativePath: string): void {
-  const absolutePath = join(root, relativePath);
-  mkdirSync(dirname(absolutePath), { recursive: true });
-  writeFileSync(absolutePath, "", "utf8");
+  writePolicyFixture(root, relativePath, "");
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
+  cleanupPolicyTempWorkspaces();
 });
 
 describe("parseSourceHeader", () => {
