@@ -492,12 +492,17 @@ export function stripCommentsPreserveLines(source: string): string {
 export function extractAnalyzableCode(source: string, ext: ".ts" | ".svelte"): string {
   if (ext === ".ts") return source;
   const blocks: string[] = [];
-  const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+  const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script[^>]*>/gi;
+  let withoutScripts = "";
+  let cursor = 0;
   for (let m = scriptRe.exec(source); m; m = scriptRe.exec(source)) {
     blocks.push(m[1] ?? "");
+    const start = m.index;
+    withoutScripts += source.slice(cursor, start);
+    cursor = start + m[0].length;
   }
+  withoutScripts += source.slice(cursor);
   // Also capture `{#await import('...')}` in Svelte markup outside <script>
-  const withoutScripts = source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
   const templateImports: string[] = [];
   const dynRe = /\bimport\s*\(\s*["']([^"'\n]+)["']\s*\)/g;
   for (let m = dynRe.exec(withoutScripts); m; m = dynRe.exec(withoutScripts)) {

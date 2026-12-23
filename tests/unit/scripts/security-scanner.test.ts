@@ -21,6 +21,7 @@ import {
   parseSetCookieHeader,
   parseSetCookieHeaders,
   readStringField,
+  responseEchoesHost,
   type CookieFlagOutcome,
 } from "../../../scripts/security/scanner";
 
@@ -173,6 +174,24 @@ describe("bounded JSON lookups", () => {
     );
     expect(firstCollectionId(JSON.stringify({ data: [{ _id: 42 }] }))).toBeNull();
     expect(firstCollectionId("not json")).toBeNull();
+  });
+});
+
+describe("host reflection detection", () => {
+  it("matches the injected host case-insensitively anywhere in the body", () => {
+    expect(
+      responseEchoesHost(
+        '{"resetUrl":"https://EVIL.EXAMPLE.COM/reset?token=abc"}',
+        "evil.example.com",
+      ),
+    ).toBe(true);
+  });
+
+  it("treats the host as an escaped literal, not a regex or partial match", () => {
+    expect(responseEchoesHost("https://safe.example.com/login", "evil.example.com")).toBe(false);
+    expect(responseEchoesHost("evilXexampleYcom", "evil.example.com")).toBe(false);
+    expect(responseEchoesHost("literal a+b(c) reflected", "a+b(c)")).toBe(true);
+    expect(responseEchoesHost("literal aaab(c) reflected", "a+b(c)")).toBe(false);
   });
 });
 

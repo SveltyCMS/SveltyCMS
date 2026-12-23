@@ -405,7 +405,7 @@ function extractScriptBodies(content: string): {
   const bodies: { body: string; start: number }[] = [];
   // Detection only: this extracts <script> bodies to scan them; it is not a sanitizer.
   // codeql[js/bad-html-filtering-regexp]
-  for (const m of stripped.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const m of stripped.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script[^>]*>/gi)) {
     bodies.push({ body: m[1], start: m.index! + m[0].indexOf(">") + 1 });
   }
   return { stripped, bodies };
@@ -609,18 +609,18 @@ async function scanSvelteFile(
 
     // Detect script/style blocks — handles multi-line opening tags like <script\n lang="ts">
     if (/<script\b/i.test(trimmed)) inScriptBlock = true;
-    if (/<\/script>/i.test(trimmed)) inScriptBlock = false;
+    if (/<\/script[^>]*>/i.test(trimmed)) inScriptBlock = false;
     if (/<style\b/i.test(trimmed)) inStyleBlock = true;
-    if (/<\/style>/i.test(trimmed)) inStyleBlock = false;
+    if (/<\/style[^>]*>/i.test(trimmed)) inStyleBlock = false;
 
     // Also catch script/style blocks that open across line boundaries
     if (!inScriptBlock && !inStyleBlock) {
       // Look ahead up to 2 lines for a multi-line <script or <style opening tag
       const windowLines = lines.slice(i, Math.min(i + 3, lines.length)).join(" ");
-      if (/<script\b[^>]*$/i.test(windowLines) && !/<\/script>/i.test(windowLines)) {
+      if (/<script\b[^>]*$/i.test(windowLines) && !/<\/script[^>]*>/i.test(windowLines)) {
         inScriptBlock = true;
       }
-      if (/<style\b[^>]*$/i.test(windowLines) && !/<\/style>/i.test(windowLines)) {
+      if (/<style\b[^>]*$/i.test(windowLines) && !/<\/style[^>]*>/i.test(windowLines)) {
         inStyleBlock = true;
       }
     }

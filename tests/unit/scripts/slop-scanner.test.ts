@@ -282,6 +282,25 @@ describe("slop-scanner — Svelte 5 legacy APIs in script blocks", () => {
     );
   });
 
+  it("flags legacy script constructs when the closing tag carries whitespace", async () => {
+    const code = ['<script lang="ts">', "  export let title: string;", "</script >"].join("\n");
+    const violations = await scanSvelteContent("src/routes/page.svelte", code);
+    expect(violations.some((v) => v.category === "svelte5-legacy" && v.severity === "error")).toBe(
+      true,
+    );
+  });
+
+  it("resumes markup checks after a whitespace-padded </script > end tag", async () => {
+    const code = [
+      '<script lang="ts">',
+      "  const value = 1;",
+      "</script >",
+      '<div class="ml-2">markup</div>',
+    ].join("\n");
+    const violations = await scanSvelteContent("src/routes/page.svelte", code);
+    expect(violations.some((v) => v.category === "rtl" && v.line === 4)).toBe(true);
+  });
+
   it("flags $app/stores import (should be $app/state)", async () => {
     const code = ['<script lang="ts">', "  import { page } from '$app/stores';", "</script>"].join(
       "\n",

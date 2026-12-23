@@ -18,6 +18,9 @@ import { logger } from "@utils/logger";
 import type { Credentials, OAuth2Client } from "google-auth-library";
 import { dev } from "$app/env";
 
+/** UTF-8 bytes for MAC input (identical to Node's default string encoding). */
+const UTF8_ENCODER = new TextEncoder();
+
 // Utility function to determine the correct OAuth redirect URI
 function getOAuthRedirectUri(): string {
   // Use SvelteKit's built-in environment detection
@@ -79,7 +82,9 @@ async function setCredentials(credentials: Credentials): Promise<void> {
  * they are short-lived in-flight CSRF tokens, so no compatibility path exists.
  */
 function computeOAuthStateSignature(statePayload: string, secret: string): string {
-  return createHmac("sha256", `oauth-state:${secret}`).update(statePayload).digest("hex");
+  return createHmac("sha256", `oauth-state:${secret}`)
+    .update(UTF8_ENCODER.encode(statePayload))
+    .digest("hex");
 }
 
 function signOAuthState(statePayload: string | null | undefined): string | undefined {

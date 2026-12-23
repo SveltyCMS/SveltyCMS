@@ -6,6 +6,9 @@
 import crypto from "node:crypto";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 
+/** UTF-8 bytes for MAC input (identical to Node's default string encoding). */
+const UTF8_ENCODER = new TextEncoder();
+
 /** Memoized derived HMAC secret (JWT_SECRET_KEY is a static infrastructure key). */
 let cachedHmacSecret: string | null = null;
 
@@ -56,7 +59,7 @@ export function isValidApiKeyFormat(key: string): boolean {
  */
 export function hashApiKey(key: string): string {
   const secret = getHmacSecret();
-  return crypto.createHmac("sha256", secret).update(key).digest("base64url");
+  return crypto.createHmac("sha256", secret).update(UTF8_ENCODER.encode(key)).digest("base64url");
 }
 
 /**

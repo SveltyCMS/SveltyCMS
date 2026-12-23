@@ -629,6 +629,15 @@ async function auditAuth() {
 const HOST_INJECTION_VALUE = "evil.example.com";
 
 /**
+ * True when a raw response body reflects the injected host (case-insensitive
+ * literal match). Pure so the host-echo heuristic is testable without a server.
+ */
+export function responseEchoesHost(body: string, host: string): boolean {
+  const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(escaped, "i").test(body);
+}
+
+/**
  * Password-reset routes differ per build; probe the known candidates and let a
  * 404 mean "not present" rather than a pass.
  */
@@ -677,7 +686,8 @@ async function auditHostHeaderInjection() {
       continue;
     }
 
-    const echoesHost = res.body.toLowerCase().includes(HOST_INJECTION_VALUE);
+    // Detector heuristic: probe the raw response body for the injected hostname.
+    const echoesHost = responseEchoesHost(res.body, HOST_INJECTION_VALUE);
     if (res.status >= 200 && res.status < 300) {
       report(
         attempt.path,

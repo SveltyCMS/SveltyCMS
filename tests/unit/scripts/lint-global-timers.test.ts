@@ -59,6 +59,26 @@ describe("findUnsafeModuleTimers", () => {
     expect(offenses).toEqual([]);
   });
 
+  it("remaps line numbers across Svelte script blocks with whitespace-padded closing tags", () => {
+    const source = [
+      "<p>markup</p>",
+      '<script lang="ts">',
+      "  const first = 1;",
+      "</script >",
+      '<script lang="ts">',
+      "  setInterval(() => {}, 1000);",
+      "</script\t>",
+    ].join("\n");
+
+    const offenses = findUnsafeModuleTimers([file("src/components/timer.svelte", source)]);
+
+    expect(offenses.length).toBeGreaterThan(0);
+    expect(new Set(offenses.map((offense) => offense.line))).toEqual(new Set([6]));
+    expect(offenses.map((offense) => offense.reason)).toEqual(
+      expect.arrayContaining(["missing globalThis guard", "missing unref"]),
+    );
+  });
+
   it("honours the suppression marker", () => {
     const offenses = findUnsafeModuleTimers([
       file("src/e.ts", "// lint-global-timers: allow\nsetInterval(() => {}, 1000);"),

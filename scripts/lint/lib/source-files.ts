@@ -57,7 +57,7 @@ export function scriptBlocks(file: SourceFile): ScriptBlock[] {
   }
 
   const blocks: ScriptBlock[] = [];
-  for (const match of file.source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) {
+  for (const match of file.source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script[^>]*>/gi)) {
     const start = match.index ?? 0;
     const openEnd = file.source.indexOf(">", start) + 1;
     blocks.push({

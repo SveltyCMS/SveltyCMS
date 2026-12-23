@@ -6,6 +6,7 @@
  * - Verifies TypeScript AST extraction of runtime vs type-only imports, re-exports, dynamic imports, and widget paths
  * - Verifies `@components/ui` barrel rewrite resolution without triggering the literal barrel-import invariant
  * - Verifies Svelte markup `{#await import(...)}` extraction outside `<script>` blocks
+ * - Verifies multiple script blocks and HTML-conforming `</script …>` end tags
  * - Verifies convention allowlist reasons (`CONVENTION_ALLOWLIST`) for SvelteKit, 3-pillar widgets, plugins, and workers
  * - Verifies the 3-counter delta gate (`runtimeCycleCount`, `passThroughBarrelCount`, `clientServerLeakCount`)
  * - Verifies advisory ratcheting and public-API barrel protection
@@ -145,6 +146,40 @@ describe("Vite 8 / AST Linkmap Analyzer", () => {
     expect(resolvedPaths).toContain("src/components/ui/modal.svelte");
     expect(resolvedPaths).toContain("src/widgets/custom/tags/input.svelte");
     expect(resolvedPaths).toContain("src/components/media/hls-video-player.svelte");
+  });
+
+  it("extracts multiple script blocks with whitespace-padded closing tags without duplicate template imports", () => {
+    const svelteSource = [
+      '<script lang="ts" module>',
+      '  import { formatDate } from "@utils/date";',
+      "</script >",
+      '<script lang="ts">',
+      '  const load = () => import("@utils/logger");',
+      "</script\t>",
+      "{#await import('@components/media/hls-video-player.svelte') then mod}",
+      "  <mod.default />",
+      "{/await}",
+    ].join("\n");
+
+    const clean = extractAnalyzableCode(svelteSource, ".svelte");
+    const edges = extractImports(clean, "src/routes/+page.svelte", knownFiles);
+    const resolvedPaths = edges.map((e) => e.resolvedPath);
+
+    expect(resolvedPaths).toContain("src/utils/date.ts");
+    expect(resolvedPaths).toContain("src/utils/logger.ts");
+    expect(resolvedPaths).toContain("src/components/media/hls-video-player.svelte");
+    // The dynamic import inside <script> must not be re-extracted as a template import.
+    expect(clean.split("@utils/logger").length - 1).toBe(1);
+    expect(clean.split("hls-video-player").length - 1).toBe(1);
+  });
+
+  it("extracts template imports when a Svelte file has no script block", () => {
+    const clean = extractAnalyzableCode(
+      "{#await import('@components/media/hls-video-player.svelte') then mod}<mod.default />{/await}",
+      ".svelte",
+    );
+
+    expect(clean).toBe('import("@components/media/hls-video-player.svelte");');
   });
 
   it("extracts runtime and type exports accurately", () => {

@@ -236,9 +236,9 @@ export function findDesignViolations(
     if (file.path.endsWith(".svelte")) {
       const styleMatches = [...content.matchAll(/<style\b[^>]*>/g)];
       if (styleMatches.length > 0) {
-        const lastEndStyle = content.lastIndexOf("</style>");
-        if (lastEndStyle !== -1) {
-          const trailingMarkup = content.slice(lastEndStyle + 8).trim();
+        const lastEndStyle = [...content.matchAll(/<\/style[^>]*>/gi)].at(-1);
+        if (lastEndStyle?.index !== undefined) {
+          const trailingMarkup = content.slice(lastEndStyle.index + lastEndStyle[0].length).trim();
           if (trailingMarkup.length > 0) {
             const firstStyle = styleMatches[0];
             const lineNum = content.slice(0, firstStyle.index).split("\n").length;

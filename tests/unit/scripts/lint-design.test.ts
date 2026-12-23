@@ -192,6 +192,16 @@ describe("nested <style> blocks", () => {
     });
   });
 
+  it("flags a nested <style> block when the closing tag carries whitespace", () => {
+    const result = lint(`<div>\n  <style>\n    p { color: red; }\n  </style >\n</div>`);
+
+    expect(result.nestedStyleOffenses).toHaveLength(1);
+    expect(result.nestedStyleOffenses[0]).toMatchObject({
+      file: "src/components/example.svelte",
+      line: 2,
+    });
+  });
+
   it("accepts a root-level <style> block at the end of the file", () => {
     const result = lint(`<div>hi</div>\n\n<style>\n  p { color: red; }\n</style>`);
 

@@ -34,6 +34,9 @@ import { dbAdapter as dbAdapterInstance } from "@src/databases/db";
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
 
+/** UTF-8 bytes for digest input (identical to Node's default string encoding). */
+const UTF8_ENCODER = new TextEncoder();
+
 /* -------------------------------------------------------------------------- */
 /* Independent anchor                                                         */
 /* -------------------------------------------------------------------------- */
@@ -351,7 +354,7 @@ export function computeChainHash(entry: ChainedAuditEntry, previousHash: string)
   if (typeof cryptoHash === "function") {
     return cryptoHash("sha256", input, "hex");
   }
-  return createHash("sha256").update(input).digest("hex");
+  return createHash("sha256").update(UTF8_ENCODER.encode(input)).digest("hex");
 }
 
 export class AuditChainService {
