@@ -8,6 +8,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { handleListUsers } from "@src/routes/api/[...path]/handlers/auth-users";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 const roles = [
   { _id: "admin", name: "Administrator", isAdmin: true, permissions: [] },
@@ -43,12 +44,12 @@ const rows = [
 ];
 
 function makeEvent(user: Record<string, unknown> | null) {
-  return {
-    url: new URL("http://localhost/api/user?limit=20"),
-    locals: { user, roles },
-    request: { headers: { get: () => null } },
-    cookies: { get: () => null },
-  };
+  return createMockRequestEvent({
+    url: "http://localhost/api/user?limit=20",
+    user,
+    roles,
+    bypass: false,
+  });
 }
 
 function makeCms() {
@@ -67,7 +68,7 @@ function makeCms() {
 
 async function listFor(user: Record<string, unknown> | null) {
   const response = (await handleListUsers(
-    makeEvent(user) as never,
+    makeEvent(user),
     makeCms() as never,
     "tenant-1" as never,
   )) as Response;

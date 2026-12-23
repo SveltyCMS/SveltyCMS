@@ -12,27 +12,27 @@ import { normalizeProductionUrl } from "@src/services/setup/setup-utils";
 import { describe, expect, it } from "vitest";
 
 describe("normalizeProductionUrl", () => {
-  it("returns the bare origin of a valid http(s) URL", () => {
-    expect(normalizeProductionUrl("http://localhost:5180")).toBe("http://localhost:5180");
-    expect(normalizeProductionUrl("https://cms.example.com/admin")).toBe("https://cms.example.com");
-    expect(normalizeProductionUrl("  https://cms.example.com  ")).toBe("https://cms.example.com");
+  it.each([
+    ["http://localhost:5180", "http://localhost:5180"],
+    ["http://127.0.0.1:5173", "http://127.0.0.1:5173"],
+    ["https://cms.example.com/admin", "https://cms.example.com"],
+    ["  https://cms.example.com  ", "https://cms.example.com"],
+    ["https://cms.example.com/", "https://cms.example.com"],
+  ])("normalizes %s to the bare origin", (raw, expected) => {
+    expect(normalizeProductionUrl(raw)).toBe(expected);
   });
 
-  it("rejects non-http(s) schemes", () => {
-    expect(normalizeProductionUrl("ftp://cms.example.com")).toBeNull();
-    expect(normalizeProductionUrl("javascript:alert(1)")).toBeNull();
-  });
-
-  it("rejects empty and non-string values", () => {
-    expect(normalizeProductionUrl("")).toBeNull();
-    expect(normalizeProductionUrl("   ")).toBeNull();
-    expect(normalizeProductionUrl(undefined)).toBeNull();
-    expect(normalizeProductionUrl(null)).toBeNull();
-    expect(normalizeProductionUrl(123)).toBeNull();
-  });
-
-  it("rejects malformed URLs", () => {
-    expect(normalizeProductionUrl("not a url")).toBeNull();
-    expect(normalizeProductionUrl("localhost:5180")).toBeNull();
+  it.each([
+    "ftp://cms.example.com",
+    "javascript:alert(1)",
+    "",
+    "   ",
+    undefined,
+    null,
+    123,
+    "not a url",
+    "localhost:5180",
+  ])("rejects %s", (raw) => {
+    expect(normalizeProductionUrl(raw)).toBeNull();
   });
 });

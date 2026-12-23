@@ -17,8 +17,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
 import { handleUtilityRoutes } from "@src/routes/api/[...path]/handlers/utility";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 const { mockGetCollections, mockFindMany, mockRestore, mockScheduleEntryRestoreEvent } = vi.hoisted(
   () => ({
@@ -37,19 +37,13 @@ vi.mock("@src/services/sdk/namespaces/collections/post-write", () => ({
   scheduleEntryRestoreEvent: mockScheduleEntryRestoreEvent,
 }));
 
-function makeEvent(
-  path = "/api/trash",
-  init: { method?: string; body?: unknown } = {},
-): RequestEvent {
-  return {
-    locals: { user: { _id: "admin-1", role: "admin", isAdmin: true } },
-    url: new URL(`http://localhost${path}`),
-    request: {
-      method: init.method ?? "GET",
-      headers: new Headers(),
-      json: async () => init.body,
-    },
-  } as unknown as RequestEvent;
+function makeEvent(path = "/api/trash", init: { method?: string; body?: unknown } = {}) {
+  return createMockRequestEvent({
+    method: init.method ?? "GET",
+    url: path,
+    body: init.body,
+    user: { _id: "admin-1", role: "admin", isAdmin: true },
+  });
 }
 
 async function getTrash(path = "/api/trash") {

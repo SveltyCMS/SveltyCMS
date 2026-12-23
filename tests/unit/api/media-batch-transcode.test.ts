@@ -9,9 +9,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { logger } from "@utils/logger";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 vi.mock("node:child_process", async () => {
   const { EventEmitter } = await import("node:events");
@@ -73,16 +73,18 @@ function createCms(options: { publishedReferences?: unknown[] } = {}): CmsStub {
   };
 }
 
-function makeEvent(body: unknown, { isAdmin = true, roles = [] as string[] } = {}): RequestEvent {
-  return {
-    request: new Request("http://localhost/api/media/batch-process", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-    locals: { isAdmin, roles, user: isAdmin ? { _id: "admin-1" } : null },
-    url: new URL("http://localhost/api/media/batch-process"),
-  } as unknown as RequestEvent;
+function makeEvent(
+  body: unknown,
+  { isAdmin = true, roles = [] as Record<string, unknown>[] } = {},
+) {
+  return createMockRequestEvent({
+    method: "POST",
+    url: "http://localhost/api/media/batch-process",
+    body,
+    user: isAdmin ? { _id: "admin-1", isAdmin: true } : null,
+    roles,
+    bypass: false,
+  });
 }
 
 describe("POST /api/media/batch-process", () => {

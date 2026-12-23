@@ -16,8 +16,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
 import { handleUtilityRoutes } from "@src/routes/api/[...path]/handlers/utility";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 const { mockList } = vi.hoisted(() => ({ mockList: vi.fn() }));
 
@@ -39,12 +39,12 @@ const CATALOG: ProxyItem[] = Array.from({ length: 30 }, (_, index) => ({
   version: "1.0.0",
 }));
 
-function makeEvent(path: string): RequestEvent {
-  return {
-    locals: { user: { _id: "admin-1", role: "admin", isAdmin: true } },
-    url: new URL(`http://localhost${path}`),
-    request: { method: "GET", headers: new Headers() },
-  } as unknown as RequestEvent;
+function makeEvent(path: string) {
+  return createMockRequestEvent({
+    method: "GET",
+    url: path,
+    user: { _id: "admin-1", role: "admin", isAdmin: true },
+  });
 }
 
 async function get(path: string) {

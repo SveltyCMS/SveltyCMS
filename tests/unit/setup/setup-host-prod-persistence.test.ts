@@ -108,8 +108,23 @@ const ADMIN = {
   confirmPassword: "QaTest!2026#Svelty",
 };
 
-function setCallsFor(key: string) {
-  return mockDbAdapter.system.preferences.set.mock.calls.filter((call: any[]) => call[0] === key);
+function setCallsFor(key: string): unknown[][] {
+  return mockDbAdapter.system.preferences.set.mock.calls.filter(
+    (call: unknown[]) => call[0] === key,
+  ) as unknown[][];
+}
+
+const PUBLIC_SCOPE = { scope: "system", category: "public" };
+
+function expectPreferenceSaved(key: string, value: unknown): void {
+  const calls = setCallsFor(key);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.[1]).toBe(value);
+  expect(calls[0]?.[2]).toEqual(PUBLIC_SCOPE);
+}
+
+function expectPreferenceAbsent(key: string): void {
+  expect(setCallsFor(key)).toHaveLength(0);
 }
 
 beforeEach(() => {
@@ -117,36 +132,40 @@ beforeEach(() => {
 });
 
 describe("setup completion persists HOST_PROD", () => {
-  it("persists the bare origin when hostProd is a valid http(s) URL", async () => {
-    await completeSetup({ ...DATABASE }, ADMIN, {
+  it.each([
+    {
+      label: "valid bare origin",
+      hostProd: "https://cms.example.test",
+      expected: "https://cms.example.test",
+    },
+    {
+      label: "URL with a path",
       hostProd: "https://cms.example.test/some/path",
-      timezone: "Europe/Berlin",
-    });
+      expected: "https://cms.example.test",
+    },
+    { label: "malformed value", hostProd: "not a url", expected: null },
+    { label: "absent value", hostProd: undefined, expected: null },
+  ])("persists HOST_PROD for a $label", async ({ hostProd, expected }) => {
+    await completeSetup({ ...DATABASE }, ADMIN, { hostProd, timezone: "Europe/Berlin" });
 
-    const hostProd = setCallsFor("HOST_PROD");
-    expect(hostProd).toHaveLength(1);
-    expect(hostProd[0][1]).toBe("https://cms.example.test");
-    expect(hostProd[0][2]).toEqual({ scope: "system", category: "public" });
-
-    const timezone = setCallsFor("TIMEZONE");
-    expect(timezone).toHaveLength(1);
-    expect(timezone[0][1]).toBe("Europe/Berlin");
+    if (expected === null) {
+      expectPreferenceAbsent("HOST_PROD");
+    } else {
+      expectPreferenceSaved("HOST_PROD", expected);
+    }
+    // A sibling public field still saves regardless of hostProd validity.
+    expectPreferenceSaved("TIMEZONE", "Europe/Berlin");
   });
 
-  it("does not write HOST_PROD when hostProd is malformed (placeholder stays)", async () => {
+  it("persists sibling public system fields with the same scope and category", async () => {
     await completeSetup({ ...DATABASE }, ADMIN, {
-      hostProd: "not a url",
+      hostProd: "https://cms.example.test",
       timezone: "Europe/Berlin",
+      siteName: "Acme Store",
     });
 
-    expect(setCallsFor("HOST_PROD")).toHaveLength(0);
-    expect(setCallsFor("TIMEZONE")).toHaveLength(1);
-  });
-
-  it("does not write HOST_PROD when hostProd is absent, and still saves sibling fields", async () => {
-    await completeSetup({ ...DATABASE }, ADMIN, { timezone: "Europe/Berlin" });
-
-    expect(setCallsFor("HOST_PROD")).toHaveLength(0);
-    expect(setCallsFor("TIMEZONE")).toHaveLength(1);
+    expectPreferenceSaved("HOST_PROD", "https://cms.example.test");
+    expectPreferenceSaved("TIMEZONE", "Europe/Berlin");
+    expectPreferenceSaved("SITE_NAME", "Acme Store");
   });
 });

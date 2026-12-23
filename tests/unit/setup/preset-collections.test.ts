@@ -41,17 +41,50 @@ function fieldNamed(schema: { fields?: unknown }, name: string): NamedField | un
   return (schema.fields as NamedField[]).find((field) => field.db_fieldName === name);
 }
 
+/** Validate one blueprint field template against the authoring contract. */
+function assertFieldTemplate(field: FieldTemplate, pathLabel: string): void {
+  expect(field.db_fieldName, `${pathLabel} missing db_fieldName`).toMatch(
+    /^[A-Za-z_][A-Za-z0-9_]*$/,
+  );
+  expect(field.label?.trim().length, `${pathLabel} missing label`).toBeGreaterThan(0);
+  expect(field.helper?.trim().length, `${pathLabel} missing helper`).toBeGreaterThan(0);
+
+  if (field.type === "select") {
+    expect(
+      field.options?.length,
+      `${pathLabel} (select) must define non-empty options`,
+    ).toBeGreaterThan(0);
+  }
+  if (field.type === "repeater") {
+    expect(
+      field.fields?.length,
+      `${pathLabel} (repeater) must define non-empty child fields (AUD-025)`,
+    ).toBeGreaterThan(0);
+    for (const child of field.fields ?? []) {
+      assertFieldTemplate(child, `${pathLabel}.${child.db_fieldName}`);
+    }
+  }
+  if (field.type === "reference") {
+    expect(
+      field.collection?.trim().length,
+      `${pathLabel} (reference) must specify target collection`,
+    ).toBeGreaterThan(0);
+    expect(
+      field.displayField?.trim().length,
+      `${pathLabel} (reference) must specify displayField`,
+    ).toBeGreaterThan(0);
+  }
+}
+
 describe("preset-collections.server", () => {
   it("enables revision history on editable preset content and pins the default limit", () => {
-    // Structural/transactional tables opt out; every other preset collection is
-    // authored content, so a fresh install must record history without manual setup.
-    const structural = new Set(["tax_rates", "shipping_zones", "carts", "orders"]);
-
+    // Revision is opt-out: preset content defaults to `true`; structural tables set
+    // `revision: false` explicitly in the blueprint (see `collectionPresetToSchema`).
     for (const preset of PRESETS) {
       for (const collection of preset.collections ?? []) {
         const where = `${preset.id}/${collection.name}`;
         const schema = collectionPresetToSchema(collection);
-        const revisionEnabled = !structural.has(collection.name);
+        const revisionEnabled = collection.revision ?? true;
 
         expect(schema.revision, where).toBe(revisionEnabled);
         if (revisionEnabled) {
@@ -78,6 +111,20 @@ describe("preset-collections.server", () => {
       expect(collectionPresetToSchema(collection).revision).toBe(true);
     }
   });
+
+  it.each(["tax_rates", "shipping_zones", "carts", "orders"])(
+    "keeps %s structural (revision opt-out) in its blueprint",
+    (name) => {
+      const matches = PRESETS.flatMap((preset) =>
+        (preset.collections ?? []).filter((collection) => collection.name === name),
+      );
+      expect(matches.length, `${name} should be declared`).toBeGreaterThan(0);
+      for (const collection of matches) {
+        expect(collection.revision, `${name} should opt out`).toBe(false);
+        expect(collectionPresetToSchema(collection).revision).toBe(false);
+      }
+    },
+  );
 
   it("resolves blog preset from presets.ts with lowercase ids", async () => {
     const schemas = await getWizardPresetSchemas("blog");
@@ -334,6 +381,10 @@ describe("preset-collections.server", () => {
   });
 
   it("validates every field in every starter blueprint against the widget catalog and structural rules (AUD-025)", () => {
+    // No importable widget-name constant exists: `WIDGET_NAME_BY_TYPE` in
+    // `preset-collections.server.ts` is module-private, and the runtime widget
+    // registry (`widget-store.svelte.ts`) is populated dynamically from the Vite
+    // glob scanner. These 12 names mirror that private map's values.
     const VALID_WIDGET_NAMES = new Set([
       "Input",
       "RichText",
@@ -348,40 +399,6 @@ describe("preset-collections.server", () => {
       "Checkbox",
       "Tags",
     ]);
-
-    function assertFieldTemplate(field: FieldTemplate, pathLabel: string): void {
-      expect(field.db_fieldName, `${pathLabel} missing db_fieldName`).toMatch(
-        /^[A-Za-z_][A-Za-z0-9_]*$/,
-      );
-      expect(field.label?.trim().length, `${pathLabel} missing label`).toBeGreaterThan(0);
-      expect(field.helper?.trim().length, `${pathLabel} missing helper`).toBeGreaterThan(0);
-
-      if (field.type === "select") {
-        expect(
-          field.options?.length,
-          `${pathLabel} (select) must define non-empty options`,
-        ).toBeGreaterThan(0);
-      }
-      if (field.type === "repeater") {
-        expect(
-          field.fields?.length,
-          `${pathLabel} (repeater) must define non-empty child fields (AUD-025)`,
-        ).toBeGreaterThan(0);
-        for (const child of field.fields ?? []) {
-          assertFieldTemplate(child, `${pathLabel}.${child.db_fieldName}`);
-        }
-      }
-      if (field.type === "reference") {
-        expect(
-          field.collection?.trim().length,
-          `${pathLabel} (reference) must specify target collection`,
-        ).toBeGreaterThan(0);
-        expect(
-          field.displayField?.trim().length,
-          `${pathLabel} (reference) must specify displayField`,
-        ).toBeGreaterThan(0);
-      }
-    }
 
     for (const preset of PRESETS) {
       for (const collection of preset.collections ?? []) {

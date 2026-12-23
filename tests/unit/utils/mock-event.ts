@@ -9,6 +9,7 @@
  * - CSRF double-submit defaults for state-changing methods
  * - Explicit `user: null` / `tenantId: null` for auth isolation tests
  * - Optional `__testBypass` (default true for unit dispatcher tests)
+ * - Optional `clientAddress` / custom `params` overrides
  * - `callApiDispatcher` / `invokeApi` / `expectApi` / `invokeGraphql`
  * - `mockFormData` for media/DAM multipart unit tests
  * - RBAC tables: see `rbac-matrix.ts` (`runRbacMatrix`)
@@ -47,6 +48,10 @@ export interface MockEventOptions {
   cookies?: Record<string, string>;
   /** When true (default), sets locals.__testBypass for unit tests. */
   bypass?: boolean;
+  /** Client address returned by `getClientAddress()` (default `"127.0.0.1"`). */
+  clientAddress?: string;
+  /** Extra route params merged over the derived `{ path }`. */
+  params?: Record<string, string>;
   /** Extra fields merged into locals (after core fields). */
   locals?: Record<string, unknown>;
 }
@@ -129,7 +134,7 @@ export function createMockRequestEvent(options: MockEventOptions = {}): RequestE
 
   return {
     url,
-    params: { path },
+    params: { path, ...options.params },
     request: {
       method,
       headers: {
@@ -193,7 +198,7 @@ export function createMockRequestEvent(options: MockEventOptions = {}): RequestE
       getAll: vi.fn(() => Object.entries(mergedCookies).map(([name, value]) => ({ name, value }))),
     },
     fetch: vi.fn(),
-    getClientAddress: () => "127.0.0.1",
+    getClientAddress: () => options.clientAddress ?? "127.0.0.1",
     isDataRequest: false,
     isSubRequest: false,
     platform: undefined,

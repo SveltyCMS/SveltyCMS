@@ -9,9 +9,9 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 const { mockSaveAdminTheme, mockGetTheme } = vi.hoisted(() => ({
   mockSaveAdminTheme: vi.fn(),
@@ -39,15 +39,8 @@ vi.mock("@src/databases/theme-manager", () => ({
 
 import { handleThemeRoutes } from "@src/routes/api/[...path]/handlers/system/system-theme";
 
-function makeEvent(method: string, url: string, body?: unknown): RequestEvent {
-  return {
-    request: new Request(url, {
-      method,
-      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    }),
-    locals: { user: { _id: "admin-1" }, isAdmin: true },
-  } as unknown as RequestEvent;
+function makeEvent(method: string, url: string, body?: unknown) {
+  return createMockRequestEvent({ method, url, body });
 }
 
 describe("handleThemeRoutes", () => {

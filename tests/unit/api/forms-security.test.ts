@@ -11,12 +11,12 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import type { ICrudAdapter } from "@src/databases/db-interface";
 import { AppError } from "@utils/error-handling";
 import { handleFormsRoutes } from "@src/routes/api/[...path]/handlers/forms";
+import { createMockRequestEvent } from "../utils/mock-event";
 import {
   createTenantGuardedCrud,
   enforceDataTenantIdSync,
@@ -48,18 +48,17 @@ const FORM_SCHEMA = {
   ],
 };
 
-function createEvent(method: string, body?: unknown): RequestEvent {
-  return {
-    request: {
-      method,
-      headers: new Headers({ "content-type": "application/json", "user-agent": "vitest" }),
-      json: async () => body ?? {},
-      formData: async () => new FormData(),
-    },
-    url: new URL("http://localhost:5173/api/forms/contact"),
-    locals: {},
-    getClientAddress: () => "192.168.1.50",
-  } as unknown as RequestEvent;
+function createEvent(method: string, body?: unknown) {
+  return createMockRequestEvent({
+    method,
+    url: "http://localhost:5173/api/forms/contact",
+    body,
+    headers: { "user-agent": "vitest" },
+    clientAddress: "192.168.1.50",
+    user: null,
+    tenantId: null,
+    bypass: false,
+  });
 }
 
 function createMockCms(schema: unknown = FORM_SCHEMA) {

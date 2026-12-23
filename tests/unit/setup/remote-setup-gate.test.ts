@@ -18,9 +18,10 @@
  * - Completed setup defers to the post-install gates
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { withEnv } from "@tests/helpers/env-restore";
 import {
   assertSetupAccessAllowed,
   isLoopbackSetupAddress,
@@ -29,23 +30,11 @@ import {
 } from "@src/services/setup/setup-token.server";
 
 const TOKEN = "correct-horse-battery-staple";
-const ORIGINAL_SETUP_TOKEN = process.env.SETUP_TOKEN;
-const ORIGINAL_ALLOW_REMOTE_SETUP = process.env.ALLOW_REMOTE_SETUP;
-
-function restore(key: "SETUP_TOKEN" | "ALLOW_REMOTE_SETUP", value: string | undefined): void {
-  if (value === undefined) delete process.env[key];
-  else process.env[key] = value;
-}
-
-beforeEach(() => {
-  delete process.env.SETUP_TOKEN;
-  delete process.env.ALLOW_REMOTE_SETUP;
-});
-
-afterEach(() => {
-  restore("SETUP_TOKEN", ORIGINAL_SETUP_TOKEN);
-  restore("ALLOW_REMOTE_SETUP", ORIGINAL_ALLOW_REMOTE_SETUP);
-});
+/** No remote opt-in: both gate flags absent. */
+const UNSET: Record<string, string | undefined> = {
+  SETUP_TOKEN: undefined,
+  ALLOW_REMOTE_SETUP: undefined,
+};
 
 describe("isLoopbackSetupAddress", () => {
   it.each([
@@ -71,48 +60,54 @@ describe("isLoopbackSetupAddress", () => {
 });
 
 describe("remote setup fail-closed", () => {
-  it("allows loopback with no token configured", () => {
-    expect(isRemoteSetupBlocked("127.0.0.1")).toBe(false);
-    expect(() => assertSetupAccessAllowed("127.0.0.1")).not.toThrow();
-    expect(() => assertSetupAccessAllowed("::1")).not.toThrow();
-    expect(() => assertSetupAccessAllowed("::ffff:127.0.0.1")).not.toThrow();
-    expect(() => assertSetupAccessAllowed("localhost")).not.toThrow();
+  it("allows loopback with no token configured", async () => {
+    await withEnv(UNSET, () => {
+      expect(isRemoteSetupBlocked("127.0.0.1")).toBe(false);
+      expect(() => assertSetupAccessAllowed("127.0.0.1")).not.toThrow();
+      expect(() => assertSetupAccessAllowed("::1")).not.toThrow();
+      expect(() => assertSetupAccessAllowed("::ffff:127.0.0.1")).not.toThrow();
+      expect(() => assertSetupAccessAllowed("localhost")).not.toThrow();
+    });
   });
 
-  it("blocks a remote client when no token is configured", () => {
-    expect(isRemoteSetupBlocked("203.0.113.10")).toBe(true);
-    try {
-      assertSetupAccessAllowed("203.0.113.10");
-      expect.unreachable("assertSetupAccessAllowed should have thrown");
-    } catch (error) {
-      expect(error).toMatchObject({ status: 403, code: "SETUP_REMOTE_BLOCKED" });
-    }
+  it("blocks a remote client when no token is configured", async () => {
+    await withEnv(UNSET, () => {
+      expect(isRemoteSetupBlocked("203.0.113.10")).toBe(true);
+      try {
+        assertSetupAccessAllowed("203.0.113.10");
+        expect.unreachable("assertSetupAccessAllowed should have thrown");
+      } catch (error) {
+        expect(error).toMatchObject({ status: 403, code: "SETUP_REMOTE_BLOCKED" });
+      }
+    });
   });
 
-  it("allows a remote client when SETUP_TOKEN is configured (token gate stays authoritative)", () => {
-    process.env.SETUP_TOKEN = TOKEN;
-
-    expect(isRemoteSetupBlocked("203.0.113.10")).toBe(false);
-    expect(() => assertSetupAccessAllowed("203.0.113.10")).not.toThrow();
+  it("allows a remote client when SETUP_TOKEN is configured (token gate stays authoritative)", async () => {
+    await withEnv({ SETUP_TOKEN: TOKEN, ALLOW_REMOTE_SETUP: undefined }, () => {
+      expect(isRemoteSetupBlocked("203.0.113.10")).toBe(false);
+      expect(() => assertSetupAccessAllowed("203.0.113.10")).not.toThrow();
+    });
   });
 
-  it("allows a remote client with ALLOW_REMOTE_SETUP=1", () => {
-    process.env.ALLOW_REMOTE_SETUP = "1";
-
-    expect(isRemoteSetupBlocked("203.0.113.10")).toBe(false);
-    expect(() => assertSetupAccessAllowed("203.0.113.10")).not.toThrow();
+  it("allows a remote client with ALLOW_REMOTE_SETUP=1", async () => {
+    await withEnv({ SETUP_TOKEN: undefined, ALLOW_REMOTE_SETUP: "1" }, () => {
+      expect(isRemoteSetupBlocked("203.0.113.10")).toBe(false);
+      expect(() => assertSetupAccessAllowed("203.0.113.10")).not.toThrow();
+    });
   });
 
-  it("does not treat ALLOW_REMOTE_SETUP values other than '1' as opt-in", () => {
-    process.env.ALLOW_REMOTE_SETUP = "true";
-
-    expect(isRemoteSetupBlocked("203.0.113.10")).toBe(true);
+  it("does not treat ALLOW_REMOTE_SETUP values other than '1' as opt-in", async () => {
+    await withEnv({ SETUP_TOKEN: undefined, ALLOW_REMOTE_SETUP: "true" }, () => {
+      expect(isRemoteSetupBlocked("203.0.113.10")).toBe(true);
+    });
   });
 
-  it("fails closed when the client address cannot be resolved", () => {
-    expect(isRemoteSetupBlocked(null)).toBe(true);
-    expect(isRemoteSetupBlocked(undefined)).toBe(true);
-    expect(() => assertSetupAccessAllowed(null)).toThrow(/Remote setup is disabled/);
+  it("fails closed when the client address cannot be resolved", async () => {
+    await withEnv(UNSET, () => {
+      expect(isRemoteSetupBlocked(null)).toBe(true);
+      expect(isRemoteSetupBlocked(undefined)).toBe(true);
+      expect(() => assertSetupAccessAllowed(null)).toThrow(/Remote setup is disabled/);
+    });
   });
 
   it("defers to the post-install gates once setup is complete", () => {

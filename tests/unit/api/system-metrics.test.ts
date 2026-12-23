@@ -10,9 +10,9 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 const { mockExportPrometheus } = vi.hoisted(() => ({
   mockExportPrometheus: vi.fn(),
@@ -31,16 +31,13 @@ function makeEvent(
   method: string,
   url = "http://localhost/api/system/metrics",
   options: { isAdmin?: boolean } = {},
-): RequestEvent {
+) {
   const isAdmin = options.isAdmin ?? true;
-  return {
-    request: new Request(url, { method }),
-    url: new URL(url),
-    locals: {
-      user: { _id: isAdmin ? "admin-1" : "editor-1", isAdmin, role: isAdmin ? "admin" : "editor" },
-      isAdmin,
-    },
-  } as unknown as RequestEvent;
+  return createMockRequestEvent({
+    method,
+    url,
+    user: { _id: isAdmin ? "admin-1" : "editor-1", isAdmin, role: isAdmin ? "admin" : "editor" },
+  });
 }
 
 describe("handleMetricsRoutes", () => {

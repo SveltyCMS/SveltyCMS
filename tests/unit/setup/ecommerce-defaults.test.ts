@@ -5,24 +5,87 @@
 
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import type { DatabaseAdapter } from "@src/databases/db-interface";
-import { seedEcommerceDefaults } from "@src/services/setup/seed";
+import { seedEcommerceDefaults, type EcommerceMarketSeed } from "@src/services/setup/seed";
 import { describe, expect, it, vi } from "vitest";
 
-function createMockAdapter(rowsByCollection: Record<string, unknown>) {
+type SeedRow = Record<string, unknown>;
+/** A collection fixture is either rows (wrapped as a success envelope) or a read failure. */
+type SeedFixture = SeedRow[] | { success: false; message: string };
+
+/**
+ * Minimal typed adapter double for the seed path. `findMany` mirrors the real
+ * adapter result shape — `{ success: true, data: rows[collection] ?? [] }` — which
+ * is what `listedSeedRows` unwraps; a `success: false` fixture is returned as-is.
+ */
+function createMockAdapter(rowsByCollection: Record<string, SeedFixture>) {
   return {
     crud: {
-      findMany: vi.fn(async (collection: string) => rowsByCollection[collection] ?? []),
+      findMany: vi.fn(async (collection: string) => {
+        const fixture = rowsByCollection[collection] ?? [];
+        return Array.isArray(fixture) ? { success: true, data: fixture } : fixture;
+      }),
       insertMany: vi.fn().mockResolvedValue({ success: true }),
     },
   } as unknown as DatabaseAdapter;
 }
 
+/** Every `findMany` lookup must carry the branded seed scope (`withSystemScope("seed")`) + limit 1. */
+function expectEveryFindManyScoped(adapter: DatabaseAdapter): void {
+  const calls = vi.mocked(adapter.crud!.findMany).mock.calls;
+  expect(calls.length).toBeGreaterThan(0);
+  for (const call of calls) {
+    expect(call[2]).toEqual(expect.objectContaining({ ...withSystemScope("seed"), limit: 1 }));
+  }
+}
+
+type MarketVariant =
+  | {
+      label: string;
+      market?: EcommerceMarketSeed;
+      seedsTax: true;
+      taxRow: Record<string, unknown>;
+    }
+  | {
+      label: string;
+      market?: EcommerceMarketSeed;
+      seedsTax: false;
+      taxRow?: never;
+    };
+
+const MARKET_VARIANTS: MarketVariant[] = [
+  {
+    label: "defaults to Germany when no market is supplied",
+    market: undefined,
+    seedsTax: true,
+    taxRow: { country: "DE", rate: 19, reducedRate: 7, label: "VAT" },
+  },
+  {
+    label: "uses the wizard country and rates",
+    market: { homeCountry: "fr", taxRate: 20, reducedRate: 5.5, label: "VAT" },
+    seedsTax: true,
+    taxRow: { country: "FR", rate: 20, reducedRate: 5.5, label: "VAT" },
+  },
+  {
+    label: "skips tax when the country is blank",
+    market: { homeCountry: "", taxRate: 20 },
+    seedsTax: false,
+  },
+  {
+    label: "skips tax when the rate is blank",
+    market: { homeCountry: "de", taxRate: null },
+    seedsTax: false,
+  },
+  {
+    label: "keeps a reduced rate of 0 distinct from null",
+    market: { homeCountry: "de", taxRate: 19, reducedRate: 0 },
+    seedsTax: true,
+    taxRow: { country: "DE", rate: 19, reducedRate: 0, label: "VAT" },
+  },
+];
+
 describe("seedEcommerceDefaults", () => {
   it("inserts a worldwide zone and a DE VAT row when both collections are empty", async () => {
-    const adapter = createMockAdapter({
-      shipping_zones: { success: true, data: [] },
-      tax_rates: { success: true, data: [] },
-    });
+    const adapter = createMockAdapter({ shipping_zones: [], tax_rates: [] });
 
     await seedEcommerceDefaults(adapter, { tenantId: "shop" });
 
@@ -48,54 +111,66 @@ describe("seedEcommerceDefaults", () => {
       status: "publish",
       tenantId: "shop",
     });
-    expect(adapter.crud!.findMany).toHaveBeenCalledWith(
+
+    // Both lookups carry the branded seed scope and the tenant-scoped filter.
+    expect(adapter.crud!.findMany).toHaveBeenNthCalledWith(
+      1,
       "shipping_zones",
-      expect.objectContaining({ tenantId: "shop" }),
+      { tenantId: "shop" },
+      expect.objectContaining({ ...withSystemScope("seed"), limit: 1 }),
+    );
+    expect(adapter.crud!.findMany).toHaveBeenNthCalledWith(
+      2,
+      "tax_rates",
+      { tenantId: "shop" },
       expect.objectContaining({ ...withSystemScope("seed"), limit: 1 }),
     );
   });
 
-  it("skips a collection that already has a row and still seeds the empty one", async () => {
+  it.each(MARKET_VARIANTS)("$label", async ({ market, seedsTax, taxRow }) => {
+    const adapter = createMockAdapter({ shipping_zones: [], tax_rates: [] });
+
+    await seedEcommerceDefaults(adapter, { market });
+
+    const calls = vi.mocked(adapter.crud!.insertMany).mock.calls;
+    const collections = calls.map((call) => call[0]);
+    expect(collections).toContain("shipping_zones");
+    if (seedsTax) {
+      expect(collections).toContain("tax_rates");
+      const taxCall = calls.find((call) => call[0] === "tax_rates");
+      expect(taxCall?.[1]?.[0]).toMatchObject(taxRow);
+    } else {
+      expect(collections).not.toContain("tax_rates");
+    }
+    expectEveryFindManyScoped(adapter);
+  });
+
+  it("skips a seeded collection and still seeds the empty one", async () => {
     const adapter = createMockAdapter({
       shipping_zones: [{ name: "EU" }],
-      tax_rates: { success: true, data: [] },
+      tax_rates: [],
     });
 
     await seedEcommerceDefaults(adapter);
 
-    expect(adapter.crud!.insertMany).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(adapter.crud!.insertMany).mock.calls[0]?.[0]).toBe("tax_rates");
-  });
-
-  it("seeds the country from the wizard and skips tax when the rate is blank", async () => {
-    const france = createMockAdapter({
-      shipping_zones: { success: true, data: [] },
-      tax_rates: { success: true, data: [] },
-    });
-    await seedEcommerceDefaults(france, {
-      market: { homeCountry: "fr", taxRate: 20, reducedRate: 5.5, label: "VAT" },
-    });
-    const taxCall = vi
-      .mocked(france.crud!.insertMany)
-      .mock.calls.find((call) => call[0] === "tax_rates");
-    expect(taxCall?.[1]?.[0]).toMatchObject({
-      country: "FR",
-      rate: 20,
-      reducedRate: 5.5,
-      label: "VAT",
-    });
-
-    const open = createMockAdapter({
-      shipping_zones: [],
-      tax_rates: [],
-    });
-    await seedEcommerceDefaults(open, { market: { homeCountry: "", taxRate: null } });
-    expect(vi.mocked(open.crud!.insertMany).mock.calls.map((call) => call[0])).toEqual([
-      "shipping_zones",
+    expect(vi.mocked(adapter.crud!.insertMany).mock.calls.map((call) => call[0])).toEqual([
+      "tax_rates",
     ]);
+    expectEveryFindManyScoped(adapter);
   });
 
-  it("does not insert when the adapter cannot read the collection", async () => {
+  it("inserts nothing when both collections already have rows", async () => {
+    const adapter = createMockAdapter({
+      shipping_zones: [{ name: "EU" }],
+      tax_rates: [{ country: "DE" }],
+    });
+
+    await seedEcommerceDefaults(adapter);
+
+    expect(adapter.crud!.insertMany).not.toHaveBeenCalled();
+  });
+
+  it("does not insert when the adapter cannot read a collection", async () => {
     const adapter = createMockAdapter({
       shipping_zones: { success: false, message: "missing" },
       tax_rates: { success: false, message: "missing" },

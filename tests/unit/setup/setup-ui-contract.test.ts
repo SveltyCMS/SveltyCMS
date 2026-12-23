@@ -18,6 +18,20 @@ function readUtf8(relPath: string): string {
   return fs.readFileSync(path.join(ROOT, relPath), "utf-8");
 }
 
+/** Assert a catalog key exists and mentions/omits the expected copy markers. */
+function assertLocaleMentions(
+  catalog: Record<string, string>,
+  file: string,
+  key: string,
+  must: RegExp,
+  mustNot: RegExp,
+): void {
+  const value = catalog[key];
+  expect(value, `${file}:${key} should exist`).toBeTruthy();
+  expect(value, `${file}:${key} should match ${must}`).toMatch(must);
+  expect(value, `${file}:${key} must not match ${mustNot}`).not.toMatch(mustNot);
+}
+
 describe("Setup wizard UI contracts", () => {
   it("aligns password minimum length (12) across server, setup store, fallback, and all locales", () => {
     const authService = readUtf8("src/databases/auth/auth-service.ts");
@@ -41,10 +55,7 @@ describe("Setup wizard UI contracts", () => {
         "setup_help_admin_password",
         "setup_help_admin_password_requirements_length",
       ]) {
-        const value = json[key];
-        expect(value, `${file}:${key} should exist`).toBeTruthy();
-        expect(value, `${file}:${key} should mention 12`).toMatch(/\b12\b/);
-        expect(value, `${file}:${key} must not mention 8`).not.toMatch(/\b8\b/);
+        assertLocaleMentions(json, file, key, /\b12\b/, /\b8\b/);
       }
     }
   });

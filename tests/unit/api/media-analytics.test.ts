@@ -10,9 +10,9 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/databases/db-interface";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 vi.mock("@utils/logger", () => ({
   logger: {
@@ -58,13 +58,13 @@ const cms = {
   db: { crud: { aggregate, findMany } },
 } as unknown as LocalCMS;
 
-function createEvent(): RequestEvent {
-  const url = "http://localhost/api/media/analytics";
-  return {
-    locals: {},
-    request: new Request(url),
-    url: new URL(url),
-  } as unknown as RequestEvent;
+function createEvent() {
+  return createMockRequestEvent({
+    url: "http://localhost/api/media/analytics",
+    user: null,
+    tenantId: null,
+    bypass: false,
+  });
 }
 
 function groupIdOf(pipeline: Record<string, unknown>[]): unknown {

@@ -11,9 +11,9 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { stripAdminCredentials } from "@src/stores/setup-store.svelte";
+import { stripAdminCredentials, type AdminUser } from "@src/stores/setup-store.svelte";
 
-const ADMIN = {
+const ADMIN: AdminUser = {
   username: "qa_admin",
   email: "qa.admin@example.test",
   password: "QaTest!2026#Svelty",
@@ -39,5 +39,16 @@ describe("wizard credential persistence", () => {
     expect(persisted.email).toBe(ADMIN.email);
     expect(ADMIN.password).toBe("QaTest!2026#Svelty");
     expect(ADMIN.confirmPassword).toBe("QaTest!2026#Svelty");
+  });
+
+  it("returns a new object without mutating a frozen input", () => {
+    const frozen: AdminUser = Object.freeze({ ...ADMIN });
+
+    const persisted = stripAdminCredentials(frozen);
+
+    expect(persisted).not.toBe(frozen);
+    expect(Object.keys(persisted).sort()).toEqual(["email", "username"]);
+    expect(frozen.password).toBe("QaTest!2026#Svelty");
+    expect(frozen.confirmPassword).toBe("QaTest!2026#Svelty");
   });
 });

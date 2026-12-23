@@ -16,9 +16,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
 import { handleWebhookRoutes } from "@src/routes/api/[...path]/handlers/system/system-webhooks";
 import { webhookService } from "@src/services/background/webhook-service";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 vi.mock("@src/services/background/webhook-service", () => ({
   validateWebhookFilterInput: vi.fn(),
@@ -40,13 +40,8 @@ vi.mock("@src/services/security/audit-service", () => ({
 
 const ADMIN = { _id: "admin-1", email: "admin@example.com", role: "admin", isAdmin: true };
 
-function makeEvent(method: string, path: string, user: unknown = ADMIN): RequestEvent {
-  return {
-    locals: { user },
-    url: new URL(`http://localhost${path}`),
-    request: { method, headers: new Headers(), json: vi.fn() },
-    getClientAddress: () => "127.0.0.1",
-  } as unknown as RequestEvent;
+function makeEvent(method: string, path: string, user: Record<string, unknown> | null = ADMIN) {
+  return createMockRequestEvent({ method, url: path, user, bypass: false });
 }
 
 /** Segments the dispatcher passes: namespace first, query string excluded. */
@@ -60,7 +55,7 @@ function segmentsFor(path: string): string[] {
 async function dispatch(
   method: string,
   path: string,
-  user: unknown = ADMIN,
+  user: Record<string, unknown> | null = ADMIN,
 ): Promise<{ status: number; body: { success: boolean; data?: unknown; message?: string } }> {
   const response = await handleWebhookRoutes(
     makeEvent(method, path, user),

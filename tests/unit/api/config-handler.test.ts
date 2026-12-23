@@ -5,6 +5,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseId } from "@src/content/types";
+import { AppError } from "@utils/error-handling";
+import { createMockRequestEvent } from "../utils/mock-event";
 
 const { mockGetStatus, mockPerformExport, mockPerformImport, mockListExports } = vi.hoisted(() => ({
   mockGetStatus: vi.fn(),
@@ -29,14 +31,7 @@ vi.mock("@src/services/background/automation/event-bus", () => ({
 import { handleConfigRoutes } from "@src/routes/api/[...path]/handlers/config";
 
 function makeEvent(method: string, url = "http://localhost/api/config", body?: unknown) {
-  return {
-    request: new Request(url, {
-      method,
-      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    }),
-    locals: { user: { _id: "admin-1" }, isAdmin: true },
-  } as any;
+  return createMockRequestEvent({ method, url, body });
 }
 
 describe("handleConfigRoutes", () => {
@@ -72,10 +67,11 @@ describe("handleConfigRoutes", () => {
     try {
       await handleConfigRoutes(event, {} as any, "tenant-1" as DatabaseId, ["config", "history"]);
       expect.unreachable("Should have thrown 501");
-    } catch (err: any) {
-      expect(err.status).toBe(501);
-      expect(err.message).toBe("Operation history is not yet persisted.");
-      expect(err.code).toBe("NOT_IMPLEMENTED");
+    } catch (err) {
+      const appErr = err as AppError;
+      expect(appErr.status).toBe(501);
+      expect(appErr.message).toBe("Operation history is not yet persisted.");
+      expect(appErr.code).toBe("NOT_IMPLEMENTED");
     }
   });
 
@@ -85,9 +81,10 @@ describe("handleConfigRoutes", () => {
     try {
       await handleConfigRoutes(event, {} as any, "tenant-1" as DatabaseId, ["config", "unknown"]);
       expect.unreachable("Should have thrown 404");
-    } catch (err: any) {
-      expect(err.status).toBe(404);
-      expect(err.code).toBe("NOT_FOUND");
+    } catch (err) {
+      const appErr = err as AppError;
+      expect(appErr.status).toBe(404);
+      expect(appErr.code).toBe("NOT_FOUND");
     }
   });
 
