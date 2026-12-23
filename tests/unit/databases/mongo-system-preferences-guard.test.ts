@@ -85,6 +85,54 @@ describe("MongoAdapterCore legacy index cleanup", () => {
     expect(theme.dropIndex).not.toHaveBeenCalledWith("name_1_tenantId_1");
   });
 
+  it("waits for both legacy-index passes before resolving", async () => {
+    let releasePrefs = (): void => {};
+    let releaseTheme = (): void => {};
+    const prefsGate = new Promise<void>((resolve) => {
+      releasePrefs = resolve;
+    });
+    const themeGate = new Promise<void>((resolve) => {
+      releaseTheme = resolve;
+    });
+    const prefs = fakeModel("system_preferences", []);
+    prefs.indexes.mockImplementation(async () => {
+      await prefsGate;
+      return [{ name: "key_1_tenantId_1" }];
+    });
+    const theme = fakeModel("system_theme", []);
+    theme.indexes.mockImplementation(async () => {
+      await themeGate;
+      return [{ name: "name_1" }];
+    });
+
+    const adapter = new TestMongoCore();
+    (adapter as unknown as { _connection: unknown })._connection = {
+      models: { SystemPreferences: prefs, system_theme: theme },
+    };
+    const guard = (
+      adapter as unknown as { ensureSystemPreferenceIndexGuard: () => Promise<void> }
+    ).ensureSystemPreferenceIndexGuard();
+
+    let settled = false;
+    void guard.then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    // The theme pass must not start until the preferences pass completes — an
+    // un-awaited first call would start both passes and leak failures.
+    expect(prefs.indexes).toHaveBeenCalledTimes(1);
+    expect(theme.indexes).not.toHaveBeenCalled();
+
+    releasePrefs();
+    releaseTheme();
+    await guard;
+    expect(prefs.dropIndex).toHaveBeenCalledWith("key_1_tenantId_1");
+    expect(theme.dropIndex).toHaveBeenCalledWith("name_1");
+  });
+
   it("is a no-op when the models are not registered", async () => {
     const adapter = new TestMongoCore();
     (adapter as unknown as { _connection: unknown })._connection = { models: {} };
