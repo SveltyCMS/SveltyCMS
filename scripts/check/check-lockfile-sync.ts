@@ -455,8 +455,9 @@ const SKIP_DIRS = new Set(["node_modules", ".git", ".svelte-kit", "build", "dist
 const OPTIONAL_RUNTIME_PEERS = new Set(["@mongodb-js/zstd", "snappy"]);
 const BUILTIN_SPECIFIERS = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
 const ALIAS_PREFIXES = Object.keys(pathAliases).map((alias) => alias.replace(/\/\*$/, ""));
-// codeql[js/bad-html-filtering-regexp]: Svelte <script> extraction for dependency scanning, not HTML filtering.
-const SVELTE_SCRIPT_RE = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi;
+// Extract Svelte component <script> bodies for dependency scanning (not HTML
+// filtering): accept HTML-conforming end tags such as `</script\t\n bar>`.
+const SVELTE_SCRIPT_RE = /<script\b[^>]*>([\s\S]*?)<\/script[^>]*>/gi;
 
 function extractPackageName(specifier: string): string | null {
   if (

@@ -37,10 +37,12 @@ when the rest of the surface is unchanged.
 > the global slot only when it still owns it); session storage semantics are
 > unchanged.
 
-> **Review 2026-12-23 (CodeQL false-positive annotations only)** — inline
-> `// codeql[js/insufficient-password-hash]` notes added to the API-key HMAC and
+> **Review 2026-12-23 (CodeQL false positives reviewed, no behavior change)** —
+> reviewed the `js/insufficient-password-hash` findings on the API-key HMAC and
 > OAuth-state MAC helpers; both are keyed digests over high-entropy values, not
-> password KDFs (login remains Argon2id). No behavior or security decision changed.
+> password KDFs (login remains Argon2id). Inline `// codeql[...]` comments are not
+> honored by GitHub's default CodeQL setup, so the two files stay identical to
+> `main` (no suppressions, no behavior or security decision changed).
 
 > **Review 2026-12-23 (API namespace role parity, public health probe, dead drafts key)** —
 > `API_PERMISSIONS` now lets seeded editors reach `/api/ai` (`api:ai`:

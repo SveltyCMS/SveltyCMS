@@ -141,8 +141,11 @@ export class MariaDBFtsAdapter implements IFtsAdapter {
     const colNames = columns.map((c) => `\`${assertSafeSqlIdentifier(c.name, "column")}\``);
     const safeLimit = clampFtsLimit(limit);
     const safeOffset = clampFtsOffset(offset);
-    // codeql[js/incomplete-sanitization]: LIKE wildcard escaping applied after SQL-literal escaping; not an HTML/URL sanitizer.
-    const escapedQuery = escapeMariaSqlLiteral(query).replace(/%/g, "\\%").replace(/_/g, "\\_");
+    // Escape LIKE metacharacters first (backslash included), then quote the
+    // pattern as a MySQL string literal. Escaping the backslash here prevents a
+    // pattern backslash from escaping the SQL quote or the LIKE wildcard escape.
+    const likePattern = query.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+    const escapedQuery = escapeMariaSqlLiteral(likePattern);
     const orConditions = colNames.map((col) => `${col} LIKE '%${escapedQuery}%'`).join(" OR ");
     const filterSQL = buildFtsFilterSql("mysql", {
       tenantId: options?.tenantId,

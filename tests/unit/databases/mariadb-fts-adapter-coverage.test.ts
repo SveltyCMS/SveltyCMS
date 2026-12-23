@@ -53,4 +53,32 @@ describe("MariaDBFtsAdapter LIKE fallback", () => {
     expect(likeQueries).toHaveLength(2);
     expect(likeQueries.some((q) => q.includes("COUNT(*)"))).toBe(true);
   });
+
+  it("escapes LIKE wildcards and backslashes before SQL-literal quoting", async () => {
+    const executedSql: string[] = [];
+    const mockAdapter = {
+      crud: {
+        find: vi.fn(async (_collection: string, _filter: unknown, opts?: { sql?: string }) => {
+          const sql = opts?.sql ?? "";
+          executedSql.push(sql);
+          if (sql.includes("MATCH(")) throw new Error("FULLTEXT index unavailable");
+          if (sql.includes("COUNT(*)")) return { success: true, data: [{ total: "0" }] };
+          return { success: true, data: [] };
+        }),
+      },
+    };
+
+    const fts = new MariaDBFtsAdapter(mockAdapter as never);
+    await fts.search("posts", "a_b", { columns: [{ name: "title" }] });
+    await fts.search("posts", "50%", { columns: [{ name: "title" }] });
+    await fts.search("posts", "a\\b", { columns: [{ name: "title" }] });
+
+    const likeSql = executedSql.filter((q) => q.includes("LIKE"));
+    // LIKE metacharacters stay escaped through SQL-literal quoting: `a\_b`.
+    expect(likeSql.some((q) => q.includes(String.raw`LIKE '%a\\_b%'`))).toBe(true);
+    expect(likeSql.some((q) => q.includes(String.raw`LIKE '%50\\%%'`))).toBe(true);
+    // A literal backslash is doubled for LIKE, then each backslash is doubled
+    // again for the MySQL string literal (four backslashes on the wire).
+    expect(likeSql.some((q) => q.includes(String.raw`LIKE '%a\\\\b%'`))).toBe(true);
+  });
 });

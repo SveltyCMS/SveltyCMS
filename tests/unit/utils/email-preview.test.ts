@@ -72,6 +72,29 @@ describe("preparePreviewHtml", () => {
     expect(prepared).toContain(">link</a>");
   });
 
+  it("repeats stripping until nested remnants cannot re-form", () => {
+    // Single-pass removal re-exposes the inner tag: `<scrip<script>…</script>t>`
+    // becomes `<script>`; the handler case joins `o` + `nclick` back together.
+    const html =
+      "<body><scrip<script>is removed</script>t>alert(123)</script>" +
+      '<a o onclick="x"nclick="alert(1)">link</a></body>';
+    const prepared = preparePreviewHtml(html, ORIGIN);
+
+    expect(prepared.toLowerCase()).not.toContain("<script");
+    expect(prepared.toLowerCase()).not.toContain("onclick");
+    expect(prepared).toContain(">link</a>");
+  });
+
+  it("accepts HTML-conforming script end tags with whitespace", () => {
+    const prepared = preparePreviewHtml(
+      "<body><script>x()</script\t\n foo><p>after</p></body>",
+      ORIGIN,
+    );
+
+    expect(prepared.toLowerCase()).not.toContain("<script");
+    expect(prepared).toContain("<p>after</p>");
+  });
+
   it("falls back to the request origin for unlisted root-relative URLs", () => {
     const prepared = preparePreviewHtml('<a href="/legal">terms</a>', ORIGIN);
     expect(prepared).toContain(`href="${ORIGIN}/legal"`);

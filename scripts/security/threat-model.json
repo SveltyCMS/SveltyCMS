@@ -59,7 +59,7 @@
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
       "reviewed_at": "2026-12-23",
-      "fingerprint": "79ea991867d36201251d66b9ebb5bdccbd1da840b07144da302eb163284f2ce8",
+      "fingerprint": "52f769d34af25a898f2f15ed4e92aa4781b2dce5f7e2b8ab08d7610a0734f3c2",
       "owner": "auth",
       "review_interval_days": 90,
       "critical_paths": [

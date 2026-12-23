@@ -220,8 +220,10 @@ test.describe("CSP enforcement (chromium-csp project)", () => {
       storageState: { cookies: [], origins: [] },
       // The probe deliberately inserts an inline <script>; Chromium reports the
       // CSP refusal as a console error. That refusal is the assertion below, so
-      // the zero-error fixture expects exactly this message.
-      expectedConsoleErrors: [/Refused to execute inline script/i],
+      // the zero-error fixture expects exactly this message. Chromium 161 reworded
+      // the refusal ("Executing inline script violates…") from the older
+      // "Refused to execute inline script…"; accept both.
+      expectedConsoleErrors: [/Refused to execute inline script|Executing inline script violates/i],
     });
 
     test.beforeEach(async ({ page }) => {
@@ -248,7 +250,22 @@ test.describe("CSP enforcement (chromium-csp project)", () => {
             "</head>",
             '<script>window.__cspInlineProbe = "executed";</script></head>',
           );
-          await route.fulfill({ response, body: injected });
+          // `response.text()` returns decompressed bytes; strip encoding/length
+          // headers so Playwright does not trigger `net::ERR_CONTENT_DECODING_FAILED`
+          // when replaying the rewritten HTML.
+          const headers: Record<string, string> = {};
+          for (const [key, value] of Object.entries(response.headers())) {
+            const lower = key.toLowerCase();
+            if (
+              lower === "content-encoding" ||
+              lower === "content-length" ||
+              lower === "transfer-encoding"
+            ) {
+              continue;
+            }
+            headers[key] = value;
+          }
+          await route.fulfill({ status: response.status(), headers, body: injected });
         },
       );
 

@@ -89,12 +89,22 @@ export function preparePreviewHtml(html: string, origin: string): string {
   let out = html.replace(/<base\b[^>]*>/gi, "");
   // The frame is sandboxed without allow-scripts. Strip closed AND unclosed
   // script tags plus inline handlers so Chrome logs no blocked-script error.
-  // codeql[js/incomplete-multi-character-sanitization]: sandboxed srcdoc strip, not the security boundary.
-  out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "");
-  // codeql[js/incomplete-multi-character-sanitization]: sandboxed srcdoc strip, not the security boundary.
-  out = out.replace(/<script\b[^>]*>/gi, "");
-  // codeql[js/incomplete-multi-character-sanitization]: sandboxed srcdoc strip, not the security boundary.
-  out = out.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  // Each strip repeats until stable: a single pass can re-expose a removed
+  // sequence (e.g. `<scr<script>ipt>`), and the end-tag pattern accepts
+  // HTML-conforming tags such as `</script\t\n bar>`.
+  let previous: string;
+  do {
+    previous = out;
+    out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi, "");
+  } while (out !== previous);
+  do {
+    previous = out;
+    out = out.replace(/<script\b[^>]*>/gi, "");
+  } while (out !== previous);
+  do {
+    previous = out;
+    out = out.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  } while (out !== previous);
   // Inline known assets so the preview fetches nothing at all.
   out = out.replace(/\s(src|href)="([^"]*)"/gi, (full: string, attr: string, url: string) => {
     const publicPath = toPublicPath(url, origin);
