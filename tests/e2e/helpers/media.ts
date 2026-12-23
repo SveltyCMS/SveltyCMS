@@ -66,6 +66,17 @@ export function mediaCard(page: Page, filename: string) {
   return page.getByTestId("media-item").filter({ hasText: filename }).first();
 }
 
+/**
+ * Dismiss the persistent admin "Available Widgets" notice so it cannot cover
+ * bottom-right row controls on short viewports. Sets only sessionStorage.
+ */
+export async function dismissPendingWidgetsNotice(page: Page): Promise<void> {
+  const notice = page.getByTestId("app-toast").filter({ hasText: "Available Widgets" });
+  if (!(await notice.isVisible())) return;
+  await notice.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(notice).toBeHidden({ timeout: 5_000 });
+}
+
 /** Best-effort row cleanup; safe to call when the row was already removed. */
 export async function deleteMediaRow(page: Page, id?: string): Promise<void> {
   if (!id) return;

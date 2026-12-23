@@ -313,6 +313,8 @@ describe("path filtering and mapping", () => {
     );
     expect(resolveScriptLocalPath("data:text/javascript,1", buildDir)).toBeNull();
     expect(resolveScriptLocalPath("file:///etc/passwd", buildDir)).toBeNull();
+    // A root-URL inline script must not resolve to the build directory itself.
+    expect(resolveScriptLocalPath("http://127.0.0.1:4173/", buildDir)).toBeNull();
   });
 
   it("normalizes source paths and filters non-src/excluded files", () => {
@@ -362,7 +364,7 @@ describe("path filtering and mapping", () => {
     ]);
     const localPath = resolve(buildDir, "_app/immutable/chunks/app.js");
     const result = aggregateScriptCoverage([first, second], buildDir, {
-      exists: (candidate) => candidate === localPath,
+      isFile: (candidate) => candidate === localPath,
     });
     expect(result.skippedNonCollectable).toBe(1);
     expect(result.skippedMissingLocal).toBe(0);
@@ -374,6 +376,17 @@ describe("path filtering and mapping", () => {
         ranges: [{ startOffset: 0, endOffset: 10, count: 3 }],
       },
     ]);
+  });
+
+  it("skips root-URL and directory entries instead of treating them as scripts", () => {
+    const buildDir = resolve("/repo/build/client");
+    const raw = makeRawFile([
+      { url: "http://127.0.0.1:4173/", functions: [] },
+      { url: "http://127.0.0.1:4173/assets/", functions: [] },
+    ]);
+    const result = aggregateScriptCoverage([raw], buildDir, { isFile: () => false });
+    expect(result.scripts).toEqual([]);
+    expect(result.skippedMissingLocal).toBe(2);
   });
 
   it("merges only matching function structures and sums range counts", () => {

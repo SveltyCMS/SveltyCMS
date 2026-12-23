@@ -140,7 +140,7 @@ describe("Tooltip component behavior", () => {
     }
   });
 
-  it("keeps a focus-opened tooltip open on outside mouseover", async () => {
+  it("keeps a focus-opened tooltip open on outside pointer move", async () => {
     const children = createRawSnippet(() => ({
       render: () => `<button type="button">Focusable</button>`,
     }));
@@ -157,7 +157,7 @@ describe("Tooltip component behavior", () => {
       await settle();
       expect(document.querySelector('[role="tooltip"]')).toBeTruthy();
 
-      outside.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      outside.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
       await settle();
       expect(document.querySelector('[role="tooltip"]')).toBeTruthy();
 
@@ -166,6 +166,40 @@ describe("Tooltip component behavior", () => {
       expect(document.querySelector('[role="tooltip"]')).toBeNull();
     } finally {
       outside.remove();
+      cleanup();
+    }
+  });
+
+  it("ignores a stray mouseover on a sibling control but still dismisses on pointermove", async () => {
+    const children = createRawSnippet(() => ({
+      render: () => `<button type="button">Focusable</button>`,
+    }));
+    const sibling = document.createElement("button");
+    sibling.type = "button";
+    sibling.textContent = "Save";
+    document.body.appendChild(sibling);
+    const { target, cleanup } = renderComponent(Tooltip, {
+      title: "Stray hover",
+      children,
+    });
+
+    try {
+      const btn = target.querySelector<HTMLButtonElement>("button");
+      btn?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await settle();
+      expect(document.querySelector('[role="tooltip"]')).toBeTruthy();
+
+      // Chromium re-emits mouseover on the element under a stationary pointer
+      // when layout changes; it must not close a focus-opened tooltip.
+      sibling.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      await settle();
+      expect(document.querySelector('[role="tooltip"]')).toBeTruthy();
+
+      sibling.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+      await settle();
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    } finally {
+      sibling.remove();
       cleanup();
     }
   });
@@ -192,7 +226,7 @@ describe("Tooltip component behavior", () => {
       expect(tip).toBeTruthy();
       expect(tip?.className).toContain("pointer-events-none");
 
-      rotateTab.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      rotateTab.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
       await settle();
       expect(document.querySelector('[role="tooltip"]')).toBeNull();
     } finally {

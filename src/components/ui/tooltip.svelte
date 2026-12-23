@@ -174,9 +174,12 @@ reveal after position calculation prevents layout flash.
 	// and tooltip. Hover-opened tooltips close on any outside element; focus-opened
 	// tooltips (e.g. dialog auto-focus on mount) close when the pointer moves onto
 	// another interactive control so they never linger over sibling buttons.
+	// Listen to `pointermove` (not `mouseover`): Chromium re-emits `mouseover` when
+	// layout changes under a stationary pointer — e.g. a tooltip appearing while the
+	// cursor rests on a dialog button — which would close the tooltip it just opened.
 	$effect(() => {
 		if (!open) return;
-		const handler = (e: MouseEvent) => {
+		const handler = (e: PointerEvent) => {
 			const target = e.target as Element | null;
 			if (!target || referenceEl?.contains(target) || floatingEl?.contains(target)) return;
 			if (openByHover) openByHover = false;
@@ -188,8 +191,8 @@ reveal after position calculation prevents layout flash.
 				openByFocus = false;
 			}
 		};
-		document.addEventListener('mouseover', handler, { capture: true });
-		return () => document.removeEventListener('mouseover', handler, { capture: true });
+		document.addEventListener('pointermove', handler, { capture: true });
+		return () => document.removeEventListener('pointermove', handler, { capture: true });
 	});
 
 	let portalTarget = $state<HTMLElement | string>('body');

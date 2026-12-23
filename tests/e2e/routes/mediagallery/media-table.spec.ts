@@ -17,6 +17,7 @@
 import { test, expect, type Locator, type Page } from "../../fixtures";
 import {
   deleteMediaRow,
+  dismissPendingWidgetsNotice,
   mediaCard,
   openMediaGallery,
   uploadUniqueImage,
@@ -152,6 +153,10 @@ test.describe("Media gallery table view", () => {
         expect(await borderWidth(index), `row ${index} must paint a divider`).not.toBe("0px");
       }
       expect(await borderWidth(rowCount - 1), "the last row must not paint a divider").toBe("0px");
+
+      // The persistent "Available Widgets" toast sits bottom-right and would cover
+      // this row's action button at the short viewport height.
+      await dismissPendingWidgetsNotice(page);
 
       // Open the bottom-most menu: it must stay fully inside the viewport and
       // must not sit on top of the same row's SIZE cell.

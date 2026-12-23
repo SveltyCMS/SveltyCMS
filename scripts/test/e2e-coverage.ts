@@ -466,7 +466,10 @@ export function resolveScriptLocalPath(
   }
 
   const relativeToBuild = normalizeSlashes(relative(buildRoot, localPath));
-  if (relativeToBuild.startsWith("..") || isAbsolute(relativeToBuild)) return null;
+  // An empty relative path is the build root itself (e.g. a root-URL inline
+  // script) — a directory, never a compiled script file.
+  if (!relativeToBuild || relativeToBuild.startsWith("..") || isAbsolute(relativeToBuild))
+    return null;
   return localPath;
 }
 
@@ -477,8 +480,8 @@ export function isAppChunkPath(localPath: string, buildClientDir: string): boole
 
 export interface AggregateScriptOptions {
   basePath?: string;
-  /** Injectable existence check so unit tests stay filesystem-free. */
-  exists?: (path: string) => boolean;
+  /** Injectable regular-file check so unit tests stay filesystem-free. */
+  isFile?: (path: string) => boolean;
 }
 
 /**
@@ -490,7 +493,15 @@ export function aggregateScriptCoverage(
   buildClientDir: string,
   options: AggregateScriptOptions = {},
 ): AggregateCoverageResult {
-  const exists = options.exists ?? existsSync;
+  const isFile =
+    options.isFile ??
+    ((candidate: string) => {
+      try {
+        return statSync(candidate).isFile();
+      } catch {
+        return false;
+      }
+    });
   const basePath = options.basePath ?? "";
   const grouped = new Map<string, RawV8ScriptCoverage[]>();
   let skippedNonCollectable = 0;
@@ -503,7 +514,7 @@ export function aggregateScriptCoverage(
         continue;
       }
       const localPath = resolveScriptLocalPath(entry.url, buildClientDir, basePath);
-      if (!localPath || !exists(localPath)) {
+      if (!localPath || !isFile(localPath)) {
         skippedMissingLocal += 1;
         continue;
       }
