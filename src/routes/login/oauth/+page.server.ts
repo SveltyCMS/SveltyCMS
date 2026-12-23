@@ -34,6 +34,10 @@ import { saveAvatarImage } from "@utils/media/media-storage.server";
 // Auth
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
+import {
+  AUTH_HOOK_DENIED_MESSAGE,
+  runAfterAuthenticateHooks,
+} from "@src/databases/auth/auth-hooks.server";
 import type { Actions, PageServerLoad } from "./$types";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -171,6 +175,7 @@ async function handleGoogleUser(
   request: Request,
   url: URL,
   isTestOAuthMock = false,
+  clientIp = "",
 ): Promise<void> {
   const email = googleUser.email;
   if (!email) {
@@ -370,6 +375,22 @@ async function handleGoogleUser(
   if (user.blocked) {
     throw error(403, "Your account has been suspended. Please contact an administrator.");
   }
+  const authHookResult = await runAfterAuthenticateHooks({
+    user,
+    method: "oauth",
+    ip: clientIp,
+    userAgent: request.headers.get("user-agent") || "",
+    tenantId: (user.tenantId as DatabaseId | null | undefined) ?? null,
+  });
+  if (authHookResult?.deny) {
+    throw error(403, authHookResult.message || AUTH_HOOK_DENIED_MESSAGE);
+  }
+  if (authHookResult?.requires2FA) {
+    throw error(
+      403,
+      "Multi-factor authentication is required. Sign in with a password and TOTP instead.",
+    );
+  }
   // Role-mandated MFA (or an enrolled second factor) cannot be satisfied by an
   // OAuth identity assertion — fail closed before creating a session or cookie.
   const mfaPolicy = await resolveLoginMfaPolicy(user);
@@ -422,7 +443,7 @@ async function handleGoogleUser(
   }
 }
 
-export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => {
+export const load: PageServerLoad = async ({ url, cookies, fetch, request, getClientAddress }) => {
   try {
     await dbInitPromise;
     logger.debug("System ready in OAuth load function");
@@ -664,6 +685,13 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => 
         refresh_token = tokens.refresh_token || null;
       }
 
+      let clientIp = "";
+      try {
+        clientIp = typeof getClientAddress === "function" ? getClientAddress() : "";
+      } catch {
+        // catch-allow: client address is unavailable in some adapters/tests.
+      }
+
       // Pass the refresh token from the `tokens` object to the handler function.
       await handleGoogleUser(
         googleUser as GoogleUserInfo,
@@ -675,6 +703,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => 
         request,
         url,
         isTestOAuthMock,
+        clientIp,
       );
 
       logger.info("Successfully processed OAuth callback and created session");
@@ -696,6 +725,9 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request }) => 
       ) {
         throw err;
       }
+      // Preserve explicit HttpErrors (blocked user, hook/policy 403, ...) instead
+      // of collapsing every failure into a 500.
+      if (isHttpError(err) || isRedirect(err)) throw err;
       const errorMessage =
         err instanceof Error ? err.message : "Unknown error during OAuth callback";
       logger.error("OAuth callback processing error:", {

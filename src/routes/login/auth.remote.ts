@@ -9,7 +9,6 @@ import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
-const loadPluginsModule = /* @__PURE__ */ lazyModule(() => import("@src/plugins"));
 
 import { auth, dbInitPromise } from "@src/databases/db";
 import { generateUUID } from "@utils/native-utils";
@@ -43,11 +42,15 @@ import { dateToISODateString } from "@src/utils/date";
 import { resolveUserPostAuthLanding } from "@utils/auth/post-auth-landing.server";
 import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import {
+  AUTH_HOOK_DENIED_MESSAGE,
+  runAfterAuthenticateHooks,
+} from "@src/databases/auth/auth-hooks.server";
+import type { User } from "@src/databases/auth/types";
+import {
   buildDeviceFingerprint,
   verifyTrustedDeviceToken,
   getTrustedDeviceCookieConfig,
 } from "@src/databases/auth/totp";
-import type { AuthHookEvent } from "@src/plugins/types";
 import { verifyDummyPassword } from "@utils/security/crypto";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveRateLimitSecret } from "@utils/security/rate-limit-secret";
@@ -540,16 +543,13 @@ async function signInInternal(event: RequestEvent, input: any) {
       user = ar.user;
 
       // ── Plugin Auth Hooks ──────────────────────────────────────────────
-      const authHookEvent: AuthHookEvent = {
+      const authHookResult = await runAfterAuthenticateHooks({
         user,
         method: "password",
         ip,
         userAgent: ua,
-        userHas2FA: !!user.is2FAEnabled,
-        tenantId: null,
-      };
-      const { pluginRegistry } = await loadPluginsModule();
-      const authHookResult = await pluginRegistry.runAuthHooks(authHookEvent);
+        tenantId: (user.tenantId as DatabaseId | null | undefined) ?? null,
+      });
 
       // Plugin can deny the login
       if (authHookResult?.deny) {
@@ -557,11 +557,25 @@ async function signInInternal(event: RequestEvent, input: any) {
           ar.sessionId,
           (user.tenantId as DatabaseId | null | undefined) ?? null,
         );
-        return { success: false, message: authHookResult.message || "Access denied." };
+        return {
+          success: false,
+          message: authHookResult.message || AUTH_HOOK_DENIED_MESSAGE,
+        };
       }
 
       // Enrolled TOTP/WebAuthn or any assigned role with mfaRequired mandates the challenge.
-      const policy = await resolveLoginMfaPolicy(user);
+      // Policy resolution fails closed (503) — never leave the freshly minted
+      // pre-MFA session row alive when that happens.
+      let policy: Awaited<ReturnType<typeof resolveLoginMfaPolicy>>;
+      try {
+        policy = await resolveLoginMfaPolicy(user);
+      } catch (policyError) {
+        await discardPreMfaSession(
+          ar.sessionId,
+          (user.tenantId as DatabaseId | null | undefined) ?? null,
+        );
+        throw policyError;
+      }
       const roleMfaRequired = policy.roleMfaRequired;
 
       // Plugin can force 2FA even if user doesn't have it enabled, or role mandates it
@@ -657,8 +671,21 @@ async function signInInternal(event: RequestEvent, input: any) {
   if (!(ok && user?._id)) return { success: false, message: "Invalid credentials." };
 
   if (isToken) {
+    const authHookResult = await runAfterAuthenticateHooks({
+      user,
+      method: "token",
+      ip: getClientIp(event),
+      userAgent: event.request.headers.get("user-agent") || "",
+      tenantId: (user.tenantId as DatabaseId | null | undefined) ?? null,
+    });
+    if (authHookResult?.deny) {
+      return {
+        success: false,
+        message: authHookResult.message || AUTH_HOOK_DENIED_MESSAGE,
+      };
+    }
     const policy = await resolveLoginMfaPolicy(user);
-    if (policy.requires2FA) {
+    if (policy.requires2FA || authHookResult?.requires2FA === true) {
       return {
         success: false,
         requires2FA: true,
@@ -1192,12 +1219,18 @@ export const getPasskeyAuthOptions = command(passkeyEmailSchema, async (data) =>
     storeWebAuthnChallenge,
   } = await import("@src/databases/auth/webauthn/webauthn-service");
 
+  // Role-mandated MFA or enrolled 2FA demands UV; ordinary passkey logins use
+  // `preferred` so security keys without PIN/biometric are not locked out.
+  const policy = await resolveLoginMfaPolicy(user as User);
+  const requireUserVerification = policy.requires2FA;
+
   const challenge = generateWebAuthnChallenge();
   const rpId = resolveRpId(new URL(event.request.url).hostname);
 
   await storeWebAuthnChallenge(challenge, {
     userId: String(user._id),
     type: "authentication",
+    requireUserVerification,
   });
 
   const options = buildAuthenticationOptions(
@@ -1208,6 +1241,7 @@ export const getPasskeyAuthOptions = command(passkeyEmailSchema, async (data) =>
       type: "public-key" as const,
       transports: a.transports,
     })),
+    requireUserVerification,
   );
 
   return {
@@ -1262,14 +1296,21 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
     const stored = findAuthenticatorByCredentialId(user.authenticators, data.assertion.id);
     if (!stored) return { success: false, message: "Unknown passkey credential." };
 
+    // Re-check the current login policy so a role change between challenge
+    // issuance and verification still fails closed to a UV-required assertion.
+    const policy = await resolveLoginMfaPolicy(user as User);
+    const requireUserVerification =
+      challengePayload.requireUserVerification === true || policy.requires2FA;
+
     const requestUrl = new URL(event.request.url);
     const rpId = resolveRpId(requestUrl.hostname);
-    const { verified, newCounter } = verifyAuthenticationResponse(
+    const { verified, newCounter, userVerified } = verifyAuthenticationResponse(
       { ...data.assertion, type: "public-key" as const },
       clientData.challenge,
       rpId,
       stored,
       requestUrl.origin,
+      requireUserVerification,
     );
 
     if (!verified)
@@ -1277,6 +1318,30 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
         success: false,
         message: "Passkey signature verification failed.",
       };
+
+    const authHookResult = await runAfterAuthenticateHooks({
+      user: user as User,
+      method: "passkey",
+      ip: getClientIp(event),
+      userAgent: event.request.headers.get("user-agent") || "",
+      tenantId:
+        (user.tenantId as DatabaseId | null | undefined) ??
+        (event.locals.tenantId as DatabaseId | null | undefined) ??
+        null,
+    });
+    if (authHookResult?.deny) {
+      return {
+        success: false,
+        message: authHookResult.message || AUTH_HOOK_DENIED_MESSAGE,
+      };
+    }
+    if (authHookResult?.requires2FA) {
+      return {
+        success: false,
+        message:
+          "Multi-factor authentication is required. Sign in with a password and TOTP instead.",
+      };
+    }
 
     const updatedAuthenticators = (user.authenticators || []).map((a: any) =>
       a.credentialID === stored.credentialID ? { ...a, counter: newCounter } : a,
@@ -1290,12 +1355,17 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
       withSystemScope("bootstrap"),
     );
 
-    const mfaVerifiedAt = nowISODateString() as ISODateString;
+    // AMR truthfulness: only a UV-verified assertion (biometric/PIN) proves an
+    // interactive second factor. A presence-only assertion is recorded as
+    // `webauthn_up`, which `hasInteractiveMfaAmr` / role-MFA checks reject.
+    const uvVerified = userVerified === true;
+    const sessionAmr = uvVerified ? ["webauthn"] : ["webauthn_up"];
+    const mfaVerifiedAt = uvVerified ? (nowISODateString() as ISODateString) : undefined;
     const session = await auth.createSession({
       user_id: user._id as DatabaseId,
       expires: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() as ISODateString,
-      amr: ["webauthn"],
-      mfaVerifiedAt,
+      amr: sessionAmr,
+      ...(mfaVerifiedAt ? { mfaVerifiedAt } : {}),
     });
     const sessionCookie = auth.createSessionCookie(
       session._id as DatabaseId,
@@ -1311,7 +1381,7 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
         session._id,
         user,
         event.locals.tenantId ?? user.tenantId ?? null,
-        ["webauthn"],
+        sessionAmr,
         mfaVerifiedAt,
       );
     } catch (error) {

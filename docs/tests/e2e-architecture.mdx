@@ -127,7 +127,7 @@ Each worker within a chromium shard uses **header-based database routing** for f
 
 - Logs in as admin and saves `admin.json` storage state
 - Invites an editor and author, then completes signup via the real UI flow
-- Saves `editor.json` and `author.json` storage states
+- Saves `editor.json` storage state (consumed by `routes/admin/editor-role-session.spec.ts` to exercise the editor role boundary)
 - These files are shared across **all 6 chromium shards**
 - **Single worker, serial execution** – depends on firstuser completion
 

@@ -13,7 +13,12 @@ const mocks = vi.hoisted(() => ({
   getAllRoles: vi.fn(),
   getActiveSessions: vi.fn(),
   primeSessionMemoryCache: vi.fn(),
+  runAuthHooks: vi.fn(),
   samlModule: { assertEmailDomainAllowed: vi.fn() },
+}));
+
+vi.mock("@src/plugins", () => ({
+  pluginRegistry: { runAuthHooks: mocks.runAuthHooks },
 }));
 
 vi.mock("@src/databases/auth/sso-session", () => ({
@@ -76,6 +81,8 @@ describe("OIDC callback security", () => {
     mocks.getActiveSessions.mockReset();
     mocks.getActiveSessions.mockResolvedValue({ success: true, data: [] });
     mocks.primeSessionMemoryCache.mockReset();
+    mocks.runAuthHooks.mockReset();
+    mocks.runAuthHooks.mockResolvedValue(null);
     mocks.samlModule.assertEmailDomainAllowed.mockReset();
   });
 
@@ -215,6 +222,67 @@ describe("OIDC callback security", () => {
         is2FAEnabled: false,
       },
     });
+
+    await expect(
+      handleOidcLoginCallback(
+        {
+          url: new URL(`https://cms.example.com/api/auth/oidc-callback?code=c1&state=${state}`),
+          request: { headers: new Headers({ "user-agent": "vitest-device" }) },
+          locals: {},
+          getClientAddress: () => "127.0.0.1",
+        } as never,
+        { auth: { getUserByEmail: mocks.getUserByEmail } } as never,
+        "default" as never,
+        makeCookieJar({ oidc_login_state: cookieVal }),
+      ),
+    ).rejects.toMatchObject({ status: 403, code: "MFA_REQUIRED" });
+    expect(mocks.getActiveSessions).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(mocks.primeSessionMemoryCache).not.toHaveBeenCalled();
+  });
+
+  it("blocks OIDC login when a plugin denies without minting a session", async () => {
+    const { cookieVal, state, nonce } = await startFlowAndGetStateCookie();
+    mocks.exchangeOidcCode.mockResolvedValueOnce({
+      success: true,
+      payload: { email: "denied@example.com", email_verified: true, nonce },
+    });
+    mocks.getUserByEmail.mockResolvedValueOnce({
+      success: true,
+      data: { _id: "u-denied", email: "denied@example.com", role: "admin" },
+    });
+    mocks.runAuthHooks.mockResolvedValueOnce({ deny: true, message: "Blocked by plugin" });
+
+    await expect(
+      handleOidcLoginCallback(
+        {
+          url: new URL(`https://cms.example.com/api/auth/oidc-callback?code=c1&state=${state}`),
+          request: { headers: new Headers({ "user-agent": "vitest-device" }) },
+          locals: {},
+          getClientAddress: () => "127.0.0.1",
+        } as never,
+        { auth: { getUserByEmail: mocks.getUserByEmail } } as never,
+        "default" as never,
+        makeCookieJar({ oidc_login_state: cookieVal }),
+      ),
+    ).rejects.toMatchObject({ status: 403, code: "ACCESS_DENIED", message: "Blocked by plugin" });
+    expect(mocks.runAuthHooks).toHaveBeenCalledWith(expect.objectContaining({ method: "oidc" }));
+    expect(mocks.getActiveSessions).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(mocks.primeSessionMemoryCache).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a plugin requires 2FA on OIDC login", async () => {
+    const { cookieVal, state, nonce } = await startFlowAndGetStateCookie();
+    mocks.exchangeOidcCode.mockResolvedValueOnce({
+      success: true,
+      payload: { email: "hook-mfa@example.com", email_verified: true, nonce },
+    });
+    mocks.getUserByEmail.mockResolvedValueOnce({
+      success: true,
+      data: { _id: "u-hook-mfa", email: "hook-mfa@example.com", role: "admin" },
+    });
+    mocks.runAuthHooks.mockResolvedValueOnce({ requires2FA: true });
 
     await expect(
       handleOidcLoginCallback(

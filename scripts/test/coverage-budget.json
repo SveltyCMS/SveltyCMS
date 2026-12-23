@@ -1,55 +1,63 @@
 {
-  "generatedAt": "2026-12-22",
+  "generatedAt": "2026-12-23",
   "note": "Per-area statement-coverage ratchet: no area may drop more than 0.5 percentage points below its baseline. Regenerate with `--update` only after a verified coverage improvement; never lower a baseline to make the gate pass.",
   "tolerance": 0.5,
   "areas": {
     "databases/auth": {
-      "statements": 3844,
-      "coveredStatements": 3506,
-      "lines": 3473,
-      "coveredLines": 3251,
-      "percent": 91.21,
-      "linePercent": 93.61
+      "statements": 3875,
+      "coveredStatements": 3542,
+      "lines": 3499,
+      "coveredLines": 3282,
+      "percent": 91.41,
+      "linePercent": 93.8
     },
     "hooks": {
-      "statements": 4988,
-      "coveredStatements": 4620,
-      "lines": 4518,
-      "coveredLines": 4283,
-      "percent": 92.62,
-      "linePercent": 94.8
+      "statements": 5057,
+      "coveredStatements": 4680,
+      "lines": 4584,
+      "coveredLines": 4342,
+      "percent": 92.54,
+      "linePercent": 94.72
     },
     "routes/api": {
-      "statements": 230,
-      "coveredStatements": 221,
-      "lines": 221,
-      "coveredLines": 213,
-      "percent": 96.09,
-      "linePercent": 96.38
+      "statements": 298,
+      "coveredStatements": 289,
+      "lines": 270,
+      "coveredLines": 262,
+      "percent": 96.98,
+      "linePercent": 97.04
     },
     "routes/login": {
-      "statements": 444,
-      "coveredStatements": 161,
-      "lines": 429,
-      "coveredLines": 158,
-      "percent": 36.26,
-      "linePercent": 36.83
+      "statements": 454,
+      "coveredStatements": 193,
+      "lines": 438,
+      "coveredLines": 189,
+      "percent": 42.51,
+      "linePercent": 43.15
     },
     "routes/remotes": {
-      "statements": 1030,
-      "coveredStatements": 735,
-      "lines": 976,
-      "coveredLines": 709,
-      "percent": 71.36,
-      "linePercent": 72.64
+      "statements": 1048,
+      "coveredStatements": 767,
+      "lines": 995,
+      "coveredLines": 742,
+      "percent": 73.19,
+      "linePercent": 74.57
     },
     "utils/core": {
-      "statements": 184,
-      "coveredStatements": 159,
-      "lines": 163,
-      "coveredLines": 142,
-      "percent": 86.41,
-      "linePercent": 87.12
+      "statements": 243,
+      "coveredStatements": 218,
+      "lines": 220,
+      "coveredLines": 199,
+      "percent": 89.71,
+      "linePercent": 90.45
+    },
+    "utils/rate-limit": {
+      "statements": 514,
+      "coveredStatements": 509,
+      "lines": 445,
+      "coveredLines": 443,
+      "percent": 99.03,
+      "linePercent": 99.55
     },
     "utils/security": {
       "statements": 2044,
@@ -61,11 +69,11 @@
     }
   },
   "total": {
-    "statements": 12764,
-    "coveredStatements": 11273,
-    "lines": 11562,
-    "coveredLines": 10457,
-    "percent": 88.32,
-    "linePercent": 90.44
+    "statements": 13533,
+    "coveredStatements": 12069,
+    "lines": 12233,
+    "coveredLines": 11160,
+    "percent": 89.18,
+    "linePercent": 91.23
   }
 }

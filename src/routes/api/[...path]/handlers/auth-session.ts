@@ -7,7 +7,7 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import { safeParse } from "valibot";
 import { loginFormSchema } from "@utils/schemas";
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import { isAdmin } from "@src/databases/auth/constants";
@@ -19,6 +19,10 @@ import { logger } from "@utils/logger";
 import { verifyReauthToken } from "@utils/server/session-reauth.server";
 import { signPending2faToken } from "@src/utils/server/pending-2fa-token.server";
 import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
+import {
+  AUTH_HOOK_DENIED_MESSAGE,
+  runAfterAuthenticateHooks,
+} from "@src/databases/auth/auth-hooks.server";
 import { RateLimiter } from "@src/hooks/handle-rate-limit";
 import { successResponse, rawResponse } from "./base";
 import {
@@ -102,6 +106,16 @@ export async function handleLogin(
     result = loginResult.data;
   }
 
+  const discardPreMfaSession = async (sessionId?: string | null) => {
+    if (!sessionId) return;
+    try {
+      await cms.auth.logout(sessionId).catch(() => {});
+      invalidateSessionCache(sessionId, tenantId);
+    } catch (error) {
+      logger.debug("[auth] suppressed error", error);
+    }
+  };
+
   // 🛡️ HARDENING (2FA parity with the form path): the API login previously
   // minted a session for any valid password — 2FA was never enforced here. A
   // stolen password via the API thus bypassed 2FA. When the user must complete
@@ -109,18 +123,31 @@ export async function handleLogin(
   // the session cookie; return a requires2FA response with a short-lived signed
   // token that the /api/user/2fa/verify path requires.
   if (result.user && !event.locals.__testBypass) {
-    const mfaPolicy = await resolveLoginMfaPolicy(result.user, { tenantId });
-    if (mfaPolicy.requires2FA) {
+    const authHookResult = await runAfterAuthenticateHooks({
+      user: result.user,
+      method: "password",
+      ip: event.getClientAddress?.() || "",
+      userAgent: event.request.headers.get("user-agent") || "",
+      tenantId: (result.user.tenantId as DatabaseId | null | undefined) ?? tenantId ?? null,
+    });
+    if (authHookResult?.deny) {
       // AuthNamespace.login returns session: null for MFA accounts (no session
       // is minted from the password step), so the cleanup below is defensive only.
-      if (result.session?._id) {
-        try {
-          await cms.auth.logout(result.session._id).catch(() => {});
-          invalidateSessionCache(result.session._id, tenantId);
-        } catch (error) {
-          logger.debug("[auth] suppressed error", error);
-        }
-      }
+      await discardPreMfaSession(result.session?._id);
+      raise(403, authHookResult.message || AUTH_HOOK_DENIED_MESSAGE, "ACCESS_DENIED");
+    }
+
+    let mfaPolicy: Awaited<ReturnType<typeof resolveLoginMfaPolicy>>;
+    try {
+      mfaPolicy = await resolveLoginMfaPolicy(result.user, { tenantId });
+    } catch (policyError) {
+      // Fail closed: a thrown policy resolution (503 MFA_POLICY_UNAVAILABLE) must
+      // never leave a usable pre-MFA session behind.
+      await discardPreMfaSession(result.session?._id);
+      throw policyError;
+    }
+    if (mfaPolicy.requires2FA || authHookResult?.requires2FA === true) {
+      await discardPreMfaSession(result.session?._id);
       return rawResponse(
         event,
         {

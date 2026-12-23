@@ -6,9 +6,10 @@
  * The record is the machine-readable counterpart of
  * `docs/reference/security/security-case.mdx`. It starts fully `pending`
  * (2026-11-05) and is only updated when evidence exists: a dated penetration
- * test, a live bug-bounty programme, a Scorecard score, a SLSA level, or a
- * Sigstore identity. This script keeps the record honest instead of letting a
- * stale entry imply coverage that is no longer current.
+ * test, a Scorecard score, a SLSA level, or a Sigstore identity. This script
+ * keeps the record honest instead of letting a stale entry imply coverage that
+ * is no longer current. SveltyCMS is open source and does not offer monetary
+ * bounties, so there is no bug-bounty entry.
  *
  * ### Features:
  * - Valibot schema (strict object) for every status, date, and score field
@@ -63,13 +64,6 @@ const PenetrationTestSchema = v.strictObject({
   scope: v.pipe(v.string(), v.minLength(1)),
 });
 
-const BugBountySchema = v.strictObject({
-  status: v.picklist(["pending", "live", "paused"]),
-  platform: NullableTextSchema,
-  url: NullableUrlSchema,
-  scope_url: NullableUrlSchema,
-});
-
 const ScorecardSchema = v.strictObject({
   status: v.picklist(["pending", "tracked"]),
   target_score: v.pipe(v.number(), v.minValue(0), v.maxValue(10)),
@@ -92,7 +86,6 @@ export const ExternalValidationSchema = v.strictObject({
   version: v.literal(1),
   updated_at: IsoDateSchema,
   penetration_test: PenetrationTestSchema,
-  bug_bounty: BugBountySchema,
   openssf_scorecard: ScorecardSchema,
   slsa: SlsaSchema,
   sigstore: SigstoreSchema,
@@ -114,7 +107,6 @@ export interface ExternalValidationEvaluation {
 
 export interface ExternalValidationStatusSummary {
   penetration_test: string;
-  bug_bounty: string;
   openssf_scorecard: string;
   slsa: string;
   sigstore: string;
@@ -236,7 +228,6 @@ export function evaluateExternalValidation(
 function statusSummary(document: ExternalValidationDocument): ExternalValidationStatusSummary {
   return {
     penetration_test: document.penetration_test.status,
-    bug_bounty: document.bug_bounty.status,
     openssf_scorecard: document.openssf_scorecard.status,
     slsa: document.slsa.status,
     sigstore: document.sigstore.status,
@@ -294,7 +285,6 @@ export function renderStatusTable(
       describePenetrationTest(document),
       "External report; 365-day freshness limit",
     ],
-    ["Bug bounty", document.bug_bounty.status, "Public programme status"],
     ["OpenSSF Scorecard", describeScorecard(document), "Tracked score must meet the target"],
     ["SLSA", describeSlsa(document), "Build provenance level, recorded when planned or achieved"],
     ["Sigstore", describeSigstore(document), "Signing identity recorded only when enabled"],

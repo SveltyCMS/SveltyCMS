@@ -12,6 +12,10 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("@src/plugins", () => ({
+  pluginRegistry: { runAuthHooks: vi.fn().mockResolvedValue(null) },
+}));
+
 const mocks = vi.hoisted(() => ({
   settings: new Map<string, unknown>(),
   samlOptions: [] as Record<string, unknown>[],

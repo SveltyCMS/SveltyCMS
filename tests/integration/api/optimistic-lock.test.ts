@@ -88,7 +88,7 @@ async function createEntry(collection: string, title: string): Promise<string> {
     method: "POST",
     body: JSON.stringify({ title, status: "draft" }),
   });
-  expect([200, 201], `create ${collection}: ${JSON.stringify(res.body)}`).toContain(res.status);
+  expect(res.status, `create ${collection}: ${JSON.stringify(res.body)}`).toBe(201);
   const id = String(rowOf(res.body)._id ?? "");
   expect(id.length).toBeGreaterThan(0);
   createdEntries.push({ collection, id });

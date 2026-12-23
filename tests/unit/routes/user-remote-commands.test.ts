@@ -107,6 +107,12 @@ const reauthMocks = vi.hoisted(() => ({
 
 vi.mock("@utils/server/session-reauth.server", () => reauthMocks);
 
+const mfaPolicyMocks = vi.hoisted(() => ({
+  resolveLoginMfaPolicy: vi.fn(),
+}));
+
+vi.mock("@utils/server/mfa-policy.server", () => mfaPolicyMocks);
+
 const webauthnMocks = vi.hoisted(() => ({
   generateWebAuthnChallenge: vi.fn(() => new Uint8Array([1, 2, 3, 4])),
   buildRegistrationOptions: vi.fn(() => ({
@@ -117,11 +123,19 @@ const webauthnMocks = vi.hoisted(() => ({
   resolveRpId: vi.fn(() => "localhost"),
   storeWebAuthnChallenge: vi.fn().mockResolvedValue(undefined),
   consumeWebAuthnChallenge: vi.fn(),
-  verifyRegistrationResponse: vi.fn(() => ({
-    credentialID: "new-cred",
-    credentialPublicKey: "new-pk",
-    counter: 0,
-  })),
+  verifyRegistrationResponse: vi.fn(
+    (
+      _response: unknown,
+      _challenge: unknown,
+      _rpId: unknown,
+      _origin: unknown,
+      _requireUserVerification?: boolean,
+    ) => ({
+      credentialID: "new-cred",
+      credentialPublicKey: "new-pk",
+      counter: 0,
+    }),
+  ),
 }));
 
 vi.mock("@src/databases/auth/webauthn/webauthn-service", () => webauthnMocks);
@@ -168,6 +182,13 @@ describe("user remote commands", () => {
     state.cms = cmsWith();
     cryptoMocks.verifyPassword.mockResolvedValue(true);
     reauthMocks.signReauthToken.mockReturnValue("reauth-token-xyz");
+    mfaPolicyMocks.resolveLoginMfaPolicy.mockReset();
+    mfaPolicyMocks.resolveLoginMfaPolicy.mockResolvedValue({
+      requires2FA: false,
+      roleMfaRequired: false,
+      mfaRequired: false,
+      roles: [],
+    });
   });
 
   describe("updateProfile", () => {
@@ -449,7 +470,13 @@ describe("user remote commands", () => {
       expect(result.success).toBe(true);
       expect(webauthnMocks.storeWebAuthnChallenge).toHaveBeenCalledWith(
         new Uint8Array([1, 2, 3, 4]),
-        { userId: "u-1", type: "registration" },
+        { userId: "u-1", type: "registration", requireUserVerification: false },
+      );
+      expect(webauthnMocks.buildRegistrationOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ _id: "u-1" }),
+        "localhost",
+        new Uint8Array([1, 2, 3, 4]),
+        false,
       );
       expect(result.options.challenge).toBe(Buffer.from([9, 10]).toString("base64url"));
       expect(result.options.user.id).toBe(Buffer.from([11, 12]).toString("base64url"));
@@ -497,6 +524,72 @@ describe("user remote commands", () => {
         },
         { tenantId: "tenant-1" },
       );
+    });
+
+    it("requires user verification when the login policy mandates MFA", async () => {
+      mfaPolicyMocks.resolveLoginMfaPolicy.mockResolvedValueOnce({
+        requires2FA: true,
+        roleMfaRequired: true,
+        mfaRequired: true,
+        roles: [],
+      });
+
+      const result = (await getPasskeyRegisterOptions({})) as { success: boolean };
+
+      expect(result.success).toBe(true);
+      expect(mfaPolicyMocks.resolveLoginMfaPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({ _id: "u-1" }),
+        { tenantId: "tenant-1" },
+      );
+      expect(webauthnMocks.storeWebAuthnChallenge).toHaveBeenCalledWith(
+        new Uint8Array([1, 2, 3, 4]),
+        { userId: "u-1", type: "registration", requireUserVerification: true },
+      );
+      expect(webauthnMocks.buildRegistrationOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ _id: "u-1" }),
+        "localhost",
+        new Uint8Array([1, 2, 3, 4]),
+        true,
+      );
+    });
+
+    it("re-checks the current policy at verification and demands UV", async () => {
+      const clientDataJSON = Buffer.from(
+        JSON.stringify({ challenge: "register-challenge-mfa" }),
+      ).toString("base64url");
+      webauthnMocks.consumeWebAuthnChallenge.mockResolvedValueOnce({
+        userId: "u-1",
+        type: "registration",
+        requireUserVerification: false,
+      });
+      state.cms = cmsWith({
+        getUserById: vi.fn().mockResolvedValue({
+          success: true,
+          data: { role: "mfa-role", is2FAEnabled: false, authenticators: [] },
+        }),
+      });
+      mfaPolicyMocks.resolveLoginMfaPolicy.mockResolvedValueOnce({
+        requires2FA: true,
+        roleMfaRequired: true,
+        mfaRequired: true,
+        roles: [],
+      });
+
+      const result = await verifyPasskeyRegister({
+        attestation: {
+          id: "new-cred",
+          rawId: "raw",
+          type: "public-key",
+          response: { attestationObject: "att", clientDataJSON },
+        },
+      });
+
+      expect(result).toEqual({ success: true, message: "Passkey registered successfully." });
+      expect(mfaPolicyMocks.resolveLoginMfaPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({ role: "mfa-role" }),
+        { tenantId: "tenant-1" },
+      );
+      expect(vi.mocked(webauthnMocks.verifyRegistrationResponse).mock.calls[0][4]).toBe(true);
     });
 
     it("rejects an expired registration challenge", async () => {

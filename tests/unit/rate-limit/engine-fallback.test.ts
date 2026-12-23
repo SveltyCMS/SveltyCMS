@@ -17,6 +17,7 @@ vi.mock("@utils/rate-limit/redis-client", () => ({
     }
     async connect() {}
     async close() {}
+    async resetBuckets() {}
     async checkAndConsume(): Promise<never> {
       throw new Error("Redis down (test)");
     }
@@ -42,8 +43,8 @@ const NO_REFILL: BaseRateLimitConfig = {
 };
 
 describe("Redis-Fallback (rateLimit API)", () => {
-  beforeEach(() => {
-    resetRateLimitStores();
+  beforeEach(async () => {
+    await resetRateLimitStores();
   });
 
   it("faellt bei nicht verfuegbarem Redis auf memory zurueck (scope/degraded)", async () => {

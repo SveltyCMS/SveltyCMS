@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+import { pluginRegistry } from "@src/plugins";
 
 // ============================================================================
 // 1. Vitest Mock Registrations (Static / Hoisted)
@@ -72,6 +73,10 @@ vi.mock("@src/services/core/settings-service", () => ({
     return undefined;
   },
   setPrivateSetting: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@src/plugins", () => ({
+  pluginRegistry: { runAuthHooks: vi.fn().mockResolvedValue(null) },
 }));
 
 vi.mock("@node-saml/node-saml", () => ({
@@ -149,6 +154,8 @@ describe("SAML Authentication Service", () => {
     samlMockState.settings.clear();
     samlMockState.profile = samlMockState.createDefaultProfile() as Record<string, unknown>;
     samlModule.resetSAMLReplayCacheForTests();
+    vi.mocked(pluginRegistry.runAuthHooks).mockReset();
+    vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValue(null);
   });
 
   it("should generate a SAML redirect URL and pin the request ID", async () => {
@@ -287,6 +294,38 @@ describe("SAML Authentication Service", () => {
       data: { _id: "user-2fa", email: "user@test.com", role: "editor", is2FAEnabled: true },
     } as never);
     createSession.mockClear();
+
+    await expect(
+      samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state"),
+    ).rejects.toMatchObject({ status: 403, code: "MFA_REQUIRED" });
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("blocks SAML login when a plugin denies without creating a session", async () => {
+    const createSession = vi.mocked(dbModule.dbAdapter.auth.createSession);
+    createSession.mockClear();
+    vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValueOnce({
+      deny: true,
+      message: "SAML blocked by plugin",
+    });
+
+    await expect(
+      samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state"),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "ACCESS_DENIED",
+      message: "SAML blocked by plugin",
+    });
+    expect(pluginRegistry.runAuthHooks).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "saml" }),
+    );
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a plugin requires 2FA on SAML login", async () => {
+    const createSession = vi.mocked(dbModule.dbAdapter.auth.createSession);
+    createSession.mockClear();
+    vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValueOnce({ requires2FA: true });
 
     await expect(
       samlModule.processSAMLResponse(encodeSAMLResponse(), "valid-state"),

@@ -198,10 +198,11 @@ export default defineConfig({
       reportsDirectory:
         patchCoverageFiles.length > 0 ? "./.vitest/patch-coverage" : "./.vitest/coverage",
       reporter: coverageReporters,
-      // P0 security/core packages plus the auth entrypoints where login/MFA
+      // P0 security/core packages, the auth entrypoints where login/MFA
       // decisions live (login routes, remote functions, auth API handlers, the
-      // endpoint permission map). `COVERAGE_ALL=1` widens the scope for the
-      // unit ∪ DOM union report.
+      // endpoint permission map, route table, field-redaction gate), the
+      // rate-limit engine, and the tenant helpers those entrypoints call.
+      // `COVERAGE_ALL=1` widens the scope for the unit ∪ DOM union report.
       include:
         patchCoverageFiles.length > 0
           ? process.env.PATCH_COVERAGE_INCLUDE_P0 === "1"
@@ -215,11 +216,11 @@ export default defineConfig({
       exclude: ["src/paraglide/**", "src/**/*.d.ts", "src/**/*.test.ts"],
       // Applied when running `bun run test:unit:coverage` — keeps P0 floors
       // honest without blocking full-suite unit runs that omit --coverage.
-      // Measured 2026-12-22 after adding the auth-boundary scope (login routes,
-      // 11 remote modules, auth API handlers, endpoint permissions; 117 files /
-      // 11,562 statements under the P0 profile): lines 90.44, functions 90.25,
-      // branches 81.29, statements 88.31. Floors sit ~2–4 points below so ordinary
-      // refactors do not red the gate while every P0 metric stays locked.
+      // Measured 2026-12-23 after adding the called-engine scope (rate-limit
+      // engine 11 files, tenant helpers, route table, field-redaction gate; 133
+      // files / 13,533 statements under the P0 profile): lines 91.22, functions
+      // 91.46, branches 81.99, statements 89.18. Floors sit ~1–2 points below so
+      // ordinary refactors do not red the gate while every P0 metric stays locked.
       thresholds:
         patchCoverageFiles.length > 0 || coverageAll
           ? {}

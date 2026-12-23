@@ -32,12 +32,7 @@ interface MutableRecord {
     report_url: string | null;
     scope: string;
   };
-  bug_bounty: {
-    status: string;
-    platform: string | null;
-    url: string | null;
-    scope_url: string | null;
-  };
+
   openssf_scorecard: {
     status: string;
     target_score: number;
@@ -60,12 +55,7 @@ function pendingRecord(): MutableRecord {
       report_url: null,
       scope: "Running deployment: API, authentication, authorization, uploads.",
     },
-    bug_bounty: {
-      status: "pending",
-      platform: null,
-      url: null,
-      scope_url: null,
-    },
+
     openssf_scorecard: {
       status: "pending",
       target_score: 8,
@@ -268,7 +258,6 @@ describe("CLI contract", () => {
     expect(report.failures).toEqual([]);
     expect(report.status).toMatchObject({
       penetration_test: "pending",
-      bug_bounty: "pending",
       openssf_scorecard: "pending",
       slsa: "pending",
       sigstore: "pending",
@@ -315,7 +304,6 @@ describe("report rendering", () => {
 
     for (const label of [
       "Penetration test",
-      "Bug bounty",
       "OpenSSF Scorecard",
       "SLSA",
       "Sigstore",

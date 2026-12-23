@@ -11,6 +11,7 @@
  * ### Features:
  * - Simple REST create/update, plus batch, bulk, increment, and status
  * - Warm admin GraphQL POST (`/api/graphql`) — same checks, handler unchanged
+ * - Shared JSON + raw-text payload threat scan on every warm mutation body
  * - Requires a warm turbo-auth session (cold requests fall through)
  * - Non-admins on the extended routes fall through to the full pipeline
  * - WAF path inspect + CSRF same-origin/double-submit + existing rate-limit hook
@@ -61,7 +62,7 @@ import {
 import { API_MAX_BODY_SIZE_BYTES, bodyTooLargeMessage } from "@utils/api-body-limits";
 import { isSurfaceStepUp } from "@src/databases/auth/session-user";
 import { securityStore } from "@src/services/security/state-store";
-import { scanJsonPayload, type ThreatLevel } from "@src/services/security/threat-scan";
+import { scanJsonPayload, scanPayload, type ThreatLevel } from "@src/services/security/threat-scan";
 import { getClientIp } from "@utils/hook-utils";
 import { recordAuditEntry } from "./handle-audit-logging";
 
@@ -414,22 +415,30 @@ async function dispatchExtendedCollectionWrite(
   const tenantId = event.locals.tenantId as DatabaseId;
   const user = event.locals.user;
   const method = event.request.method;
-  if (method === "POST" && entryId === "bulk") {
+  const isBulkCreate = method === "POST" && entryId === "bulk";
+  const isBulkUpdate = (method === "PATCH" || method === "PUT") && entryId === "bulk";
+  const isBatch = method === "POST" && (entryId === "batch" || entryId === "batch-clone");
+  const isIncrement = method === "POST" && subAction === "increment" && entryId !== "";
+  const isStatus =
+    (method === "PATCH" || method === "PUT") && subAction === "status" && entryId !== "";
+  // The body is consumed only once a handler is certain to serve the request:
+  // every extended branch below reads through the cached `locals` body, so a
+  // non-matching target returns without touching the stream.
+  if (!(isBulkCreate || isBulkUpdate || isBatch || isIncrement || isStatus)) return null;
+  await readExtendedWriteBody(event);
+  if (isBulkCreate) {
     return handlers.handleCollectionBulkCreate(event, cms, tenantId, user, collectionId);
   }
-  if ((method === "PATCH" || method === "PUT") && entryId === "bulk") {
+  if (isBulkUpdate) {
     return handlers.handleCollectionBulkUpdate(event, cms, tenantId, user, collectionId);
   }
-  if (method === "POST" && (entryId === "batch" || entryId === "batch-clone") && entryId) {
+  if (isBatch) {
     return handlers.handleCollectionBatchAction(event, cms, tenantId, user, collectionId, entryId);
   }
-  if (method === "POST" && subAction === "increment" && entryId) {
+  if (isIncrement) {
     return handlers.handleCollectionIncrement(event, cms, tenantId, user, collectionId, entryId);
   }
-  if ((method === "PATCH" || method === "PUT") && subAction === "status" && entryId) {
-    return handlers.handleCollectionStatusUpdate(event, cms, tenantId, user, collectionId, entryId);
-  }
-  return null;
+  return handlers.handleCollectionStatusUpdate(event, cms, tenantId, user, collectionId, entryId);
 }
 
 /** True for simple REST create (POST collection) or update (PATCH/PUT entry). */
@@ -449,20 +458,49 @@ export function resolveWarmWriteSession(
   return sessionId ? getTurboAuthContext(sessionId) : null;
 }
 
-type JsonPayloadThreatCache = { __jsonPayloadThreat?: ThreatLevel };
+type JsonPayloadThreatCache = {
+  __jsonPayloadThreat?: ThreatLevel;
+  __jsonPayloadTextScanned?: boolean;
+};
+
+const THREAT_LEVEL_RANK: Record<ThreatLevel, number> = {
+  none: 0,
+  low: 1,
+  medium: 2,
+  high: 3,
+  critical: 4,
+};
+
+function higherThreatLevel(a: ThreatLevel, b: ThreatLevel): ThreatLevel {
+  return THREAT_LEVEL_RANK[b] > THREAT_LEVEL_RANK[a] ? b : a;
+}
 
 /**
- * Warm-lane equivalent of `SecurityResponseService.scanMutationBody`'s JSON
- * scan: the lane skips `handleSecurity`, so the parsed mutation body must be
- * threat-scanned here before persistence. The verdict is memoized on `locals`
- * so a body is scanned at most once per request, and `X-Test-Security` is
- * deliberately not consulted — the scan is unconditional.
+ * Warm-lane equivalent of `SecurityResponseService.scanMutationBody`'s body
+ * scan: the lane skips `handleSecurity`, so the mutation body must be
+ * threat-scanned here before persistence. Parsed JSON goes through
+ * `scanJsonPayload`; when the raw body text is available it is scanned too
+ * (the full pipeline's text branch, with `scanPayload`'s `MAX_SCAN_LENGTH`
+ * ceiling). Both verdicts are memoized on `locals` so a body is scanned at
+ * most once per request, and `X-Test-Security` is deliberately not consulted —
+ * the scan is unconditional.
  */
-function assertWarmJsonPayloadSafe(locals: JsonPayloadThreatCache | undefined, raw: unknown): void {
+function assertWarmJsonPayloadSafe(
+  locals: JsonPayloadThreatCache | undefined,
+  raw: unknown,
+  rawText?: string,
+): void {
   let threat = locals?.__jsonPayloadThreat;
   if (threat === undefined) {
     threat = scanJsonPayload(raw);
     if (locals) locals.__jsonPayloadThreat = threat;
+  }
+  if (rawText !== undefined && threat !== "critical" && locals?.__jsonPayloadTextScanned !== true) {
+    threat = higherThreatLevel(threat, scanPayload(rawText));
+    if (locals) {
+      locals.__jsonPayloadThreat = threat;
+      locals.__jsonPayloadTextScanned = true;
+    }
   }
   if (threat === "critical") {
     raise(403, "Malicious payload detected");
@@ -470,6 +508,104 @@ function assertWarmJsonPayloadSafe(locals: JsonPayloadThreatCache | undefined, r
   if (threat === "high") {
     raise(403, "Suspicious payload detected");
   }
+}
+
+type CollectionWriteBodyCache = JsonPayloadThreatCache & {
+  __parsedJsonBody?: unknown;
+  __collectionWriteBodyText?: string;
+};
+
+/**
+ * Read, parse, and scan an extended collection write body once. The parsed
+ * JSON is cached on `locals.__parsedJsonBody` so the dispatched handler reuses
+ * it through `readCollectionWriteBody` instead of re-reading the consumed
+ * stream. Invalid JSON maps to the shared 400 `BAD_REQUEST` envelope.
+ */
+async function readExtendedWriteBody(event: RequestEvent): Promise<unknown> {
+  const locals = event.locals as unknown as CollectionWriteBodyCache;
+  let rawText =
+    typeof locals.__collectionWriteBodyText === "string"
+      ? locals.__collectionWriteBodyText
+      : undefined;
+  let parsed: unknown;
+  if (locals.__parsedJsonBody !== undefined) {
+    parsed = locals.__parsedJsonBody;
+  } else {
+    if (rawText === undefined) {
+      try {
+        rawText = await event.request.text();
+      } catch {
+        raise(400, "Invalid JSON body in request", "BAD_REQUEST");
+      }
+      locals.__collectionWriteBodyText = rawText;
+    }
+    try {
+      parsed = JSON.parse(rawText) as unknown;
+    } catch {
+      raise(400, "Invalid JSON body in request", "BAD_REQUEST");
+    }
+    locals.__parsedJsonBody = parsed;
+  }
+  assertWarmJsonPayloadSafe(locals, parsed, rawText);
+  return parsed;
+}
+
+// Parity with `handle-security`'s GraphQL body cap: a warm POST must not parse
+// or AST-validate a multi-megabyte query that the cold pipeline would reject.
+const MAX_WARM_GRAPHQL_BODY_LENGTH = 100 * 1024;
+
+type GraphqlBodyCache = {
+  __graphqlBodyText?: string;
+  __graphqlParsedBody?: Record<string, unknown>;
+};
+
+/**
+ * Read a warm GraphQL POST body once and prime the hand-off locals the route
+ * already consumes (`__graphqlBodyText` / `__graphqlParsedBody`). Parsing here
+ * lets the lane scan the body and keeps the route from touching the consumed
+ * stream a second time; array payloads and invalid JSON mirror `handle-security`.
+ */
+async function readWarmGraphqlBody(
+  event: RequestEvent,
+): Promise<{ bodyText: string; parsedBody: Record<string, unknown> }> {
+  const locals = event.locals as unknown as GraphqlBodyCache;
+  const cachedText = locals.__graphqlBodyText;
+  const cachedParsed = locals.__graphqlParsedBody;
+  if (typeof cachedText === "string" && cachedParsed && typeof cachedParsed === "object") {
+    if (cachedText.length > MAX_WARM_GRAPHQL_BODY_LENGTH) {
+      raise(400, "GraphQL Query exceeds maximum allowed length");
+    }
+    return { bodyText: cachedText, parsedBody: cachedParsed };
+  }
+  const declaredLength = event.request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const parsedLength = Number(declaredLength);
+    if (Number.isFinite(parsedLength) && parsedLength > MAX_WARM_GRAPHQL_BODY_LENGTH) {
+      raise(400, "GraphQL Query exceeds maximum allowed length");
+    }
+  }
+  const bodyText =
+    typeof cachedText === "string" ? cachedText : await event.request.text().catch(() => "");
+  if (bodyText.length > MAX_WARM_GRAPHQL_BODY_LENGTH) {
+    raise(400, "GraphQL Query exceeds maximum allowed length");
+  }
+  let parsedBody = cachedParsed;
+  if (!parsedBody || typeof parsedBody !== "object") {
+    let candidate: unknown = {};
+    try {
+      candidate = JSON.parse(bodyText) as unknown;
+    } catch {
+      candidate = {};
+    }
+    if (Array.isArray(candidate)) {
+      raise(400, "Batch GraphQL array payloads are not supported");
+    }
+    parsedBody =
+      candidate && typeof candidate === "object" ? (candidate as Record<string, unknown>) : {};
+  }
+  locals.__graphqlBodyText = bodyText;
+  locals.__graphqlParsedBody = parsedBody;
+  return { bodyText, parsedBody };
 }
 
 /**
@@ -805,6 +941,12 @@ export const tryGraphqlWriteLane: Handle = async ({ event, resolve }) => {
         const mutP = openWarmMutation(event, turbo, { mfaVerified: true, resolvedTenant });
         if (mutP) await mutP;
         marks?.set("security", performance.now() - tSec);
+        const gqlBody = await readWarmGraphqlBody(event);
+        assertWarmJsonPayloadSafe(
+          event.locals as unknown as JsonPayloadThreatCache,
+          gqlBody.parsedBody,
+          gqlBody.bodyText,
+        );
         const post = cachedGraphqlPost ?? (await loadGraphqlPost());
         (
           event.locals as { __graphqlSecurityHeaders?: Record<string, string> }

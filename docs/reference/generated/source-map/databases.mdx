@@ -20,13 +20,14 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-162 files in the `databases` area.
+163 files in the `databases` area.
 
 | File | Description |
 | :--- | :--- |
 | `src/databases/auth/api-key-usage-accumulator.ts` | Batched API-key usage statistics accumulator (fire-and-forget usage tracking). |
 | `src/databases/auth/api-keys.ts` | Headless CMS API Key generation and utilities. |
 | `src/databases/auth/api-permissions.ts` | API endpoint permissions configuration for role-based access control |
+| `src/databases/auth/auth-hooks.server.ts` | Shared runner for plugin 'afterAuthenticate' hooks across every |
 | `src/databases/auth/auth-service.ts` | Quantum-resistant authentication and authorization service with multi-tenant support |
 | `src/databases/auth/can.ts` | The single authorization decision function for SveltyCMS. |
 | `src/databases/auth/constants.ts` | Authentication constants that are safe to import on both client and server |

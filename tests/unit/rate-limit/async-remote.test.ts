@@ -16,6 +16,7 @@ const fake = vi.hoisted(() => ({
   available: true,
   calls: [] as Array<{ key: string; cost: number }>,
   resolveNext: null as null | (() => void),
+  rejectNext: null as null | ((error: Error) => void),
 }));
 
 vi.mock("@utils/rate-limit/redis-client", () => ({
@@ -25,11 +26,13 @@ vi.mock("@utils/rate-limit/redis-client", () => ({
     }
     async connect() {}
     async close() {}
+    async resetBuckets() {}
     checkAndConsume(key: string, _bucket: unknown, cost: number) {
       fake.calls.push({ key, cost });
       return new Promise<{ allowed: boolean; tokens: number; retryAfterSeconds: number }>(
-        (resolve) => {
+        (resolve, reject) => {
           fake.resolveNext = () => resolve({ allowed: true, tokens: 999, retryAfterSeconds: 0 });
+          fake.rejectNext = (error: Error) => reject(error);
         },
       );
     }
@@ -47,11 +50,12 @@ const NO_REFILL: BaseRateLimitConfig = {
 };
 
 describe("rateLimit asyncRemote (lane-lean)", () => {
-  beforeEach(() => {
-    resetRateLimitStores();
+  beforeEach(async () => {
+    await resetRateLimitStores();
     fake.available = true;
     fake.calls = [];
     fake.resolveNext = null;
+    fake.rejectNext = null;
   });
 
   it("returns the memory decision before the Redis call resolves", async () => {
@@ -113,5 +117,46 @@ describe("rateLimit asyncRemote (lane-lean)", () => {
     expect(decision.scope).toBe("memory");
     expect(decision.degraded).toBe(true);
     expect(fake.calls.length).toBe(0);
+  });
+
+  it("falls back to memory when the awaited Redis call rejects", async () => {
+    const pending = rateLimit({
+      context: { tenantId: "global" },
+      base: NO_REFILL,
+      namespace: "ip:203.0.113.14",
+    });
+    fake.rejectNext!(new Error("redis mid-flight failure"));
+
+    const decision = await pending;
+
+    expect(decision.scope).toBe("memory");
+    expect(decision.degraded).toBe(true);
+    expect(decision.allowed).toBe(true);
+    expect(decision.remaining).toBe(9);
+  });
+
+  it("swallows asyncRemote Redis propagation failures", async () => {
+    const decision = await rateLimit({
+      context: { tenantId: "global" },
+      base: NO_REFILL,
+      namespace: "ip:203.0.113.15",
+      asyncRemote: true,
+    });
+    expect(decision.scope).toBe("memory");
+    expect(decision.allowed).toBe(true);
+    expect(fake.calls.length).toBe(1);
+
+    fake.rejectNext!(new Error("redis propagate failed"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // The local decision and subsequent calls still work after a failed propagate.
+    const next = await rateLimit({
+      context: { tenantId: "global" },
+      base: NO_REFILL,
+      namespace: "ip:203.0.113.15",
+      asyncRemote: true,
+    });
+    expect(next.scope).toBe("memory");
+    expect(next.remaining).toBe(8);
   });
 });

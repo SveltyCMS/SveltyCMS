@@ -1,0 +1,383 @@
+---
+path: "docs/reference/security/penetration-test-readiness.mdx"
+title: "External Assurance Readiness"
+description: "Actionable readiness plan as of 2026-12-23 for an external penetration test and SLSA Build Level 3: scope, environment bootstrap, rules of engagement, RFP checklist, coordinated disclosure, and the SLSA L3 gap. No external test exists yet."
+order: 57
+icon: "mdi:clipboard-search-outline"
+author: "SveltyCMS Team"
+created: "2026-12-23"
+updated: "2026-12-23"
+tags:
+  - "security"
+  - "assurance"
+  - "penetration-test"
+  - "slsa"
+---
+
+# External Assurance Readiness
+
+This page is the operational plan for closing the external-assurance gaps recorded in
+[`scripts/security/external-validation.json`](https://github.com/SveltyCMS/SveltyCMS/blob/next/scripts/security/external-validation.json).
+It describes how an independent penetration test is scoped and run, how coordinated
+disclosure works for this open-source project (no monetary bounties), and what remains
+before the project can claim SLSA Build Level 3.
+
+> [!IMPORTANT]
+> **As of 2026-12-23, an external penetration test has not been performed.**
+> `penetration_test` remains `pending` in the machine-readable record. This page is
+> readiness preparation, not evidence of a completed assessment. SveltyCMS is an
+> open-source project and does **not** offer monetary bounties or operate a bug-bounty
+> programme.
+
+## Status at a glance
+
+| Evidence item     | Status (2026-12-23)  | What exists in the repository                                                                             | What remains external                                                          |
+| :---------------- | :------------------- | :-------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- |
+| Penetration test  | `pending`            | This engagement plan, the in-repo scanners, and the security regression suite                             | Budget, RFP, signed SOW, testing window, dated independent report, retest      |
+| Disclosure        | credit-only          | Disclosure policy, safe-harbor language, RFC 9116 `security.txt`, private GitHub Security Advisories      | None — no monetary bounty is offered or planned (open-source project)          |
+| OpenSSF Scorecard | `tracked` (8.45/10)  | `.github/workflows/scorecard.yml`; target 8.0 in the external-validation record                           | Keep the score at or above target and re-run on change                         |
+| SLSA              | `achieved` (level 2) | `actions/attest-build-provenance` on the release tarball; SHA-256 release trust manifest; Sigstore-backed | Isolated/reusable build path and a verified level-3 release (see last section) |
+| Sigstore          | `enabled`            | GitHub artifact attestations and public-good Sigstore signing for release provenance                      | Optional standalone `.sig`/`.pem` bundle if a consumer requires one            |
+
+The machine-readable record has a 180-day review limit, so the next review is due by
+**2027-06-21**. The [security case](./security-case.mdx) and
+[security posture](./security-posture.mdx) are the narrative counterparts of that record.
+
+## Penetration-test engagement plan
+
+### Scope
+
+The test targets a **running deployment** built from the repository, not only the source
+tree. The same scope is recorded in the `penetration_test.scope` field of the
+external-validation record.
+
+| Area                        | Coverage expected in the engagement                                                                                                                                                                                     |
+| :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication and sessions | Login, password policy and lockout, 2FA, magic links, guest auth, session rotation, idle timeout, step-up on user-agent change, `__Host-` cookies, CSRF binding, setup gating, and the `/api/testing` gate.             |
+| SSO and WebAuthn            | SAML 2.0 SP and OIDC/PKCE flows, JIT provisioning, SSO metadata cache, front-channel/back-channel/SAML logout across nodes, WebAuthn origin and user-presence checks, passkey registration and revocation.              |
+| Authorization and tenancy   | Fail-closed `ENDPOINT_PERMISSIONS`, RBAC roles, field-level access and read redaction, row ownership, relation-population policy, nested guarded fields, cross-tenant object references, and system-scope escape paths. |
+| API surfaces                | REST dispatcher, GraphQL depth/alias limits and introspection block, filter type coercion, keyset cursors, rate limits and adaptive limiter, WAF/threat scan, heap shedding, body limits, CSP and security headers.     |
+| Media and files             | Upload MIME sniffing and allowlist, SVG sanitization, polyglot files, path traversal, `/files/` response policy, cloud-storage redirects, avatar boundary, share links, SSRF and DNS-pinned egress checks.              |
+| Realtime and warm lanes     | WebSocket origin validation, collection read and write fast lanes, turbo-auth cache TTL, response-cache stale windows, revocation epochs, Redis rate-limiter fallback and shared-cache behaviour.                       |
+| Platform and operations     | Backup/restore encryption and key separation, audit hash-chain integrity, plugin/WASM sandbox bounds, migration and import paths, setup/reinitialize, health and observability gates.                                   |
+
+Environment matrix for the engagement:
+
+- One or more databases: SQLite, PostgreSQL, MariaDB, and MongoDB, following the adapter
+  matrix in the repository.
+- Redis present and absent, so the in-memory fallback is exercised.
+- Single-node deployment, plus a multi-node/warm-lane setup if the provider's statement
+  of work includes it.
+- The latest release on `main` and a recorded `next` branch commit SHA. Record both SHAs
+  in the report.
+
+Out of scope by default:
+
+- Third-party dependencies, unless the provider demonstrates an exploitable integration.
+- Production or customer deployments and any real personal data.
+- Social engineering, phishing, physical access, and supplier or identity-provider
+  systems outside the test tenant.
+- Denial of service, stress testing, or data exfiltration beyond the thresholds agreed
+  in the statement of work.
+- Unsupported old tags or branches.
+
+### Rules of engagement
+
+1. **Written authorization first.** A signed statement of work and rules-of-engagement
+   document precede any testing. Both sides name a primary contact and an emergency
+   contact reachable during the test window.
+2. **Test window and change freeze.** Agree the window, a change freeze on authentication,
+   authorization, media, and deployment changes, and how the provider reports a
+   critical finding immediately.
+3. **Test data only.** The provider uses provisioned accounts and seeded demo data. If
+   real personal data, credentials, or customer data is encountered, stop, report it to
+   the agreed contact, and do not retain it.
+4. **No persistence or destructive actions.** No backdoors, no lateral movement into
+   systems outside scope, no destructive payloads, and no data exfiltration beyond the
+   minimum proof needed for a finding.
+5. **Scanning limits.** Automated scanning runs only within the agreed window and rate
+   limits. Identify the scanning source IPs for monitoring and allowlisting.
+6. **Confidentiality and disclosure.** Findings stay private to the maintainers and the
+   provider until a coordinated advisory is published under the
+   [staged disclosure timeline](https://github.com/SveltyCMS/SveltyCMS/blob/next/SECURITY.md).
+   The provider does not publish or share the report without written consent.
+
+### Environment bootstrap
+
+The test environment is **isolated from the maintainer's live configuration and data**.
+Use the test-aware paths and generated test secrets; do not point automated setup at the
+live `config/private.ts`, `config/collections/`, or `mediaFolder/`.
+
+1. **Provision the instance.** Deploy a clean release or commit SHA into a dedicated
+   container or host. Record the version, commit SHA, database engine, Redis mode, and
+   proxy/TLS configuration in the engagement record.
+2. **Use test configuration paths.** Use `config/private.test.ts` (generated for test
+   mode), a dedicated test database or schema, a dedicated `MEDIA_FOLDER`, and a
+   dedicated Redis database index or instance. Run with generated secrets only.
+3. **Set the test-mode variables.** On the isolated instance only: `TEST_MODE=true`,
+   `PLAYWRIGHT_TEST` or `VITE_TEST_MODE` where required by the harness, a freshly
+   generated `TEST_API_SECRET`, `ORIGIN` pinned to the test URL, and email/object storage
+   pointed at sandbox services. Never commit these values; rotate or destroy them after
+   the engagement.
+4. **Seed demo data.** Create at least two tenants with non-overlapping data, an admin,
+   a staff/editor role, a guest/public caller, an MFA-enabled account, a passkey-enrolled
+   account, a least-privilege API key and API token, a locked-out account, and a
+   disposable magic-link user.
+5. **Configure external identity test doubles.** Use a test SAML IdP and test OIDC
+   provider with test signing material; use a virtual authenticator or a test passkey
+   for WebAuthn ceremonies. Do not test against a shared corporate IdP.
+6. **Run smoke checks before the window.** Confirm `/api/system/health`, completed setup,
+   login for every role, collection create/read/update/delete, media upload, GraphQL,
+   WebSocket upgrade, rate-limit thresholds, audit-log growth, backup/restore, and the
+   testing-API secret gate.
+7. **Enable observability and teardown.** Collect application logs, audit records, and
+   access logs centrally for triage. Snapshot baseline row counts and configuration.
+   Destroy the environment, credentials, and test data at the end of the engagement.
+
+### Entry and exit criteria
+
+**Entry criteria**
+
+- [ ] Signed statement of work, rules of engagement, and confidentiality agreement.
+- [ ] Scope, deployment matrix, and commit SHAs recorded; test window agreed.
+- [ ] Isolated environment provisioned and smoke checks passed.
+- [ ] Accounts, tenants, IdP test doubles, and demo data provisioned.
+- [ ] Encrypted evidence channel and both-side emergency contacts confirmed.
+- [ ] Teardown and evidence-retention plan agreed.
+
+**Exit criteria**
+
+- [ ] Dated report covering methodology, coverage, limitations, findings, and retest results.
+- [ ] Every finding has a CVSS v3.1 vector, severity, affected version, reproduction steps,
+      impact, evidence, and remediation guidance.
+- [ ] Critical and high findings are triaged and retested after the fix.
+- [ ] Remediation work is linked to advisory or tracking records.
+- [ ] Only after a dated report exists: update `penetration_test.status` to `completed`,
+      with `date`, `provider`, and `report_url` in
+      [`scripts/security/external-validation.json`](https://github.com/SveltyCMS/SveltyCMS/blob/next/scripts/security/external-validation.json),
+      then update the [security case](./security-case.mdx) and
+      [security posture](./security-posture.mdx) in the same change.
+- [ ] Environment and test data destroyed; evidence retained or deleted per the agreement.
+
+### Severity and SLA mapping
+
+Final severity is assigned at triage with CVSS v3.1, following the
+[advisory process](./advisory-process.mdx). The public response and fix windows in
+[SECURITY.md](https://github.com/SveltyCMS/SveltyCMS/blob/next/SECURITY.md) are:
+
+| Severity   | Typical examples                                          | Initial reply | Fix target | Advisory publication                                     |
+| :--------- | :-------------------------------------------------------- | :------------ | :--------- | :------------------------------------------------------- |
+| Critical   | Remote code execution, authentication bypass, data leak   | 48 hours      | 7 days     | GitHub Security Advisory and release notes at patch time |
+| High       | Privilege escalation, XSS, SSRF                           | 48 hours      | 30 days    | GitHub Security Advisory and release notes at patch time |
+| Medium/Low | Information disclosure, hardening gap, lower-impact issue | 72 hours      | 90 days    | Coordinated with the reporter; advisory on patch         |
+
+If a fix window is at risk, notify the reporter before the deadline and record the revised
+date on the advisory; do not silently extend the SLA.
+
+### Evidence handling and confidentiality
+
+- Transfer reports and evidence over the provider's encrypted portal or an encrypted
+  archive; do not put credentials, session cookies, personal data, or production data in
+  email or public issues.
+- Redact tokens, cookies, internal hostnames, and personal data in screenshots and logs.
+- Store the report in a private GitHub Security Advisory or restricted maintainer storage.
+  Limit access to maintainers and the provider.
+- Agree a retention period (for example, 90 days after the retest or the contract term)
+  and delete evidence after it. Record the deletion date.
+- Publish only a coordinated advisory summary after fixes ship, unless the reporter and
+  provider agree otherwise. Credit the provider if they wish to be named.
+
+### Report template
+
+```markdown
+# Penetration Test Report — [provider] — [date]
+
+## 1. Engagement
+
+- Commit / version:
+- Environment and database matrix:
+- Test window:
+- Testers:
+- Scope deviations:
+
+## 2. Executive summary
+
+## 3. Methodology and coverage
+
+## 4. Findings summary
+
+| ID  | Title | Severity | CVSS v3.1 | Affected component | Status |
+| --- | ----- | -------- | --------- | ------------------ | ------ |
+
+## 5. Finding detail
+
+### F-01 — [title]
+
+- Severity / CVSS vector:
+- Affected version:
+- Preconditions:
+- Steps to reproduce:
+- Expected vs actual:
+- Impact:
+- Evidence:
+- Remediation guidance:
+- Retest result:
+
+## 6. Retest and verification
+
+## 7. Appendix: tools, accounts, limitations
+```
+
+### Retest cadence
+
+- **Critical and High:** retest after the fix ships, within 14 days where the provider's
+  schedule allows.
+- **Medium and Low:** include in the next release retest or the next annual engagement,
+  as agreed.
+- **Full external test:** at least annually, before enterprise GA, and after any material
+  change to authentication, authorization, tenancy, cryptography, or deployment
+  architecture. Record the new report date and keep the previous report reference.
+- Re-run `bun run test:security` and `bun run risk:audit` before and after remediation.
+
+### Provider RFP checklist
+
+| Category      | Requirement to confirm in the proposal                                                                    |
+| :------------ | :-------------------------------------------------------------------------------------------------------- |
+| Independence  | No conflict of interest; confirm whether the provider has worked on the repository or its dependencies.   |
+| Coverage      | Willing and able to test every scope area above, the database matrix, Redis fallback, and warm lanes.     |
+| Methodology   | Manual and tool-assisted testing; state black-box, gray-box, or white-box approach.                       |
+| Team          | Named testers, experience with SvelteKit/Node, SAML/OIDC, WebAuthn, multi-tenant APIs, and media uploads. |
+| Evidence      | Sample report, CVSS version, reproduction standard, evidence redaction approach, and retest format.       |
+| Data handling | NDA, encrypted transfer, storage location, retention period, deletion confirmation, and insurance.        |
+| Communication | Escalation path for critical findings, daily or milestone updates, and named contacts.                    |
+| Commercials   | Day rate or fixed price, retest cost, payment terms, and validity period of the quote.                    |
+
+Budget and timeline fields stay open until an RFP is issued; this table is the place to
+record them:
+
+| Field              | Value as of 2026-12-23                 |
+| :----------------- | :------------------------------------- |
+| Budget band        | Open — no budget committed             |
+| Target window      | Open — to be set with the RFP          |
+| RFP owner          | Maintainers via security@sveltycms.com |
+| Proposal/reference | To be recorded per quote               |
+| Selected provider  | Pending                                |
+
+## Responsible disclosure (no monetary bounties)
+
+SveltyCMS is an open-source project. **It will not operate a bug-bounty programme or
+offer monetary rewards.** Researchers who report valid issues in good faith receive
+non-monetary credit; see [SECURITY.md](https://github.com/SveltyCMS/SveltyCMS/blob/next/SECURITY.md).
+The intake route remains the private
+[GitHub Security Advisory](https://github.com/SveltyCMS/SveltyCMS/security/advisories)
+form and security@sveltycms.com, and
+[`static/.well-known/security.txt`](https://github.com/SveltyCMS/SveltyCMS/blob/next/static/.well-known/security.txt)
+points to the policy.
+
+### Triage and coordinated disclosure
+
+- Private GitHub Security Advisory is the system of record; a maintainer owns the queue
+  and acknowledges reports within 48 hours (Medium/Low 72 hours) per `SECURITY.md`.
+- Reproduce with the test-mode deployment, record the affecting commit, and add or update
+  a regression test before the fix.
+- Mirror accepted findings into the advisory ledger and the staged disclosure timeline.
+- Reporters are credited in the advisory and release notes unless they prefer anonymity;
+  non-monetary recognition is listed in `SECURITY.md`.
+- `SECURITY.md` defines good-faith safe harbor, in-scope and out-of-scope targets, and
+  reporting rules; no monetary award, payout decision, or platform onboarding exists.
+
+## Supply-chain: SLSA Build Level 3 readiness
+
+### Current SLSA status
+
+`slsa` is `achieved` at **Build Level 2**. The release workflow
+([`.github/workflows/auto-release.yaml`](https://github.com/SveltyCMS/SveltyCMS/blob/next/.github/workflows/auto-release.yaml))
+packs the exact npm tarball and attests `dist/*.tgz` with
+`actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8`
+(verified against tag `v4.2.2` on 2026-12-23). The GitHub Release also carries the
+SHA-256 release trust manifest. Consumers verify the native attestation with:
+
+```sh
+gh attestation verify "dist/<tarball>.tgz" --repo SveltyCMS/SveltyCMS
+```
+
+GitHub's documentation states that artifact attestations by themselves provide SLSA v1.0
+Build Level 2; Level 3 requires the build to run under hardened, isolated build
+definitions (for example a reusable workflow) so provenance cannot be forged by the
+calling workflow. No level-3 claim is made until a release artifact verifies at level 3.
+
+### What remains for Level 3
+
+Two viable paths exist. Both require a release run and verification before the record can
+change from level 2.
+
+**Option A — GitHub native reusable-workflow path.** Move the tarball build steps
+(checkout, tool setup, dependency install, `npm pack`, attestation) into a reusable
+workflow that calls `actions/attest-build-provenance`. Both the calling workflow and the
+reusable workflow need `attestations: write`, `contents: read`, and `id-token: write`.
+Verify with `gh attestation verify` using `--signer-workflow` for the reusable workflow
+(and `--signer-repo` if the workflow lives in another repository). Before claiming
+level 3, the release flow must also guarantee that the checked-out commit (including the
+CI-pinned SHA and the manual bump commit) equals the commit recorded in the provenance.
+
+**Option B — `slsa-framework/actions` watcher.** The older
+`slsa-framework/slsa-github-generator` repository is archived; its last release is
+`v2.1.0` (verified with `git ls-remote` on 2026-12-23) and its README points to GitHub
+artifact attestations and `slsa-framework/actions`. The successor `attest_actions.yml`
+reusable workflow watches the run from a dedicated job and signs provenance with an
+identity independent of the calling workflow:
+
+- Pin the reusable workflow to a release commit, never a branch. Tag `v0.2.3`
+  dereferences to commit `319b4deaa17afa912337a6f797b78fbe611eaf0a` (verified
+  2026-12-23). The signing identity carries that SHA, so document it for verifiers.
+- Set `build-from-source: false` and `version: v0.1.4` (attester release `v0.1.4`
+  dereferences to `a7380a813da76b4e47d181f3603b613c0e3154bc`). The workflow default
+  builds from source for development and must not be used for a production claim.
+- Upload `dist/*.tgz` as a workflow artifact, run the attester in its own job, and
+  publish `attestations.intoto.jsonl` as a release asset. Verify with the SLSA verifier
+  at `--level 3`, pinning the signer to
+  `sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@<pinned-sha>`,
+  with `--param expected_source:github.com/SveltyCMS/SveltyCMS`,
+  `--param 'trusted_builders:[https://github.com/SveltyCMS/SveltyCMS/.github/workflows/auto-release.yaml@refs/tags/<tag>]'`,
+  and `--require-signatures`.
+- Confirm the watcher's recorded run commit matches the tarball's actual build commit on
+  every trigger path before updating the record.
+
+**Exit criteria for a level-3 claim:** the workflow is merged with pinned action SHAs, a
+tagged release run produces provenance, the verification command reports level 3 for the
+published tarball, `slsa.level` is updated in `external-validation.json`, and the
+[security case](./security-case.mdx) is updated in the same change. Until then the
+record stays at level 2.
+
+## Readiness checklist
+
+In the repository as of 2026-12-23:
+
+- [x] Engagement plan, scope, rules of engagement, environment bootstrap, and RFP checklist.
+- [x] Report template, evidence handling, severity/SLA mapping, and retest cadence.
+- [x] Responsible-disclosure policy, safe-harbor language, and non-monetary credit in `SECURITY.md` (no monetary bounties).
+- [x] RFC 9116 `security.txt` with contact, expiry, policy, canonical URL, and
+      acknowledgments fields.
+- [x] External-validation record reviewed and dated 2026-12-23.
+- [x] SLSA Build Level 2 release attestations and the release trust manifest.
+
+Open external actions:
+
+- [ ] Approve a budget and issue the pen-test RFP; select a provider and sign the SOW.
+- [ ] Run the engagement, triage findings, remediate, retest, and record the report.
+- [ ] Choose and implement a level-3 SLSA path; verify a release at level 3 before
+      updating the record.
+
+## Contacts and review
+
+- Security reports: [GitHub Security Advisories](https://github.com/SveltyCMS/SveltyCMS/security/advisories)
+  or [security@sveltycms.com](mailto:security@sveltycms.com).
+- Machine-readable policy: [`/.well-known/security.txt`](https://sveltycms.com/.well-known/security.txt).
+- Related pages: [security case](./security-case.mdx),
+  [security posture](./security-posture.mdx),
+  [advisory process](./advisory-process.mdx),
+  [incident response](./incident-response.mdx), and
+  [security.txt](https://github.com/SveltyCMS/SveltyCMS/blob/next/static/.well-known/security.txt).
+
+Review this page with the external-validation record, at least every 180 days or after a
+material security change.

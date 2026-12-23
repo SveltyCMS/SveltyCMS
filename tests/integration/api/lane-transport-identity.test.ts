@@ -215,9 +215,9 @@ describe("Fast-lane transport byte identity", () => {
     });
     const createdText = await created.clone().text();
     expect(
-      [200, 201],
+      created.status,
       `entry create failed: ${created.status} ${createdText.slice(0, 300)}`,
-    ).toContain(created.status);
+    ).toBe(201);
 
     let createdBody: unknown;
     try {
@@ -264,12 +264,12 @@ describe("Fast-lane transport byte identity", () => {
   });
 
   it("missing-id point read keeps the same status and body on both transports", async () => {
-    // The point-read envelope answers a missing row as `200 {success:true,data:null}`
-    // on both transports (the read lane owns that contract); parity is the gate.
+    // The collection read lane answers a missing row with a 200 null envelope on
+    // both transports; parity of status and body bytes is the gate.
     const missingPath = `/api/collections/${COLLECTION}/${MISSING_ID}`;
     const raw = await fetchTransport(missingPath, "raw");
     const bridged = await fetchTransport(missingPath, "bridged");
-    expect([200, 404], "missing-id read must answer 200 or 404").toContain(raw.status);
+    expect(raw.status, "missing-id read uses the read-lane null envelope").toBe(200);
     expectTransportIdentity("missing-id point read", raw, bridged);
   });
 

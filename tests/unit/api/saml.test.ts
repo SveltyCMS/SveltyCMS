@@ -5,6 +5,10 @@
 
 import { describe, it, expect, vi } from "vitest";
 
+vi.mock("@src/plugins", () => ({
+  pluginRegistry: { runAuthHooks: vi.fn().mockResolvedValue(null) },
+}));
+
 vi.mock("@node-saml/node-saml", () => ({
   SAML: vi.fn(function (this: any) {
     this.getAuthorizeUrlAsync = vi

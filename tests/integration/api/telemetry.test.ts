@@ -43,9 +43,9 @@ describe("Telemetry API Endpoints", () => {
         body: JSON.stringify(telemetryPayload),
       });
 
-      expect([200, 500]).toContain(response.status); // 200 or 500 (upstream fail)
+      expect(response.status).toBe(200);
       const result = await response.json();
-      expect(result).toBeDefined();
+      expect(result.status).toBe("active");
     });
 
     it("should return disabled status when telemetry is disabled", async () => {
@@ -64,7 +64,7 @@ describe("Telemetry API Endpoints", () => {
       // If disabled, should return { status: 'disabled' }
       expect(response.status).toBe(200);
       const result = await response.json();
-      expect(["disabled", "error", "active", "rate_limited", "test_mode"]).toContain(result.status);
+      expect(result.status).toBe("active");
     });
 
     it("should fail gracefully when upstream telemetry server is unreachable", async () => {
@@ -98,7 +98,9 @@ describe("Telemetry API Endpoints", () => {
       });
 
       // Should fail gracefully and not crash the app
-      expect([200, 400, 500]).toContain(response.status);
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.status).toBe("active");
     });
 
     it("should forward complete telemetry payload", async () => {
@@ -131,7 +133,9 @@ describe("Telemetry API Endpoints", () => {
         body: JSON.stringify(completePayload),
       });
 
-      expect([200, 500]).toContain(response.status);
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.status).toBe("active");
     });
 
     it("should require authentication", async () => {

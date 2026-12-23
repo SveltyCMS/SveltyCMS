@@ -16,7 +16,9 @@ import { resolveTestMode } from "@utils/hook-utils";
 import { isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { invalidateSessionCache } from "@src/databases/auth/session-cache";
+import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import type { User } from "@src/databases/auth/types";
+import type { DatabaseId } from "@src/content/types";
 
 const updateProfileSchema = v.record(v.string(), v.unknown());
 const passwordSchema = v.pipe(
@@ -279,14 +281,22 @@ export const getPasskeyRegisterOptions = command(optionalEmptySchema, async () =
       storeWebAuthnChallenge,
     } = await import("@src/databases/auth/webauthn/webauthn-service");
 
+    // Require UV when the user is enrolled in 2FA or their role mandates MFA
+    // (a passkey is MFA-grade); ordinary users may register a presence-only
+    // authenticator.
+    const tenantId = (event.locals.tenantId as DatabaseId | null | undefined) ?? null;
+    const policy = await resolveLoginMfaPolicy(user as User, tenantId ? { tenantId } : {});
+    const requireUserVerification = policy.requires2FA;
+
     const challenge = generateWebAuthnChallenge();
     const rpId = resolveRpId(new URL(event.request.url).hostname);
     await storeWebAuthnChallenge(challenge, {
       userId: String(user._id),
       type: "registration",
+      requireUserVerification,
     });
 
-    const options = buildRegistrationOptions(user as any, rpId, challenge);
+    const options = buildRegistrationOptions(user as any, rpId, challenge, requireUserVerification);
     return {
       success: true,
       options: {
@@ -326,6 +336,20 @@ export const verifyPasskeyRegister = command(verifyPasskeyRegisterSchema, async 
       };
     }
 
+    const { cms, tenantId } = await getRequestLocalCMS();
+    const freshResult = await cms.auth.getUserById(String(user._id), {
+      tenantId: tenantId as never,
+    });
+    const freshUser = freshResult?.success ? freshResult.data : null;
+    // Re-check the current policy so a role change between challenge issuance
+    // and verification still fails closed to a UV-required registration.
+    const policy = await resolveLoginMfaPolicy(
+      (freshUser ?? user) as User,
+      tenantId ? { tenantId: tenantId as DatabaseId } : {},
+    );
+    const requireUserVerification =
+      challengePayload.requireUserVerification === true || policy.requires2FA;
+
     const requestUrl = new URL(event.request.url);
     const rpId = resolveRpId(requestUrl.hostname);
     const authenticator = verifyRegistrationResponse(
@@ -333,13 +357,9 @@ export const verifyPasskeyRegister = command(verifyPasskeyRegisterSchema, async 
       clientData.challenge,
       rpId,
       requestUrl.origin,
+      requireUserVerification,
     );
 
-    const { cms, tenantId } = await getRequestLocalCMS();
-    const freshResult = await cms.auth.getUserById(String(user._id), {
-      tenantId: tenantId as never,
-    });
-    const freshUser = freshResult?.success ? freshResult.data : null;
     const existing = freshUser?.authenticators || [];
 
     await cms.auth.updateUserAttributes(

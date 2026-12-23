@@ -45,4 +45,28 @@ describe("velocityCostMultiplier", () => {
     }
     expect(last).toBeGreaterThanOrEqual(2);
   });
+
+  it("doubles cost for sustained traffic between 20 and 50 rps", () => {
+    velocityCostMultiplier("steady", 0);
+    let last = 1;
+    for (let i = 0; i < 30; i++) {
+      last = velocityCostMultiplier("steady", 2_000 + i * 40); // 25 rps
+    }
+    expect(last).toBe(2);
+  });
+
+  it("quadruples cost for sustained traffic above 50 rps", () => {
+    velocityCostMultiplier("hot", 0);
+    let last = 1;
+    for (let i = 0; i < 30; i++) {
+      last = velocityCostMultiplier("hot", 2_000 + i * 10); // 100 rps
+    }
+    expect(last).toBe(4);
+  });
+
+  it("evicts the oldest key when the bounded velocity map is full", () => {
+    for (let i = 0; i < 10_000; i++) velocityCostMultiplier(`key-${i}`, 1_000);
+
+    expect(velocityCostMultiplier("overflow", 1_000)).toBe(1);
+  });
 });

@@ -109,7 +109,12 @@ describe("p0-coverage matcher", () => {
     expect(isP0SourceFile("src/utils/security/csrf.ts")).toBe(true);
     expect(isP0SourceFile("src/routes/api/[...path]/+server.ts")).toBe(true);
     expect(isP0SourceFile("src/routes/api/[...path]/endpoint-permissions.ts")).toBe(true);
+    expect(isP0SourceFile("src/routes/api/[...path]/route-table.ts")).toBe(true);
+    expect(isP0SourceFile("src/routes/api/[...path]/field-redaction-gate.ts")).toBe(true);
     expect(isP0SourceFile("src/routes/api/[...path]/handlers/auth-session.ts")).toBe(true);
+    expect(isP0SourceFile("src/utils/rate-limit/redis-client.ts")).toBe(true);
+    expect(isP0SourceFile("src/utils/tenant-isolation.server.ts")).toBe(true);
+    expect(isP0SourceFile("src/utils/tenant.ts")).toBe(true);
     expect(isP0SourceFile("src/routes/login/+page.server.ts")).toBe(true);
     expect(isP0SourceFile("src/routes/login/auth.remote.ts")).toBe(true);
     expect(isP0SourceFile("src/routes/(app)/user/user.remote.ts")).toBe(true);

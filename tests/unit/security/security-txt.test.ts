@@ -26,9 +26,17 @@ describe("security.txt (RFC 9116)", () => {
     expect(contacts.some((c) => c.startsWith("mailto:") || c.startsWith("https://"))).toBe(true);
   });
 
-  it("has an Expires date within one year (RFC requirement)", () => {
+  it("publishes the private advisory form as a Contact", () => {
+    const contacts = field("Contact");
+    expect(contacts.includes("https://github.com/SveltyCMS/SveltyCMS/security/advisories")).toBe(
+      true,
+    );
+  });
+
+  it("has an Expires date in RFC 3339 format within one year (RFC requirement)", () => {
     const expires = field("Expires")[0];
     expect(expires).toBeDefined();
+    expect(expires).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/);
     const exp = new Date(expires);
     expect(Number.isNaN(exp.getTime())).toBe(false);
     const now = new Date();
@@ -45,7 +53,22 @@ describe("security.txt (RFC 9116)", () => {
 
   it("links the full policy (SECURITY.md)", () => {
     const policy = field("Policy")[0] ?? "";
+    expect(policy).toMatch(/^https:\/\//);
     expect(policy).toMatch(/SECURITY\.md/);
+  });
+
+  it("declares an Acknowledgments URL", () => {
+    const acknowledgments = field("Acknowledgments")[0];
+    expect(acknowledgments).toBeDefined();
+    expect(acknowledgments).toMatch(/^https:\/\/sveltycms\.com\/security\/hall-of-fame$/);
+  });
+
+  it("keeps required field values non-empty", () => {
+    for (const name of ["Contact", "Expires", "Policy", "Preferred-Languages", "Canonical"]) {
+      const values = field(name);
+      expect(values.length).toBeGreaterThan(0);
+      expect(values.every((value) => value.length > 0)).toBe(true);
+    }
   });
 
   it("uses the correct security contact email (no .org drift)", () => {

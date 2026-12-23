@@ -158,12 +158,16 @@ describe("Media virtual folders — RBAC (real pipeline)", () => {
   it("rejects folder access without a session", async () => {
     // No cookie → safeFetch also skips `x-test-secret`, so no bypass is applied.
     const list = await authGet(FRESH_LIST_PATH);
-    expect([401, 403]).toContain(list.status);
+    expect(list.status).toBe(401);
+    expect(list.body?.success).toBe(false);
+    expect(list.body?.code).toBe("UNAUTHORIZED");
 
     const create = await authJson("POST", FOLDER_PATH, undefined, {
       name: `int_rbac_anon_${stamp}`,
     });
-    expect([401, 403]).toContain(create.status);
+    expect(create.status).toBe(401);
+    expect(create.body?.success).toBe(false);
+    expect(create.body?.code).toBe("UNAUTHORIZED");
   });
 
   it("grants a read-only role list access but denies writes", async () => {

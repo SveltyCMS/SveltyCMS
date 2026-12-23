@@ -22,13 +22,13 @@ tags:
 
 > [!NOTE] Competitive comparisons based on publicly available documentation as of June 2026. Performance data self-measured via `bun test tests/benchmarks/`.
 
-**Last Updated:** December 22, 2026
+**Last Updated:** December 23, 2026
 **Source of Truth:** `.githooks/*` + `package.json` + GitHub Actions on the current branch/PR
-**Core Gates:** Pre-commit (check + `risk:audit` + unit + components) → pre-push (CI unit parity + build 4 adapters + tenant + SQLite + changed-path E2E + mutation) → CI multi-DB + full E2E + bench  
+**Core Gates:** Pre-commit (check incl. 27 fast checks + typecheck + `risk:audit` + unit + components) → pre-push (CI unit parity + coverage budget/patch + build 4 adapters + tenant + SQLite + changed-path E2E + mutation) → CI fast/full tiers (4-DB integration + Redis/MULTI_TENANT lanes + 15-row E2E incl. CSP/Firefox + E2E coverage + bench)  
 **Start here:** `bun run test:doctor` (prints the gate map and runs unit + SQLite integration)  
 **Primary Goal:** [100% three-layer completeness](./three-layer-completeness.mdx) (critical inventory, not vanity line %)  
 **Primary Safety Rule:** Local and CI tests must never use live credentials or production data  
-**Recent hot area:** Request Lane Router + response cache — see [Test Status](./test-status.mdx) and [performance-architecture](../reference/database/performance-architecture.mdx)
+**Recent hot area:** Auth-boundary closure, strict negative-test ratchet, always-on fast checks, E2E coverage plumbing and Redis/MULTI_TENANT lanes — see [Test Status](./test-status.mdx), [mutation-testing](./mutation-testing.mdx) and [Test Strength](../reference/security/test-strength.mdx)
 
 ## Layer ownership (where new work goes)
 

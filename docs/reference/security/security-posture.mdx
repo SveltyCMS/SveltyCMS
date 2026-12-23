@@ -1,31 +1,31 @@
 ---
 path: "docs/reference/security/security-posture.mdx"
-title: "Security Posture — 2026-11-07"
-description: "Dated, self-assessed security and FIPS 140-3 posture: internal gates, external penetration-test status, scope checklist, and open items; base assessment 2026-10-18, hardening sections dated."
+title: "Security Posture — 2026-12-23"
+description: "Dated, self-assessed security and FIPS 140-3 posture: internal gates, external penetration-test status, scope checklist, and open items; base assessment 2026-10-18, hardening sections dated, latest review 2026-12-23."
 order: 11
 icon: "mdi:shield-check-outline"
 author: "SveltyCMS Team"
 created: "2026-10-18"
-updated: "2026-12-05"
+updated: "2026-12-23"
 tags:
   - "security"
   - "compliance"
   - "assessment"
 ---
 
-# Security Posture — 2026-11-07
+# Security Posture — 2026-12-23
 
-This page records the security assessment posture of the SveltyCMS repository. The **base assessment is dated 2026-10-18**; controls shipped after that date are listed in the dated hardening sections below, most recently **2026-12-05**. It is a factual status page, not a certificate, an audit report, or a marketing claim. Where a control has not been independently verified, this page says so.
+This page records the security assessment posture of the SveltyCMS repository. The **base assessment is dated 2026-10-18**; controls shipped after that date are listed in the dated hardening sections below, most recently **2026-12-05**. The page was reviewed on **2026-12-23**; the external penetration test remains not performed, and the [external assurance readiness pack](./penetration-test-readiness.mdx) records the engagement plan and the remaining SLSA Build Level 3 work. It is a factual status page, not a certificate, an audit report, or a marketing claim. Where a control has not been independently verified, this page says so.
 
 The internal gates below are **self-assessed** by the project. They fail when a named control regresses, but they are rule-based and regression-based; they do not replace an independent assessment of a running deployment.
 
 ## Assessment status
 
-| Assessment                | Status as of 2026-10-18 | What it is and where it runs                                                                                                                                                                                                                                                                                                                                 |
-| :------------------------ | :---------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Internal static analysis  | Run for this revision   | `bun run risk:audit` runs `scan-security-risk`, `scan-secret-misuse`, `slop-scanner`, the tenant-isolation API lint, `bun audit`, and `scan-osv`. The full gate runs in the pre-commit hook (`.githooks/pre-commit`); CI runs the dependency-audit, secret-misuse, and tenant-isolation jobs separately. CodeQL security-extended runs weekly and on demand. |
-| Internal dynamic gates    | Run for this revision   | `bun run test:security` is the security-focused Vitest subset (hooks, authorization, media/SVG, SSRF/egress, GraphQL, WAF, audit chain, field-write guard, WebAuthn, SSO metadata). It is part of `bun run test:unit` in the pre-commit hook and the CI unit job. `tests/integration/api/security-negative.test.ts` runs on the CI database matrix.          |
-| External penetration test | **Not performed**       | No dated penetration test by a party outside the project exists as of 2026-10-18. An external test is required before enterprise GA and is tracked as the [“Third-Party Security Audit” roadmap item](../../project/roadmap-2026.mdx#8-enterprise-security-community-active-backlog).                                                                        |
+| Assessment                | Status as of 2026-10-18 | What it is and where it runs                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| :------------------------ | :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Internal static analysis  | Run for this revision   | `bun run risk:audit` runs `scan-security-risk`, `scan-secret-misuse`, `slop-scanner`, the tenant-isolation API lint, `bun audit`, and `scan-osv`. The full gate runs in the pre-commit hook (`.githooks/pre-commit`); CI runs the dependency-audit, secret-misuse, and tenant-isolation jobs separately. CodeQL security-extended runs weekly and on demand.                                                                                               |
+| Internal dynamic gates    | Run for this revision   | `bun run test:security` is the security-focused Vitest subset (hooks, authorization, media/SVG, SSRF/egress, GraphQL, WAF, audit chain, field-write guard, WebAuthn, SSO metadata). It is part of `bun run test:unit` in the pre-commit hook and the CI unit job. `tests/integration/api/security-negative.test.ts` runs on the CI database matrix.                                                                                                        |
+| External penetration test | **Not performed**       | No dated penetration test by a party outside the project exists as of 2026-12-23. An external test is required before enterprise GA and is tracked as the [“Third-Party Security Audit” roadmap item](../../project/roadmap-2026.mdx#8-enterprise-security-community-active-backlog); the [external assurance readiness pack](./penetration-test-readiness.mdx) holds the engagement scope, rules of engagement, environment bootstrap, and RFP checklist. |
 
 The internal rows above describe checks in this repository. They are not a substitute for the external row, and a clean scanner run does not close it.
 
@@ -114,13 +114,16 @@ Shipped after a code-path review of competitor advisories and two independent re
 
 ## What an external test should cover
 
-An external penetration test should target a running deployment, not just the repository. The engagement scope should include at least:
+An external penetration test should target a running deployment, not just the repository. The full engagement scope, rules of engagement, environment bootstrap, evidence handling, RFP checklist, and retest cadence are in [external assurance readiness](./penetration-test-readiness.mdx). The engagement scope should include at least:
 
-- [ ] Authentication, session management, 2FA, SAML, and OIDC flows, including logout and session revocation.
-- [ ] Authorization and tenant isolation, including cross-tenant object references and row-ownership checks.
-- [ ] Media upload and SVG handling, including polyglot files, content-type confusion, and storage paths.
+- [ ] Authentication, session management, 2FA, magic links, SAML, and OIDC flows, including logout and session revocation.
+- [ ] WebAuthn/passkey registration and sign-in, including origin and user-presence checks.
+- [ ] Authorization and tenant isolation, including cross-tenant object references, field-level access, and row-ownership checks.
+- [ ] API surfaces: REST dispatch, GraphQL limits, filter coercion, API keys and token lifecycle, rate limits, and WAF.
+- [ ] Media upload and SVG handling, including polyglot files, content-type confusion, storage paths, and `/files/` response headers.
 - [ ] SSRF and egress controls, including redirects and remote URL fetching.
-- [ ] API keys and token lifecycle: creation, storage, rotation, revocation, and hashing.
+- [ ] WebSocket origin checks, warm collection lanes, turbo-auth cache, response-cache stale windows, and revocation epochs.
+- [ ] Redis-backed rate limiting and the in-memory fallback across the database matrix.
 - [ ] Backup and restore, including artifact encryption and separation of backup keys.
 - [ ] Plugin sandboxing and plugin workspace isolation.
 - [ ] Migration tooling, including import paths, schema changes, and data exposure during migration.
@@ -129,7 +132,8 @@ The output should be a dated report with reproducible findings, severity, affect
 
 ## Known limitations and open items
 
-- **No external penetration test.** As of 2026-12-05 there is no dated report from an independent party. This is the primary open item and the reason the assessment status table does not mark the external row as complete. No scheduled date or budget is published; after the first engagement, retest annually or after any material authentication, authorization, tenancy or cryptography change.
+- **No external penetration test.** As of 2026-12-23 there is no dated report from an independent party. This is the primary open item and the reason the assessment status table does not mark the external row as complete. No scheduled date or budget is published; the [external assurance readiness pack](./penetration-test-readiness.mdx) documents the engagement plan, RFP checklist, and budget/timeline fields. After the first engagement, retest annually or after any material authentication, authorization, tenancy or cryptography change.
+- **SLSA Build Level 3 is not claimed.** Release tarball attestations are SLSA Build Level 2 (Sigstore-backed) via `actions/attest-build-provenance` in `auto-release.yaml`, with a SHA-256 release trust manifest. The hardened reusable-workflow and independent-watcher paths needed for level 3, and the release-verification exit criteria, are in [external assurance readiness](./penetration-test-readiness.mdx#supply-chain-slsa-build-level-3-readiness).
 - **No LTS/backport commitment.** Security support follows the latest tagged release on `main`; older minor/patch releases are not backported. Operators must upgrade to receive fixes. This is a deliberate capacity trade-off, not a guarantee that older releases stay safe.
 - **No application-level FIPS 140-3 claim.** An operator's FIPS-enabled OpenSSL provider does not validate the application, and this repository does not provide a validated module or service indicator.
 - **Crypto agility is partially shipped.** Key-ID envelopes (`v2` + `*_KEY_RING`), the hybrid ML-KEM-768 / composite X25519+ML-KEM-768 primitive (opt-in for backups via `PQC_HYBRID_BACKUPS=true` with `SCHP2` per-artifact AAD, and for collection fields via `PQC_HYBRID_FIELDS=true`), and the optional SHA-384/SHA-512 checksum profile are implemented. Remaining: wire plugin settings/TOTP to the hybrid envelope and document a re-wrap/rollback runbook. See the [cryptographic-agility roadmap item](../../project/roadmap-2026.mdx#8-enterprise-security-community-active-backlog) and the [quantum security analysis](./quantum-security.mdx).

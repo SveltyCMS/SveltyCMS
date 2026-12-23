@@ -291,7 +291,9 @@ export interface PluginLifecycleHooks {
   afterDelete?: (context: PluginContext, collection: string, id: string) => Promise<void>;
   afterSave?: (context: PluginContext, collection: string, result: any) => Promise<void>;
   /**
-   * Fired after successful authentication (password, OAuth, passkey, API key, token).
+   * Fired once after successful credential verification on every login path that
+   * mints a session (password form/API, magic link, email token, OIDC, SAML,
+   * OAuth, passkey).
    * Plugins can use this to enforce additional security policies or enrich the session.
    *
    * @param event - Information about the authentication event
@@ -310,8 +312,12 @@ export interface PluginLifecycleHooks {
 export interface AuthHookEvent {
   /** The authenticated user. */
   user: User;
-  /** Authentication method: "password", "oauth", "passkey", "api_key", "token", "magic_link". */
-  method: "password" | "oauth" | "passkey" | "api_key" | "token" | "magic_link";
+  /**
+   * Authentication method: "password" (form + API login), "oauth" (Google/GitHub),
+   * "oidc", "saml", "passkey", "api_key", "token" (email access token),
+   * "magic_link".
+   */
+  method: "password" | "oauth" | "passkey" | "api_key" | "token" | "magic_link" | "oidc" | "saml";
   /** Client IP address. */
   ip: string;
   /** User-Agent header. */

@@ -14,6 +14,7 @@
  * - `src/hooks/**`                  → `hooks`
  * - `src/databases/auth/**`         → `databases/auth`
  * - `src/utils/security/**`         → `utils/security`
+ * - `src/utils/rate-limit/**`       → `utils/rate-limit`
  * - `src/routes/login/**`           → `routes/login`
  * - remote modules under `src/routes/` (`*.remote.ts`) → `routes/remotes`
  * - `src/routes/api/**`             → `routes/api`
@@ -119,6 +120,7 @@ const GROUPED_AREAS: ReadonlyArray<{ prefix: string; area: string }> = [
   { prefix: "src/routes/login/", area: "routes/login" },
   { prefix: "src/routes/api/", area: "routes/api" },
   { prefix: "src/utils/security/", area: "utils/security" },
+  { prefix: "src/utils/rate-limit/", area: "utils/rate-limit" },
   { prefix: "src/hooks/", area: "hooks" },
 ];
 

@@ -23,9 +23,20 @@ export const WEBAUTHN_CHALLENGE_PREFIX = "webauthn:challenge:";
 
 export type WebAuthnChallengeType = "registration" | "authentication";
 
+export interface WebAuthnChallengePayload {
+  userId: string;
+  type: WebAuthnChallengeType;
+  /**
+   * True when the ceremony must assert the UV flag (MFA-enrolled user or
+   * role-mandated MFA). Ordinary passkey logins leave it false/omitted so
+   * hardware keys that only prove user presence are not locked out.
+   */
+  requireUserVerification?: boolean;
+}
+
 export async function storeWebAuthnChallenge(
   challenge: string,
-  payload: { userId: string; type: WebAuthnChallengeType },
+  payload: WebAuthnChallengePayload,
 ): Promise<void> {
   await cacheService.set(
     `${WEBAUTHN_CHALLENGE_PREFIX}${challenge}`,
@@ -44,22 +55,13 @@ export async function storeWebAuthnChallenge(
 export async function consumeWebAuthnChallenge(
   challenge: string,
   expectedType?: WebAuthnChallengeType,
-): Promise<{ userId: string; type: WebAuthnChallengeType } | null> {
+): Promise<WebAuthnChallengePayload | null> {
   const key = `${WEBAUTHN_CHALLENGE_PREFIX}${challenge}`;
-  const stored = await cacheService.get<{
-    userId: string;
-    type: WebAuthnChallengeType;
-  }>(key, null);
+  const stored = await cacheService.get<WebAuthnChallengePayload>(key, null);
   await cacheService.delete(key, null);
   if (!stored) return null;
   if (expectedType && stored.type !== expectedType) return null;
   return stored;
-}
-
-export interface WebAuthnChallengePayload {
-  userId: string;
-  type: "registration" | "authentication";
-  challenge: string;
 }
 
 export interface PublicKeyCredentialDescriptorJSON {
@@ -111,7 +113,12 @@ export function verifyRpIdHash(authData: Buffer, rpId: string): boolean {
   return authData.subarray(0, 32).equals(expected);
 }
 
-export function buildRegistrationOptions(user: User, rpId: string, challenge: string) {
+export function buildRegistrationOptions(
+  user: User,
+  rpId: string,
+  challenge: string,
+  requireUserVerification = false,
+) {
   // `authenticators` is a JSON column: on SQLite/MariaDB the raw fast path can
   // hand back TEXT, and `.map()` on a string throws (passkey enrolment 500).
   const authenticators = parseJsonArrayField<Authenticator>(user.authenticators);
@@ -130,9 +137,13 @@ export function buildRegistrationOptions(user: User, rpId: string, challenge: st
     timeout: 60_000,
     attestation: "none" as const,
     authenticatorSelection: {
-      // Passkeys are an MFA-grade second factor: require user verification
-      // (biometric/PIN) so the authenticator sets the UV flag we enforce below.
-      userVerification: "required" as const,
+      // Require UV (biometric/PIN) only when the user's login policy mandates
+      // MFA or their role mandates MFA registration; ordinary users may enrol a
+      // presence-only security key (`preferred`), whose sessions never count
+      // as interactive MFA proof.
+      userVerification: (requireUserVerification ? "required" : "preferred") as
+        | "required"
+        | "preferred",
       residentKey: "preferred" as const,
     },
     // Exclude credentials the user already registered, so the same authenticator
@@ -151,6 +162,7 @@ export function buildAuthenticationOptions(
   rpId: string,
   challenge: string,
   allowCredentials: PublicKeyCredentialDescriptorJSON[],
+  requireUserVerification = false,
 ) {
   return {
     challenge: base64UrlToBuffer(challenge),
@@ -161,7 +173,9 @@ export function buildAuthenticationOptions(
       id: base64UrlToBuffer(cred.id),
       transports: cred.transports,
     })),
-    userVerification: "required" as const,
+    userVerification: (requireUserVerification ? "required" : "preferred") as
+      | "required"
+      | "preferred",
   };
 }
 
@@ -240,6 +254,7 @@ export function verifyRegistrationResponse(
   expectedChallenge: string,
   rpId: string,
   expectedOrigin: string,
+  requireUserVerification = false,
 ): Authenticator {
   assertWebAuthnClient(
     response.response.clientDataJSON,
@@ -254,8 +269,12 @@ export function verifyRegistrationResponse(
   }
 
   const parsed = parseAuthData(authDataBuf);
+  // User presence is mandatory for every WebAuthn ceremony. UV is only
+  // mandatory when the challenge demanded it (MFA-grade registration).
   assertUserPresent(parsed.flags);
-  assertUserVerified(parsed.flags);
+  if (requireUserVerification) {
+    assertUserVerified(parsed.flags);
+  }
   if (!parsed.credentialID || !parsed.credentialPublicKeyJWK) {
     throw new Error("Registration missing credential data");
   }
@@ -279,7 +298,8 @@ export function verifyAuthenticationResponse(
   rpId: string,
   stored: Authenticator,
   expectedOrigin: string,
-): { verified: boolean; newCounter: number } {
+  requireUserVerification = false,
+): { verified: boolean; newCounter: number; userVerified: boolean } {
   assertWebAuthnClient(
     response.response.clientDataJSON,
     "webauthn.get",
@@ -308,17 +328,24 @@ export function verifyAuthenticationResponse(
   });
 
   if (!verified) {
-    return { verified: false, newCounter: stored.counter };
+    return { verified: false, newCounter: stored.counter, userVerified: false };
   }
 
   assertUserPresent(parsed.flags);
-  assertUserVerified(parsed.flags);
+  if (requireUserVerification) {
+    assertUserVerified(parsed.flags);
+  }
+  const userVerified = (parsed.flags & USER_VERIFIED_FLAG) !== 0;
 
   if (parsed.signCount > 0 && parsed.signCount <= stored.counter) {
     throw new Error("Authenticator sign counter did not increase");
   }
 
-  return { verified: true, newCounter: parsed.signCount || stored.counter + 1 };
+  return {
+    verified: true,
+    newCounter: parsed.signCount || stored.counter + 1,
+    userVerified,
+  };
 }
 
 export function findAuthenticatorByCredentialId(

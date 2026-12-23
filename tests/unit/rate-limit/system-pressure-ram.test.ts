@@ -80,6 +80,31 @@ describe("system-pressure RAM denominator", () => {
     pressure.stopPressureMonitor();
   });
 
+  it("uses the hardware-profile limit when the host total is unavailable", async () => {
+    vi.spyOn(os, "platform").mockReturnValue("linux");
+    vi.spyOn(os, "totalmem").mockReturnValue(0);
+    vi.spyOn(process, "constrainedMemory").mockReturnValue(0);
+    vi.spyOn(process, "memoryUsage").mockReturnValue(memoryUsage(256 * MB));
+    vi.spyOn(process, "cpuUsage").mockReturnValue({ user: 0, system: 0 });
+    vi.spyOn(os, "loadavg").mockReturnValue([0, 0, 0]);
+    vi.doMock("@utils/hardware-profile", () => ({
+      getHardwareProfile: () => ({ effectiveMemoryBytes: 512 * MB }),
+      isMemoryConstrained: () => false,
+    }));
+
+    try {
+      const pressure = await loadPressure();
+      pressure.startPressureMonitor();
+      vi.advanceTimersByTime(5000);
+
+      // RAW 256 MB / 512 MB = 0.5 → one EWMA poll (α=0.25) yields 0.125.
+      expect(pressure.getPressureScore()).toBeGreaterThan(0);
+      pressure.stopPressureMonitor();
+    } finally {
+      vi.doUnmock("@utils/hardware-profile");
+    }
+  });
+
   it("falls back to host total and yields zero RAM score when no denominator exists", async () => {
     vi.spyOn(os, "platform").mockReturnValue("linux");
     vi.spyOn(os, "totalmem").mockReturnValue(0);

@@ -16,6 +16,10 @@ import type { ISODateString, DatabaseId } from "@src/content/types";
 import type { User } from "@src/databases/auth/types";
 import { auth, dbInitPromise } from "@src/databases/db";
 import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
+import {
+  AUTH_HOOK_DENIED_MESSAGE,
+  runAfterAuthenticateHooks,
+} from "@src/databases/auth/auth-hooks.server";
 import { signPending2faToken } from "@src/utils/server/pending-2fa-token.server";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
 import { getClientIp } from "@utils/hook-utils";
@@ -202,11 +206,26 @@ export async function verifyMagicLink({
       };
     }
 
+    const hookIp = getClientIp({ request, cookies, getClientAddress, locals: {} });
+    const authHookResult = await runAfterAuthenticateHooks({
+      user: user as User,
+      method: "magic_link",
+      ip: hookIp,
+      userAgent: request.headers.get("user-agent") || "",
+      tenantId: (user as { tenantId?: string | null }).tenantId ?? null,
+    });
+    if (authHookResult?.deny) {
+      return {
+        success: false,
+        message: authHookResult.message || AUTH_HOOK_DENIED_MESSAGE,
+      };
+    }
+
     // A magic link proves the email inbox, not a second factor. Enrolled or
     // role-mandated MFA users must complete the interactive TOTP challenge via
     // verify2FA instead of receiving a full session here (CWE-288).
     const policy = await resolveLoginMfaPolicy(user as User);
-    if (policy.requires2FA) {
+    if (policy.requires2FA || authHookResult?.requires2FA === true) {
       return {
         success: false,
         requires2FA: true,
@@ -249,7 +268,7 @@ export async function verifyMagicLink({
         {
           id: user._id,
           email: user.email,
-          ip: getClientIp({ request, cookies, getClientAddress, locals: {} }),
+          ip: hookIp,
         },
         { type: "user", id: user._id },
         AuditEventType.MAGIC_LINK_SUCCESS,

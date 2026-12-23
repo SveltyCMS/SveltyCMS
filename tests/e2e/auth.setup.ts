@@ -7,22 +7,25 @@
  * to the browser context, eliminating UI flakiness.
  */
 
-import { test as setup, expect } from "@playwright/test";
-import { ADMIN_CREDENTIALS } from "./helpers/auth";
+import { test as setup, expect, type APIResponse, type Page } from "@playwright/test";
+import { ADMIN_CREDENTIALS, EDITOR_CREDENTIALS } from "./helpers/auth";
 import { TEST_API_HEADERS } from "./helpers/api";
 import { applySessionCookie } from "./helpers/test-auth";
-import { readFileSync } from "node:fs";
 
 const ADMIN_AUTH_FILE = "tests/e2e/.auth/admin.json";
 const EDITOR_AUTH_FILE = "tests/e2e/.auth/editor.json";
-const AUTHOR_AUTH_FILE = "tests/e2e/.auth/author.json";
 
 /**
  * Extract session cookie from response and apply it to the current context.
  * Prefer applySessionCookie (headersArray + x-test-session-id fallback + port-aware URL).
  * Hard-fail if no session can be established — soft-saving empty state poisons all chromium shards.
  */
-async function extractAndSaveSession(page: any, response: any, outputPath: string) {
+async function extractAndSaveSession(
+  page: Page,
+  response: APIResponse,
+  outputPath: string,
+  credentials: { email: string; password: string } = ADMIN_CREDENTIALS,
+) {
   let sessionEstablished = await applySessionCookie(page, response);
 
   // page.request also stores Set-Cookie in the shared jar — verify via cookie list
@@ -60,8 +63,8 @@ async function extractAndSaveSession(page: any, response: any, outputPath: strin
         headers: TEST_API_HEADERS,
         data: {
           action: "login",
-          email: ADMIN_CREDENTIALS.email,
-          password: ADMIN_CREDENTIALS.password,
+          email: credentials.email,
+          password: credentials.password,
         },
       });
       if (loginResp.status() === 200) {
@@ -139,45 +142,36 @@ setup.describe("E2E Role-Based Setup", () => {
     await extractAndSaveSession(page, loginResponse, ADMIN_AUTH_FILE);
   });
 
-  setup("provision editor and author via test API", async ({ page }) => {
-    // Load admin state to authorize user creation
-    const adminState = JSON.parse(readFileSync(ADMIN_AUTH_FILE, "utf-8"));
-    await page.context().addCookies(adminState.cookies);
+  setup("provision editor via test API", async ({ page }) => {
+    // `/api/testing` authorizes user creation via the test secret, so the editor
+    // context never inherits the admin session cookie before saving editor.json.
+    console.log(`[Setup] Creating editor user ${EDITOR_CREDENTIALS.email}...`);
+    const createResponse = await page.request.post("/api/testing", {
+      headers: TEST_API_HEADERS,
+      data: {
+        action: "create-user",
+        email: EDITOR_CREDENTIALS.email,
+        password: EDITOR_CREDENTIALS.password,
+        role: "editor",
+      },
+    });
 
-    const roles = ["Editor", "Author"];
-    for (const role of roles) {
-      console.log(`[Setup] Creating ${role} user...`);
-      const email = `${role.toLowerCase()}@example.com`;
-      const password = "Password123!";
+    expect(createResponse.ok()).toBeTruthy();
 
-      const createResponse = await page.request.post("/api/testing", {
-        headers: TEST_API_HEADERS,
-        data: {
-          action: "create-user",
-          email,
-          password,
-          role,
-        },
-      });
+    // Login via test API (no UI navigation)
+    const loginResponse = await page.request.post("/api/testing", {
+      headers: TEST_API_HEADERS,
+      data: {
+        action: "login",
+        email: EDITOR_CREDENTIALS.email,
+        password: EDITOR_CREDENTIALS.password,
+      },
+    });
 
-      expect(createResponse.ok()).toBeTruthy();
+    const loginBody = await loginResponse.json();
+    expect(loginResponse.status()).toBe(200);
+    expect(loginBody.success).toBe(true);
 
-      // Login via test API (no UI navigation)
-      const loginResponse = await page.request.post("/api/testing", {
-        headers: TEST_API_HEADERS,
-        data: {
-          action: "login",
-          email,
-          password,
-        },
-      });
-
-      const loginBody = await loginResponse.json();
-      expect(loginResponse.status()).toBe(200);
-      expect(loginBody.success).toBe(true);
-
-      const targetFile = role === "Editor" ? EDITOR_AUTH_FILE : AUTHOR_AUTH_FILE;
-      await extractAndSaveSession(page, loginResponse, targetFile);
-    }
+    await extractAndSaveSession(page, loginResponse, EDITOR_AUTH_FILE, EDITOR_CREDENTIALS);
   });
 });

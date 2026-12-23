@@ -13,6 +13,25 @@ let authCookie: string;
 beforeAll(async () => {
   await waitForServer();
   authCookie = await prepareAuthenticatedContext();
+
+  // Earlier suites in a shared server process may leave test collection files in
+  // config/test-collections that are not yet mirrored as content_nodes rows after
+  // the DB reset. Promote them once so the status contract below is deterministic
+  // regardless of file order.
+  const planRes = await safeFetch(`${BASE_URL}/api/config/plan`, {
+    method: "POST",
+    headers: { Cookie: authCookie, Origin: BASE_URL, "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "merge" }),
+  });
+  expect(planRes.status).toBe(200);
+  const planBody = await planRes.json();
+  const plan = planBody.data ?? planBody;
+  const applyRes = await safeFetch(`${BASE_URL}/api/config/apply`, {
+    method: "POST",
+    headers: { Cookie: authCookie, Origin: BASE_URL, "Content-Type": "application/json" },
+    body: JSON.stringify({ planId: plan.planId, mode: plan.mode }),
+  });
+  expect(applyRes.status).toBe(200);
 });
 
 describe("Config Sync API - Configuration Synchronization", () => {
@@ -26,7 +45,7 @@ describe("Config Sync API - Configuration Synchronization", () => {
     const body = await response.json();
     expect(body).toBeDefined();
     expect(body).toHaveProperty("status");
-    expect(["in_sync", "changes_detected"]).toContain(body.status);
+    expect(body.status).toBe("in_sync");
     expect(body).toHaveProperty("changes");
     expect(body.changes).toHaveProperty("new");
     expect(body.changes).toHaveProperty("updated");

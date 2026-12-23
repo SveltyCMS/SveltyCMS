@@ -7,8 +7,13 @@
  *
  * The surface is the security/core set plus the auth entrypoints where the
  * 2026 MFA bypass lived (login routes + remote functions, auth API handlers,
- * the endpoint permission map). Keeping entrypoints in the gate means a login
- * regression is measured by the same thresholds as the auth core it calls.
+ * the endpoint permission map, the route table and field-redaction gate they
+ * derive from). Keeping entrypoints in the gate means a login regression is
+ * measured by the same thresholds as the auth core it calls.
+ *
+ * The rate-limit engine and tenant helpers are included because the security
+ * hook is a thin wrapper over them: a regression in Redis fallback, adaptive
+ * tiers, tenant-plan scaling or tenant isolation bypasses the hook-level gate.
  */
 
 export const P0_COVERAGE_INCLUDE: readonly string[] = [
@@ -17,11 +22,16 @@ export const P0_COVERAGE_INCLUDE: readonly string[] = [
   "src/utils/test-bypass.server.ts",
   "src/utils/error-handling.ts",
   "src/utils/security/**/*.ts",
+  "src/utils/rate-limit/**/*.ts",
+  "src/utils/tenant-isolation.server.ts",
+  "src/utils/tenant.ts",
   "src/routes/login/**/*.ts",
   "src/routes/**/*.remote.ts",
   "src/routes/api/[...path]/+server.ts",
   "src/routes/api/[...path]/response-headers.ts",
   "src/routes/api/[...path]/endpoint-permissions.ts",
+  "src/routes/api/[...path]/route-table.ts",
+  "src/routes/api/[...path]/field-redaction-gate.ts",
   "src/routes/api/[...path]/handlers/auth*.ts",
 ];
 

@@ -1,19 +1,14 @@
 {
   "version": 1,
-  "updated_at": "2026-12-12",
+  "updated_at": "2026-12-23",
   "penetration_test": {
     "status": "pending",
     "date": null,
     "provider": null,
     "report_url": null,
-    "scope": "External penetration test of a running SveltyCMS deployment: authentication, authorization, REST API, file upload and media handling, SSO and WebAuthn ceremonies, and the admin UI."
+    "scope": "External penetration test of a running SveltyCMS deployment: authentication and sessions, RBAC and tenant isolation, REST/GraphQL API, file upload and media handling, SSO and WebAuthn ceremonies, WebSocket and warm lanes, and the admin UI. Engagement plan: docs/reference/security/penetration-test-readiness.mdx."
   },
-  "bug_bounty": {
-    "status": "pending",
-    "platform": null,
-    "url": null,
-    "scope_url": null
-  },
+
   "openssf_scorecard": {
     "status": "tracked",
     "target_score": 8,
@@ -28,5 +23,5 @@
     "status": "enabled",
     "identity": "GitHub build attestations (Sigstore-backed) for the npm tarball"
   },
-  "last_reviewed_at": "2026-12-12"
+  "last_reviewed_at": "2026-12-23"
 }

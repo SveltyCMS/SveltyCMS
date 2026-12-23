@@ -10,6 +10,8 @@ import {
   stopPressureMonitor,
   getPressureScore,
   getPressureScale,
+  getPressureCostMultiplier,
+  shouldRejectMutations,
   describePressure,
   hostLoadScore,
 } from "@utils/rate-limit/system-pressure";
@@ -115,6 +117,37 @@ describe("System Pressure Monitor", () => {
       expect(getPressureScore()).toBeGreaterThan(0.8);
       expect(getPressureScale("guest")).toBeLessThan(1);
       expect(getPressureScale("admin")).toBe(1);
+    });
+
+    it("scales every non-admin tier across the elevated and high zones", () => {
+      vi.spyOn(os, "loadavg").mockReturnValue([8, 8, 8]);
+      vi.spyOn(os, "availableParallelism").mockReturnValue(4);
+      vi.spyOn(process, "cpuUsage").mockReturnValue({ user: 0, system: 0 });
+      startPressureMonitor();
+
+      // Six polls → EWMA ≈ 0.822, inside the medium zone [0.80, 0.85).
+      vi.advanceTimersByTime(30_000);
+      expect(describePressure()).toBe("elevated");
+      expect(getPressureScale("staff")).toBe(0.85);
+      expect(getPressureScale("guest")).toBe(0.7);
+      expect(getPressureScale("anonymous")).toBe(0.55);
+      expect(getPressureCostMultiplier()).toBeGreaterThan(1);
+      expect(getPressureCostMultiplier()).toBeLessThanOrEqual(2);
+
+      // Three more polls → EWMA ≈ 0.925, above the high-zone boundary.
+      vi.advanceTimersByTime(15_000);
+      expect(describePressure()).toBe("high");
+      expect(getPressureScale("staff")).toBe(0.7);
+      expect(getPressureScale("guest")).toBe(0.5);
+      expect(getPressureScale("anonymous")).toBe(0.35);
+      expect(getPressureCostMultiplier()).toBeGreaterThan(1.5);
+    });
+
+    it("returns a neutral cost multiplier below the pressure threshold", () => {
+      startPressureMonitor();
+
+      expect(getPressureCostMultiplier()).toBe(1);
+      expect(typeof shouldRejectMutations()).toBe("boolean");
     });
   });
 });

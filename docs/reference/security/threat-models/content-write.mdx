@@ -27,6 +27,23 @@ grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
 
+> **Review 2026-12-23 (warm GraphQL + extended write payload WAF parity)** —
+> `tryGraphqlWriteLane` now reads/parses a warm GraphQL POST body once, caps
+> it at 100 KB (matching `handle-security`), caches it in
+> `locals.__graphqlBodyText`/`__graphqlParsedBody` for the route to reuse, and
+> scans parsed JSON + raw text with `scanJsonPayload`/`scanPayload` before
+> execution (array payloads and invalid JSON mirror the cold pipeline).
+> Extended collection writes (`bulk`, `batch`/`batch-clone`, `increment`,
+> `status`) now read/parse the body once in the lane via `readExtendedWriteBody`,
+> scan it through the same memoized `assertWarmJsonPayloadSafe`, and handlers
+> reuse the cached parsed body via `readCollectionWriteBody` instead of
+> re-reading the consumed stream; invalid JSON maps to the shared 400
+> `BAD_REQUEST` envelope. High/critical threats return 403 with the same
+> envelope; `X-Test-Security` does not bypass. GraphQL depth/complexity/APQ
+> guards and publication/permission/tenant checks are unchanged. Residual:
+> extended writes still rely on service-layer sanitization rather than the
+> simple lane's `assertSafeJsonObject` prototype-key guard.
+
 > **Review 2026-12-23 (warm write lane payload WAF parity)** — the warm
 > collection write lane now scans parsed JSON bodies through the shared
 > `scanJsonPayload` threat scanner (same semantics as `handleSecurity`'s

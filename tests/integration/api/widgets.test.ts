@@ -47,7 +47,7 @@ describe("Widget API - List Widgets", () => {
 
   it("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/widgets/list`);
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
   });
 });
 
@@ -108,7 +108,7 @@ describe("Widget API - Install Widget", () => {
       body: JSON.stringify({ widgetId: "test" }),
     });
 
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
   });
 });
 

@@ -100,4 +100,29 @@ describe("Request Clock — O(1)-Slot-Summen vs. Tages-Schleife", () => {
     const ts = NOW - 6 * 86_400_000;
     expect(recordRequest(ts)).toBe(slotOf(ts));
   });
+
+  it("clamps predicted pressure at 1 when the current slot far exceeds history", () => {
+    const past = NOW - 5 * 86_400_000;
+    recordRequest(past);
+    for (let i = 0; i < 100; i++) recordRequest(NOW);
+
+    expect(getPredictedPressure(NOW)).toBe(1);
+    expect(getPredictedPressure(NOW, slotOf(NOW))).toBe(1);
+  });
+
+  it("clamps predicted pressure at 0 when the current slot is below history", () => {
+    const past = NOW - 5 * 86_400_000;
+    for (let i = 0; i < 100; i++) recordRequest(past);
+    recordRequest(NOW);
+
+    expect(getPredictedPressure(NOW)).toBe(0);
+  });
+
+  it("returns 0 when the current slot has no historical samples after warmup", () => {
+    const earlierDifferentSlot = NOW - 3 * 86_400_000 + 6 * 60 * 60 * 1000;
+    recordRequest(earlierDifferentSlot);
+    recordRequest(NOW);
+
+    expect(getPredictedPressure(NOW)).toBe(0);
+  });
 });

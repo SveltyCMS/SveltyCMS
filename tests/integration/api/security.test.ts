@@ -69,7 +69,10 @@ describe("Security Enhancements Verification", () => {
     // This test checks if the server is reachable and returns a valid response.
     // CSP headers are set in hooks.server.ts
     const res = await safeFetch(`${BASE_URL}/`);
-    // Accept 200 or redirect (302/307) as valid responses
-    expect([200, 302, 307]).toContain(res.status);
+    // Anonymous root redirects to /login, which safeFetch follows to the rendered page.
+    expect(res.status).toBe(200);
+    const csp = res.headers.get("content-security-policy");
+    expect(csp).toBeTruthy();
+    expect(csp).toContain("default-src 'self'");
   });
 });

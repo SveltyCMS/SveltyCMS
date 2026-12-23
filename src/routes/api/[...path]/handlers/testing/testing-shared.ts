@@ -191,7 +191,7 @@ export async function resetSystemStores() {
   resetInitializationState();
   try {
     const { resetRateLimitBuckets } = await import("@src/hooks/handle-rate-limit");
-    resetRateLimitBuckets();
+    await resetRateLimitBuckets();
   } catch (err) {
     logger.warn(`[TestingHandler] Failed to reset rate limit buckets: ${err}`);
   }

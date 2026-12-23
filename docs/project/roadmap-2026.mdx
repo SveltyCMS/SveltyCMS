@@ -6,7 +6,7 @@ order: 99
 icon: "mdi:map-clock-outline"
 author: "SveltyCMS Team"
 created: "2026-01-18"
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags:
   - "roadmap"
   - "backlog"
@@ -23,12 +23,12 @@ tags:
 
 ## 🎯 Priority for Implementers
 
-| Priority | Initiative                         | Key Deliverables                                                                                                                        |
-| :------- | :--------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
-| **P1**   | **Two-Plane Phase 5 verification** | 24 h PostgreSQL soak, noise-aware leak proof, published 4-cell wire/domain matrix (§1)                                                  |
-| **P1**   | **External validation**            | Independent penetration test plus the SLSA/Sigstore/Scorecard bundle — the one enterprise gate automation cannot close (§8)             |
-| **P2**   | **Commerce Engine Add-Ons**        | BOGO/tiered discounts, multi-warehouse inventory, Stripe Billing, durable idempotency (§4)                                              |
-| **P2**   | **Enterprise Cluster & Cloud**     | Distributed session clustering, Redis pub/sub worker bridge, and Managed Cloud recipes (revocation **read** path shipped; no publisher) |
+| Priority | Initiative                         | Key Deliverables                                                                                                                                                                                                                              |
+| :------- | :--------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **P1**   | **Two-Plane Phase 5 verification** | 24 h PostgreSQL soak, noise-aware leak proof, published 4-cell wire/domain matrix (§1)                                                                                                                                                        |
+| **P1**   | **External validation**            | Independent penetration test plus the SLSA/Sigstore/Scorecard bundle — readiness pack shipped 2026-12-23; provider engagement and SLSA Build Level 3 remain open (§8). No bug-bounty programme (open-source project; credit-only disclosure). |
+| **P2**   | **Commerce Engine Add-Ons**        | BOGO/tiered discounts, multi-warehouse inventory, Stripe Billing, durable idempotency (§4)                                                                                                                                                    |
+| **P2**   | **Enterprise Cluster & Cloud**     | Distributed session clustering, Redis pub/sub worker bridge, and Managed Cloud recipes (revocation **read** path shipped; no publisher)                                                                                                       |
 
 ---
 
@@ -130,8 +130,8 @@ tags:
 ## 8. Enterprise, Security & Community (Active Backlog)
 
 - **Row-level access**: admin UI for rule authoring with validation and a generated-filter preview; richer operator expansion (`$ne`, relation traversal).
-- **Third-party security audit**: commission the independent penetration test before enterprise GA.
-- **AI-assisted assurance**: build the AI triage + human sign-off flow; add the zero-backport surface test; close the external-validation remainder (paid pentest and bounty — SLSA provenance, release attestations and the trust manifest are shipped).
+- **Third-party security audit**: commission the independent penetration test before enterprise GA. The engagement scope, rules of engagement, environment bootstrap, evidence handling, and provider RFP checklist are in the [external assurance readiness pack](../reference/security/penetration-test-readiness.mdx).
+- **AI-assisted assurance**: build the AI triage + human sign-off flow; add the zero-backport surface test; close the external-validation remainder. The readiness pack (penetration-test plan, coordinated-disclosure process, and the SLSA Build Level 3 gap) shipped 2026-12-23; SLSA Build Level 2 provenance, release attestations, the release trust manifest, and the OpenSSF Scorecard (8.45/10) are in place. A paid penetration test and a verified SLSA Build Level 3 release remain open; SveltyCMS does not offer monetary bounties.
 - **GraphQL supergraph**: Apollo Federation v2 compatibility for multi-service deployments.
 - **Cross-source data merge**: federated queries across heterogeneous databases.
 - **Community & launch**: marketplace static OpenGraph card sync, docs "Was this page helpful?" feedback, and the public ecosystem launch.

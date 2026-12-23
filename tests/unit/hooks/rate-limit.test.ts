@@ -31,6 +31,7 @@ vi.mock("@utils/rate-limit/redis-client", () => ({
     }
     async connect() {}
     async close() {}
+    async resetBuckets() {}
     async checkAndConsume() {
       throw new Error("redis down (test)");
     }

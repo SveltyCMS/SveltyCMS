@@ -267,6 +267,21 @@ export class RedisRateLimitStore {
     }
   }
 
+  /**
+   * Test/reset helper: delete rate-limit buckets under the given prefix.
+   * Used by the testing harness reset so a local Redis instance cannot leak
+   * stale buckets between integration runs. Best-effort and never throws.
+   */
+  async resetBuckets(prefix = "rl:"): Promise<void> {
+    if (!this.isAvailable() || !this.client) return;
+    try {
+      const keys = await this.client.keys(`${prefix}*`);
+      if (keys.length > 0) await this.client.del(keys);
+    } catch (err) {
+      logger.debug("[RateLimit] Redis bucket reset failed:", err);
+    }
+  }
+
   /** Sauberes Herunterfahren (fuer Tests / Shutdown). */
   async close(): Promise<void> {
     if (this.pingTimer) {

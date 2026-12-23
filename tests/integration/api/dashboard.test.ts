@@ -50,12 +50,12 @@ describe("System Health (via /health)", () => {
   test("should return system health status", async () => {
     const response = await safeFetch(HEALTH_URL);
 
-    expect([200, 503]).toContain(response.status);
+    expect(response.status).toBe(200);
     const body = await response.json();
 
     // Anonymous /health is a liveness probe: flat JSON, no diagnostics.
     expect(Object.keys(body).sort()).toEqual(["overallStatus", "ready", "status"]);
-    expect(["healthy", "unhealthy"]).toContain(body.status);
+    expect(body.status).toBe("healthy");
     expect(typeof body.ready).toBe("boolean");
     expect(body).not.toHaveProperty("timestamp");
     expect(body).not.toHaveProperty("uptime");
@@ -201,7 +201,7 @@ describe("Dashboard API - System Info Endpoint", () => {
 
   test("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/dashboard/system-info`);
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
   });
 });
 
@@ -323,7 +323,7 @@ describe("Dashboard API - Last 5 Content Endpoint", () => {
 
   test("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/dashboard/last5-content`);
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
   });
 });
 

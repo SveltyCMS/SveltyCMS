@@ -23,10 +23,11 @@ SveltyCMS is built with defense in depth: a fail-closed API permission map, a li
 ## Advisory and evidence
 
 - **Security case (dated evidence map)**: [docs/reference/security/security-case.mdx](./docs/reference/security/security-case.mdx)
+- **External assurance readiness (penetration test, SLSA L3)**: [docs/reference/security/penetration-test-readiness.mdx](./docs/reference/security/penetration-test-readiness.mdx)
 - **Advisory process**: [docs/reference/security/advisory-process.mdx](./docs/reference/security/advisory-process.mdx)
 - **Patch latency**: [docs/reference/security/patch-latency.mdx](./docs/reference/security/patch-latency.mdx)
 
-As of 2026-12-12, an external penetration test **has not been performed**. The machine-readable record in [`scripts/security/external-validation.json`](./scripts/security/external-validation.json) shows `pending` for the penetration test and bug bounty, `tracked` for the OpenSSF Scorecard (8.45/10), and `achieved`/`enabled` for SLSA Build Level 2 and Sigstore-backed release attestations (`.github/workflows/auto-release.yaml`). Internal scanner and regression results are self-assessments, not an audit.
+As of 2026-12-23, an external penetration test **has not been performed**. The machine-readable record in [`scripts/security/external-validation.json`](./scripts/security/external-validation.json) shows `pending` for the penetration test, `tracked` for the OpenSSF Scorecard (8.45/10), and `achieved` at SLSA Build Level 2 with `enabled` Sigstore-backed release attestations (`.github/workflows/auto-release.yaml`). SveltyCMS is an open-source project and does **not** offer monetary bounties or run a bug-bounty programme. The engagement plan, environment bootstrap, RFP checklist, coordinated-disclosure process, and the remaining SLSA L3 work are in the [external assurance readiness pack](./docs/reference/security/penetration-test-readiness.mdx). Internal scanner and regression results are self-assessments, not an audit.
 
 ### AI-assisted security
 
@@ -63,12 +64,22 @@ Email security@sveltycms.com (PGP key available on request).
 
 **What to include:**
 
-- Description and steps to reproduce
-- Affected version/branch (`next`)
-- Impact (e.g. unauthenticated access, data leak, RCE)
-- Any PoC or screenshot
+- A clear summary and impact statement (for example unauthenticated access, data leak, or remote code execution).
+- Affected version, branch, or commit SHA, and the environment or configuration needed to reproduce it.
+- Step-by-step reproduction with a minimal, non-destructive proof of concept.
+- Whether the issue is already public or has been reported elsewhere.
+- Redacted logs or screenshots, if useful.
+- Your preferred credit name and contact, or a request for anonymity.
 
-We aim to reply within **48 hours** and fix critical issues within **7 days**.
+**Report quality:**
+
+- Use test accounts on your own deployment; never access, modify, or retain another person's data.
+- Keep the proof of concept minimal; stop and report immediately if you encounter credentials or personal data.
+- Do not run automated scanning against shared infrastructure without prior approval; describe the tools and request rate limits first.
+- Redact secrets, tokens, cookies, and personal data from logs and screenshots.
+- Explain any precondition that limits real-world exploitability.
+
+We aim to reply within **48 hours** and fix critical issues within **7 days**. See [Scope](#scope) and [Safe Harbor](#safe-harbor).
 
 ## Staged Disclosure Timeline (coordinated)
 
@@ -83,23 +94,51 @@ Follows the coordinated-disclosure model used by mature OSS CMS projects: report
 - **Embargo**: public disclosure of a non-public report is expected to wait for the fix (or 90 days, whichever is earlier) so users can patch.
 - **Missed window**: if a fix window is at risk, the reporter is notified before the deadline and the advisory records the revised date; a missed SLA is reported on the [patch-latency page](https://docs.sveltycms.com/reference/security/patch-latency), not silently extended.
 - **Credit**: reporters are credited in release notes and this file unless they prefer anonymity.
-- **Scope**: `src/`, `scripts/`, `tests/`, `config/`, `static/`. Third-party dependencies are excluded unless you demonstrate exploitable integration.
+- **Retest**: critical and high fixes are retested with the reporter where practical before the advisory is published.
+
+## Scope
+
+**In scope:**
+
+- The latest tagged release on `main` and the `next` branch: `src/`, `scripts/`, `tests/`, `config/`, and `static/`.
+- A running deployment configured from this repository, tested with your own test accounts and test data.
+- Authentication and sessions, 2FA, magic links, SSO (SAML 2.0 and OIDC), WebAuthn/passkeys, RBAC, field-level access control, row ownership, and tenant isolation.
+- REST and GraphQL APIs, API keys and tokens, file uploads and media handling, SVG processing, SSRF/egress controls, WebSockets, rate limiting, WAF, setup gating, and the testing-API gate.
+- Backup/restore, migration, and plugin sandbox paths where they can be reached from the documented interface.
+
+**Out of scope:**
+
+- Third-party dependencies, unless you demonstrate an exploitable integration.
+- Social engineering, phishing, physical access, and testing of third-party identity providers or supplier systems.
+- Denial of service, stress testing, or resource exhaustion that degrades shared infrastructure.
+- Production or customer deployments, or accessing, modifying, or retaining data that is not yours.
+- Automated scanning without prior approval, spam, and public disclosure before the coordinated window.
+- Unsupported older tags or branches.
+
+For an independent penetration test, the broader engagement scope (including the database matrix, Redis fallback, and warm lanes) is in the [external assurance readiness pack](./docs/reference/security/penetration-test-readiness.mdx).
+
+## Safe Harbor
+
+We consider good-faith security research that follows this policy to be authorized research. To the extent permitted by applicable law, we will not initiate legal action or refer the matter to law enforcement for accidental or good-faith violations of this policy, and we will not pursue civil claims for such research. If a third party initiates legal action against you for research conducted in accordance with this policy, we will make it clear that the research was considered authorized.
+
+This commitment applies only to in-scope targets and does not authorize testing of third-party systems, access to customer data, destructive testing, denial of service, or activity that is unlawful or violates another party's rights. If you are unsure whether an action is permitted, contact [security@sveltycms.com](mailto:security@sveltycms.com) before testing.
 
 ## Responsible Disclosure
 
-SveltyCMS is an open-source project. While we cannot offer monetary bounties, we recognize contributions through:
+SveltyCMS is an open-source project and does **not** offer monetary bounties or operate a bug-bounty programme. We recognize valid reports through non-monetary credit:
 
-- **Credit**: Named in release notes and SECURITY.md (unless you prefer anonymity)
-- **Hall of Fame**: Listed on [sveltycms.com/security/hall-of-fame](https://sveltycms.com/security/hall-of-fame)
-- **Swag**: SveltyCMS stickers and merchandise for critical findings
+- **Credit**: named in release notes, the Security Advisory, and this file (unless you prefer anonymity).
+- **Hall of Fame**: listed on [sveltycms.com/security/hall-of-fame](https://sveltycms.com/security/hall-of-fame).
+- **Swag**: SveltyCMS stickers and merchandise for critical findings.
+- **Advisory acknowledgement**: your name or handle in the published advisory when you agree to be credited.
 
-**Rules**:
+### Disclosure rules
 
-- Vulnerability must be in the `next` branch, not in dependencies or configuration
-- No automated scanning without prior approval — contact security@sveltycms.com first
-- Allow 90 days before public disclosure (see staged timeline above)
-
-**Scope**: `src/`, `scripts/`, `tests/`, `config/`, `static/`. Third-party dependencies are excluded unless you demonstrate exploitable integration.
+- Report in good faith and stay within the [scope](#scope).
+- The vulnerability must affect the latest tagged release on `main` or the `next` branch, not only older tags.
+- No automated scanning without prior approval — contact [security@sveltycms.com](mailto:security@sveltycms.com) first.
+- Allow 90 days before public disclosure (see the [staged timeline](#staged-disclosure-timeline-coordinated) above), or earlier if a fix ships first.
+- Do not extort, threaten disclosure, or demand payment; coordinated disclosure is the only supported path.
 
 ## Key Rotation
 

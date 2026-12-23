@@ -101,7 +101,9 @@ describe("Theme API Endpoints", () => {
         }),
       });
 
-      expect([200, 204]).toContain(response.status);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.success).toBe(true);
     });
   });
 });

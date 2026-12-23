@@ -14,6 +14,7 @@ import {
   requiresSecondFactorForLogin,
   roleMfaRejectsSessionAmr,
 } from "@src/databases/auth/mfa-policy";
+import { validateSessionMfaRequirement } from "@src/databases/auth/permissions";
 import type { Role, User } from "@src/databases/auth/types";
 
 const MFA_ROLE = {
@@ -65,6 +66,8 @@ describe("hasInteractiveMfaAmr", () => {
     expect(hasInteractiveMfaAmr(["pwd"])).toBe(false);
     expect(hasInteractiveMfaAmr(["pwd", "trusted_device"])).toBe(false);
     expect(hasInteractiveMfaAmr(["otp"])).toBe(false);
+    // Presence-only passkey assertion (no UV) is not an interactive MFA proof.
+    expect(hasInteractiveMfaAmr(["webauthn_up"])).toBe(false);
   });
 
   it("accepts interactive second-factor proofs", () => {
@@ -99,9 +102,26 @@ describe("requiresSecondFactorForLogin", () => {
 
 describe("roleMfaRejectsSessionAmr", () => {
   it("rejects non-interactive AMR for a role-mandated user", () => {
-    for (const amr of [["pwd"], ["pwd", "trusted_device"], ["otp"], [], undefined, null] as const) {
+    for (const amr of [
+      ["pwd"],
+      ["pwd", "trusted_device"],
+      ["otp"],
+      ["webauthn_up"],
+      [],
+      undefined,
+      null,
+    ] as const) {
       expect(roleMfaRejectsSessionAmr(ENROLLED_MFA_ROLE_USER, [MFA_ROLE], amr)).toBe(true);
     }
+  });
+
+  it("denies a presence-only passkey session when the role later requires MFA", () => {
+    expect(validateSessionMfaRequirement(ENROLLED_MFA_ROLE_USER, [MFA_ROLE], ["webauthn_up"])).toBe(
+      false,
+    );
+    expect(validateSessionMfaRequirement(ENROLLED_MFA_ROLE_USER, [MFA_ROLE], ["webauthn"])).toBe(
+      true,
+    );
   });
 
   it("accepts interactive AMR for a role-mandated user", () => {

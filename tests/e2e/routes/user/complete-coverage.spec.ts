@@ -34,7 +34,7 @@ const ACTION_TIMEOUT = 15_000;
 test.describe.configure({ mode: "serial" });
 
 // Start each test with a clean cookie/storage state so the login helper
-// always begins from a known state (matches visual-regression.spec.ts pattern).
+// always begins from a known state (matches the guest/branding specs pattern).
 test.use({ storageState: { cookies: [], origins: [] } });
 
 // Session establishment is delegated to the shared `ensureAuthenticated` helper

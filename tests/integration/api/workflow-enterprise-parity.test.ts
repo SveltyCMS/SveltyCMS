@@ -284,9 +284,7 @@ describe("Enterprise workflow, staging & inbox parity across all DB engines", ()
         ],
       }),
     });
-    expect([200, 201], `POST /api/workflows: ${JSON.stringify(wfRes.body)}`).toContain(
-      wfRes.status,
-    );
+    expect(wfRes.status, `POST /api/workflows: ${JSON.stringify(wfRes.body)}`).toBe(201);
     workflowId = String(unwrapData(wfRes.body)._id ?? "");
     expect(workflowId.length).toBeGreaterThan(0);
   }, 180_000);
@@ -311,9 +309,7 @@ describe("Enterprise workflow, staging & inbox parity across all DB engines", ()
       method: "POST",
       body: JSON.stringify({ title: "Live v1", body: "Initial approved body", status: "draft" }),
     });
-    expect([200, 201], `create entry: ${JSON.stringify(createRes.body)}`).toContain(
-      createRes.status,
-    );
+    expect(createRes.status, `create entry: ${JSON.stringify(createRes.body)}`).toBe(201);
     const entryId = String(unwrapData(createRes.body)._id ?? "");
     expect(entryId.length).toBeGreaterThan(0);
     createdEntryIds.push(entryId);
@@ -578,7 +574,7 @@ describe("Enterprise workflow, staging & inbox parity across all DB engines", ()
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({ title: "Self-approval probe", status: "draft" }),
     });
-    expect([200, 201]).toContain(createRes.status);
+    expect(createRes.status).toBe(201);
     const createdDoc = unwrapData(createRes.body);
     const entryId = String(createdDoc._id ?? "");
     expect(entryId.length).toBeGreaterThan(0);

@@ -115,6 +115,7 @@ describe("ci.yml two-tier contract", () => {
       "e2e-prep",
       "e2e",
       "e2e-coverage",
+      "production-contract",
     ]) {
       const body = jobs.get(job);
       expect(body, `missing job ${job}`).toBeDefined();
@@ -212,6 +213,16 @@ describe("ci.yml two-tier contract", () => {
     const allGreenNeeds = needsOf(jobs.get("all-green")!);
     expect(allGreenNeeds).toContain("e2e-coverage");
     expect(allGreenNeeds).toContain("e2e-build");
+  });
+
+  it("runs the production-contract probe against the harness build in the full tier", () => {
+    const probe = jobs.get("production-contract");
+    expect(probe, "missing production-contract job").toBeDefined();
+    expect(probe!).toContain("needs.plan.outputs.tier == 'full'");
+    expect(probe!).toContain('restore-build: "true"');
+    expect(probe!).toContain("bun run scripts/probe/probe-production-contract.ts --skip-build");
+    expect(needsOf(probe!)).toEqual(["plan", "bootstrap", "build"]);
+    expect(needsOf(jobs.get("all-green")!)).toContain("production-contract");
   });
 
   it("runs the Redis and multi-tenant integration lanes without changing defaults", () => {

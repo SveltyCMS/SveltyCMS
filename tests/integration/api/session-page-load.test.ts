@@ -143,14 +143,8 @@ describe("Session → page load contracts (agnostic headless + admin)", () => {
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    if (body.type === "redirect") {
-      expect(body.location).toMatch(/login/i);
-    } else if (body.type === "error") {
-      expect([401, 403, 302, 500]).toContain(body.status ?? body.error?.status ?? 401);
-    } else {
-      const raw = JSON.stringify(body);
-      expect(raw).not.toMatch(/availableWidgets/);
-    }
+    expect(body.type).toBe("redirect");
+    expect(body.location).toMatch(/\/login/i);
   });
 
   describe("Testing API login session contract", () => {

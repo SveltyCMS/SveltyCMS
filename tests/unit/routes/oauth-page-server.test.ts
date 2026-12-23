@@ -29,6 +29,11 @@ const mocks = vi.hoisted(() => ({
     })),
   },
   resolveLoginMfaPolicy: vi.fn(),
+  runAuthHooks: vi.fn(),
+}));
+
+vi.mock("@src/plugins", () => ({
+  pluginRegistry: { runAuthHooks: mocks.runAuthHooks },
 }));
 
 vi.mock("@src/content/index.server", () => ({
@@ -103,6 +108,8 @@ beforeEach(() => {
     totpRequired: false,
     webauthnRequired: false,
   });
+  mocks.runAuthHooks.mockReset();
+  mocks.runAuthHooks.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -137,5 +144,36 @@ describe("OAuth callback page MFA enforcement", () => {
     expect(cookies.set).not.toHaveBeenCalled();
     expect(thrown).toBeTruthy();
     expect((thrown as { status?: number }).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("blocks OAuth login when a plugin denies before creating a session", async () => {
+    const cookies = makeCookies();
+    const url = new URL(
+      "http://localhost/login/oauth?code=mock-code&__test_oauth_mock__=true&__test_email=denied%40example.com&__test_name=Denied%20User",
+    );
+    mocks.resolveLoginMfaPolicy.mockResolvedValueOnce({
+      requires2FA: false,
+      roleMfaRequired: false,
+      totpRequired: false,
+      webauthnRequired: false,
+    });
+    mocks.runAuthHooks.mockResolvedValueOnce({ deny: true, message: "OAuth blocked by plugin" });
+
+    let thrown: unknown;
+    try {
+      await load({
+        url,
+        cookies,
+        fetch: vi.fn(),
+        request: new Request(url),
+      } as never);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(mocks.runAuthHooks).toHaveBeenCalledWith(expect.objectContaining({ method: "oauth" }));
+    expect(mocks.auth.createSession).not.toHaveBeenCalled();
+    expect(cookies.set).not.toHaveBeenCalled();
+    expect((thrown as { status?: number }).status).toBe(403);
   });
 });

@@ -25,7 +25,7 @@ describe("Request Lane Router HTTP headers", () => {
 
   it("GET /health → HEALTH lane + parseable JSON body", async () => {
     const res = await safeFetch(`${API_BASE_URL}/health`);
-    expect([200, 503]).toContain(res.status);
+    expect(res.status).toBe(200);
     expect(res.headers.get("x-svelty-lane")).toBe(RequestLane.HEALTH);
 
     const body = await res.json();
@@ -39,7 +39,7 @@ describe("Request Lane Router HTTP headers", () => {
     // missed post-build patch leaves `entry` false — the silent perf cliff this
     // probe turns into an explicit contract. Diagnostics need the test-mode gate.
     const res = await safeFetch(`${API_BASE_URL}/health?verbose=1`);
-    expect([200, 503]).toContain(res.status);
+    expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toHaveProperty("overallStatus");
     expect(typeof body.uptime).toBe("number");
@@ -48,7 +48,7 @@ describe("Request Lane Router HTTP headers", () => {
 
   it("GET /api/system/health → HEALTH lane", async () => {
     const res = await safeFetch(`${API_BASE_URL}/api/system/health`);
-    expect([200, 202, 503, 533]).toContain(res.status);
+    expect(res.status).toBe(200);
     // May be HEALTH via classifier or still HEALTH via pathname fallback
     const lane = res.headers.get("x-svelty-lane");
     expect(lane === RequestLane.HEALTH || lane === RequestLane.API_READ || lane === null).toBe(
@@ -59,13 +59,12 @@ describe("Request Lane Router HTTP headers", () => {
     expect(() => JSON.parse(text)).not.toThrow();
   });
 
-  it("GET /favicon.ico → FAST_STATIC lane (204 empty or cached)", async () => {
+  it("GET /favicon.ico → static icon response", async () => {
     const res = await safeFetch(`${API_BASE_URL}/favicon.ico`);
-    // Fast path returns 204; resolve path may return 200/404
-    expect([200, 204, 404]).toContain(res.status);
-    if (res.status === 204) {
-      expect(res.headers.get("x-svelty-lane")).toBe(RequestLane.FAST_STATIC);
-    }
+    // The production client ships static/favicon.ico, which SvelteKit serves as a
+    // static asset (200) before the hook-managed 204 fast path is reached.
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("image/");
   });
 
   it("authenticated GET on cacheable API is HYPER_TURBO or API_READ (never BOOTSTRAP)", async () => {

@@ -96,4 +96,73 @@ describe("consumeToken", () => {
     // Nach 5s → +5 → erlaubt
     expect(consumeToken(empty, T0 + 5000, cfg).allowed).toBe(true);
   });
+
+  it("clamps a non-positive cost to one token", () => {
+    const cfg: TokenBucketConfig = { capacity: 3, refillPerSecond: 1 };
+    const start = createBucket(cfg, T0);
+
+    const res = consumeToken(start, T0, cfg, 0);
+
+    expect(res.allowed).toBe(true);
+    expect(res.tokens).toBe(2);
+  });
+});
+
+describe("fixed-window mode", () => {
+  const windowCfg: TokenBucketConfig = { capacity: 3, refillPerSecond: 1, windowMs: 60_000 };
+
+  it("does not refill during the window", () => {
+    const start = createBucket(windowCfg, T0);
+    const after = consumeToken(start, T0, windowCfg);
+
+    const during = consumeToken(after.state, T0 + 59_999, windowCfg);
+
+    expect(during.allowed).toBe(true);
+    expect(during.tokens).toBe(1);
+  });
+
+  it("resets to full capacity once the window elapses", () => {
+    const empty = { tokens: 0, lastRefillMs: T0 };
+
+    const refilled = refillBucket(empty, T0 + 60_000, windowCfg);
+
+    expect(refilled.tokens).toBe(3);
+    expect(refilled.lastRefillMs).toBe(T0 + 60_000);
+  });
+
+  it("reports the remaining window as retry delay for overdraft denials", () => {
+    const cfg: TokenBucketConfig = { capacity: 1, refillPerSecond: 0, windowMs: 60_000 };
+    const start = createBucket(cfg, T0);
+    const first = consumeToken(start, T0, cfg);
+
+    const denied = consumeToken(first.state, T0, cfg, 1, true);
+
+    expect(denied.allowed).toBe(false);
+    expect(denied.tokens).toBe(-1);
+    expect(denied.retryAfterSeconds).toBe(60);
+  });
+});
+
+describe("retry timing without refill", () => {
+  it("falls back to 60s when refillPerSecond is zero", () => {
+    const cfg: TokenBucketConfig = { capacity: 1, refillPerSecond: 0 };
+    const start = createBucket(cfg, T0);
+    const first = consumeToken(start, T0, cfg);
+
+    const denied = consumeToken(first.state, T0, cfg);
+
+    expect(denied.allowed).toBe(false);
+    expect(denied.retryAfterSeconds).toBe(60);
+  });
+
+  it("computes the overdraft retry delay from the negative balance", () => {
+    const cfg: TokenBucketConfig = { capacity: 2, refillPerSecond: 2 };
+    const empty = { tokens: 0, lastRefillMs: T0 };
+
+    const denied = consumeToken(empty, T0, cfg, 4, true);
+
+    expect(denied.allowed).toBe(false);
+    expect(denied.tokens).toBe(-4);
+    expect(denied.retryAfterSeconds).toBe(4);
+  });
 });

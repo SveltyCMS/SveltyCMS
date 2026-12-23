@@ -5,6 +5,7 @@
 
 import type { IDBAdapter } from "@databases/db-interface";
 import type { PluginMigration } from "../../types";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { logger } from "@utils/logger";
 
 async function ensureCollection(
@@ -12,12 +13,16 @@ async function ensureCollection(
   id: string,
   fields: Array<{ label: string; name: string; type: string; required?: boolean }>,
 ): Promise<void> {
-  await dbAdapter.collection.createModel({
-    _id: id,
-    name: id,
-    fields,
-    status: "publish",
-  } as any);
+  await dbAdapter.collection.createModel(
+    {
+      _id: id,
+      name: id,
+      fields,
+      status: "publish",
+    } as any,
+    false,
+    withSystemScope("plugin"),
+  );
 }
 
 export const migrations: PluginMigration[] = [

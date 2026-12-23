@@ -168,8 +168,8 @@ Run the accessibility audit suite before shipping:
 # Playwright accessibility tests
 bun run test:e2e -- --grep accessibility
 
-# Visual regression tests (catches contrast/positioning regressions)
-bun run test:e2e -- --grep visual-regression
+# Admin theme UX/contrast audits
+bun run test:e2e -- tests/e2e/routes/admin-theme/all-routes-ux-audit.spec.ts tests/e2e/routes/admin-theme/ux-feel-and-layout.spec.ts
 ```
 
 Component-specific notes (icon-only Button names, the visually hidden Checkbox input, Modal focus) are in [Native controls](../development/ui/primitives.mdx).
@@ -177,7 +177,7 @@ Component-specific notes (icon-only Button names, the visually hidden Checkbox i
 Reference files:
 
 - `tests/e2e/accessibility.spec.ts` — WCAG audit
-- `tests/e2e/routes/admin-theme/visual-regression.spec.ts` — Visual regression
+- `tests/e2e/routes/admin-theme/ux-feel-and-layout.spec.ts` — Theme UX and layout checks
 - `tests/e2e/routes/login/branding.spec.ts` — Multi-tenancy contrast checks
 - `docs/tests/accessibility-audit.mdx` — Audit methodology
 

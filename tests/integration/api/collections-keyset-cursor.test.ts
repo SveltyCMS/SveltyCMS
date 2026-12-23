@@ -63,7 +63,7 @@ describe("REST keyset cursor HTTP contract", () => {
           status: "published",
         }),
       });
-      expect([200, 201]).toContain(res.status);
+      expect(res.status).toBe(201);
       const body = await res.json();
       const id = String(body?.data?._id ?? "");
       expect(id.length).toBeGreaterThan(0);

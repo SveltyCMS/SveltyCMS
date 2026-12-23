@@ -39,14 +39,12 @@ describe("Settings API - Get Settings by Group", () => {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
 
-    expect([200, 404]).toContain(response.status);
+    expect(response.status).toBe(200);
 
-    if (response.ok) {
-      const data = await response.json();
-      // GET /api/settings/[group] → { success, values }
-      expect(data.success).toBe(true);
-      expect(typeof data.values).toBe("object");
-    }
+    const data = await response.json();
+    // GET /api/settings/[group] → { success, values }
+    expect(data.success).toBe(true);
+    expect(typeof data.values).toBe("object");
   });
 
   it("should retrieve email settings", async () => {
@@ -54,22 +52,31 @@ describe("Settings API - Get Settings by Group", () => {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
 
-    expect([200, 404]).toContain(response.status);
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.success).toBe(true);
+    expect(typeof data.values).toBe("object");
   });
 
-  it("should retrieve theme settings", async () => {
+  it("should return 404 for an unknown settings group", async () => {
     const response = await safeFetch(`${BASE_URL}/api/settings/theme`, {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
 
-    expect([200, 404]).toContain(response.status);
+    expect(response.status).toBe(404);
+    const data = await response.json();
+    expect(data.success).toBe(false);
+    expect(String(data.message)).toContain("theme");
   });
 
   it("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/settings/general`, {
       headers: { Origin: BASE_URL },
     });
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
+    const data = await response.json();
+    expect(data.success).toBe(false);
+    expect(data.code).toBe("UNAUTHORIZED");
   });
 
   it("should return 404 for non-existent group", async () => {
@@ -77,7 +84,10 @@ describe("Settings API - Get Settings by Group", () => {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
 
-    expect([404, 400]).toContain(response.status);
+    expect(response.status).toBe(404);
+    const data = await response.json();
+    expect(data.success).toBe(false);
+    expect(String(data.message)).toContain("nonexistent-group");
   });
 
   it("should include all settings in group", async () => {
@@ -109,12 +119,10 @@ describe("Settings API - Update Settings Group", () => {
       }),
     });
 
-    expect([200, 400, 404]).toContain(response.status);
+    expect(response.status).toBe(200);
 
-    if (response.ok) {
-      const data = await response.json();
-      expect(data.success || data.updated).toBeTruthy();
-    }
+    const data = await response.json();
+    expect(data.success).toBe(true);
   });
 
   it("should validate setting values", async () => {
@@ -130,8 +138,10 @@ describe("Settings API - Update Settings Group", () => {
       }),
     });
 
-    // May accept or reject based on validation — but a 5xx must not pass.
-    expect([200, 400, 403, 422]).toContain(response.status);
+    // The aggregate `general` group accepts arbitrary keys and persists the group.
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.success).toBe(true);
   });
 
   it("should require admin authentication", async () => {
@@ -141,7 +151,10 @@ describe("Settings API - Update Settings Group", () => {
       body: JSON.stringify({ siteName: "Test" }),
     });
 
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
+    const data = await response.json();
+    expect(data.success).toBe(false);
+    expect(data.code).toBe("UNAUTHORIZED");
   });
 
   it("should preserve existing settings when updating", async () => {
@@ -167,7 +180,9 @@ describe("Settings API - Update Settings Group", () => {
         }),
       });
 
-      expect([200, 400]).toContain(updateResponse.status);
+      expect(updateResponse.status).toBe(200);
+      const updated = await updateResponse.json();
+      expect(updated.success).toBe(true);
     }
   });
 });
@@ -191,12 +206,10 @@ describe("Settings API - Public Settings", () => {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
 
-    expect([200, 404]).toContain(response.status);
-    if (response.ok) {
-      const data = await response.json();
-      expect(data.success).toBe(true);
-      expect(typeof data.data).toBe("object");
-    }
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.success).toBe(true);
+    expect(typeof data.data).toBe("object");
   });
 
   it("should not expose sensitive settings", async () => {
@@ -244,7 +257,8 @@ describe("Settings API - Public Settings Stream", () => {
       headers: { Origin: BASE_URL },
     });
     // Public stream endpoint is intentionally unauthenticated (SSE for client settings)
-    expect([200, 404, 501]).toContain(response.status);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
   });
 
   it("should support server-sent events for authenticated settings", async () => {
@@ -253,14 +267,8 @@ describe("Settings API - Public Settings Stream", () => {
     });
 
     // SSE endpoints use text/event-stream
-    expect([200, 404, 501]).toContain(response.status);
-
-    if (response.ok) {
-      const contentType = response.headers.get("content-type");
-      if (contentType) {
-        expect(contentType).toContain("text/event-stream");
-      }
-    }
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
   });
 });
 
@@ -276,14 +284,12 @@ describe("Settings API - Export System Settings", () => {
       body: JSON.stringify({}),
     });
 
-    expect([200, 404]).toContain(response.status);
+    expect(response.status).toBe(200);
 
-    if (response.ok) {
-      const data = await response.json();
-      // POST /api/system-settings/export → { success, data: <groups> }
-      expect(data.success).toBe(true);
-      expect(data.data).toBeDefined();
-    }
+    const data = await response.json();
+    // POST /api/system-settings/export → { success, data: <groups> }
+    expect(data.success).toBe(true);
+    expect(data.data).toBeDefined();
   });
 
   it("should require admin authentication for export", async () => {
@@ -293,7 +299,10 @@ describe("Settings API - Export System Settings", () => {
       body: JSON.stringify({}),
     });
 
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
+    const data = await response.json();
+    expect(data.success).toBe(false);
+    expect(data.code).toBe("UNAUTHORIZED");
   });
 
   it("should include all setting groups in export", async () => {
@@ -369,12 +378,10 @@ describe("Settings API - Import System Settings", () => {
       body: JSON.stringify(importPayload),
     });
 
-    expect([200, 400, 404]).toContain(response.status);
+    expect(response.status).toBe(200);
 
-    if (response.ok) {
-      const data = await response.json();
-      expect(data.success || data.imported).toBeTruthy();
-    }
+    const data = await response.json();
+    expect(data.success).toBe(true);
   });
 
   it("should validate imported settings structure", async () => {
@@ -393,8 +400,10 @@ describe("Settings API - Import System Settings", () => {
       }),
     });
 
-    // Should validate before importing
-    expect([200, 400, 422]).toContain(response.status);
+    // Import is currently an acknowledge-only contract; it answers 200 without adopting the payload.
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.success).toBe(true);
   });
 
   it("should require admin authentication for import", async () => {
@@ -404,7 +413,10 @@ describe("Settings API - Import System Settings", () => {
       body: JSON.stringify({}),
     });
 
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
+    const data = await response.json();
+    expect(data.success).toBe(false);
+    expect(data.code).toBe("UNAUTHORIZED");
   });
 
   it("should merge with existing settings safely", async () => {
@@ -434,30 +446,29 @@ describe("Settings API - Import System Settings", () => {
       }),
     });
 
-    // Should merge, not replace entirely
-    expect([200, 400, 404]).toContain(response.status);
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.success).toBe(true);
   });
 });
 
 describe("Settings API - User Preferences", () => {
   it("should get user preferences", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/system-preferences?key=theme`, {
+    const key = `missing_${Date.now()}`;
+    const response = await safeFetch(`${BASE_URL}/api/system-preferences?key=${key}`, {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
 
-    expect([200, 404]).toContain(response.status);
-
+    expect(response.status).toBe(404);
     const data = await response.json();
     // The not-found case is the standard error envelope, not an empty body.
-    if (response.ok) {
-      expect(data.success).toBe(true);
-    } else {
-      expect(data.success).toBe(false);
-      expect(typeof data.message).toBe("string");
-    }
+    expect(data.success).toBe(false);
+    expect(data.message).toBe("Preference not found");
   });
 
   it("should update user preferences", async () => {
+    const key = `settings.test.${Date.now()}`;
+    const value = { theme: "dark", language: "en" };
     const response = await safeFetch(`${BASE_URL}/api/system-preferences`, {
       method: "POST",
       headers: {
@@ -465,20 +476,36 @@ describe("Settings API - User Preferences", () => {
         Cookie: authCookie,
         Origin: BASE_URL,
       },
-      body: JSON.stringify({
-        theme: "dark",
-        language: "en",
-      }),
+      body: JSON.stringify({ key, value }),
     });
 
-    expect([200, 400, 404]).toContain(response.status);
+    expect(response.status).toBe(200);
+    const updated = await response.json();
+    expect(updated.success).toBe(true);
+
+    // Persistence proof: the same user reads back the stored preference value.
+    const readBack = await safeFetch(`${BASE_URL}/api/system-preferences?key=${key}`, {
+      headers: { Cookie: authCookie, Origin: BASE_URL },
+    });
+    expect(readBack.status).toBe(200);
+    expect(await readBack.json()).toEqual(value);
+
+    // Clean up the preference written by this test.
+    const cleanup = await safeFetch(`${BASE_URL}/api/system-preferences?key=${key}`, {
+      method: "DELETE",
+      headers: { Cookie: authCookie, Origin: BASE_URL },
+    });
+    expect(cleanup.status).toBe(200);
   });
 
   it("should require authentication for preferences", async () => {
     const response = await safeFetch(`${BASE_URL}/api/system-preferences`, {
       headers: { Origin: BASE_URL },
     });
-    expect([401, 403]).toContain(response.status);
+    expect(response.status).toBe(401);
+    const data = await response.json();
+    expect(data.success).toBe(false);
+    expect(data.code).toBe("UNAUTHORIZED");
   });
 
   it("should isolate preferences per user", async () => {
@@ -501,7 +528,7 @@ describe("Settings API - Multi-Tenant Support", () => {
     });
 
     // In multi-tenant mode, settings should be tenant-scoped
-    expect([200, 404]).toContain(response.status);
+    expect(response.status).toBe(200);
   });
 
   it("denies unauthenticated setting access (fail-closed boundary)", async () => {
@@ -512,11 +539,14 @@ describe("Settings API - Multi-Tenant Support", () => {
       headers: { Origin: BASE_URL },
       skipTestSecret: true,
     });
-    expect([401, 403]).toContain(unauth.status);
+    expect(unauth.status).toBe(401);
+    const unauthBody = await unauth.json();
+    expect(unauthBody.success).toBe(false);
+    expect(unauthBody.code).toBe("UNAUTHORIZED");
 
     const authed = await safeFetch(`${BASE_URL}/api/settings/general`, {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
-    expect([200, 404]).toContain(authed.status);
+    expect(authed.status).toBe(200);
   });
 });

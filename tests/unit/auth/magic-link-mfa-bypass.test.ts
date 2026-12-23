@@ -12,7 +12,13 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { signIn, verify2FA, verifyPasskeyAuth } from "@src/routes/login/auth.remote";
+import {
+  signIn,
+  verify2FA,
+  verifyPasskeyAuth,
+  getPasskeyAuthOptions,
+} from "@src/routes/login/auth.remote";
+import { verifyMagicLink } from "@src/databases/auth/magic-link";
 import { auth } from "@src/databases/db";
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { pluginRegistry } from "@src/plugins";
@@ -24,6 +30,8 @@ import {
   consumeWebAuthnChallenge,
   verifyAuthenticationResponse,
   findAuthenticatorByCredentialId,
+  buildAuthenticationOptions,
+  storeWebAuthnChallenge,
 } from "@src/databases/auth/webauthn/webauthn-service";
 
 const testEnv = vi.hoisted(() => {
@@ -90,6 +98,13 @@ vi.mock("@src/databases/db", () => ({
 }));
 
 vi.mock("@src/databases/auth/webauthn/webauthn-service", () => ({
+  generateWebAuthnChallenge: vi.fn(() => "challenge-options"),
+  buildAuthenticationOptions: vi.fn(() => ({
+    challenge: Buffer.from("challenge-options"),
+    allowCredentials: [],
+    userVerification: "preferred",
+  })),
+  storeWebAuthnChallenge: vi.fn().mockResolvedValue(undefined),
   consumeWebAuthnChallenge: vi.fn(),
   verifyAuthenticationResponse: vi.fn(),
   findAuthenticatorByCredentialId: vi.fn(),
@@ -526,9 +541,17 @@ describe("verifyPasskeyAuth session AMR", () => {
     };
     const stored = user.authenticators[0];
     (auth.checkUser as any).mockResolvedValue(user);
-    (consumeWebAuthnChallenge as any).mockResolvedValue({ userId: "user-passkey" });
+    (consumeWebAuthnChallenge as any).mockResolvedValue({
+      userId: "user-passkey",
+      type: "authentication",
+      requireUserVerification: false,
+    });
     (findAuthenticatorByCredentialId as any).mockReturnValue(stored);
-    (verifyAuthenticationResponse as any).mockReturnValue({ verified: true, newCounter: 2 });
+    (verifyAuthenticationResponse as any).mockReturnValue({
+      verified: true,
+      newCounter: 2,
+      userVerified: true,
+    });
 
     const clientDataJSON = Buffer.from(
       JSON.stringify({ challenge: "challenge-abc", type: "webauthn.get" }),
@@ -622,9 +645,17 @@ describe("verifyPasskeyAuth session AMR", () => {
       ],
     };
     (auth.checkUser as any).mockResolvedValue(user);
-    (consumeWebAuthnChallenge as any).mockResolvedValue({ userId: "user-passkey-prime" });
+    (consumeWebAuthnChallenge as any).mockResolvedValue({
+      userId: "user-passkey-prime",
+      type: "authentication",
+      requireUserVerification: false,
+    });
     (findAuthenticatorByCredentialId as any).mockReturnValue(user.authenticators[0]);
-    (verifyAuthenticationResponse as any).mockReturnValue({ verified: true, newCounter: 2 });
+    (verifyAuthenticationResponse as any).mockReturnValue({
+      verified: true,
+      newCounter: 2,
+      userVerified: true,
+    });
     vi.mocked(primeSessionMemoryCache).mockImplementationOnce(() => {
       throw new Error("session cache unavailable");
     });
@@ -648,5 +679,463 @@ describe("verifyPasskeyAuth session AMR", () => {
 
     expect(result.success).toBe(true);
     expect(auth.createSession).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("afterAuthenticate hooks across login methods", () => {
+  const makeUser = (overrides: Record<string, unknown> = {}) => ({
+    _id: "user-hooks",
+    email: "hooks@test.com",
+    role: "user",
+    permissions: [],
+    is2FAEnabled: false,
+    tenantId: "tenant-1",
+    authenticators: [
+      {
+        credentialID: "cred-hooks",
+        credentialPublicKey: "key",
+        counter: 1,
+        credentialDeviceType: "singleDevice",
+        credentialBackedUp: false,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    ...overrides,
+  });
+
+  const passkeyAssertion = (clientDataJSON: string) => ({
+    email: "hooks@test.com",
+    assertion: {
+      id: "cred-hooks",
+      rawId: "cred-hooks",
+      type: "public-key",
+      response: {
+        authenticatorData: "AAAA",
+        clientDataJSON,
+        signature: "sig",
+      },
+    },
+  });
+
+  const challengeClientData = (challenge = "challenge-hooks") =>
+    Buffer.from(JSON.stringify({ challenge, type: "webauthn.get" })).toString("base64url");
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.TEST_MODE = "true";
+    testEnv.event.locals = {};
+    vi.mocked(pluginRegistry.runAuthHooks).mockReset();
+    vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValue(null);
+    (auth.getAllRoles as any).mockReset();
+    (auth.getAllRoles as any).mockResolvedValue([]);
+    (auth.checkUser as any).mockReset();
+    (auth.consumeToken as any).mockReset();
+    (auth.consumeToken as any).mockResolvedValue({ status: true });
+    (auth.createSession as any).mockReset();
+    (auth.createSession as any).mockResolvedValue({ _id: "sess-hooks" });
+    (auth.createSessionCookie as any).mockReset();
+    (auth.createSessionCookie as any).mockReturnValue({
+      name: "session_id",
+      value: "sess-hooks-cookie",
+      attributes: {},
+    });
+    (auth.logOut as any).mockReset();
+    (auth.logOut as any).mockResolvedValue(undefined);
+    testEnv.cookies.set.mockReset();
+    vi.mocked(consumeWebAuthnChallenge).mockReset();
+    vi.mocked(verifyAuthenticationResponse).mockReset();
+    vi.mocked(findAuthenticatorByCredentialId).mockReset();
+    vi.mocked(storeWebAuthnChallenge).mockReset();
+    vi.mocked(buildAuthenticationOptions).mockClear();
+  });
+
+  afterEach(() => {
+    if (originalTestMode === undefined) delete process.env.TEST_MODE;
+    else process.env.TEST_MODE = originalTestMode;
+  });
+
+  it("runs the hook exactly once with method password on form sign-in", async () => {
+    const user = makeUser();
+    (auth.authenticate as any).mockResolvedValue({ user, sessionId: "sess-pwd-once" });
+
+    const result = (await signIn({ email: user.email, password: "Password123!" })) as any;
+
+    expect(result.success).toBe(true);
+    expect(pluginRegistry.runAuthHooks).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(pluginRegistry.runAuthHooks).mock.calls[0][0]).toMatchObject({
+      method: "password",
+      userHas2FA: false,
+      tenantId: "tenant-1",
+    });
+  });
+
+  it("destroys the pre-MFA session and sets no cookie when policy resolution throws", async () => {
+    const user = makeUser({ tenantId: "tenant-policy" });
+    (auth.authenticate as any).mockResolvedValue({ user, sessionId: "sess-policy-throw" });
+    (auth.getAllRoles as any).mockRejectedValueOnce(new Error("role catalog offline"));
+
+    const result = (await signIn({ email: user.email, password: "Password123!" })) as any;
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("policy unavailable");
+    expect(auth.logOut).toHaveBeenCalledWith("sess-policy-throw");
+    expect(invalidateSessionCache).toHaveBeenCalledWith("sess-policy-throw", "tenant-policy");
+    expect(auth.createSessionCookie).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("blocks token login when a plugin denies without minting a session or cookie", async () => {
+    const user = makeUser();
+    (auth.checkUser as any).mockResolvedValue(user);
+    (pluginRegistry.runAuthHooks as any).mockResolvedValueOnce({
+      deny: true,
+      message: "Token login blocked",
+    });
+
+    const result = (await signIn({
+      email: user.email,
+      password: "access-token",
+      isToken: true,
+    })) as any;
+
+    expect(result).toEqual({ success: false, message: "Token login blocked" });
+    expect(pluginRegistry.runAuthHooks).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "token" }),
+    );
+    expect(auth.createSession).not.toHaveBeenCalled();
+    expect(auth.createSessionCookie).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("fails closed with a 2FA challenge when a plugin requires 2FA on token login", async () => {
+    const user = makeUser();
+    (auth.checkUser as any).mockResolvedValue(user);
+    (pluginRegistry.runAuthHooks as any).mockResolvedValueOnce({ requires2FA: true });
+
+    const result = (await signIn({
+      email: user.email,
+      password: "access-token",
+      isToken: true,
+    })) as any;
+
+    expect(result).toMatchObject({
+      success: false,
+      requires2FA: true,
+      userId: user._id,
+      pending2faToken: expect.any(String),
+      message: "2FA required",
+    });
+    expect(auth.createSession).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("blocks magic-link login when a plugin denies without minting a session or cookie", async () => {
+    const user = makeUser();
+    (auth.checkUser as any).mockResolvedValue(user);
+    (pluginRegistry.runAuthHooks as any).mockResolvedValueOnce({
+      deny: true,
+      message: "Magic link blocked",
+    });
+
+    const result = await verifyMagicLink({
+      token: "magic-token",
+      email: user.email,
+      cookies: testEnv.cookies,
+      request: testEnv.event.request,
+      getClientAddress: () => "127.0.0.1",
+    });
+
+    expect(result).toEqual({ success: false, message: "Magic link blocked" });
+    expect(pluginRegistry.runAuthHooks).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "magic_link" }),
+    );
+    expect(auth.createSession).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("fails closed with a 2FA challenge when a plugin requires 2FA on magic-link login", async () => {
+    const user = makeUser();
+    (auth.checkUser as any).mockResolvedValue(user);
+    (pluginRegistry.runAuthHooks as any).mockResolvedValueOnce({ requires2FA: true });
+
+    const result = await verifyMagicLink({
+      token: "magic-token",
+      email: user.email,
+      cookies: testEnv.cookies,
+      request: testEnv.event.request,
+      getClientAddress: () => "127.0.0.1",
+    });
+
+    expect(result).toMatchObject({
+      success: false,
+      requires2FA: true,
+      userId: user._id,
+      pending2faToken: expect.any(String),
+      message: "2FA required",
+    });
+    expect(auth.createSession).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("blocks passkey login when a plugin denies without minting a session or cookie", async () => {
+    const user = makeUser();
+    (auth.checkUser as any).mockResolvedValue(user);
+    (consumeWebAuthnChallenge as any).mockResolvedValue({
+      userId: user._id,
+      type: "authentication",
+      requireUserVerification: false,
+    });
+    (findAuthenticatorByCredentialId as any).mockReturnValue(user.authenticators[0]);
+    (verifyAuthenticationResponse as any).mockReturnValue({
+      verified: true,
+      newCounter: 2,
+      userVerified: true,
+    });
+    (pluginRegistry.runAuthHooks as any).mockResolvedValueOnce({
+      deny: true,
+      message: "Passkey blocked",
+    });
+
+    const result = (await verifyPasskeyAuth(
+      passkeyAssertion(challengeClientData("challenge-hooks")),
+    )) as any;
+
+    expect(result).toEqual({ success: false, message: "Passkey blocked" });
+    expect(pluginRegistry.runAuthHooks).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "passkey" }),
+    );
+    expect(auth.createSession).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a plugin requires 2FA on passkey login", async () => {
+    const user = makeUser();
+    (auth.checkUser as any).mockResolvedValue(user);
+    (consumeWebAuthnChallenge as any).mockResolvedValue({
+      userId: user._id,
+      type: "authentication",
+      requireUserVerification: false,
+    });
+    (findAuthenticatorByCredentialId as any).mockReturnValue(user.authenticators[0]);
+    (verifyAuthenticationResponse as any).mockReturnValue({
+      verified: true,
+      newCounter: 2,
+      userVerified: true,
+    });
+    (pluginRegistry.runAuthHooks as any).mockResolvedValueOnce({ requires2FA: true });
+
+    const result = (await verifyPasskeyAuth(
+      passkeyAssertion(challengeClientData("challenge-hooks")),
+    )) as any;
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("Multi-factor authentication is required");
+    expect(auth.createSession).not.toHaveBeenCalled();
+    expect(testEnv.cookies.set).not.toHaveBeenCalled();
+  });
+});
+
+describe("passkey user-verification policy", () => {
+  const makePasskeyUser = (overrides: Record<string, unknown> = {}) => ({
+    _id: "user-passkey-policy",
+    email: "policy@test.com",
+    role: "user",
+    permissions: [],
+    is2FAEnabled: false,
+    tenantId: "tenant-1",
+    authenticators: [
+      {
+        credentialID: "cred-policy",
+        credentialPublicKey: "key",
+        counter: 1,
+        credentialDeviceType: "singleDevice",
+        credentialBackedUp: false,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    ...overrides,
+  });
+
+  const assertionFor = (user: { email: string }, challenge = "challenge-policy") => ({
+    email: user.email,
+    assertion: {
+      id: "cred-policy",
+      rawId: "cred-policy",
+      type: "public-key",
+      response: {
+        authenticatorData: "AAAA",
+        clientDataJSON: Buffer.from(JSON.stringify({ challenge, type: "webauthn.get" })).toString(
+          "base64url",
+        ),
+        signature: "sig",
+      },
+    },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.TEST_MODE = "true";
+    testEnv.event.locals = {};
+    vi.mocked(pluginRegistry.runAuthHooks).mockReset();
+    vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValue(null);
+    (auth.getAllRoles as any).mockReset();
+    (auth.getAllRoles as any).mockResolvedValue([]);
+    (auth.checkUser as any).mockReset();
+    (auth.createSession as any).mockReset();
+    (auth.createSession as any).mockResolvedValue({ _id: "sess-policy" });
+    (auth.createSessionCookie as any).mockReset();
+    (auth.createSessionCookie as any).mockReturnValue({
+      name: "session_id",
+      value: "sess-policy-cookie",
+      attributes: {},
+    });
+    vi.mocked(consumeWebAuthnChallenge).mockReset();
+    vi.mocked(verifyAuthenticationResponse).mockReset();
+    vi.mocked(findAuthenticatorByCredentialId).mockReset();
+    vi.mocked(storeWebAuthnChallenge).mockReset();
+    vi.mocked(buildAuthenticationOptions).mockClear();
+  });
+
+  afterEach(() => {
+    if (originalTestMode === undefined) delete process.env.TEST_MODE;
+    else process.env.TEST_MODE = originalTestMode;
+  });
+
+  it("accepts a UV-less assertion for an ordinary user and records non-interactive AMR", async () => {
+    const user = makePasskeyUser();
+    (auth.checkUser as any).mockResolvedValue(user);
+    (consumeWebAuthnChallenge as any).mockResolvedValue({
+      userId: user._id,
+      type: "authentication",
+      requireUserVerification: false,
+    });
+    (findAuthenticatorByCredentialId as any).mockReturnValue(user.authenticators[0]);
+    (verifyAuthenticationResponse as any).mockReturnValue({
+      verified: true,
+      newCounter: 2,
+      userVerified: false,
+    });
+
+    const result = (await verifyPasskeyAuth(assertionFor(user))) as any;
+
+    expect(result.success).toBe(true);
+    expect(vi.mocked(verifyAuthenticationResponse).mock.calls[0][5]).toBe(false);
+    const sessionArgs = (auth.createSession as any).mock.calls[0][0];
+    expect(sessionArgs.amr).toEqual(["webauthn_up"]);
+    expect(sessionArgs.mfaVerifiedAt).toBeUndefined();
+  });
+
+  it("rejects a UV-less assertion when the role mandates MFA (role change after challenge)", async () => {
+    const mfaRole = { _id: "mfa-role", name: "MFA", permissions: [], mfaRequired: true };
+    const user = makePasskeyUser({ role: "mfa-role" });
+    (auth.getAllRoles as any).mockResolvedValue([mfaRole]);
+    (auth.checkUser as any).mockResolvedValue(user);
+    (consumeWebAuthnChallenge as any).mockResolvedValue({
+      userId: user._id,
+      type: "authentication",
+      requireUserVerification: false,
+    });
+    (findAuthenticatorByCredentialId as any).mockReturnValue(user.authenticators[0]);
+    (verifyAuthenticationResponse as any).mockImplementation(
+      (
+        _response: unknown,
+        _challenge: unknown,
+        _rpId: unknown,
+        _stored: unknown,
+        _origin: unknown,
+        requireUv?: boolean,
+      ) => {
+        if (requireUv) throw new Error("WebAuthn user verification flag missing");
+        return { verified: true, newCounter: 2, userVerified: false };
+      },
+    );
+
+    const result = (await verifyPasskeyAuth(assertionFor(user))) as any;
+
+    expect(vi.mocked(verifyAuthenticationResponse).mock.calls[0][5]).toBe(true);
+    expect(result).toEqual({ success: false, message: "Passkey authentication failed." });
+    expect(auth.createSession).not.toHaveBeenCalled();
+  });
+
+  it("requests UV in challenge options only when the login policy requires MFA", async () => {
+    const mfaRole = { _id: "mfa-role", name: "MFA", permissions: [], mfaRequired: true };
+    const plainUser = makePasskeyUser({ email: "plain@test.com" });
+    (auth.checkUser as any).mockResolvedValueOnce(plainUser);
+
+    await getPasskeyAuthOptions({ email: plainUser.email });
+
+    expect(storeWebAuthnChallenge).toHaveBeenCalledWith("challenge-options", {
+      userId: plainUser._id,
+      type: "authentication",
+      requireUserVerification: false,
+    });
+    expect(vi.mocked(buildAuthenticationOptions).mock.calls[0][3]).toBe(false);
+
+    vi.mocked(storeWebAuthnChallenge).mockClear();
+    vi.mocked(buildAuthenticationOptions).mockClear();
+    (auth.getAllRoles as any).mockResolvedValue([mfaRole]);
+    const mfaUser = makePasskeyUser({ email: "mfa@test.com", role: "mfa-role" });
+    (auth.checkUser as any).mockResolvedValueOnce(mfaUser);
+
+    await getPasskeyAuthOptions({ email: mfaUser.email });
+
+    expect(storeWebAuthnChallenge).toHaveBeenCalledWith("challenge-options", {
+      userId: mfaUser._id,
+      type: "authentication",
+      requireUserVerification: true,
+    });
+    expect(vi.mocked(buildAuthenticationOptions).mock.calls[0][3]).toBe(true);
+  });
+
+  it("requests and enforces UV for an enrolled 2FA user", async () => {
+    const user = makePasskeyUser({ is2FAEnabled: true });
+    (auth.checkUser as any).mockResolvedValue(user);
+    (consumeWebAuthnChallenge as any).mockResolvedValue({
+      userId: user._id,
+      type: "authentication",
+      requireUserVerification: false,
+    });
+    (findAuthenticatorByCredentialId as any).mockReturnValue(user.authenticators[0]);
+    (verifyAuthenticationResponse as any).mockImplementation(
+      (
+        _response: unknown,
+        _challenge: unknown,
+        _rpId: unknown,
+        _stored: unknown,
+        _origin: unknown,
+        requireUv?: boolean,
+      ) => {
+        if (requireUv) throw new Error("WebAuthn user verification flag missing");
+        return { verified: true, newCounter: 2, userVerified: false };
+      },
+    );
+
+    const result = (await verifyPasskeyAuth(assertionFor(user))) as any;
+
+    expect(vi.mocked(verifyAuthenticationResponse).mock.calls[0][5]).toBe(true);
+    expect(result).toEqual({ success: false, message: "Passkey authentication failed." });
+    expect(auth.createSession).not.toHaveBeenCalled();
+
+    vi.mocked(storeWebAuthnChallenge).mockClear();
+    vi.mocked(buildAuthenticationOptions).mockClear();
+    await getPasskeyAuthOptions({ email: user.email });
+    expect(storeWebAuthnChallenge).toHaveBeenCalledWith("challenge-options", {
+      userId: user._id,
+      type: "authentication",
+      requireUserVerification: true,
+    });
+    expect(vi.mocked(buildAuthenticationOptions).mock.calls[0][3]).toBe(true);
+  });
+
+  it("fails closed when the login MFA policy cannot be resolved", async () => {
+    const user = makePasskeyUser();
+    (auth.checkUser as any).mockResolvedValue(user);
+    (auth.getAllRoles as any).mockRejectedValue(new Error("role catalog offline"));
+
+    await expect(getPasskeyAuthOptions({ email: user.email })).rejects.toMatchObject({
+      status: 503,
+      code: "MFA_POLICY_UNAVAILABLE",
+    });
+    expect(storeWebAuthnChallenge).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:dfe50edd-5dd2-45e6-95cf-f3e5bade4293",
+  "serialNumber": "urn:uuid:c33fa09c-7d7f-4761-ab05-6afd56e700c8",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T00:10:48.865Z",
+    "timestamp": "2026-12-23T01:25:09.351Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -3577,15 +3577,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@sveltejs/kit@3.6.0",
+      "bom-ref": "pkg:npm/@sveltejs/kit@3.7.0",
       "name": "@sveltejs/kit",
-      "version": "3.6.0",
-      "purl": "pkg:npm/@sveltejs/kit@3.6.0",
+      "version": "3.7.0",
+      "purl": "pkg:npm/@sveltejs/kit@3.7.0",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-er74z4W62k8FkYiSklGVBPkpmgiTyBUXNnRHAfiasmMs6j5FBcf6DsTwaDnVaSHYJygEGge+GiOVieTJo8llyw=="
+          "content": "sha512-b7RdZz/kVnJNUv1RmX1T1hCaiz9nZ0COPhIHmWS7RFTWhRJ0fV9QnqRU3pv+F65bO6fOhE8IRoBE0/8TazMdAg=="
         }
       ]
     },
@@ -7651,15 +7651,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/minimatch@11.0.21",
+      "bom-ref": "pkg:npm/minimatch@11.0.22",
       "name": "minimatch",
-      "version": "11.0.21",
-      "purl": "pkg:npm/minimatch@11.0.21",
+      "version": "11.0.22",
+      "purl": "pkg:npm/minimatch@11.0.22",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "sha512-MhIDAXkYLC3dd86HJ0tXjjwa1f0KqNG9God8K4clEF1RoSPN2ewMH9qbglXX2r/ik/S1ihBgFUWYVre2jwTpVg=="
+          "content": "sha512-1/hfIjxy9W/DwrhEJSixQiEok82IMlLFK8Wsov3AkQrDz4nYD2jkRhSApxw0enJAodDGUf6Z14aS0IFj5f9SxA=="
         }
       ]
     },
@@ -11557,7 +11557,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/@sveltejs/kit@3.6.0",
+      "ref": "pkg:npm/@sveltejs/kit@3.7.0",
       "dependsOn": [
         "pkg:npm/@jridgewell/trace-mapping@0.3.31",
         "pkg:npm/@rolldown/pluginutils@1.1.2",
@@ -11886,7 +11886,7 @@
     {
       "ref": "pkg:npm/@ts-morph/common@0.30.0",
       "dependsOn": [
-        "pkg:npm/minimatch@11.0.21",
+        "pkg:npm/minimatch@11.0.22",
         "pkg:npm/path-browserify@1.0.1",
         "pkg:npm/tinyglobby@0.2.17"
       ]
@@ -13169,7 +13169,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/minimatch@11.0.21",
+      "ref": "pkg:npm/minimatch@11.0.22",
       "dependsOn": [
         "pkg:npm/@isaacs/nonrecursive-glob-match@1.1.10",
         "pkg:npm/brace-expansion@5.1.6"

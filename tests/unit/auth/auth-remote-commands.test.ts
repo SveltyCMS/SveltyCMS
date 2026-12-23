@@ -492,11 +492,13 @@ describe("getPasskeyAuthOptions remote command", () => {
     expect(storeWebAuthnChallenge).toHaveBeenCalledWith(new Uint8Array([1, 2, 3, 4]), {
       userId: "u-passkey",
       type: "authentication",
+      requireUserVerification: false,
     });
     expect(buildAuthenticationOptions).toHaveBeenCalledWith(
       "localhost",
       new Uint8Array([1, 2, 3, 4]),
       [{ id: "cred-1", type: "public-key", transports: ["internal"] }],
+      false,
     );
     expect(result.options.challenge).toBe(Buffer.from([5, 6]).toString("base64url"));
     expect(result.options.allowCredentials).toEqual([

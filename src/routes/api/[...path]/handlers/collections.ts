@@ -1085,6 +1085,37 @@ async function readJsonBody(event: RequestEvent): Promise<unknown> {
   }
 }
 
+type CollectionWriteBodyCache = {
+  __parsedJsonBody?: unknown;
+  __collectionWriteBodyText?: string;
+};
+
+/**
+ * Read a collection mutation body once. The warm write lane reads and scans
+ * the body before dispatch and primes `locals.__parsedJsonBody` /
+ * `locals.__collectionWriteBodyText`; a cached raw text is parsed on first use.
+ * Cold requests fall back to the request stream with the same 400 mapping, so
+ * warm and cold invalid-JSON failures match and the consumed stream is never
+ * re-read.
+ */
+export async function readCollectionWriteBody(event: RequestEvent): Promise<unknown> {
+  const locals = event.locals as unknown as CollectionWriteBodyCache | undefined;
+  if (locals && locals.__parsedJsonBody !== undefined) {
+    return locals.__parsedJsonBody;
+  }
+  const cachedText = locals?.__collectionWriteBodyText;
+  if (typeof cachedText === "string") {
+    try {
+      const parsed = JSON.parse(cachedText) as unknown;
+      if (locals) locals.__parsedJsonBody = parsed;
+      return parsed;
+    } catch {
+      raise(400, "Invalid JSON body in request", "BAD_REQUEST");
+    }
+  }
+  return readJsonBody(event);
+}
+
 /**
  * Accept only plain JSON objects (or, for create, a non-empty array of them).
  *
@@ -1513,7 +1544,7 @@ export async function handleCollectionBulkCreate(
   user: HandlerUser,
   collectionId: string,
 ) {
-  const rawData: unknown = await readJsonBody(event);
+  const rawData: unknown = await readCollectionWriteBody(event);
   assertBulkArrayPayload(rawData);
   await assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: "create" });
   if (rawData.some(isPublishPayload)) {
@@ -1536,7 +1567,7 @@ export async function handleCollectionBulkUpdate(
   user: HandlerUser,
   collectionId: string,
 ) {
-  const payload: unknown = await readJsonBody(event);
+  const payload: unknown = await readCollectionWriteBody(event);
   assertBulkArrayPayload(payload);
   await assertCollectionMatrix({ event, cms, tenantId, user, collectionId, action: "update" });
   const publishing = payload.some((entry) => isPublishPayload((entry as { data?: unknown })?.data));
@@ -1643,7 +1674,8 @@ export async function handleCollectionBatchAction(
   collectionId: string,
   entryId: string,
 ) {
-  const body = (await event.request.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawBody = await readCollectionWriteBody(event);
+  const body = (rawBody && typeof rawBody === "object" ? rawBody : {}) as Record<string, unknown>;
   const action =
     entryId === "batch-clone"
       ? "clone"
@@ -1784,7 +1816,8 @@ export async function handleCollectionStatusUpdate(
   collectionId: string,
   entryId: string,
 ) {
-  const body = (await event.request.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawBody = await readCollectionWriteBody(event);
+  const body = (rawBody && typeof rawBody === "object" ? rawBody : {}) as Record<string, unknown>;
   const status = body.status;
   if (typeof status !== "string" || !status) {
     throw new AppError("status is required", 400);
@@ -2044,7 +2077,11 @@ export async function handleCollectionIncrement(
     matrixAction: "update",
   });
 
-  const body = (await event.request.json()) as { field?: unknown; amount?: unknown };
+  const rawBody = await readCollectionWriteBody(event);
+  const body = (rawBody && typeof rawBody === "object" ? rawBody : {}) as {
+    field?: unknown;
+    amount?: unknown;
+  };
   const { field, amount } = body;
 
   if (typeof field !== "string" || !field || typeof amount !== "number") {

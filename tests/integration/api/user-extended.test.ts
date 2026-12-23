@@ -185,8 +185,10 @@ describe("User API Extended Integration", () => {
         body: formData,
       });
 
-      // JPEG may or may not be accepted depending on server config
-      expect([200, 400]).toContain(response.status);
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.success).toBe(true);
+      expect(result.avatarUrl).toBeTruthy();
     });
 
     it("should reject upload when no file is provided", async () => {
@@ -225,13 +227,10 @@ describe("User API Extended Integration", () => {
         body: formData,
       });
 
-      // Prefer hard reject; some adapters may soft-fail with 200 + error body
-      expect([200, 400, 415, 422]).toContain(response.status);
-      if (response.status === 200) {
-        const body = await response.json().catch(() => ({}) as any);
-        // If accepted, it must not claim a real avatar was stored for text/*
-        expect(body?.success === false || body?.error || body?.avatarUrl).toBeTruthy();
-      }
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("INVALID_FILE_TYPE");
     });
 
     it("should reject unauthenticated upload", async () => {
@@ -243,7 +242,10 @@ describe("User API Extended Integration", () => {
         body: formData,
       });
 
-      expect([401, 403]).toContain(response.status);
+      expect(response.status).toBe(401);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("UNAUTHORIZED");
     });
 
     it("should accept a ~513KB upload (kit transport limit removed, app ceiling governs)", async () => {
@@ -265,11 +267,13 @@ describe("User API Extended Integration", () => {
         headers: { Cookie: adminCookie, Origin: API_BASE_URL },
         body: formData,
       });
-      // 200 = accepted below the app ceiling; 400 = media rejects the
-      // zero-filled image content; 401 = session lost mid-suite. A transport
-      // drop (fetch throw) fails this test — that is the stale-kit-limit
-      // behavior the regression guard exists for.
-      expect([200, 400, 401]).toContain(response.status);
+      // 200 = accepted below the app ceiling. A transport drop (fetch throw)
+      // fails this test — that is the stale-kit-limit behavior the regression
+      // guard exists for.
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.success).toBe(true);
+      expect(result.avatarUrl).toBeTruthy();
 
       // Always re-mint admin session so later suites are not stuck with a dead cookie
       adminCookie = await prepareAuthenticatedContext({ skipReset: true });
@@ -293,8 +297,11 @@ describe("User API Extended Integration", () => {
         headers: { Cookie: adminCookie, Origin: API_BASE_URL },
         body: formData,
       });
-      // 413 = app ceiling enforced; 401 = session lost mid-suite.
-      expect([413, 401]).toContain(response.status);
+      // 413 = app ceiling enforced by the dispatcher guard.
+      expect(response.status).toBe(413);
+      const body = await response.json();
+      expect(body.code).toBe("PAYLOAD_TOO_LARGE");
+      expect(body.error).toBe("Request body exceeds maximum size");
 
       // Always re-mint admin session so later suites are not stuck with a dead cookie
       adminCookie = await prepareAuthenticatedContext({ skipReset: true });
@@ -312,8 +319,11 @@ describe("User API Extended Integration", () => {
         headers: { Cookie: adminCookie, Origin: API_BASE_URL },
         body: formData,
       });
+      expect(uploadResp.status).toBe(200);
       const uploadResult = await uploadResp.json();
-      const avatarUrl = uploadResult.avatarUrl || uploadResult.data?.avatar || "/some-avatar.png";
+      const avatarUrl = uploadResult.avatarUrl;
+      expect(typeof avatarUrl).toBe("string");
+      expect(avatarUrl.length).toBeGreaterThan(0);
 
       const response = await safeFetch(`${API_BASE_URL}/api/user/delete-avatar`, {
         method: "DELETE",
@@ -325,14 +335,9 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ avatarUrl }),
       });
 
-      // The frontend calls this endpoint; the backend may or may not have a
-      // dedicated handler. Either 200 (success) or 404 (not implemented) are
-      // acceptable outcomes — the test documents expected behavior either way.
-      expect([200, 404]).toContain(response.status);
-      if (response.status === 200) {
-        const result = await response.json();
-        expect(result.success || result.message).toBeTruthy();
-      }
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.success).toBe(true);
     });
 
     it("should handle deleting the default avatar gracefully", async () => {
@@ -346,8 +351,9 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ avatarUrl: "/Default_User.svg" }),
       });
 
-      // Should either succeed or return a reasonable status
-      expect([200, 400, 404]).toContain(response.status);
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.success).toBe(true);
     });
 
     it("should handle deleting a non-existent avatar URL", async () => {
@@ -361,7 +367,9 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ avatarUrl: "/non-existent-avatar-xyz.png" }),
       });
 
-      expect([200, 400, 404]).toContain(response.status);
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.success).toBe(true);
     });
 
     it("should reject unauthenticated delete", async () => {
@@ -374,10 +382,13 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ avatarUrl: "/some-avatar.png" }),
       });
 
-      expect([401, 403]).toContain(response.status);
+      expect(response.status).toBe(401);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("UNAUTHORIZED");
     });
 
-    it("should reject empty avatarUrl in body", async () => {
+    it("ignores an empty body when clearing the avatar", async () => {
       const response = await safeFetch(`${API_BASE_URL}/api/user/delete-avatar`, {
         method: "DELETE",
         headers: {
@@ -388,9 +399,10 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({}),
       });
 
-      // Should reject with a validation error
-      const validStatuses = [200, 400, 404, 422];
-      expect(validStatuses).toContain(response.status);
+      // The DELETE handler clears the caller's avatar and does not parse avatarUrl.
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.success).toBe(true);
     });
   });
 
@@ -471,7 +483,10 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ password: "anything" }),
       });
 
-      expect([401, 403]).toContain(response.status);
+      expect(response.status).toBe(401);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("UNAUTHORIZED");
     });
   });
 
@@ -515,25 +530,25 @@ describe("User API Extended Integration", () => {
       }
     });
 
-    it("should return empty array for user with no active sessions", async () => {
+    it("should reject a logged-out session cookie", async () => {
       // Create a fresh user
       const { cookie, userId } = await createUniqueUser(adminCookie);
       createdUserIds.push(userId);
 
       // Log them out to clear all sessions
-      await safeFetch(`${API_BASE_URL}/api/user/logout`, {
+      const logout = await safeFetch(`${API_BASE_URL}/api/user/logout`, {
         method: "POST",
         headers: { Cookie: cookie },
       });
+      expect(logout.status).toBe(200);
 
-      // Now try to list sessions with the expired cookie
+      // Now try to list sessions with the invalidated cookie
       const response = await safeFetch(`${API_BASE_URL}/api/user/sessions`, {
         method: "GET",
         headers: { Cookie: cookie, Origin: API_BASE_URL },
       });
 
-      // After logout, session listing should either return 401 or an empty list
-      expect([200, 401]).toContain(response.status);
+      expect(response.status).toBe(401);
     });
 
     it("should reject unauthenticated session listing", async () => {
@@ -542,7 +557,7 @@ describe("User API Extended Integration", () => {
         headers: { Origin: API_BASE_URL },
       });
 
-      expect([401, 403]).toContain(response.status);
+      expect(response.status).toBe(401);
     });
   });
 
@@ -558,11 +573,7 @@ describe("User API Extended Integration", () => {
 
       const listResult = await listResp.json();
       const sessions = listResult.sessions || listResult.data?.sessions || listResult.data || [];
-
-      if (sessions.length === 0) {
-        // No sessions to revoke — skip with a pass
-        return;
-      }
+      expect(sessions.length).toBeGreaterThan(0);
 
       // Revoke the *current* session (the one matching the request cookie).
       // Cross-session revocation requires a fresh password proof and returns
@@ -578,10 +589,20 @@ describe("User API Extended Integration", () => {
 
       expect(revokeResp.status).toBe(200);
       const revokeResult = await revokeResp.json();
-      expect(revokeResult.success || revokeResult.message).toBeTruthy();
+      expect(revokeResult.success).toBe(true);
+
+      // The revoked cookie is dead; re-mint an admin session for the remaining tests.
+      adminCookie = await prepareAuthenticatedContext({ skipReset: true });
     });
 
-    it("should return error when revoking an invalid session ID", async () => {
+    it("should require re-authentication to revoke a non-current session ID", async () => {
+      // Positive control: the retained admin session is still authenticated.
+      const sessionsRes = await safeFetch(`${API_BASE_URL}/api/user/sessions`, {
+        method: "GET",
+        headers: { Cookie: adminCookie, Origin: API_BASE_URL },
+      });
+      expect(sessionsRes.status).toBe(200);
+
       const response = await safeFetch(
         `${API_BASE_URL}/api/user/sessions/nonexistent-session-id-12345`,
         {
@@ -590,9 +611,11 @@ describe("User API Extended Integration", () => {
         },
       );
 
-      // Accept any terminal status including 401 when the cookie was dropped
-      // (e.g. Secure cookie on http://127.0.0.1 before isSecureCookieContext fix).
-      expect([200, 400, 401, 403, 404, 422, 500]).toContain(response.status);
+      // A non-current session id requires a fresh password proof before revocation.
+      expect(response.status).toBe(403);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("REAUTH_REQUIRED");
     });
 
     it("should reject unauthenticated session revocation", async () => {
@@ -601,7 +624,7 @@ describe("User API Extended Integration", () => {
         headers: { Origin: API_BASE_URL },
       });
 
-      expect([401, 403]).toContain(response.status);
+      expect(response.status).toBe(401);
     });
   });
 
@@ -685,7 +708,11 @@ describe("User API Extended Integration", () => {
         }),
       });
 
-      expect([400, 404, 500]).toContain(response.status);
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("BATCH_FAILED");
+      expect(String(body.message)).toContain("Invalid action");
     });
 
     it("should reject batch with empty userIds array", async () => {
@@ -699,8 +726,10 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ userIds: [], action: "block" }),
       });
 
-      // Empty array should be rejected or handled gracefully
-      expect([200, 400]).toContain(response.status);
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("INVALID_BATCH_IDS");
     });
 
     it("should reject batch without userIds field", async () => {
@@ -714,7 +743,10 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ action: "block" }),
       });
 
-      expect([200, 400, 404, 500]).toContain(response.status);
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("INVALID_BATCH_IDS");
     });
 
     it("should reject batch without action field", async () => {
@@ -728,7 +760,10 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ userIds: ["some-id"] }),
       });
 
-      expect([200, 400, 404, 500]).toContain(response.status);
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("INVALID_BATCH_ACTION");
     });
 
     it("should reject unauthenticated batch operation", async () => {
@@ -741,7 +776,10 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ userIds: ["some-id"], action: "block" }),
       });
 
-      expect([401, 403]).toContain(response.status);
+      expect(response.status).toBe(401);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("UNAUTHORIZED");
     });
   });
 
@@ -883,7 +921,10 @@ describe("User API Extended Integration", () => {
         body: JSON.stringify({ user_id: "self", newUserData: {} }),
       });
 
-      expect([200, 400]).toContain(response.status);
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(String(body.message)).toContain("At least one user attribute is required");
     });
 
     it("should reject unauthenticated attribute update", async () => {
@@ -899,7 +940,10 @@ describe("User API Extended Integration", () => {
         }),
       });
 
-      expect([401, 403]).toContain(response.status);
+      expect(response.status).toBe(401);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("UNAUTHORIZED");
     });
 
     it("strips role/isAdmin from low-priv self-update (privilege escalation PoC)", async () => {
@@ -921,37 +965,31 @@ describe("User API Extended Integration", () => {
         }),
       });
 
-      // Either 200 with privileged fields stripped, or 400 if only privileged fields were sent
-      expect([200, 400]).toContain(escalate.status);
-      if (escalate.status === 200) {
-        const body = await escalate.json().catch(() => ({}) as any);
-        const user = body?.data ?? body;
-        expect(user?.isAdmin === true || user?.role === "admin").toBe(false);
-      }
+      // Only privileged fields were sent, so after stripping there is nothing writable left.
+      expect(escalate.status).toBe(400);
+      const escalateBody = await escalate.json();
+      expect(escalateBody.success).toBe(false);
 
-      // Re-login and assert still non-admin (session refresh / me)
+      // The live session reflects the authenticated user: still non-admin.
       const me = await safeFetch(`${API_BASE_URL}/api/user/me`, {
         headers: { Cookie: lowCookie, Origin: API_BASE_URL },
       });
-      // Some deployments expose me as /api/auth/me; fall back to list self via cookie context
-      if (me.status === 200) {
-        const meBody = await me.json().catch(() => ({}) as any);
-        const self = meBody?.data ?? meBody;
-        expect(self?.isAdmin === true || self?.role === "admin").toBe(false);
-      } else {
-        // Admin lists users and checks the target row
-        const list = await safeFetch(`${API_BASE_URL}/api/user?raw=true`, {
-          headers: { Cookie: adminCookie },
-        });
-        const users = await list.json().catch(() => []);
-        const arr = Array.isArray(users) ? users : users?.data || [];
-        const row = arr.find(
-          (u: any) => String(u._id) === String(userId) || u.email?.includes("testuser_"),
-        );
-        if (row) {
-          expect(row.isAdmin === true || row.role === "admin").toBe(false);
-        }
-      }
+      expect(me.status).toBe(200);
+      const meBody = await me.json();
+      const self = meBody?.data ?? meBody;
+      expect(String(self?._id)).toBe(userId);
+      expect(self?.isAdmin === true || self?.role === "admin").toBe(false);
+
+      // Persisted row check through the admin user list.
+      const list = await safeFetch(`${API_BASE_URL}/api/user?raw=true`, {
+        headers: { Cookie: adminCookie },
+      });
+      expect(list.status).toBe(200);
+      const users = await list.json();
+      const arr = Array.isArray(users) ? users : users?.data || [];
+      const row = arr.find((u: any) => String(u._id) === String(userId));
+      expect(row).toBeDefined();
+      expect(row?.isAdmin === true || row?.role === "admin").toBe(false);
     });
 
     it("rejects non-admin updating another user", async () => {
@@ -1005,7 +1043,10 @@ describe("User API Extended Integration", () => {
         }
 
         const response = await safeFetch(`${API_BASE_URL}${url}`, init);
-        expect([401, 403]).toContain(response.status);
+        expect(response.status).toBe(401);
+        const body = await response.json();
+        expect(body.success).toBe(false);
+        expect(body.code).toBe("UNAUTHORIZED");
       });
     }
 
@@ -1017,7 +1058,10 @@ describe("User API Extended Integration", () => {
         headers: { Cookie: fakeCookie, Origin: API_BASE_URL },
       });
 
-      expect([401, 403]).toContain(response.status);
+      expect(response.status).toBe(401);
+      const body = await response.json();
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("UNAUTHORIZED");
     });
   });
 });

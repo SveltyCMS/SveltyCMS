@@ -126,11 +126,11 @@ describe("Transactional outbox + plugin storage (integration)", () => {
       // (The old `>= 0` was always true.)
       expect(batch.processed).toBeGreaterThan(0);
 
-      // Event should no longer be pending (delivered or failed after processing)
+      // The emitted event was processed in the batch above and is marked delivered.
       const status = await testing("outbox-get", { id: eventId });
-      if (status.success && status.event) {
-        expect(["delivered", "failed", "pending"]).toContain(status.event.status);
-      }
+      expect(status.success, JSON.stringify(status)).toBe(true);
+      expect(status.event, "emitted outbox event must be readable after processing").toBeTruthy();
+      expect(status.event.status).toBe("delivered");
     });
 
     it("rolls back outbox write when parent transaction fails (SQL adapters)", async () => {

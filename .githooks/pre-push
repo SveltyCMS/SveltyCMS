@@ -478,8 +478,8 @@ fi
 # Step 8 — E2E gate (Chromium) — browser verification before push
 #
 # The smoke spec is a runtime contract (auth → CRUD → persistence). It cannot
-# see an Axe contrast failure, the RTL/status-shade sweep, a visual-regression
-# baseline, or a theme-only route bug — those live in other CI shards. Until
+# see an Axe contrast failure, the RTL/status-shade sweep, a visual UX audit,
+# or a theme-only route bug — those live in other CI shards. Until
 # this mapping existed the hook was green while the change failed 2–4 CI shards.
 # Targets are spec PATHS (not --grep): a path never combines with --shard and
 # cannot silently select zero tests.
@@ -535,8 +535,8 @@ if [ "${SKIP_E2E_SMOKE:-false}" != "true" ]; then
     E2E_TARGETS="$E2E_TARGETS tests/e2e/routes/login/accessibility.spec.ts tests/e2e/routes/dashboard/accessibility.spec.ts"
   fi
   if has_push_changes '^(src/components/ui/|src/app\.css|src/routes/\(app\)/config/design-system/)'; then
-    info "Design-system changes detected — adding the admin theme visual regression"
-    E2E_TARGETS="$E2E_TARGETS tests/e2e/routes/admin-theme/visual-regression.spec.ts tests/e2e/routes/admin-theme/all-routes-ux-audit.spec.ts tests/e2e/routes/admin-theme/ux-feel-and-layout.spec.ts"
+    info "Design-system changes detected — adding the admin theme UX audits"
+    E2E_TARGETS="$E2E_TARGETS tests/e2e/routes/admin-theme/all-routes-ux-audit.spec.ts tests/e2e/routes/admin-theme/ux-feel-and-layout.spec.ts"
   fi
   if has_push_changes '^(src/routes/\(app\)/mediagallery/|src/components/media/)'; then
     info "Media UI changes detected — adding the behavioral gallery suite and the theme visual audit"

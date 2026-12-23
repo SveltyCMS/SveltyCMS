@@ -8,6 +8,8 @@
  * Features:
  * - redirect-manager collection migrations pass `withSystemScope("plugin")`
  * - smart-importer ledger/DLQ/presets/delta migrations pass branded system scope
+ * - ab-testing, forms, commerce, stripe and unified-data-hub plugin migrations
+ *   pass `withSystemScope("plugin")` to `createModel`
  * - smart-importer collection scaffolding keeps `{ tenantId }` for tenant callers
  *   and uses the branded system scope only when no tenant is supplied
  * - Fake `createModel` runs `assertTenantContext`, so an unbranded or missing
@@ -29,6 +31,11 @@ import { resetMultiTenantCache } from "@utils/tenant-isolation.server";
 import type { BaseQueryOptions } from "@src/databases/db-interface";
 import { migrations as redirectMigrations } from "@src/plugins/redirect-manager/index.server";
 import { migrations as importerMigrations } from "@src/plugins/smart-importer/migrations/001_ledger_and_dlq";
+import { migrations as abMigrations } from "@src/plugins/ab-testing/migrations/001-ab-tables";
+import { migrations as formsMigrations } from "@src/plugins/forms/index.server";
+import { commercePlugin } from "@src/plugins/commerce/index";
+import { stripePlugin } from "@src/plugins/stripe/index";
+import { migrations as hubMigrations } from "@src/plugins/unified-data-hub/migrations/001-hub-tables";
 
 const mocks = vi.hoisted(() => ({
   getCollection: vi.fn(),
@@ -164,6 +171,77 @@ describe("smart-importer migrations under MULTI_TENANT", () => {
       expect(force).toBe(false);
       assertBrandedSystemScope(options);
     });
+  }
+});
+
+describe("ab-testing, forms and unified-data-hub migrations under MULTI_TENANT", () => {
+  const suites = [
+    { name: "ab-testing", migrations: abMigrations, pattern: /^plugin_ab-testing_/ },
+    { name: "forms", migrations: formsMigrations, pattern: /^plugin_forms_/ },
+    {
+      name: "unified-data-hub",
+      migrations: hubMigrations,
+      pattern: /^plugin_unified-data-hub_/,
+    },
+  ];
+
+  for (const { name, migrations, pattern } of suites) {
+    for (const migration of migrations) {
+      it(`${name}:${migration.id} passes a branded system scope to createModel`, async () => {
+        const createModel = makeCreateModel();
+
+        await migration.up({ collection: { createModel } } as never);
+
+        expect(createModel).toHaveBeenCalledTimes(1);
+        const [schema, force, options] = createModel.mock.calls[0] as [
+          { _id?: string },
+          boolean,
+          BaseQueryOptions,
+        ];
+        expect(schema._id).toMatch(pattern);
+        expect(force).toBe(false);
+        assertBrandedSystemScope(options);
+      });
+    }
+  }
+});
+
+describe("commerce and stripe migrations under MULTI_TENANT", () => {
+  const suites = [
+    {
+      name: "commerce",
+      migrations: commercePlugin.migrations ?? [],
+      collections: ["commerce_addresses"],
+    },
+    {
+      name: "stripe",
+      migrations: stripePlugin.migrations ?? [],
+      collections: ["plugin_stripe_payments", "plugin_stripe_customers"],
+    },
+  ];
+
+  for (const { name, migrations, collections } of suites) {
+    it(`${name} declares its collection migrations`, () => {
+      expect(migrations).toHaveLength(collections.length);
+    });
+
+    for (const migration of migrations) {
+      it(`${name}:${migration.id} passes a branded system scope to createModel`, async () => {
+        const createModel = makeCreateModel();
+
+        await migration.up({ collection: { createModel } } as never);
+
+        expect(createModel).toHaveBeenCalledTimes(1);
+        const [schema, force, options] = createModel.mock.calls[0] as [
+          { _id?: string },
+          boolean,
+          BaseQueryOptions,
+        ];
+        expect(collections).toContain(schema._id);
+        expect(force).toBe(false);
+        assertBrandedSystemScope(options);
+      });
+    }
   }
 });
 

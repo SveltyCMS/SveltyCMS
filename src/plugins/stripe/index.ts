@@ -23,6 +23,7 @@
 
 import { logger } from "@utils/logger";
 import { definePlugin } from "../define-plugin";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { lazyModule } from "@utils/lazy-module";
 
 const loadEntitlementModule = /* @__PURE__ */ lazyModule(
@@ -79,24 +80,28 @@ export const stripePlugin = definePlugin({
             description:
               "Ensure plugin_stripe_payments collection exists via abstract schema adapter",
             up: async (dbAdapter) => {
-              await dbAdapter.collection.createModel({
-                _id: "plugin_stripe_payments",
-                name: "plugin_stripe_payments",
-                fields: [
-                  {
-                    label: "Stripe Intent ID",
-                    name: "stripeIntentId",
-                    type: "text",
-                    required: true,
-                  },
-                  { label: "Status", name: "status", type: "text" },
-                  { label: "Amount", name: "amount", type: "number" },
-                  { label: "Currency", name: "currency", type: "text" },
-                  { label: "Metadata", name: "metadata", type: "json" },
-                  { label: "Tenant ID", name: "tenantId", type: "text" },
-                ],
-                status: "publish",
-              } as any);
+              await dbAdapter.collection.createModel(
+                {
+                  _id: "plugin_stripe_payments",
+                  name: "plugin_stripe_payments",
+                  fields: [
+                    {
+                      label: "Stripe Intent ID",
+                      name: "stripeIntentId",
+                      type: "text",
+                      required: true,
+                    },
+                    { label: "Status", name: "status", type: "text" },
+                    { label: "Amount", name: "amount", type: "number" },
+                    { label: "Currency", name: "currency", type: "text" },
+                    { label: "Metadata", name: "metadata", type: "json" },
+                    { label: "Tenant ID", name: "tenantId", type: "text" },
+                  ],
+                  status: "publish",
+                } as any,
+                false,
+                withSystemScope("plugin"),
+              );
             },
           },
           {
@@ -106,23 +111,27 @@ export const stripePlugin = definePlugin({
             description:
               "Ensure plugin_stripe_customers collection exists via abstract schema adapter",
             up: async (dbAdapter) => {
-              await dbAdapter.collection.createModel({
-                _id: "plugin_stripe_customers",
-                name: "plugin_stripe_customers",
-                fields: [
-                  {
-                    label: "Stripe Customer ID",
-                    name: "stripeCustomerId",
-                    type: "text",
-                    required: true,
-                  },
-                  { label: "Email", name: "email", type: "text" },
-                  { label: "Name", name: "name", type: "text" },
-                  { label: "Metadata", name: "metadata", type: "json" },
-                  { label: "Tenant ID", name: "tenantId", type: "text" },
-                ],
-                status: "publish",
-              } as any);
+              await dbAdapter.collection.createModel(
+                {
+                  _id: "plugin_stripe_customers",
+                  name: "plugin_stripe_customers",
+                  fields: [
+                    {
+                      label: "Stripe Customer ID",
+                      name: "stripeCustomerId",
+                      type: "text",
+                      required: true,
+                    },
+                    { label: "Email", name: "email", type: "text" },
+                    { label: "Name", name: "name", type: "text" },
+                    { label: "Metadata", name: "metadata", type: "json" },
+                    { label: "Tenant ID", name: "tenantId", type: "text" },
+                  ],
+                  status: "publish",
+                } as any,
+                false,
+                withSystemScope("plugin"),
+              );
             },
           },
         ]

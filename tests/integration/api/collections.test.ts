@@ -120,8 +120,7 @@ describe("Collections & Content API", () => {
         }),
       });
 
-      // Accept 201 (created), 200 (ok), or 400 (validation - collection may have different required fields)
-      expect([200, 201, 400]).toContain(response.status);
+      expect(response.status).toBe(201);
     });
 
     it("should handle GET on collection endpoint", async () => {
@@ -130,8 +129,8 @@ describe("Collections & Content API", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/collections/${TEST_COLLECTION_NAME}`, {
         headers: { Cookie: adminCookie },
       });
-      // Accept 200, 404, or 405 (method not allowed - GET was removed per API comments)
-      expect([200, 404, 405]).toContain(response.status);
+      // GET on a fixture collection lists its entries through the collection find lane.
+      expect(response.status).toBe(200);
     });
 
     it("should fail on invalid collection", async () => {

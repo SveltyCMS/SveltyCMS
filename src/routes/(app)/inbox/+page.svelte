@@ -25,7 +25,6 @@ eight locale bundles, which is tracked separately from this backbone.
 	// Inbox actions stay progressive-enhancement form posts (no-JS compatible).
 	// oxlint-disable-next-line eslint/no-restricted-imports
 	import { enhance } from '$app/forms';
-	import { fromAction } from 'svelte/attachments';
 	import { invalidateAll } from '$app/navigation';
 	import type { ActionData, PageData } from './$types';
 	import AdminPageShell from '@components/admin-page-shell.svelte';
@@ -168,7 +167,7 @@ eight locale bundles, which is tracked separately from this backbone.
 				<form
 					method="POST"
 					action="?/markAllRead"
-					{@attach fromAction(enhance, () => () => {
+					{@attach enhance(() => {
 						busyAction = 'markAllRead';
 						return async ({ update }) => {
 							try {
@@ -217,7 +216,7 @@ eight locale bundles, which is tracked separately from this backbone.
 				<form
 					method="POST"
 					action="?/setEmailPreference"
-					{@attach fromAction(enhance, () => () => {
+					{@attach enhance(() => {
 						busyAction = 'email';
 						return async ({ update }) => {
 							try {
@@ -284,7 +283,7 @@ eight locale bundles, which is tracked separately from this backbone.
 				<form
 					method="POST"
 					class="flex flex-col gap-2"
-					{@attach fromAction(enhance, () => ({ submitter }) => {
+					{@attach enhance(({ submitter }) => {
 						const actionUrl = submitter?.getAttribute('formaction') ?? '';
 						busyAction = actionUrl.includes('bulkReject') ? 'bulkReject' : 'bulkApprove';
 						return async ({ result, update }) => {
@@ -487,7 +486,7 @@ eight locale bundles, which is tracked separately from this backbone.
 										<form
 											method="POST"
 											action="?/markRead"
-											{@attach fromAction(enhance, () => () => {
+											{@attach enhance(() => {
 												busyMessageId = message.id;
 												return async ({ update }) => {
 													try {

@@ -6,7 +6,7 @@ order: 1
 icon: "mdi:shield-lock"
 author: "SveltyCMS Team"
 created: "2025-11-14"
-updated: "2026-12-05"
+updated: "2026-12-23"
 tags:
   - "security"
   - "documentation"
@@ -17,7 +17,7 @@ tags:
 
 # Security Documentation
 
-This page is the map of the security reference and the internal self-assessment of the controls in the current source. The weighted score was checked against that source on 2026-09-29. Inventory rows added on 2026-10-11 describe controls that shipped after that check. They were not given a new weight, so the score below stays 99.93.
+This page is the map of the security reference and the internal self-assessment of the controls in the current source. The weighted score was checked against that source on 2026-09-29. Inventory rows added on 2026-10-11 describe controls that shipped after that check. They were not given a new weight, so the score below stays 99.93. The external-assurance status was reviewed on **2026-12-23**.
 
 > [!IMPORTANT]
 > The ~99.9% figure below is this repository's own weighted checklist. It is not a penetration test. One item stays on the open list: a dated penetration test by someone outside the project. [Still open →](#still-open)
@@ -45,13 +45,16 @@ The August footnotes that are now in the tree (private-field reads, the warm-rea
 
 ### How close this is to a penetration test
 
-A penetration test is a dated report by someone outside the project who attacks a running deployment. This repository does not contain that report. The in-repo checks fail when a named control is removed: 343 security regressions, plus the five scanners in `bun run risk:audit`. They do not search for a bug the checklist never named. The [OWASP matrix](./owasp-asvs-compliance.mdx) maps controls to chapters. It is not a passed ASVS audit and not a certificate. The remaining distance is the external engagement itself, which is the open row below and the roadmap item "Third-Party Security Audit".
+A penetration test is a dated report by someone outside the project who attacks a running deployment. This repository does not contain that report. The in-repo checks fail when a named control is removed: 343 security regressions, plus the five scanners in `bun run risk:audit`. They do not search for a bug the checklist never named. The [OWASP matrix](./owasp-asvs-compliance.mdx) maps controls to chapters. It is not a passed ASVS audit and not a certificate. The remaining distance is the external engagement itself, which is the open row below and the roadmap item "Third-Party Security Audit". The [external assurance readiness pack](./penetration-test-readiness.mdx) records the engagement scope, rules of engagement, environment bootstrap, RFP checklist, and coordinated-disclosure process (no monetary bounties — open-source project).
 
 ### Still open
 
-| Item                         | In the current tree                                                                                                            | Still outstanding                                        |
-| :--------------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
-| Third-party penetration test | Advisory-database scans and the in-repo scanners (`bun run risk:audit`, `bun run test:security`) cover the cases they contain. | A dated penetration test by someone outside the project. |
+| Item                         | In the current tree                                                                                                            | Still outstanding                                                                                                                                           |
+| :--------------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Third-party penetration test | Advisory-database scans and the in-repo scanners (`bun run risk:audit`, `bun run test:security`) cover the cases they contain. | A dated penetration test by someone outside the project. The [readiness pack](./penetration-test-readiness.mdx) is the engagement plan; it is not a report. |
+| Coordinated disclosure       | Private GitHub Security Advisories, `SECURITY.md` safe harbor and scope, and RFC 9116 `security.txt`; credit-only recognition. | None — SveltyCMS is an open-source project and does not offer monetary bounties or operate a bug-bounty programme.                                          |
+
+The machine-readable record in [`scripts/security/external-validation.json`](https://github.com/SveltyCMS/SveltyCMS/blob/next/scripts/security/external-validation.json) was reviewed on 2026-12-23: `penetration_test` is `pending`, OpenSSF Scorecard is `tracked` (8.45/10), SLSA is `achieved` at Build Level 2, and Sigstore-backed release attestations are `enabled`. SLSA Build Level 3 is not claimed; the remaining path is in the [readiness pack](./penetration-test-readiness.mdx#supply-chain-slsa-build-level-3-readiness).
 
 ### In the current tree
 
@@ -125,6 +128,7 @@ Every page in this folder:
 ### Assurance and evidence
 
 - [Security case](./security-case.mdx) — the dated evidence map, what each metric is produced by, and the open items
+- [External assurance readiness](./penetration-test-readiness.mdx) — penetration-test engagement plan, environment bootstrap, RFP checklist, coordinated disclosure (no monetary bounties), and the SLSA Build Level 3 gap
 - [Security posture](./security-posture.mdx) — the self-assessment and its limits
 - [Security advisory process](./advisory-process.mdx) — intake, severity, SLA, ledger format, and the CVE path
 - [Patch latency](./patch-latency.mdx) — release latency per severity, generated from `scripts/security/advisories/`
@@ -161,10 +165,11 @@ Every page in this folder:
 
 These commands exercise the tree. The pass counts in the scorecard are from the 2026-09-29 run on this tree.
 
-| Command                 | What it runs                                                                                                                                                          |
-| :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bun run risk:audit`    | Secret misuse, slop, security-risk scan, `bun audit`, OSV.dev                                                                                                         |
-| `bun run test:security` | Hooks, authorization, media, GraphQL, the field guard, the read-lane threat scan, write-lane step-up, session risk, the WebAuthn ceremony, and the SSO metadata cache |
+| Command                                                 | What it runs                                                                                                                                                          |
+| :------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run risk:audit`                                    | Secret misuse, slop, security-risk scan, `bun audit`, OSV.dev                                                                                                         |
+| `bun run test:security`                                 | Hooks, authorization, media, GraphQL, the field guard, the read-lane threat scan, write-lane step-up, session risk, the WebAuthn ceremony, and the SSO metadata cache |
+| `bun run scripts/security/check-external-validation.ts` | Schema and freshness gate for `scripts/security/external-validation.json` (review age, Scorecard target, pen-test date)                                               |
 
 ## Deployment checklist
 
@@ -185,4 +190,4 @@ The application ships the controls in the table above. These items are set in th
 - [API reference](../api/index.mdx)
 - [Widget development](../../development/widgets/development.mdx)
 
-**Last updated**: 2026-12-05
+**Last updated**: 2026-12-23

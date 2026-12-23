@@ -114,7 +114,7 @@ describe("Collection mutation HTTP contract", () => {
       method: "POST",
       body: JSON.stringify({ title: titleA, status: "draft" }),
     });
-    expect([200, 201]).toContain(createdA.response.status);
+    expect(createdA.response.status).toBe(201);
     const idA = entryId((createdA.body.data ?? createdA.body) as Record<string, unknown>);
     expect(idA.length).toBeGreaterThan(0);
     createdIds.push(idA);
@@ -123,7 +123,7 @@ describe("Collection mutation HTTP contract", () => {
       method: "POST",
       body: JSON.stringify({ title: titleB, status: "draft" }),
     });
-    expect([200, 201]).toContain(createdB.response.status);
+    expect(createdB.response.status).toBe(201);
     const idB = entryId((createdB.body.data ?? createdB.body) as Record<string, unknown>);
     expect(idB.length).toBeGreaterThan(0);
     createdIds.push(idB);
@@ -148,7 +148,7 @@ describe("Collection mutation HTTP contract", () => {
       method: "POST",
       body: JSON.stringify({ action: "clone", entryIds: [idA] }),
     });
-    expect([200, 201]).toContain(cloned.response.status);
+    expect(cloned.response.status).toBe(201);
 
     const deleted = await jsonFetch(`/api/collections/${COLLECTION}/batch`, {
       method: "POST",
@@ -171,7 +171,7 @@ describe("Collection mutation HTTP contract", () => {
       method: "POST",
       body: JSON.stringify({ title, body: "long body text", views: 1, status: "draft" }),
     });
-    expect([200, 201]).toContain(created.response.status);
+    expect(created.response.status).toBe(201);
     const id = entryId((created.body.data ?? created.body) as Record<string, unknown>);
     expect(id.length).toBeGreaterThan(0);
     createdIds.push(id);
@@ -221,7 +221,7 @@ describe("Collection mutation HTTP contract", () => {
       method: "POST",
       body: JSON.stringify({ title, body: "body text long enough to be measurable", views: 1 }),
     });
-    expect([200, 201]).toContain(created.response.status);
+    expect(created.response.status).toBe(201);
     const id = entryId((created.body.data ?? created.body) as Record<string, unknown>);
     createdIds.push(id);
 
@@ -290,7 +290,7 @@ describe("Collection mutation HTTP contract", () => {
       method: "POST",
       body: JSON.stringify(doc),
     });
-    expect([200, 201]).toContain(created.response.status);
+    expect(created.response.status).toBe(201);
     const id = entryId((created.body.data ?? created.body) as Record<string, unknown>);
     createdIds.push(id);
 

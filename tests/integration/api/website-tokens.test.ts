@@ -142,21 +142,25 @@ describe("Website Token API Endpoints", () => {
         headers: { "Content-Type": "application/json", Cookie: authCookie },
         body: JSON.stringify({ name: `Delete Me ${Date.now()}` }),
       });
+      expect(createRes.status).toBe(201);
       const createData = await createRes.json();
-      const tokenId = createData._id;
+      const tokenId = String(createData._id ?? "");
+      expect(tokenId.length).toBeGreaterThan(0);
 
       // Delete
       const deleteRes = await safeFetch(`${API_BASE_URL}/api/website-tokens/${tokenId}`, {
         method: "DELETE",
         headers: { Cookie: authCookie },
       });
-      // Some APIs return 204 for successful DELETE without body, others 200 with JSON.
-      expect([200, 204, 404]).toContain(deleteRes.status);
+      expect(deleteRes.status).toBe(200);
+      const deleteData = await deleteRes.json();
+      expect(deleteData.success).toBe(true);
 
       // Verify gone (List shouldn't have it)
       const listRes = await safeFetch(`${API_BASE_URL}/api/website-tokens?raw=true`, {
         headers: { Cookie: authCookie },
       });
+      expect(listRes.status).toBe(200);
       const listData = await listRes.json();
       const found = listData.data.find((t: any) => t._id === tokenId);
       expect(found).toBeUndefined();

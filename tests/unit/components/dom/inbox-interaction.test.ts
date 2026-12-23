@@ -5,7 +5,7 @@
  * and reviewer queue Enter-key submission guard.
  *
  * Features:
- * - `{@attach fromAction(enhance, ...)}` attaches SvelteKit `enhance` to all inbox forms
+ * - `{@attach enhance(...)}` attaches SvelteKit `enhance` to all inbox forms (3.7 attachment API)
  * - Pressing Enter in `[data-testid="queue-reject-comment"]` calls `preventDefault()`
  * - `requestSubmit(bulkRejectBtn)` fires only when items are selected, comment is non-blank,
  *   and no bulk action is currently in flight
@@ -40,6 +40,8 @@ type EnhanceCallback = (input: {
   result: { type: string };
   update: (opts?: { reset?: boolean }) => Promise<void>;
 }) => Promise<void>;
+
+const enhancedCalls: Array<[HTMLFormElement, unknown]> = [];
 
 const SAMPLE_DATA = {
   systemLanguage: "en",
@@ -85,10 +87,23 @@ function pressEnter(el: HTMLInputElement): KeyboardEvent {
 describe("Inbox page (client interaction)", () => {
   beforeEach(() => {
     mockEnhance.mockReset();
-    mockEnhance.mockReturnValue({ destroy: vi.fn() });
+    enhancedCalls.length = 0;
+    // SvelteKit 3.7: enhance(submit) returns an Attachment<HTMLFormElement>.
+    mockEnhance.mockImplementation((submitOrForm: unknown, maybeSubmit?: unknown) => {
+      if (typeof submitOrForm === "function") {
+        const submit = submitOrForm;
+        return (form: HTMLFormElement) => {
+          enhancedCalls.push([form, submit]);
+          return () => {};
+        };
+      }
+      // Legacy action form (not used by inbox after 3.7) — keep a compatible shape.
+      enhancedCalls.push([submitOrForm as HTMLFormElement, maybeSubmit]);
+      return { destroy: vi.fn() };
+    });
   });
 
-  it("attaches enhance via fromAction to every inbox form", async () => {
+  it("attaches enhance directly to every inbox form", async () => {
     const { target, cleanup } = renderPage(InboxPage, SAMPLE_DATA);
     await settle();
 
@@ -98,7 +113,7 @@ describe("Inbox page (client interaction)", () => {
       expect(forms).toHaveLength(4);
       expect(mockEnhance).toHaveBeenCalledTimes(4);
 
-      const enhancedForms = mockEnhance.mock.calls.map(([form]) => form);
+      const enhancedForms = enhancedCalls.map(([form]) => form);
       for (const form of forms) {
         expect(enhancedForms).toContain(form);
       }
@@ -155,7 +170,7 @@ describe("Inbox page (client interaction)", () => {
       expect(requestSubmit).toHaveBeenCalledWith(bulkRejectBtn);
 
       // 4. Busy action in flight -> blocked until update() settles
-      const queueEnhanceCall = mockEnhance.mock.calls.find(([form]) => form === queueForm);
+      const queueEnhanceCall = enhancedCalls.find(([form]) => form === queueForm);
       expect(queueEnhanceCall).toBeTruthy();
       const submitHandler = queueEnhanceCall![1] as EnhanceCallback;
       const afterSubmit = submitHandler({ submitter: bulkRejectBtn });

@@ -250,8 +250,11 @@ export async function rateLimit(options: RateLimitOptions): Promise<RateLimitDec
 }
 
 /** Setzt alle Storen zurueck (Tests / Reset). */
-export function resetRateLimitStores(): void {
+export async function resetRateLimitStores(): Promise<void> {
   memoryStore.reset();
+  await redisStore.resetBuckets("rl:");
+  // WAF/security limiter buckets live under their own versioned prefix.
+  await redisStore.resetBuckets("svelty:sec:rl:");
 }
 
 /** Shared store singletons for callers that need per-key buckets (e.g. the WAF). */

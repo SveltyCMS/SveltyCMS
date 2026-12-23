@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   getAllRoles: vi.fn(),
   cmsLogin: vi.fn(),
   cmsLogout: vi.fn(),
+  runAuthHooks: vi.fn(),
 }));
 
 vi.mock("@src/databases/db", () => {
@@ -52,6 +53,10 @@ vi.mock("@utils/security/crypto", async (importOriginal) => {
     verifyDummyPassword: vi.fn(async () => true),
   };
 });
+
+vi.mock("@src/plugins", () => ({
+  pluginRegistry: { runAuthHooks: mocks.runAuthHooks },
+}));
 
 vi.mock("@utils/tenant-isolation.server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@utils/tenant-isolation.server")>();
@@ -131,6 +136,8 @@ describe("API handleLogin MFA and AMR", () => {
     mocks.cmsLogin.mockReset();
     mocks.cmsLogout.mockReset();
     mocks.cmsLogout.mockResolvedValue({ success: true });
+    mocks.runAuthHooks.mockReset();
+    mocks.runAuthHooks.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -228,6 +235,88 @@ describe("API handleLogin MFA and AMR", () => {
     expect(mocks.cmsLogout).toHaveBeenCalledWith("session-leaked");
     expect(mocks.invalidateSessionCache).toHaveBeenCalledWith("session-leaked", TENANT_ID);
     expect(cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("blocks API login when a plugin denies without setting a cookie", async () => {
+    const user = {
+      _id: "u-denied",
+      email: "denied@example.com",
+      role: "editor",
+    };
+    mocks.cmsLogin.mockResolvedValueOnce({
+      success: true,
+      data: { user, session: { _id: "session-denied" } },
+    });
+    mocks.runAuthHooks.mockResolvedValueOnce({ deny: true, message: "Blocked by policy" });
+    const { event, cookies } = makeLoginEvent("denied@example.com", "pw", "10.1.0.5");
+
+    await expect(
+      handleLogin(event as never, makeCms() as never, TENANT_ID, cookies as never),
+    ).rejects.toMatchObject({ status: 403, code: "ACCESS_DENIED", message: "Blocked by policy" });
+
+    expect(mocks.runAuthHooks).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "password", userHas2FA: false }),
+    );
+    expect(mocks.cmsLogout).toHaveBeenCalledWith("session-denied");
+    expect(mocks.invalidateSessionCache).toHaveBeenCalledWith("session-denied", TENANT_ID);
+    expect(cookies.set).not.toHaveBeenCalled();
+    expect(mocks.primeSessionMemoryCache).not.toHaveBeenCalled();
+  });
+
+  it("challenges API login when a plugin requires 2FA without setting a cookie", async () => {
+    const user = {
+      _id: "u-hook-2fa",
+      email: "hook2fa@example.com",
+      role: "editor",
+    };
+    mocks.cmsLogin.mockResolvedValueOnce({
+      success: true,
+      data: { user, session: { _id: "session-hook-2fa" } },
+    });
+    mocks.runAuthHooks.mockResolvedValueOnce({ requires2FA: true });
+    const { event, cookies } = makeLoginEvent("hook2fa@example.com", "pw", "10.1.0.6");
+
+    const response = (await handleLogin(
+      event as never,
+      makeCms() as never,
+      TENANT_ID,
+      cookies as never,
+    )) as Response;
+    const body = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(body).toMatchObject({
+      requires2FA: true,
+      userId: "u-hook-2fa",
+      pending2faToken: expect.any(String),
+      message: "2FA required",
+    });
+    expect(mocks.cmsLogout).toHaveBeenCalledWith("session-hook-2fa");
+    expect(cookies.set).not.toHaveBeenCalled();
+    expect(mocks.primeSessionMemoryCache).not.toHaveBeenCalled();
+  });
+
+  it("destroys the pre-MFA session when MFA policy resolution throws", async () => {
+    const user = {
+      _id: "u-policy-throw",
+      email: "policy-throw@example.com",
+      role: "editor",
+    };
+    mocks.getAllRoles.mockRejectedValueOnce(new Error("role catalog unavailable"));
+    mocks.cmsLogin.mockResolvedValueOnce({
+      success: true,
+      data: { user, session: { _id: "session-policy-throw" } },
+    });
+    const { event, cookies } = makeLoginEvent("policy-throw@example.com", "pw", "10.1.0.7");
+
+    await expect(
+      handleLogin(event as never, makeCms() as never, TENANT_ID, cookies as never),
+    ).rejects.toMatchObject({ status: 503, code: "MFA_POLICY_UNAVAILABLE" });
+
+    expect(mocks.cmsLogout).toHaveBeenCalledWith("session-policy-throw");
+    expect(mocks.invalidateSessionCache).toHaveBeenCalledWith("session-policy-throw", TENANT_ID);
+    expect(cookies.set).not.toHaveBeenCalled();
+    expect(mocks.primeSessionMemoryCache).not.toHaveBeenCalled();
   });
 
   it("establishes a cookie and primes with the truthful pwd AMR for a non-MFA user", async () => {

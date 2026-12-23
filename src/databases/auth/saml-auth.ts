@@ -28,6 +28,7 @@ import { sanitizeUserForClient } from "./session-user";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { resolveExistingRoleWithWarning } from "./role-resolution";
 import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
+import { AUTH_HOOK_DENIED_MESSAGE, runAfterAuthenticateHooks } from "./auth-hooks.server";
 import { generateSecureToken } from "@utils/native-utils";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import {
@@ -655,7 +656,7 @@ export async function processSAMLResponse(
   relayState: string,
   tenantId?: string | null,
   requestId?: string,
-  options: { idpInitiated?: boolean } = {},
+  options: { idpInitiated?: boolean; ip?: string; userAgent?: string } = {},
 ) {
   if (options.idpInitiated) {
     // An unsolicited response must not answer a request. A present InResponseTo
@@ -759,6 +760,24 @@ export async function processSAMLResponse(
   }
   if (user.blocked) {
     raise(403, "Access denied: User account is blocked.", "ACCOUNT_BLOCKED");
+  }
+
+  const authHookResult = await runAfterAuthenticateHooks({
+    user,
+    method: "saml",
+    ip: options.ip ?? "",
+    userAgent: options.userAgent ?? "",
+    tenantId: scopedTenant ?? (user.tenantId as DatabaseId | null | undefined) ?? null,
+  });
+  if (authHookResult?.deny) {
+    raise(403, authHookResult.message || AUTH_HOOK_DENIED_MESSAGE, "ACCESS_DENIED");
+  }
+  if (authHookResult?.requires2FA) {
+    raise(
+      403,
+      "Multi-factor authentication is required. Sign in with a password and TOTP instead.",
+      "MFA_REQUIRED",
+    );
   }
 
   // Role-mandated MFA (or an enrolled second factor) cannot be satisfied by a
@@ -873,7 +892,10 @@ export async function handleSAMLACS(request: Request, cookies?: any, tenantId?: 
       RelayState,
       tenantId,
       idpInitiated ? undefined : (requestIdCookie as string),
-      { idpInitiated },
+      {
+        idpInitiated,
+        userAgent: request.headers.get("user-agent") || "",
+      },
     );
 
     // Set Session Cookie — mirror the canonical cookie policy (see

@@ -14,6 +14,7 @@
  */
 
 import type { IDBAdapter } from "@databases/db-interface";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { logger } from "@utils/logger";
 import type { PluginMigration, PluginServerModule } from "../types";
 
@@ -35,7 +36,7 @@ async function ensureCollection(
     fields,
     status: "publish",
   } as unknown as Parameters<typeof dbAdapter.collection.createModel>[0];
-  await dbAdapter.collection.createModel(model);
+  await dbAdapter.collection.createModel(model, false, withSystemScope("plugin"));
 }
 
 export const migrations: PluginMigration[] = [

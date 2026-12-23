@@ -579,8 +579,8 @@ export const handleRateLimit: Handle = async ({ event, resolve }) => {
 /**
  * Reset all rate limit buckets (for testing).
  */
-export function resetRateLimitBuckets(): void {
-  resetRateLimitStores();
+export function resetRateLimitBuckets(): Promise<void> {
+  return resetRateLimitStores();
 }
 
 // ─── Targeted Endpoint & Action Rate Limiter ───────────────────────────────

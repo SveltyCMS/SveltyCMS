@@ -528,6 +528,20 @@ describe("WebAuthn service ceremonies & helpers", () => {
     });
   });
 
+  it("round-trips the UV requirement in the challenge payload", async () => {
+    const challenge = generateWebAuthnChallenge();
+    await storeWebAuthnChallenge(challenge, {
+      userId: "u-mfa",
+      type: "authentication",
+      requireUserVerification: true,
+    });
+    expect(await consumeWebAuthnChallenge(challenge, "authentication")).toEqual({
+      userId: "u-mfa",
+      type: "authentication",
+      requireUserVerification: true,
+    });
+  });
+
   it("round-trips base64url buffers, resolves RP IDs, verifies RP ID hash, and finds authenticators", () => {
     const raw = Buffer.from([0xfb, 0xff, 0xee, 0x00, 0x12, 0x34]);
     const encoded = bufferToBase64Url(raw);
@@ -593,7 +607,11 @@ describe("WebAuthn service ceremonies & helpers", () => {
       displayName: "Alice",
     });
     expect(regOpts.challenge).toEqual(base64UrlToBuffer(challenge));
-    expect(regOpts.authenticatorSelection.userVerification).toBe("required");
+    // Ordinary registration allows presence-only authenticators.
+    expect(regOpts.authenticatorSelection.userVerification).toBe("preferred");
+    // MFA-required roles / enrolled users demand UV.
+    const mfaRegOpts = buildRegistrationOptions(userWithAuths, "cms.example", challenge, true);
+    expect(mfaRegOpts.authenticatorSelection.userVerification).toBe("required");
     expect(regOpts.pubKeyCredParams).toEqual([
       { alg: -7, type: "public-key" },
       { alg: -257, type: "public-key" },
@@ -619,10 +637,17 @@ describe("WebAuthn service ceremonies & helpers", () => {
     ]);
     expect(authOpts.rpId).toBe("cms.example");
     expect(authOpts.timeout).toBe(60_000);
-    expect(authOpts.userVerification).toBe("required");
+    expect(authOpts.userVerification).toBe("preferred");
     expect(authOpts.allowCredentials).toEqual([
       { type: "public-key", id: Buffer.from("allow-1"), transports: ["usb"] },
     ]);
+    const mfaAuthOpts = buildAuthenticationOptions(
+      "cms.example",
+      challenge,
+      [{ id: credIdB64, type: "public-key", transports: ["usb"] }],
+      true,
+    );
+    expect(mfaAuthOpts.userVerification).toBe("required");
   });
 
   it("extracts authData from attestationObject via string key 'authData' or integer key -2 and rejects missing/invalid authData", () => {
@@ -749,6 +774,7 @@ describe("WebAuthn service ceremonies & helpers", () => {
     ).toEqual({
       verified: true,
       newCounter: 6,
+      userVerified: true,
     });
 
     // 2. Valid authentication with signCount === 0 (passkeys without hardware counter) -> stored.counter + 1
@@ -764,6 +790,7 @@ describe("WebAuthn service ceremonies & helpers", () => {
     ).toEqual({
       verified: true,
       newCounter: 6,
+      userVerified: true,
     });
 
     // 3. Replayed/cloned signCount <= stored.counter (5 <= 5) -> throws
@@ -779,6 +806,7 @@ describe("WebAuthn service ceremonies & helpers", () => {
     ).toEqual({
       verified: false,
       newCounter: 5,
+      userVerified: false,
     });
 
     // 5. Wrong authentication clientData type, challenge mismatch, empty expectedOrigin, RP ID hash mismatch
@@ -830,8 +858,22 @@ describe("WebAuthn service ceremonies & helpers", () => {
       ),
     ).toThrow("WebAuthn user presence flag missing");
 
-    // UP present but UV (user verified, 0x04) missing -> rejected for MFA-grade assertions.
+    // UP present but UV (user verified, 0x04) missing: ordinary login accepts
+    // it with userVerified:false; MFA-required policy rejects it.
     const missingUserVerification = makeAssertion({ flags: 0x01 });
+    expect(
+      verifyAuthenticationResponse(
+        missingUserVerification.response,
+        missingUserVerification.authChallenge,
+        rpId,
+        registered,
+        origin,
+      ),
+    ).toEqual({
+      verified: true,
+      newCounter: 6,
+      userVerified: false,
+    });
     expect(() =>
       verifyAuthenticationResponse(
         missingUserVerification.response,
@@ -839,6 +881,7 @@ describe("WebAuthn service ceremonies & helpers", () => {
         rpId,
         registered,
         origin,
+        true,
       ),
     ).toThrow("WebAuthn user verification flag missing");
 
@@ -938,7 +981,9 @@ describe("WebAuthn service ceremonies & helpers", () => {
       ),
     ).toThrow("WebAuthn user presence flag missing");
 
-    // Missing UV flag (flags = 0x01: UP present, user not verified)
+    // Missing UV flag (flags = 0x01: UP present, user not verified) is accepted
+    // for ordinary registration (reaches credential-data validation) but rejected
+    // when the registration policy requires UV.
     expect(() =>
       verifyRegistrationResponse(
         makeReq(
@@ -948,6 +993,18 @@ describe("WebAuthn service ceremonies & helpers", () => {
         challenge,
         rpId,
         origin,
+      ),
+    ).toThrow("Registration missing credential data");
+    expect(() =>
+      verifyRegistrationResponse(
+        makeReq(
+          makeClientData({ type: "webauthn.create", challenge, origin }),
+          makeAttObj(minimalAuthData(0x01)),
+        ),
+        challenge,
+        rpId,
+        origin,
+        true,
       ),
     ).toThrow("WebAuthn user verification flag missing");
 

@@ -37,6 +37,24 @@ when the rest of the surface is unchanged.
 > the global slot only when it still owns it); session storage semantics are
 > unchanged.
 
+> **Review 2026-12-23 (plugin auth hooks on all login paths, pre-MFA cleanup, conditional passkey UV)** —
+> `afterAuthenticate` plugin hooks now run once per successful credential
+> verification across password (form + API), magic-link, email token, OIDC,
+> SAML, Google/GitHub OAuth and passkey via a shared
+> `src/databases/auth/auth-hooks.server.ts` helper; `deny` blocks with no session
+> and `requires2FA` uses the pending-2FA challenge where available (fail-closed
+> 403 elsewhere). Password form and API login now discard the freshly minted
+> pre-MFA session (`logOut`/`logout` + cache invalidation) if
+> `resolveLoginMfaPolicy` throws fail-closed. Passkey options/verification now
+> require UV only when the login policy requires MFA (enrolled or role-mandated)
+> and use `preferred`/UP otherwise; registration follows the same policy.
+> Interactive sessions record `amr: ["webauthn"]` + `mfaVerifiedAt` only when UV
+> was verified; presence-only passkey sessions record the non-interactive
+> `["webauthn_up"]` AMR that `hasInteractiveMfaAmr` and the role-MFA guards
+> reject. Challenge-type binding remains enforced. Residual: API-key request
+> authentication and `AuthNamespace.login` callers outside the wired login
+> handlers, plus signup, do not fire `afterAuthenticate` hooks.
+
 > **Review 2026-12-23 (WS AMR, passkey UV/type binding, fail-closed MFA policy)** —
 > `resolveSessionForWebSocket` now returns the session `amr`/`mfaVerifiedAt`
 > from the shared session pipeline, and WebSocket cookie upgrades resolve the

@@ -21,7 +21,7 @@
  * - fails when the report is missing (CI never passes `--allow-missing`)
  * - fails when nothing executed (empty report / all skipped)
  * - enforces `--max-skipped` (default 10: covers the environment-gated
- *   `visual-regression` and multi-tenancy-off specs that legitimately skip)
+ *   multi-tenancy-off specs that legitimately skip)
  * - `--allow-missing` stays available for explicit manual/pre-push use only
  */
 
@@ -53,7 +53,7 @@ const DEFAULT_IO: FlakeIo = {
 
 /**
  * Default skipped-test cap. The E2E suite intentionally skips environment-gated
- * suites: `visual-regression.spec.ts` (8 tests unless RUN_VISUAL=1) and
+ * suites: multi-tenancy-off specs and environment-gated cases and
  * `multi-tenancy/{isolation,demo-mt-smoke}.spec.ts` (7 tests unless
  * MULTI_TENANT=true) plus the off-branch of `routes/config/tenants.spec.ts`
  * (2 tests). 10 keeps those controlled skips green while catching a shard that

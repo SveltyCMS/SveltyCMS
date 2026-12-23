@@ -480,6 +480,41 @@ jobs:
           retention-days: 1
 
   # ---------------------------------------------
+  # 4. Production Contract Probe (full tier only)
+  # ------------------------------------------------
+  # Functional lanes boot with TEST_MODE=true, which relaxes setup gating,
+  # exposes /api/testing and bypasses the rate limiter. This job boots the same
+  # COMPILE_ALL_ADAPTERS build in NODE_ENV=production (TEST_MODE unset) against
+  # an isolated temp SQLite sandbox and asserts the real HTTP contracts:
+  # /api/testing refusal, /setup gating, /api/setup 403, protected API 401 and
+  # a 429 at RATE_LIMIT_MAX_REQUESTS. It never touches repo config or media.
+  production-contract:
+    name: 🔒 Production Contract Probe
+    needs: [plan, bootstrap, build]
+    if: needs.plan.outputs.tier == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup-sveltycms
+        with:
+          node-version: "24.22.3"
+          restore-build: "true"
+      - name: Verify build artifact checksum
+        run: |
+          COMPUTED=$(find build/ .svelte-kit/output/ -type f -exec sha256sum {} \; | sort | sha256sum | cut -d' ' -f1)
+          EXPECTED=$(cat build-checksum.txt)
+          if [ "$COMPUTED" != "$EXPECTED" ]; then
+            echo "::error::Build artifact checksum mismatch!"
+            echo "  Computed: $COMPUTED"
+            echo "  Expected: $EXPECTED"
+            exit 1
+          fi
+          echo "✅ Build artifact checksum verified"
+      - name: Run production contract probe
+        run: bun run scripts/probe/probe-production-contract.ts --skip-build
+
+  # ---------------------------------------------
   # 5. DB Integration Tests (Docker Compose profiles)
   # ------------------------------------------------
   db-tests:
@@ -1220,8 +1255,8 @@ jobs:
 
       # Explicit flake budget: retries keep a shard green, so a retried-pass
       # ("flaky") hides instability. Budget: ≤2 per shard, ≤3% of executed
-      # tests, ≤10 skipped (covers the environment-gated visual-regression and
-      # multi-tenancy-off specs). A missing report or zero executed tests fails;
+      # tests, ≤10 skipped (covers environment-gated and multi-tenancy-off
+      # specs). A missing report or zero executed tests fails;
       # no missing-report skip flag is passed in CI.
       - name: Flake budget
         if: always()
@@ -1701,6 +1736,7 @@ jobs:
       - plan
       - bootstrap
       - build
+      - production-contract
       - e2e-build
       - docker-cache
       - whitebox

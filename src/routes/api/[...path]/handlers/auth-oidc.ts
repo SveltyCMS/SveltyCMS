@@ -15,6 +15,10 @@ import type { DatabaseId } from "@src/content/types";
 import { isAdmin } from "@src/databases/auth/constants";
 import { invalidatePermissionCache, isMfaRequiredForUser } from "@src/databases/auth/permissions";
 import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
+import {
+  AUTH_HOOK_DENIED_MESSAGE,
+  runAfterAuthenticateHooks,
+} from "@src/databases/auth/auth-hooks.server";
 import { resolveExistingRoleWithWarning } from "@src/databases/auth/role-resolution";
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
@@ -383,6 +387,24 @@ export async function handleOidcLoginCallback(
 
   if (user.blocked) {
     throw new AppError("Account is blocked", 403, "ACCOUNT_BLOCKED");
+  }
+
+  const authHookResult = await runAfterAuthenticateHooks({
+    user,
+    method: "oidc",
+    ip: getClientIp(event),
+    userAgent: event.request.headers.get("user-agent") || "",
+    tenantId: (user.tenantId as DatabaseId | null | undefined) ?? tenantId ?? null,
+  });
+  if (authHookResult?.deny) {
+    raise(403, authHookResult.message || AUTH_HOOK_DENIED_MESSAGE, "ACCESS_DENIED");
+  }
+  if (authHookResult?.requires2FA) {
+    raise(
+      403,
+      "Multi-factor authentication is required. Sign in with a password and TOTP instead.",
+      "MFA_REQUIRED",
+    );
   }
 
   // Role-mandated MFA (or an enrolled second factor) cannot be satisfied by an
