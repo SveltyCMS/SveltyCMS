@@ -1,6 +1,12 @@
 /**
- * @file tests/unit/hooks/test-utils.ts
- * @description Shared hook test utilities — eliminates repeated mock event creation across 12 files.
+ * @file tests/unit/hooks/hooks-fixtures.ts
+ * @description Shared hook-suite fixtures: RequestEvent factory, auth-user/tenant
+ * builders, and env snapshot helpers — avoids ad-hoc copies across hook tests.
+ *
+ * Features:
+ * - `createMockEvent` with session cookie, tenant, user, IP and host overrides
+ * - `createAuthUser` / `createAdminEvent` / `createPublicEvent` presets
+ * - env snapshot/patch/restore for module-load gate tests
  */
 import { vi } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
@@ -113,4 +119,49 @@ export function createPublicEvent(pathname = "/api/test") {
     user: null,
     tenantId: PRIMARY_TENANT,
   });
+}
+
+/** Admin user preset shared by lane/turbo tests. */
+export function createAuthUser(overrides: Record<string, unknown> = {}) {
+  return {
+    _id: "user-fixture-1",
+    id: "user-fixture-1",
+    role: "admin",
+    isAdmin: true,
+    email: "fixture@test.local",
+    ...overrides,
+  };
+}
+
+export const HOOKS_ENV_KEYS = [
+  "NODE_ENV",
+  "TEST_MODE",
+  "VITE_TEST_MODE",
+  "PLAYWRIGHT_TEST",
+  "TEST_API_SECRET",
+  "ALLOW_TEST_MODE_IN_PROD",
+] as const;
+
+export type HooksEnvKey = (typeof HOOKS_ENV_KEYS)[number];
+
+export function snapshotHooksEnv(): Record<HooksEnvKey, string | undefined> {
+  const saved = {} as Record<HooksEnvKey, string | undefined>;
+  for (const key of HOOKS_ENV_KEYS) saved[key] = process.env[key];
+  return saved;
+}
+
+export function restoreHooksEnv(saved: Record<HooksEnvKey, string | undefined>): void {
+  for (const key of HOOKS_ENV_KEYS) {
+    const value = saved[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
+export function applyHooksEnv(patch: Partial<Record<HooksEnvKey, string | undefined>>): void {
+  for (const key of HOOKS_ENV_KEYS) {
+    const value = patch[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 }

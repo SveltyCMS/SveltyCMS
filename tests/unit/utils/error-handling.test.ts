@@ -11,7 +11,7 @@
  * - Integration
  */
 
-import { createMockEvent } from "../hooks/test-utils";
+import { createMockEvent } from "../hooks/hooks-fixtures";
 
 let APP_ERROR: any;
 let getErrorMessage: any;

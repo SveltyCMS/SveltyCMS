@@ -18,84 +18,22 @@
  * - a fully refused batch writes nothing (no updateMany / deleteMany call)
  * - a row that no longer exists is a reported denial, not a batch failure
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   BULK_BASE_PERMISSION,
   executeBulkCreate,
   executeBulkDelete,
   executeBulkUpdate,
 } from "@src/services/sdk/namespaces/collections/bulk-operations";
-import type { Schema } from "@src/content/types";
-
-const TENANT = "tenant-bulk-rbac";
-
-const schema = {
-  _id: "Posts",
-  name: "Posts",
-  slug: "posts",
-  fields: [{ db_fieldName: "title", label: "Title", widget: { Name: "Input" }, type: "string" }],
-} as unknown as Schema;
-
-/** `scope: "own"` — the row's `authorId` must be the caller. */
-const ownedSchema = {
-  ...schema,
-  ownership: { field: "authorId" },
-} as unknown as Schema;
-
-// Built-in grant sets: the editor holds the ALIAS verbs, never the canonical id.
-const editorRole = {
-  _id: "editor",
-  name: "Editor",
-  isAdmin: false,
-  permissions: ["collections:read", "collections:update", "collections:create"],
-};
-const guestRole = {
-  _id: "guest",
-  name: "Guest",
-  isAdmin: false,
-  permissions: ["collections:read"],
-};
-
-const editor = { _id: "u-editor", role: "editor" };
-const guest = { _id: "u-guest", role: "guest" };
-
-interface Deferred {
-  bulkInsert: ReturnType<typeof vi.fn>;
-  bulkUpdate: ReturnType<typeof vi.fn>;
-  updateMany: ReturnType<typeof vi.fn>;
-  deleteMany: ReturnType<typeof vi.fn>;
-  findByIds: ReturnType<typeof vi.fn>;
-}
-
-function makeCtx(
-  rows: Array<Record<string, unknown>> = [],
-  schemaFor: Schema = schema,
-): { ctx: never; calls: Deferred } {
-  const calls: Deferred = {
-    bulkInsert: vi.fn(async () => ({ success: true, data: [] })),
-    bulkUpdate: vi.fn(async () => ({ success: true, data: { modifiedCount: 2 } })),
-    updateMany: vi.fn(async () => ({ success: true, data: { modifiedCount: 2 } })),
-    deleteMany: vi.fn(async () => ({ success: true, data: { deletedCount: 2 } })),
-    findByIds: vi.fn(async () => ({ success: true, data: rows })),
-  };
-  const ctx = {
-    schemaOf: async () => schemaFor,
-    getCollectionName: (id: string) => id,
-    _dbAdapter: {
-      crud: {
-        findByIds: calls.findByIds,
-        updateMany: calls.updateMany,
-        deleteMany: calls.deleteMany,
-      },
-      batch: { bulkInsert: calls.bulkInsert, bulkUpdate: calls.bulkUpdate },
-    },
-  } as never;
-  return { ctx, calls };
-}
-
-function opts(user: unknown, roles: unknown[], extra: Record<string, unknown> = {}) {
-  return { user, tenantId: TENANT, roles, skipSideEffects: true, ...extra } as never;
-}
+import {
+  bulkEditor as editor,
+  bulkEditorRole as editorRole,
+  bulkGuest as guest,
+  bulkGuestRole as guestRole,
+  bulkOptions as opts,
+  makeBulkContext as makeCtx,
+  ownedBulkSchema as ownedSchema,
+} from "./helpers/bulk-operations-fixtures";
 
 describe("bulk RBAC — batch precheck", () => {
   it(`refuses bulk create without '${BULK_BASE_PERMISSION}' and writes nothing`, async () => {

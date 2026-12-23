@@ -16,7 +16,7 @@ import {
   handleAuditLogging,
   recordAuditEntry,
 } from "@src/hooks/handle-audit-logging";
-import { createMockEvent, mockResolve } from "./test-utils";
+import { createMockEvent, mockResolve } from "./hooks-fixtures";
 import { logger } from "@utils/logger";
 import { rollingMerkleAccumulator } from "@src/services/security/rolling-merkle";
 import { AppError } from "@utils/error-handling";

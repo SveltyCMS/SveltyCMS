@@ -13,13 +13,13 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { createHmac } from "node:crypto";
 
 describe("Cache Integrity — Poisoning Detection", () => {
   // ── HMAC Utility Tests ────────────────────────────────────────────────
 
   describe("HMAC Signing", () => {
-    it("generates consistent signatures for the same input", async () => {
-      const { createHmac } = await import("node:crypto");
+    it("generates consistent signatures for the same input", () => {
       const secret = "test-cache-secret-2026";
       const value = JSON.stringify({ id: "test", data: "hello" });
 
@@ -30,8 +30,7 @@ describe("Cache Integrity — Poisoning Detection", () => {
       expect(sig1.length).toBe(64); // SHA-256 hex is 64 chars
     });
 
-    it("generates different signatures for different inputs", async () => {
-      const { createHmac } = await import("node:crypto");
+    it("generates different signatures for different inputs", () => {
       const secret = "test-cache-secret-2026";
 
       const sig1 = createHmac("sha256", secret).update("value-a").digest("hex");
@@ -40,8 +39,7 @@ describe("Cache Integrity — Poisoning Detection", () => {
       expect(sig1).not.toBe(sig2);
     });
 
-    it("detects tampered data (signature mismatch)", async () => {
-      const { createHmac } = await import("node:crypto");
+    it("detects tampered data (signature mismatch)", () => {
       const secret = "test-cache-secret-2026";
       const originalValue = JSON.stringify({ id: "test", data: "hello" });
       const tamperedValue = JSON.stringify({ id: "test", data: "hacked" });
@@ -82,7 +80,6 @@ describe("Cache Integrity — Poisoning Detection", () => {
     });
 
     it("signature is regenerated after value mutation", async () => {
-      const { createHmac } = await import("node:crypto");
       const secret = "test-cache-secret-2026";
 
       const value1 = { title: "Original" };

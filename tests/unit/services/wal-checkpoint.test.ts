@@ -1,18 +1,23 @@
 /**
  * @file tests/unit/services/wal-checkpoint.test.ts
- * @description Contract tests for the scheduled WAL checkpoint.
+ * @description Contract tests for the scheduled WAL checkpoint policy and scheduler.
  *
  * Why these exist: the 2026-09-27 A/B (`docs/project/achievements-2026.mdx` §3.35) showed
  * that SQLite's auto-checkpoint was the source of every >10 ms write stall (p50 0.108 ms →
  * max 17.4 ms, zero stalls with `SQLITE_WAL_AUTOCHECKPOINT=0`). Moving it off the request
  * path is only safe if the policy is exact, so both halves are pinned here: the pure
  * decision (`decideWalCheckpoint`) and the scheduler that applies it — including the
- * force-path that keeps a never-idle server from growing the WAL without bound.
+ * force-path and WAL-size cap that keep a never-idle server from growing the WAL.
+ *
+ * Features:
+ * - idle / interval / busy / force precedence and the WAL-size cap
+ * - scheduler ticks, forced runs, failure reporting, and default/override size caps
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decideWalCheckpoint,
+  DEFAULT_MAX_WAL_BYTES,
   startWalCheckpointScheduler,
   type WalCheckpointResult,
 } from "@src/services/background/wal-checkpoint.server";
@@ -133,5 +138,116 @@ describe("startWalCheckpointScheduler", () => {
     stop();
 
     expect(onRun).toHaveBeenCalledWith({ success: false, frames: -1, busy: true }, "idle");
+  });
+});
+
+describe("decideWalCheckpoint — WAL-size cap", () => {
+  const busyBase = {
+    idle: false,
+    msSinceLastRun: 10_000,
+    msBusySinceIdle: 0,
+    minIntervalMs: 5_000,
+    forceAfterMs: 60_000,
+  };
+
+  it("checkpoints once the WAL exceeds the cap while busy", () => {
+    expect(decideWalCheckpoint({ ...busyBase, walBytes: 65, maxWalBytes: 64 })).toEqual({
+      run: true,
+      reason: "size",
+    });
+  });
+
+  it("stays on the busy path below the cap", () => {
+    expect(decideWalCheckpoint({ ...busyBase, walBytes: 32, maxWalBytes: 64 })).toEqual({
+      run: false,
+      reason: "busy",
+    });
+  });
+
+  it("does not trigger exactly at the cap (strictly-greater bound)", () => {
+    expect(decideWalCheckpoint({ ...busyBase, walBytes: 64, maxWalBytes: 64 }).reason).toBe("busy");
+  });
+
+  it("disables the cap when maxWalBytes is 0 or omitted", () => {
+    expect(decideWalCheckpoint({ ...busyBase, walBytes: 1e12, maxWalBytes: 0 }).reason).toBe(
+      "busy",
+    );
+    expect(decideWalCheckpoint({ ...busyBase, walBytes: 1e12 }).reason).toBe("busy");
+  });
+
+  it("respects the minimum interval before the size cap fires", () => {
+    expect(
+      decideWalCheckpoint({ ...busyBase, msSinceLastRun: 1, walBytes: 65, maxWalBytes: 64 }),
+    ).toEqual({ run: false, reason: "interval" });
+  });
+
+  it("prefers idle over the size cap when both apply", () => {
+    expect(
+      decideWalCheckpoint({ ...busyBase, idle: true, walBytes: 65, maxWalBytes: 64 }).reason,
+    ).toBe("idle");
+  });
+});
+
+describe("startWalCheckpointScheduler — WAL-size cap", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("checkpoints under sustained load once the WAL exceeds the default cap", () => {
+    vi.useFakeTimers();
+    const reasons: string[] = [];
+    const stop = startWalCheckpointScheduler({
+      checkpoint: () => OK,
+      isIdle: () => false,
+      walSizeBytes: () => DEFAULT_MAX_WAL_BYTES + 1,
+      intervalMs: 1_000,
+      minIntervalMs: 1_000,
+      // Force window deliberately longer than the test so only the size cap can fire.
+      forceAfterMs: 10 * 60_000,
+      onRun: (_result, reason) => reasons.push(reason),
+    });
+
+    vi.advanceTimersByTime(1_000);
+    stop();
+
+    expect(reasons).toEqual(["size"]);
+  });
+
+  it("stays idle under load when the WAL is under the cap", () => {
+    vi.useFakeTimers();
+    const checkpoint = vi.fn(() => OK);
+    const stop = startWalCheckpointScheduler({
+      checkpoint,
+      isIdle: () => false,
+      walSizeBytes: () => DEFAULT_MAX_WAL_BYTES - 1,
+      intervalMs: 1_000,
+      minIntervalMs: 1_000,
+      forceAfterMs: 10 * 60_000,
+    });
+
+    vi.advanceTimersByTime(5_000);
+    stop();
+
+    expect(checkpoint).not.toHaveBeenCalled();
+  });
+
+  it("honours an explicit maxWalBytes override", () => {
+    vi.useFakeTimers();
+    const onRun = vi.fn();
+    const stop = startWalCheckpointScheduler({
+      checkpoint: () => OK,
+      isIdle: () => false,
+      walSizeBytes: () => 1_024,
+      maxWalBytes: 512,
+      intervalMs: 1_000,
+      minIntervalMs: 1_000,
+      forceAfterMs: 10 * 60_000,
+      onRun,
+    });
+
+    vi.advanceTimersByTime(1_000);
+    stop();
+
+    expect(onRun).toHaveBeenCalledWith(OK, "size");
   });
 });

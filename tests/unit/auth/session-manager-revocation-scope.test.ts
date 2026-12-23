@@ -9,9 +9,12 @@
  * held, so "log out everywhere" could silently miss live sessions.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseId, User } from "@src/databases/db-interface";
 import { dateToISODateString } from "@utils/date";
+import { createSessionManager } from "@src/databases/auth/session-manager";
+import { resetRevocationEpochs } from "@src/databases/auth/revocation-epoch";
+import { createAuthTestUser } from "./utils/auth-test-utils";
 
 const cache = vi.hoisted(() => {
   const store = new Map<string, { value: unknown; ttl: number }>();
@@ -40,23 +43,34 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
-type SessionModule = typeof import("@src/databases/auth/session-manager");
-type SessionStore = ReturnType<SessionModule["createSessionManager"]>;
-type CreateSessionManager = SessionModule["createSessionManager"];
+type SessionStore = ReturnType<typeof createSessionManager>;
+
+/**
+ * The distributed-read memo is module-local (no reset seam); advancing fake
+ * `Date` past its 5s window resets the lookup deterministically without a fresh
+ * module graph. Fake `Date` only (no timers).
+ */
+const clock = vi.hoisted(() => ({ now: 0 }));
+const MEMO_WINDOW_MS = 6_000;
+
+function advanceMemoWindow(): void {
+  clock.now += MEMO_WINDOW_MS;
+  vi.setSystemTime(clock.now);
+}
 
 const TENANT = "tenant-alpha" as DatabaseId;
 const SESSION_ID = "session-1" as DatabaseId;
 const ISSUED_AT_MS = Date.now() - 60_000;
 
 function makeUser(id: string): User {
-  return {
+  return createAuthTestUser({
     _id: id as DatabaseId,
     email: `${id}@example.com`,
     tenantId: TENANT,
     role: "editor",
     isAdmin: false,
     permissions: ["media:read"],
-  } as unknown as User;
+  });
 }
 
 /** Writes the marker a different worker's `publishUserRevocation` would leave. */
@@ -72,17 +86,27 @@ async function seedSession(manager: SessionStore, userId = "user-1") {
   });
 }
 
+beforeAll(() => {
+  clock.now = Date.now();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(clock.now);
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+  resetRevocationEpochs();
+});
+
 describe("session store distributed revocation scopes", () => {
   let manager: SessionStore;
-  let createSessionManager: CreateSessionManager;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     cache.store.clear();
     vi.clearAllMocks();
-    // A fresh module graph per test: the distributed-read memo is module-local
-    // and must not carry a previous test's positive marker into the next one.
-    vi.resetModules();
-    ({ createSessionManager } = await import("@src/databases/auth/session-manager"));
+    // The distributed-read memo must not carry a previous test's positive marker
+    // into the next one; expire it and reset the in-process epochs.
+    advanceMemoWindow();
+    resetRevocationEpochs();
     manager = createSessionManager();
   });
 

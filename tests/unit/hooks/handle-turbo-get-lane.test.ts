@@ -21,17 +21,16 @@ import {
   generateContentEtag,
 } from "@src/services/cache/response-cache";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
-import { createMockEvent } from "./test-utils";
+import { currentCollectionWeakEtag } from "@src/services/cache/collection-etag";
+import { createAuthUser, createMockEvent } from "./hooks-fixtures";
 
 describe("handleTurboGet + response cache", () => {
   const sessionId = "turbo-session-unit-1";
-  const user = {
+  const user = createAuthUser({
     _id: "user-turbo-1",
     id: "user-turbo-1",
-    role: "admin",
-    isAdmin: true,
     email: "turbo@test.local",
-  };
+  });
 
   beforeEach(async () => {
     clearTurboAuthCache();
@@ -108,7 +107,6 @@ describe("handleTurboGet + response cache", () => {
 
   it("returns COL-304 without resolve when If-None-Match matches collection epoch", async () => {
     setTurboAuthContext(sessionId, user as any, [], null);
-    const { currentCollectionWeakEtag } = await import("@src/services/cache/collection-etag");
     const etag = currentCollectionWeakEtag({
       collectionId: "posts",
       tenantId: null,

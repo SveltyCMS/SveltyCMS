@@ -9,6 +9,7 @@
 
 import { describe, it, expect } from "vitest";
 import { WafGuard } from "@src/hooks/handle-waf-guard";
+import { runFuzzAudit } from "../../../scripts/security/fuzzer";
 
 describe("WafGuard (Layer 0 WAF Middleware)", () => {
   const waf = new WafGuard();
@@ -100,8 +101,7 @@ describe("WafGuard (Layer 0 WAF Middleware)", () => {
     expect(second).toBe(first);
   });
 
-  it("executes automated payload fuzzing with 100% WAF resilience", async () => {
-    const { runFuzzAudit } = await import("../../../scripts/security/fuzzer");
+  it("executes automated payload fuzzing with 100% WAF resilience", () => {
     const result = runFuzzAudit();
     expect(result.iterations).toBeGreaterThan(0);
     expect(result.blockedByWaf).toBeGreaterThan(0);

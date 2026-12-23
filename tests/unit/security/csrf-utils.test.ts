@@ -12,7 +12,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Cookies } from "@sveltejs/kit";
+import { createCsrfCookieJar as createCookieJar } from "../helpers/security-fixtures";
 
 // This suite pins the legacy (unbound) fallback used before a server secret is
 // loaded. Session-bound behavior lives in `csrf-binding.test.ts`.
@@ -36,23 +36,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
 });
-
-function createCookieJar(initial: Record<string, string> = {}) {
-  const values = new Map(Object.entries(initial));
-  const set = vi.fn((name: string, value: string, _opts?: Record<string, unknown>) => {
-    values.set(name, value);
-  });
-  const get = vi.fn((name: string) => values.get(name));
-  const cookies = {
-    get,
-    set,
-    delete: vi.fn(),
-    getAll: vi.fn(() => []),
-    serialize: vi.fn(() => ""),
-  } as unknown as Cookies;
-
-  return { cookies, values, set };
-}
 
 function createRequest(method: string, headers: Record<string, string> = {}): Request {
   return new Request("https://cms.example/api/collections", { method, headers });

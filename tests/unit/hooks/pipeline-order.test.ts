@@ -8,9 +8,10 @@
  * or accidental drop fails here.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { handle } from "@src/hooks.server";
 
 const HOOKS_SERVER_PATH = path.join(process.cwd(), "src", "hooks.server.ts");
 const SNAPSHOT_DIR = path.join(__dirname, "__snapshots__");
@@ -121,5 +122,62 @@ describe("Hooks server pipeline order snapshot", () => {
     const baselineData = JSON.parse(await fs.readFile(BASELINE_FILE, "utf8"));
     const source = await fs.readFile(HOOKS_SERVER_PATH, "utf8");
     expect(parseSpecs(source)).toEqual(baselineData.specs);
+  });
+});
+
+const MINIMAL_HEALTH_KEYS = ["overallStatus", "ready", "status"];
+
+async function callHandle(path: string, init?: RequestInit): Promise<Response> {
+  const url = new URL(`http://localhost${path}`);
+  const request = new Request(url, init);
+  const event = {
+    url,
+    request,
+    locals: {},
+    params: {},
+    route: { id: "/health" },
+    cookies: {
+      get: vi.fn(),
+      getAll: vi.fn(() => []),
+      set: vi.fn(),
+      delete: vi.fn(),
+      serialize: vi.fn(),
+    },
+    fetch: vi.fn(),
+    getClientAddress: () => "127.0.0.1",
+    isDataRequest: false,
+    isSubRequest: false,
+    platform: undefined,
+    setHeaders: vi.fn(),
+  };
+  const resolve = vi.fn();
+  return (await handle({ event: event as never, resolve: resolve as never })) as Response;
+}
+
+describe("hooks.server health fast path", () => {
+  it("GET /health returns only the minimal liveness payload", async () => {
+    const res = await callHandle("/health");
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(res.headers.get("x-svelty-lane")).toBe("HEALTH");
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(MINIMAL_HEALTH_KEYS);
+    expect(["healthy", "unhealthy"]).toContain(body.status);
+    expect(typeof body.overallStatus).toBe("string");
+    expect(typeof body.ready).toBe("boolean");
+    expect(body).not.toHaveProperty("database");
+    expect(body).not.toHaveProperty("uptime");
+    expect(body).not.toHaveProperty("lanes");
+    expect(body).not.toHaveProperty("timestamp");
+  });
+
+  it("health aliases stay minimal without a diagnostics query flag", async () => {
+    for (const healthPath of ["/api/system/health", "/readyz"]) {
+      const res = await callHandle(healthPath);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(Object.keys(body).sort()).toEqual(MINIMAL_HEALTH_KEYS);
+      expect(res.headers.get("x-svelty-lane")).toBe("HEALTH");
+    }
   });
 });

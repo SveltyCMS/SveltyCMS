@@ -5,6 +5,10 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { upgrade, open, close, closeAllConnections, type WsUpgradeContext } from "@src/hooks.ws";
+import {
+  resolveBearerTokenForWebSocket,
+  resolveSessionForWebSocket,
+} from "@src/hooks/handle-authentication";
 
 vi.mock("@src/databases/db", () => ({
   getDbInitPromise: vi.fn().mockResolvedValue(undefined),
@@ -207,8 +211,7 @@ describe("WebSocket IP Resolution & Rate Limiting", () => {
   it("does not accept the test secret from the query string", async () => {
     process.env.TEST_MODE = "true";
     process.env.TEST_API_SECRET = "secret-123";
-    const authMod = await import("@src/hooks/handle-authentication");
-    vi.mocked(authMod.resolveSessionForWebSocket).mockResolvedValueOnce({ ok: false } as never);
+    vi.mocked(resolveSessionForWebSocket).mockResolvedValueOnce({ ok: false } as never);
 
     const ctx: WsUpgradeContext = {
       url: "http://localhost/ws?secret=secret-123&tenantId=tenant-a",
@@ -222,8 +225,7 @@ describe("WebSocket IP Resolution & Rate Limiting", () => {
   });
 
   it("rejects cookie authentication when Origin header is empty", async () => {
-    const authMod = await import("@src/hooks/handle-authentication");
-    vi.mocked(authMod.resolveSessionForWebSocket).mockClear();
+    vi.mocked(resolveSessionForWebSocket).mockClear();
 
     const ctx: WsUpgradeContext = {
       url: "http://localhost/ws",
@@ -235,13 +237,12 @@ describe("WebSocket IP Resolution & Rate Limiting", () => {
 
     const result = await upgrade(ctx);
     expect(result).toBe(false);
-    expect(authMod.resolveSessionForWebSocket).not.toHaveBeenCalled();
+    expect(resolveSessionForWebSocket).not.toHaveBeenCalled();
   });
 
   it("accepts Authorization: Bearer authentication when Origin header is empty", async () => {
-    const authMod = await import("@src/hooks/handle-authentication");
-    vi.mocked(authMod.resolveSessionForWebSocket).mockClear();
-    vi.mocked(authMod.resolveBearerTokenForWebSocket).mockResolvedValueOnce({
+    vi.mocked(resolveSessionForWebSocket).mockClear();
+    vi.mocked(resolveBearerTokenForWebSocket).mockResolvedValueOnce({
       ok: true,
       user: {
         _id: "apikey:k1",
@@ -262,8 +263,8 @@ describe("WebSocket IP Resolution & Rate Limiting", () => {
 
     const result = await upgrade(ctx);
     expect(result).not.toBe(false);
-    expect(authMod.resolveSessionForWebSocket).not.toHaveBeenCalled();
-    expect(authMod.resolveBearerTokenForWebSocket).toHaveBeenCalledTimes(1);
+    expect(resolveSessionForWebSocket).not.toHaveBeenCalled();
+    expect(resolveBearerTokenForWebSocket).toHaveBeenCalledTimes(1);
     if (result) {
       expect(result.profile._id).toBe("apikey:k1");
       expect(result.tenantId).toBe("t1");
@@ -271,8 +272,7 @@ describe("WebSocket IP Resolution & Rate Limiting", () => {
   });
 
   it("rejects invalid Authorization: Bearer authentication when Origin header is empty", async () => {
-    const authMod = await import("@src/hooks/handle-authentication");
-    vi.mocked(authMod.resolveBearerTokenForWebSocket).mockResolvedValueOnce({ ok: false });
+    vi.mocked(resolveBearerTokenForWebSocket).mockResolvedValueOnce({ ok: false });
 
     const ctx: WsUpgradeContext = {
       url: "http://localhost/ws",

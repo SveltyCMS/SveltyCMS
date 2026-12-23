@@ -12,7 +12,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createMockEvent, createAdminEvent, mockResolve } from "./test-utils";
+import { createMockEvent, createAdminEvent, mockResolve } from "./hooks-fixtures";
 
 const dbControl = vi.hoisted(() => ({
   dbAdapter: { marker: "adapter" } as unknown,

@@ -11,6 +11,10 @@
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
+import { handleAuthentication } from "@src/hooks/handle-authentication";
+import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
+import { dbAdapter } from "@src/databases/db";
+import { createMockEvent } from "./hooks-fixtures";
 
 // Mock @src/databases/db — getDb() must return same reference as dbAdapter
 vi.mock("@src/databases/db", () => {
@@ -29,7 +33,7 @@ vi.mock("@src/databases/db", () => {
   };
 });
 
-const mockPrivateSettings = new Map<string, unknown>();
+const mockPrivateSettings = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock("@src/services/core/settings-service", () => ({
   getPrivateSettingSync: vi.fn((key: string) => mockPrivateSettings.get(key)),
@@ -59,11 +63,6 @@ vi.mock("@src/databases/cache/cache-service", () => ({
     invalidateAll: vi.fn(),
   },
 }));
-
-const { handleAuthentication } = await import("@src/hooks/handle-authentication");
-const { clearAllSessionCaches } = await import("@src/databases/auth/session-cache");
-const { dbAdapter } = await import("@src/databases/db");
-const { createMockEvent } = await import("./test-utils");
 
 const futureExpiry = new Date(Date.now() + 86400000).toISOString();
 

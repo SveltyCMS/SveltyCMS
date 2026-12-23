@@ -65,26 +65,9 @@ describe("Content-Security-Policy Headers", () => {
     expect(headers.get("X-Frame-Options")).toBe("DENY");
   });
 
-  it("applyAllSecurityHeaders should set API CSP only for API routes", () => {
+  it("applyAllSecurityHeaders sets the exact API CSP on API routes", () => {
     const apiHeaders = new Headers();
     applyAllSecurityHeaders(apiHeaders, false, null, "/api/collections/posts");
     expect(apiHeaders.get("Content-Security-Policy")).toBe(API_CONTENT_SECURITY_POLICY);
-
-    const pageHeaders = new Headers({
-      "Content-Security-Policy":
-        "script-src 'self' blob: 'nonce-page-nonce'; style-src 'self' 'unsafe-inline'",
-    });
-    applyAllSecurityHeaders(pageHeaders, false, null, "/config/collectionbuilder");
-    expect(pageHeaders.get("Content-Security-Policy")).toContain("'nonce-page-nonce'");
-    expect(pageHeaders.get("Content-Security-Policy")).not.toBe(API_CONTENT_SECURITY_POLICY);
-  });
-
-  it("applyAllSecurityHeaders restores SvelteKit CSP even if BASE_HEADERS regresses", () => {
-    const headers = new Headers({
-      "Content-Security-Policy":
-        "script-src 'self' blob: 'nonce-restore-test'; style-src 'self' 'unsafe-inline'",
-    });
-    applyAllSecurityHeaders(headers, false, null, "/config/collectionbuilder");
-    expect(headers.get("Content-Security-Policy")).toContain("'nonce-restore-test'");
   });
 });

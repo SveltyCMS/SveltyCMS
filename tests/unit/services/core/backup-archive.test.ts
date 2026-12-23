@@ -1,7 +1,14 @@
 /**
  * @file tests/unit/services/core/backup-archive.test.ts
- * @description Unit tests for backup archive path containment, size measurement,
- * sensitivity filtering, and manifest checksum verification helpers.
+ * @description Unit tests for backup archive helpers: path containment, size
+ * measurement, sensitivity filtering, and manifest checksum verification.
+ *
+ * Features:
+ * - valid nested paths resolve inside the backup root; traversal, outside
+ *   absolute paths, and symlink escapes are rejected
+ * - `validateBackup` refuses an invalid path before touching the filesystem
+ * - sensitive setting keys are flagged and ordinary keys pass
+ * - archive size walk, checksum verification, and escaping manifest entries
  */
 
 import fs from "node:fs/promises";
@@ -15,7 +22,17 @@ import {
   resolveBackupPath,
   verifyBackupChecksums,
 } from "@src/services/core/backup-archive";
+import { backupService } from "@src/services/core/backup-service";
 import { createChecksum } from "@utils/security/checksum";
+
+async function withOutsideDir<T>(fn: (outside: string) => Promise<T>): Promise<T> {
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "svelty-backup-outside-"));
+  try {
+    return await fn(outside);
+  } finally {
+    await fs.rm(outside, { recursive: true, force: true });
+  }
+}
 
 describe("backup archive helpers", () => {
   let dir: string;
@@ -54,6 +71,60 @@ describe("backup archive helpers", () => {
     it("resolves a candidate whose leaf does not exist yet", async () => {
       const resolved = await resolveBackupPath("new-dir/file.txt", dir);
       expect(resolved).toBe(path.resolve(dir, "new-dir", "file.txt"));
+    });
+
+    it("accepts a valid nested path", async () => {
+      const nested = path.join(dir, "backup_1", "database");
+      await fs.mkdir(nested, { recursive: true });
+
+      await expect(resolveBackupPath("backup_1/database", dir)).resolves.toBe(nested);
+    });
+
+    it.each(["../escape", "backup_1/../../escape"])(
+      "rejects `..` traversal: %s",
+      async (candidate) => {
+        await expect(resolveBackupPath(candidate, dir)).resolves.toBeNull();
+      },
+    );
+
+    it("rejects an absolute path outside the root", async () => {
+      await withOutsideDir(async (outside) => {
+        await expect(resolveBackupPath(outside, dir)).resolves.toBeNull();
+      });
+    });
+
+    it("rejects a symlink escape", async () => {
+      await withOutsideDir(async (outside) => {
+        const link = path.join(dir, "escape-link");
+        try {
+          await fs.symlink(outside, link, "junction");
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          // Windows without symlink/junction permission — nothing to assert here.
+          if (code === "EPERM" || code === "EACCES" || code === "ENOTSUP") return;
+          throw err;
+        }
+
+        await expect(resolveBackupPath("escape-link", dir)).resolves.toBeNull();
+      });
+    });
+  });
+
+  describe("backupService.validateBackup path containment", () => {
+    it("rejects traversal before reading anything", async () => {
+      const result = await backupService.validateBackup("../escape", { storageDir: dir });
+
+      expect(result.valid).toBe(false);
+      expect(result.errors).toContain("Invalid backup path");
+    });
+
+    it("rejects an absolute path outside the root", async () => {
+      await withOutsideDir(async (outside) => {
+        const result = await backupService.validateBackup(outside, { storageDir: dir });
+
+        expect(result.valid).toBe(false);
+        expect(result.errors).toContain("Invalid backup path");
+      });
     });
   });
 

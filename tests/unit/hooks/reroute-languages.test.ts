@@ -13,6 +13,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reroute } from "@src/hooks.server";
+import { match, setConfiguredLanguages } from "@src/params/language";
 
 const settingsMock = vi.hoisted(() => ({
   getPublicSettingSync: vi.fn(),
@@ -27,9 +29,6 @@ vi.mock("@src/services/core/settings-service", async (importOriginal) => {
     loadSettingsCache: settingsMock.loadSettingsCache,
   };
 });
-
-const { reroute } = await import("@src/hooks.server");
-const { match, setConfiguredLanguages } = await import("../../../src/params/language");
 
 function callReroute(pathname: string) {
   return reroute({ url: new URL(`http://localhost${pathname}`) } as never);

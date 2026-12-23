@@ -11,20 +11,13 @@
  * - jsdom does not support real Workers; we test the error path
  */
 
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-
-// ─── Setup / Teardown ──────────────────────────────────────────────────────
-
-beforeEach(() => {
-  // jsdom doesn't provide Worker — this is the SSR/browser-unsupported path
-  // We test that the code handles this gracefully
-});
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ai, configureAiClient } from "@src/services/ai-client";
+import { getWorker, isWorkerReady, rpc, terminateWorker } from "@src/services/ai-client/runtime";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-// ─── Tests ──────────────────────────────────────────────────────────────────
 
 describe("AI Client Runtime", () => {
   describe("getWorker() — unsupported browser path", () => {
@@ -33,12 +26,10 @@ describe("AI Client Runtime", () => {
       // 1. SSR (Node.js runtime)
       // 2. Very old browsers
       // 3. CSP-blocked Worker creation
-      const { getWorker } = await import("@src/services/ai-client/runtime");
       await expect(getWorker()).rejects.toThrow("Web Workers not supported");
     });
 
-    it("isWorkerReady returns false when no Worker exists", async () => {
-      const { isWorkerReady } = await import("@src/services/ai-client/runtime");
+    it("isWorkerReady returns false when no Worker exists", () => {
       expect(isWorkerReady()).toBe(false);
     });
   });
@@ -46,28 +37,28 @@ describe("AI Client Runtime", () => {
   describe("rpc() — request/response protocol", () => {
     it("rejects on timeout with a descriptive error", async () => {
       vi.useFakeTimers();
+      try {
+        // Create a minimal mock Worker that never responds
+        const mockWorker = {
+          postMessage: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          terminate: vi.fn(),
+        } as unknown as Worker;
 
-      // Create a minimal mock Worker that never responds
-      const mockWorker = {
-        postMessage: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        terminate: vi.fn(),
-      } as unknown as Worker;
+        const rpcPromise = rpc(mockWorker, { type: "ping", payload: undefined }, 100);
 
-      const { rpc } = await import("@src/services/ai-client/runtime");
-      const rpcPromise = rpc(mockWorker, { type: "ping", payload: undefined }, 100);
+        vi.advanceTimersByTime(150);
 
-      vi.advanceTimersByTime(150);
-
-      await expect(rpcPromise).rejects.toThrow("RPC timed out");
-      vi.useRealTimers();
+        await expect(rpcPromise).rejects.toThrow("RPC timed out");
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
   describe("terminateWorker() — cleanup safety", () => {
-    it("is safe to call when no Worker exists", async () => {
-      const { terminateWorker, isWorkerReady } = await import("@src/services/ai-client/runtime");
+    it("is safe to call when no Worker exists", () => {
       // Should not throw
       terminateWorker();
       expect(isWorkerReady()).toBe(false);
@@ -75,27 +66,24 @@ describe("AI Client Runtime", () => {
   });
 
   describe("configuration API", () => {
-    it("configureAiClient accepts options", async () => {
-      const { configureAiClient } = await import("@src/services/ai-client");
+    it("configureAiClient accepts options", () => {
       configureAiClient({ preferServerSide: true });
       // No crash — options stored internally
     });
   });
 
   describe("Tree-shaking safety (SSR)", () => {
-    it("can be imported server-side without crashing", async () => {
+    it("can be imported server-side without crashing", () => {
       // Simulate SSR: Worker is undefined (jsdom default)
-      const mod = await import("@src/services/ai-client");
-      expect(mod.ai).toBeDefined();
-      expect(mod.ai.isAvailable()).toBe(false);
+      expect(ai).toBeDefined();
+      expect(ai.isAvailable()).toBe(false);
     });
 
     it("generateAltText falls back to ollama when Worker unavailable", async () => {
-      const mod = await import("@src/services/ai-client");
       // Worker is unavailable in jsdom — should fall back gracefully
       // The fallback will try to fetch Ollama (which won't be running)
       // but it should not throw — it should return a "failed" result
-      const result = await mod.ai.generateAltText(new ArrayBuffer(8), "image/png");
+      const result = await ai.generateAltText(new ArrayBuffer(8), "image/png");
       expect(result.backend).toBe("failed");
       expect(result.altText).toBe("");
       expect(typeof result.confidence).toBe("number");
@@ -163,43 +151,49 @@ describe("AI Client Runtime", () => {
     });
 
     it("auto-restarts a crashed worker for the next request", async () => {
-      const { getWorker, isWorkerReady, terminateWorker } =
-        await import("@src/services/ai-client/runtime");
+      const {
+        getWorker: getFreshWorker,
+        isWorkerReady: isFreshWorkerReady,
+        terminateWorker: disposeFresh,
+      } = await import("@src/services/ai-client/runtime");
 
-      await getWorker();
+      await getFreshWorker();
       expect(FakeWorker.instances.length).toBe(1);
-      expect(isWorkerReady()).toBe(true);
+      expect(isFreshWorkerReady()).toBe(true);
 
       // Simulate an uncaught worker crash after a successful handshake.
       FakeWorker.instances[0].fire("error", { message: "crash" });
 
       await vi.waitFor(() => expect(FakeWorker.instances.length).toBe(2));
-      await vi.waitFor(() => expect(isWorkerReady()).toBe(true));
+      await vi.waitFor(() => expect(isFreshWorkerReady()).toBe(true));
 
-      terminateWorker();
+      disposeFresh();
     });
 
     it("stops restarting at MAX_RESTART_COUNT when restarts keep failing", async () => {
-      const { restartWorker } = await import("@src/services/ai-client/runtime");
+      const { restartWorker: restartFresh } = await import("@src/services/ai-client/runtime");
       FakeWorker.handshakeOk = false;
 
-      await expect(restartWorker()).rejects.toThrow("Handshake failed");
-      await expect(restartWorker()).rejects.toThrow("Handshake failed");
-      await expect(restartWorker()).rejects.toThrow("Handshake failed");
+      await expect(restartFresh()).rejects.toThrow("Handshake failed");
+      await expect(restartFresh()).rejects.toThrow("Handshake failed");
+      await expect(restartFresh()).rejects.toThrow("Handshake failed");
       // 4th consecutive failure exceeds the cap of 3 — no worker is created.
-      await expect(restartWorker()).rejects.toThrow("crashed 3 times consecutively");
+      await expect(restartFresh()).rejects.toThrow("crashed 3 times consecutively");
       expect(FakeWorker.instances.length).toBe(3);
     });
 
     it("does not restart after dispose", async () => {
-      const { getWorker, restartWorker, terminateWorker } =
-        await import("@src/services/ai-client/runtime");
+      const {
+        getWorker: getFreshWorker,
+        restartWorker: restartFresh,
+        terminateWorker: disposeFresh,
+      } = await import("@src/services/ai-client/runtime");
 
-      await getWorker();
+      await getFreshWorker();
       const crashed = FakeWorker.instances[0];
       const lateErrorListener = crashed.getErrorListener();
 
-      terminateWorker();
+      disposeFresh();
 
       // A late error event from the disposed worker must not trigger a restart.
       lateErrorListener?.({ message: "late crash" });
@@ -207,7 +201,7 @@ describe("AI Client Runtime", () => {
       expect(FakeWorker.instances.length).toBe(1);
 
       // Explicit restarts are refused once disposed.
-      await expect(restartWorker()).rejects.toThrow("disposed");
+      await expect(restartFresh()).rejects.toThrow("disposed");
       expect(FakeWorker.instances.length).toBe(1);
     });
   });

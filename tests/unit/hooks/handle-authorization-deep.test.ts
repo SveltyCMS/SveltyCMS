@@ -19,6 +19,7 @@ import type { DatabaseId } from "@src/content/types";
 import type { Role } from "@src/databases/auth/types";
 import { SetupState } from "@utils/server/setup-check";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
+import { logger } from "@utils/logger";
 
 const mocks = vi.hoisted(() => ({
   authGetUserCount: vi.fn(),
@@ -633,7 +634,6 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
     it("returns empty roles silently when auth and adapter lack getAllRoles (boot race)", async () => {
       const { handleAuthorization } = await loadAuthzModule({ testMode: false });
       const resolve = vi.fn().mockResolvedValue(new Response("ok"));
-      const { logger } = await import("@utils/logger");
       const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
       try {
         mocks.authHasGetAllRoles = false;

@@ -1,8 +1,13 @@
 /**
- * @file tests/unit/services/page-resolver-fallback.test.ts
- * @description Published imported blog posts must resolve at `/<slug>` when
- * the Website Starter's `pages` collection has no matching entry, while the
- * default read stays clamped to published rows.
+ * @file tests/unit/services/page-resolver.test.ts
+ * @description Site page resolution: renderable fallback collections and
+ * localized body shapes.
+ *
+ * Features:
+ * - published imported posts resolve at `/<slug>` when `pages` has no match
+ * - preview entry-id resolution stays restricted to `pages`
+ * - `localizeSitePage` always hands the renderer strings, even for legacy or
+ *   malformed body shapes
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,9 +28,11 @@ vi.mock("@src/services/site/site-config.server", () => ({
 
 import {
   FALLBACK_RENDERABLE_COLLECTIONS,
+  localizeSitePage,
   resolveSitePage,
   toRenderableSitePage,
 } from "@src/services/site/page-resolver.server";
+import type { SitePage } from "@src/services/site/types";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -143,5 +150,35 @@ describe("resolveSitePage — renderable fallback collections", () => {
     expect(page.slug).toBe("legacy-slug");
     expect(page.body).toBe("<script>alert('x')</script><p>Hi</p>");
     expect(page.content).toBeUndefined();
+  });
+});
+
+describe("localizeSitePage — body shapes", () => {
+  it("keeps a plain localized string", () => {
+    const page = localizeSitePage({ body: { en: "<p>Hello</p>", de: "<p>Hallo</p>" } }, "de");
+    expect(page.body).toBe("<p>Hallo</p>");
+  });
+
+  it("extracts the content field from a legacy nested locale object", () => {
+    const page = localizeSitePage(
+      { body: { en: { title: "", content: "<p>Nested</p>" } } } as unknown as SitePage,
+      "de",
+    );
+    expect(page.body).toBe("<p>Nested</p>");
+  });
+
+  it("falls back to an empty string for non-string values", () => {
+    const page = localizeSitePage({ body: { en: 42 } } as unknown as SitePage, "en");
+    expect(page.body).toBe("");
+  });
+
+  it("tolerates a missing body", () => {
+    expect(localizeSitePage({}, "en").body).toBe("");
+  });
+
+  it("still sanitizes authored HTML", () => {
+    const page = localizeSitePage({ body: "<p>ok</p><script>alert(1)</script>" }, "en");
+    expect(page.body).toContain("<p>ok</p>");
+    expect(page.body).not.toContain("script");
   });
 });

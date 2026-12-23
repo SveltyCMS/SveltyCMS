@@ -1,9 +1,15 @@
 /**
  * @file tests/unit/services/intelligence/behavioral-learner.test.ts
- * @description Unit tests for Behavioral Learner and Cache Warming integration.
+ * @description Unit tests for Behavioral Learner, Cache Warming integration, and
+ * the persistence engine lifecycle.
+ *
+ * Features:
+ * - heat maps, predictions, bounded caches, and cache pre-warming
+ * - engine start/stop idempotency, timer unref, and final snapshot persistence
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
+import { logger } from "@utils/logger";
 import {
   recordCollectionAccess,
   recordEntryAccess,
@@ -17,6 +23,8 @@ import {
   reinforceTransition,
   penalizeTransition,
   clearBehavioralData,
+  startBehavioralEngine,
+  stopBehavioralEngine,
 } from "@src/services/intelligence/behavioral-learner";
 import { CacheWarmingService } from "@src/databases/cache/cache-warming-service";
 import { cacheService } from "@src/databases/cache/cache-service";
@@ -293,5 +301,48 @@ describe("CacheWarmingService (Behavioral Pre-Warming)", () => {
     );
 
     setSpy.mockRestore();
+  });
+});
+
+describe("behavioral engine lifecycle", () => {
+  afterEach(() => {
+    stopBehavioralEngine();
+    vi.restoreAllMocks();
+  });
+
+  it("arms the persist timer once and unrefs it", async () => {
+    const getSpy = vi.spyOn(cacheService, "get").mockResolvedValue(undefined as never);
+    const setSpy = vi.spyOn(cacheService, "set").mockResolvedValue(undefined as never);
+    const infoSpy = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+
+    try {
+      startBehavioralEngine();
+      startBehavioralEngine(); // idempotent — must not double-arm
+
+      const startedCalls = infoSpy.mock.calls.filter(
+        (call) => call[0] === "[Behavioral] Learning engine started",
+      );
+      expect(startedCalls).toHaveLength(1);
+
+      // Allow the fire-and-forget restoreBehavioralData() lookup to settle.
+      await vi.waitFor(() => expect(getSpy).toHaveBeenCalledWith("behavioral:global"));
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+      infoSpy.mockRestore();
+    }
+  });
+
+  it("stopBehavioralEngine persists a final snapshot even with no tracked tenants", async () => {
+    clearBehavioralData();
+    const setSpy = vi.spyOn(cacheService, "set").mockResolvedValue(undefined as never);
+
+    try {
+      stopBehavioralEngine();
+      await Promise.resolve();
+      expect(setSpy).toHaveBeenCalled();
+    } finally {
+      setSpy.mockRestore();
+    }
   });
 });

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { applyUserAttributeUpdate } from "@utils/server/user-attribute-update.server";
 import { handleUpdateRoles } from "@src/routes/api/[...path]/handlers/auth-users";
 import { isAdmin } from "@src/databases/auth/constants";
+import { createSecurityJsonEvent } from "../helpers/security-fixtures";
 
 vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
@@ -54,16 +55,13 @@ function makeEvent(
   user: Record<string, unknown> = adminCaller,
   localsExtra: Record<string, unknown> = {},
 ) {
-  return {
-    locals: { user, roles, ...localsExtra },
-    cookies: { get: () => null },
-    url: { protocol: "http:", searchParams: new URLSearchParams() },
-    request: {
-      headers: { get: () => null },
-      json: async () => [],
-    },
-    getClientAddress: () => "127.0.0.1",
-  };
+  return createSecurityJsonEvent({
+    path: "/api/user/update-roles",
+    body: [],
+    user,
+    roles,
+    extraLocals: localsExtra,
+  });
 }
 
 describe("P3 — demotion clears admin in the same session", () => {

@@ -656,6 +656,15 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
   });
 
   describe("CORS preflight edge cases", () => {
+    function preflight(origin: string | null, path = "/api/collections") {
+      const headers: Record<string, string> = {};
+      if (origin) headers.Origin = origin;
+      return handleTurboPipeline({
+        event: createPipelineEvent(path, { method: "OPTIONS", headers }),
+        resolve: vi.fn(),
+      });
+    }
+
     it("returns 204 for origin-less API OPTIONS without requiring CORS_ENABLED", async () => {
       g.privateEnv = { CORS_ENABLED: false };
       const res = await handleTurboPipeline({
@@ -667,67 +676,70 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
       expect(res.headers.get("X-Request-ID")).toBeTruthy();
     });
 
-    it("returns 403 when CORS_ENABLED is false with Origin, parses string allowlist ignoring wildcard *, and sets credentials + defaults", async () => {
+    it("returns 403 when CORS_ENABLED is false with an Origin", async () => {
       g.privateEnv = { CORS_ENABLED: false, CORS_ALLOWED_ORIGINS: "https://app.example.com" };
-      const disabledRes = await handleTurboPipeline({
-        event: createPipelineEvent("/api/collections", {
-          method: "OPTIONS",
-          headers: { Origin: "https://app.example.com" },
-        }),
-        resolve: vi.fn(),
-      });
-      expect(disabledRes.status).toBe(403);
+      const res = await preflight("https://app.example.com");
+      expect(res.status).toBe(403);
+    });
 
-      // Comma-separated string with wildcard + credentials + default methods/headers/max-age
-      const rawOrigins = "http://localhost:5173, *, http://127.0.0.1:4173";
+    it.each([
+      ["an unknown origin", "https://evil.example.com"],
+      ["a wildcard origin", "*"],
+    ])("returns 403 for %s when it is not allowlisted", async (_label, origin) => {
       g.privateEnv = {
         CORS_ENABLED: true,
-        CORS_ALLOWED_ORIGINS: rawOrigins,
+        CORS_ALLOWED_ORIGINS: "http://localhost:5173, *, http://127.0.0.1:4173",
+      };
+      const res = await preflight(origin);
+      expect(res.status).toBe(403);
+    });
+
+    it("serves an allowed preflight with CORS headers, request id and security headers", async () => {
+      g.privateEnv = {
+        CORS_ENABLED: true,
+        CORS_ALLOWED_ORIGINS: "http://localhost:5173, http://127.0.0.1:4173",
         CORS_ALLOW_CREDENTIALS: true,
       };
+      const res = await preflight("http://127.0.0.1:4173");
 
-      const wildcardRes = await handleTurboPipeline({
-        event: createPipelineEvent("/api/collections", {
-          method: "OPTIONS",
-          headers: { Origin: "*" },
-        }),
-        resolve: vi.fn(),
-      });
-      expect(wildcardRes.status).toBe(403);
+      expect(res.status).toBe(204);
+      expect(res.headers.get("Access-Control-Allow-Origin")).toBe("http://127.0.0.1:4173");
+      expect(res.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+      expect(res.headers.get("Access-Control-Max-Age")).toBe("86400");
+      expect(res.headers.get("Access-Control-Allow-Methods")).toContain("OPTIONS");
+      expect(res.headers.get("Access-Control-Allow-Methods")).toContain("PATCH");
+      expect(res.headers.get("Access-Control-Allow-Headers")).toContain("Authorization");
+      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(res.headers.get("X-Request-ID")).toBeTruthy();
+    });
 
-      const allowedRes = await handleTurboPipeline({
-        event: createPipelineEvent("/api/collections", {
-          method: "OPTIONS",
-          headers: { Origin: "http://127.0.0.1:4173" },
-        }),
-        resolve: vi.fn(),
-      });
-      expect(allowedRes.status).toBe(204);
-      expect(allowedRes.headers.get("Access-Control-Allow-Origin")).toBe("http://127.0.0.1:4173");
-      expect(allowedRes.headers.get("Access-Control-Allow-Credentials")).toBe("true");
-      expect(allowedRes.headers.get("Access-Control-Max-Age")).toBe("86400");
-      expect(allowedRes.headers.get("Access-Control-Allow-Methods")).toContain("PATCH");
+    it("reuses the cached allowlist for a second origin from the same string", async () => {
+      g.privateEnv = {
+        CORS_ENABLED: true,
+        CORS_ALLOWED_ORIGINS: "http://localhost:5173, http://127.0.0.1:4173",
+      };
+      expect((await preflight("http://127.0.0.1:4173")).status).toBe(204);
+      expect((await preflight("http://localhost:5173")).status).toBe(204);
+    });
 
-      // Second call reuses cached allowlist Set for same reference
-      const cachedRes = await handleTurboPipeline({
-        event: createPipelineEvent("/api/collections", {
+    it("fails closed for an invalid/non-string allowlist", async () => {
+      g.privateEnv = { CORS_ENABLED: true, CORS_ALLOWED_ORIGINS: null };
+      const res = await preflight("https://a.example.com");
+      expect(res.status).toBe(403);
+    });
+
+    it("lets non-API OPTIONS requests fall through to resolve", async () => {
+      const resolve = vi.fn(() => Promise.resolve(new Response("ok", { status: 200 })));
+      const res = await handleTurboPipeline({
+        event: createPipelineEvent("/dashboard", {
           method: "OPTIONS",
           headers: { Origin: "http://localhost:5173" },
         }),
-        resolve: vi.fn(),
+        resolve,
       });
-      expect(cachedRes.status).toBe(204);
-
-      // Invalid/non-string allowlist fails closed
-      g.privateEnv = { CORS_ENABLED: true, CORS_ALLOWED_ORIGINS: null };
-      const nullAllowRes = await handleTurboPipeline({
-        event: createPipelineEvent("/api/collections", {
-          method: "OPTIONS",
-          headers: { Origin: "https://a.example.com" },
-        }),
-        resolve: vi.fn(),
-      });
-      expect(nullAllowRes.status).toBe(403);
+      expect(resolve).toHaveBeenCalled();
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("ok");
     });
   });
 

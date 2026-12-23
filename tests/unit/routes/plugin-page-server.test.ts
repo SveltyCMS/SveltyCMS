@@ -1,6 +1,10 @@
 /**
  * @file tests/unit/routes/plugin-page-server.test.ts
  * @description Unit tests for the plugin page server load — resolution, RBAC gate, load hook.
+ *
+ * Features:
+ * - Plugin page resolution, capability gating, and load-hook props
+ * - `/plugin` index redirects to the first nav item or falls back to `/config`
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -18,13 +22,16 @@ vi.mock("@utils/logger", () => ({
 vi.mock("@src/plugins/plugin-page-registry.svelte.ts", () => ({
   pluginPageRegistry: {
     getByPath: vi.fn(),
+    getNavItems: vi.fn(),
   },
 }));
 
 import { pluginPageRegistry } from "@src/plugins/plugin-page-registry.svelte.ts";
 import { load } from "../../../src/routes/(app)/plugin/[...path]/+page.server";
+import { load as loadIndex } from "../../../src/routes/(app)/plugin/+page.server";
 
 const mockedGetByPath = vi.mocked(pluginPageRegistry.getByPath);
+const mockedGetNavItems = vi.mocked(pluginPageRegistry.getNavItems);
 
 function makeLocals(overrides: Record<string, unknown> = {}) {
   return {
@@ -120,5 +127,52 @@ describe("plugin page server load", () => {
       url: new URL("http://localhost/plugin/console"),
     } as any);
     expect(data.props).toEqual({});
+  });
+});
+
+interface NavItem {
+  id: string;
+  path: string;
+  group: string;
+  label: string;
+  order: number;
+}
+
+function navItem(path: string, id = "smart-importer"): NavItem {
+  return {
+    id,
+    path,
+    group: "tools",
+    label: "Smart Importer",
+    order: 0,
+  };
+}
+
+function mockNavItems(items: NavItem[]): void {
+  // The mocked module types `getNavItems` as returning an empty tuple.
+  mockedGetNavItems.mockReturnValue(items as never);
+}
+
+describe("plugin index +page.server", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("redirects to the first registered plugin page (load-contract)", async () => {
+    mockNavItems([navItem("/plugin/smart-importer")]);
+
+    await expect(loadIndex()).rejects.toMatchObject({
+      status: 302,
+      location: "/plugin/smart-importer",
+    });
+  });
+
+  it("falls back to /config when no plugin page is registered (failure-path)", async () => {
+    mockNavItems([]);
+
+    await expect(loadIndex()).rejects.toMatchObject({
+      status: 302,
+      location: "/config",
+    });
   });
 });

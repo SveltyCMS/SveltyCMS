@@ -6,13 +6,11 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { handleAuthentication } from "@src/hooks/handle-authentication";
 import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
+import { dbAdapter } from "@src/databases/db";
 
 vi.mock("$app/environment", () => ({ dev: true, browser: false }));
 
-// Import the mocked dbAdapter — authentication.test.ts provides the vi.mock
-// for @src/databases/db. This test modifies mock return values in beforeEach.
-const { dbAdapter } = await import("@src/databases/db");
-
+// dbAdapter is the shared mock configured in beforeEach (see setup.ts).
 function createEvent(path: string, overrides: any = {}) {
   const host = overrides.hostname || "localhost";
   const proto = overrides.protocol === "https:" ? "https" : "http";

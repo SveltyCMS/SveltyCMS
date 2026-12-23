@@ -6,29 +6,43 @@
  * the row by `_id` (the list only exposes the *hashed* token value, which
  * `getTokenByValue` re-hashes and cannot find) and must fail loudly instead of
  * pretending a delete succeeded.
+ *
+ * Features:
+ * - Allowlist filtering for token update payloads (admin vs non-admin)
+ * - DELETE/PUT resolve rows by id and fail with 404/400 instead of silent no-ops
+ * - Website-token list re-serializes stored timestamps as canonical UTC ISO
  */
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { AppError } from "@utils/error-handling";
-import type { RequestEvent } from "@sveltejs/kit";
+import { makeRouteEvent } from "./helpers/request-event";
 
 vi.mock("@src/databases/cache/cache-service", () => ({
   cacheService: { get: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue(undefined) },
 }));
 
-function mockEvent(method: string, path: string, body?: unknown): RequestEvent {
-  return {
-    request: {
-      method,
-      json: async () => body,
-      headers: new Headers(),
-    } as any,
-    locals: { user: { _id: "u1", role: "admin" }, isAdmin: true },
-    url: new URL(`http://localhost/api/token/${path}`),
-  } as any as RequestEvent;
+import {
+  handleTokenRoutes,
+  pickTokenUpdateFields,
+} from "@src/routes/api/[...path]/handlers/tokens";
+
+function mockEvent(method: string, path: string, body?: unknown) {
+  return makeRouteEvent({ method, path: `token/${path}`, body });
 }
 
-function mockCms() {
+type TokenCmsStub = {
+  auth: {
+    tokens: {
+      delete: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+      block: ReturnType<typeof vi.fn>;
+      unblock: ReturnType<typeof vi.fn>;
+    };
+  };
+  websiteTokens: Record<string, unknown>;
+};
+
+function mockCms(): TokenCmsStub {
   return {
     auth: {
       tokens: {
@@ -39,7 +53,7 @@ function mockCms() {
       },
     },
     websiteTokens: {},
-  } as any;
+  };
 }
 
 describe("token routes handler", () => {
@@ -48,8 +62,7 @@ describe("token routes handler", () => {
   });
 
   describe("pickTokenUpdateFields allowlist", () => {
-    it("accepts lifecycle fields plus admin identity fields for admins", async () => {
-      const { pickTokenUpdateFields } = await import("@src/routes/api/[...path]/handlers/tokens");
+    it("accepts lifecycle fields plus admin identity fields for admins", () => {
       const picked = pickTokenUpdateFields(
         { email: "a@b.co", role: "editor", expires: "2030-01-01T00:00:00.000Z", blocked: true },
         true,
@@ -62,8 +75,7 @@ describe("token routes handler", () => {
       });
     });
 
-    it("drops identity fields and non-columns for non-admins", async () => {
-      const { pickTokenUpdateFields } = await import("@src/routes/api/[...path]/handlers/tokens");
+    it("drops identity fields and non-columns for non-admins", () => {
       const picked = pickTokenUpdateFields(
         {
           email: "a@b.co",
@@ -82,8 +94,7 @@ describe("token routes handler", () => {
       expect(picked).toEqual({ expires: "2030-01-01T00:00:00.000Z" });
     });
 
-    it("never lets a caller re-point user_id/type/tenantId through the update body", async () => {
-      const { pickTokenUpdateFields } = await import("@src/routes/api/[...path]/handlers/tokens");
+    it("never lets a caller re-point user_id/type/tenantId through the update body", () => {
       const picked = pickTokenUpdateFields(
         { user_id: "victim", type: "password_reset", tenantId: "t2" },
         true,
@@ -100,11 +111,12 @@ describe("token routes handler", () => {
         data: { deletedCount: 1 },
         message: "Token deleted",
       });
-      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
-      const res = await handleTokenRoutes(mockEvent("DELETE", "row-id-123"), cms, "t1" as any, [
-        "token",
-        "row-id-123",
-      ]);
+      const res = await handleTokenRoutes(
+        mockEvent("DELETE", "row-id-123"),
+        cms as never,
+        "t1" as never,
+        ["token", "row-id-123"],
+      );
       const body = await res.json();
       expect(res.status).toBe(200);
       expect(body.success).toBe(true);
@@ -117,9 +129,8 @@ describe("token routes handler", () => {
         data: { deletedCount: 0 },
         message: "Token not found",
       });
-      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
       await expect(
-        handleTokenRoutes(mockEvent("DELETE", "hashed-row-value"), cms, "t1" as any, [
+        handleTokenRoutes(mockEvent("DELETE", "hashed-row-value"), cms as never, "t1" as never, [
           "token",
           "hashed-row-value",
         ]),
@@ -136,11 +147,10 @@ describe("token routes handler", () => {
         role: "editor",
         expires: "2030-01-01T00:00:00.000Z",
       });
-      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
       const res = await handleTokenRoutes(
         mockEvent("PUT", "abc", { newTokenData: { role: "editor" } }),
-        cms,
-        "t1" as any,
+        cms as never,
+        "t1" as never,
         ["token", "abc"],
       );
       expect(res.status).toBe(200);
@@ -154,12 +164,11 @@ describe("token routes handler", () => {
     it("answers 404 for an id the namespace cannot resolve (stale/hashed row value)", async () => {
       const cms = mockCms();
       cms.auth.tokens.update.mockResolvedValue(undefined);
-      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
       await expect(
         handleTokenRoutes(
           mockEvent("PUT", "hashed", { newTokenData: { role: "editor" } }),
-          cms,
-          "t1" as any,
+          cms as never,
+          "t1" as never,
           ["token", "hashed"],
         ),
       ).rejects.toMatchObject({ status: 404 });
@@ -167,12 +176,11 @@ describe("token routes handler", () => {
 
     it("rejects an update body with no allowlisted fields", async () => {
       const cms = mockCms();
-      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
       await expect(
         handleTokenRoutes(
           mockEvent("PUT", "abc", { newTokenData: { token: "hijack", user_id: "victim" } }),
-          cms,
-          "t1" as any,
+          cms as never,
+          "t1" as never,
           ["token", "abc"],
         ),
       ).rejects.toBeInstanceOf(AppError);
@@ -199,8 +207,7 @@ describe("token routes handler", () => {
           pagination: { totalItems: 1 },
         }),
       };
-      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
-      const res = await handleTokenRoutes(mockEvent("GET", ""), cms, "t1" as any, [
+      const res = await handleTokenRoutes(mockEvent("GET", ""), cms as never, "t1" as never, [
         "website-tokens",
       ]);
       const body = await res.json();
@@ -221,8 +228,7 @@ describe("token routes handler", () => {
           pagination: { totalItems: 1 },
         }),
       };
-      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
-      const res = await handleTokenRoutes(mockEvent("GET", ""), cms, "t1" as any, [
+      const res = await handleTokenRoutes(mockEvent("GET", ""), cms as never, "t1" as never, [
         "website-tokens",
       ]);
       const body = await res.json();
@@ -251,9 +257,8 @@ describe("token routes handler", () => {
           return { success: true, data: undefined };
         }),
       };
-      const { handleTokenRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
       const listIds = async () => {
-        const res = await handleTokenRoutes(mockEvent("GET", ""), cms, "t1" as any, [
+        const res = await handleTokenRoutes(mockEvent("GET", ""), cms as never, "t1" as never, [
           "website-tokens",
         ]);
         return ((await res.json()).data as Array<{ _id: string }>).map((row) => row._id);
@@ -263,14 +268,17 @@ describe("token routes handler", () => {
 
       const created = await handleTokenRoutes(
         mockEvent("POST", "", { name: "Beta" }),
-        cms,
-        "t1" as any,
+        cms as never,
+        "t1" as never,
         ["website-tokens"],
       );
       expect(created.status).toBe(201);
       expect(await listIds()).toEqual(["b", "a"]);
 
-      await handleTokenRoutes(mockEvent("DELETE", "b"), cms, "t1" as any, ["website-tokens", "b"]);
+      await handleTokenRoutes(mockEvent("DELETE", "b"), cms as never, "t1" as never, [
+        "website-tokens",
+        "b",
+      ]);
       expect(await listIds()).toEqual(["a"]);
     });
   });

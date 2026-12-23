@@ -12,6 +12,9 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
+import { handleAuthentication } from "@src/hooks/handle-authentication";
+import { clearAllSessionCaches, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
+import { clearTurboAuthCache, getTurboAuthContext } from "@src/hooks/handle-turbo-get";
 
 const mockState = vi.hoisted(() => ({
   privateSettings: new Map<string, unknown>(),
@@ -39,19 +42,14 @@ vi.mock("$app/environment", () => ({ dev: true, browser: false }));
 
 describe("warm collection DELETE tenant resolution", () => {
   beforeEach(() => {
-    vi.resetModules();
+    clearAllSessionCaches();
+    clearTurboAuthCache();
     mockState.privateSettings.clear();
   });
 
   it("recovers subdomain tenant on warm DELETE /api/collections/... when turboCtx.tenantId is null", async () => {
     mockState.privateSettings.set("MULTI_TENANT", true);
     mockState.privateSettings.set("DEMO", false);
-
-    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
-    const { primeSessionMemoryCache, clearAllSessionCaches } =
-      await import("@src/databases/auth/session-cache");
-    const { getTurboAuthContext } = await import("@src/hooks/handle-turbo-get");
-    clearAllSessionCaches();
 
     primeSessionMemoryCache(
       "sess-demo-sub",
@@ -88,11 +86,6 @@ describe("warm collection DELETE tenant resolution", () => {
   it("recovers __Host-demo_tenant_id cookie on warm DELETE when DEMO=true and turboCtx.tenantId is null", async () => {
     mockState.privateSettings.set("MULTI_TENANT", true);
     mockState.privateSettings.set("DEMO", true);
-
-    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
-    const { primeSessionMemoryCache, clearAllSessionCaches } =
-      await import("@src/databases/auth/session-cache");
-    clearAllSessionCaches();
 
     primeSessionMemoryCache(
       "sess-demo-cookie",
@@ -132,11 +125,6 @@ describe("warm collection DELETE tenant resolution", () => {
     mockState.privateSettings.set("MULTI_TENANT", true);
     mockState.privateSettings.set("DEMO", false);
 
-    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
-    const { primeSessionMemoryCache, clearAllSessionCaches } =
-      await import("@src/databases/auth/session-cache");
-    clearAllSessionCaches();
-
     primeSessionMemoryCache(
       "sess-bare",
       { _id: "u-admin", email: "admin@sveltycms.com", role: "admin", isAdmin: true } as never,
@@ -172,11 +160,6 @@ describe("warm collection DELETE tenant resolution", () => {
   it("recovers tenantId on warm POST /en/mediagallery?/deleteMedia in multi-tenant mode", async () => {
     mockState.privateSettings.set("MULTI_TENANT", true);
     mockState.privateSettings.set("DEMO", false);
-
-    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
-    const { primeSessionMemoryCache, clearAllSessionCaches } =
-      await import("@src/databases/auth/session-cache");
-    clearAllSessionCaches();
 
     primeSessionMemoryCache(
       "sess-media-del",

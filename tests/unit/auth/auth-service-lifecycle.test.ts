@@ -13,7 +13,7 @@
  * - Error-resilience checks for non-critical cache/audit/hook invalidations
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Auth,
   hashPassword,
@@ -38,6 +38,18 @@ import {
 import type { DatabaseAdapter, DatabaseId, ISODateString } from "@src/databases/db-interface";
 import { dateToISODateString, nowISODateString } from "@utils/date";
 import { DUMMY_ARGON2_HASH } from "@utils/security/crypto";
+
+const cryptoSpies = vi.hoisted(() => ({
+  verifyDummyPassword: vi.fn(),
+}));
+
+// Spy only on the dummy verifier: the helper-export test below still exercises
+// the real Argon2id implementation (restored per test), while edge-path tests
+// that merely need a `false` result do not pay two production-cost KDF runs.
+vi.mock("@utils/security/crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@utils/security/crypto")>();
+  return { ...actual, verifyDummyPassword: cryptoSpies.verifyDummyPassword };
+});
 
 const settingsState = vi.hoisted(() => ({
   multiTenant: false,
@@ -412,9 +424,21 @@ function createHarness() {
 describe("Auth service lifecycle & full method surface", () => {
   const originalNodeEnv = process.env.NODE_ENV;
   const originalTestMode = process.env.TEST_MODE;
+  let validPasswordHash: string;
+  let actualCrypto: typeof import("@utils/security/crypto");
+
+  // Shared fixture for tests that only need a usable stored credential; the
+  // hashing contract itself is asserted by the dedicated Argon2 helper test below.
+  beforeAll(async () => {
+    validPasswordHash = await hashPassword("ValidPass1!");
+    actualCrypto =
+      await vi.importActual<typeof import("@utils/security/crypto")>("@utils/security/crypto");
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    cryptoSpies.verifyDummyPassword.mockReset();
+    cryptoSpies.verifyDummyPassword.mockImplementation(actualCrypto.verifyDummyPassword);
     boundarySpies.cacheMap.clear();
     resetRevocationEpochs();
     settingsState.multiTenant = false;
@@ -1360,7 +1384,9 @@ describe("Auth service lifecycle & full method surface", () => {
   describe("authenticate edge paths, updateUserAttributes boundary, cookies, password policy, and API keys", () => {
     it("rejects no-password users, blocked users, HMR runner errors, DB errors, and survives audit sink errors", async () => {
       const { auth, authAdapter } = createHarness();
-      const validHash = await hashPassword("ValidPass1!");
+      const validHash = validPasswordHash;
+      // Unknown / passwordless paths only need the dummy verify's `false` result.
+      cryptoSpies.verifyDummyPassword.mockResolvedValue(false);
 
       // 1. User without password -> records no_password failure & returns null
       authAdapter.getUserByEmail.mockResolvedValueOnce({

@@ -4,6 +4,11 @@
  *
  * The cache service is a boundary (mocked). Auth guards and the real 64-bit
  * permission engine stay live so the per-tile RBAC result is genuine.
+ *
+ * Features:
+ * - Per-tile RBAC and admin bypass contract for the `/config` loader
+ * - Pure tile-search filtering, aliases, punctuation folding, and AND semantics
+ * - Legacy `/config/migration` permanent redirect to the smart-importer page
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -18,6 +23,12 @@ vi.mock("@src/databases/cache/cache-service", () => ({
 
 import { load } from "../../../src/routes/(app)/config/+page.server";
 import { CONFIG_TILE_PERMISSIONS } from "../../../src/routes/(app)/config/config-tile-permissions";
+import {
+  CONFIG_SEARCH_ALIASES,
+  matchesConfigQuery,
+  tokenizeConfigQuery,
+} from "../../../src/routes/(app)/config/config-search";
+import { load as loadMigration } from "../../../src/routes/(app)/config/migration/+page.server";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { DEFAULT_ROLE_GRANTS, isCatalogPermissionId } from "@src/databases/auth/permission-catalog";
 
@@ -189,5 +200,94 @@ describe("config +page.server", () => {
     expect(visible.has("system:dashboard")).toBe(true);
     // A usable grid, never the empty state that started the retest.
     expect(visible.size).toBeGreaterThanOrEqual(2);
+  });
+});
+
+const SETTINGS_TILE = {
+  id: "settings",
+  label: "System Settings",
+  displayLabel: "System Settings",
+  name: "System Settings",
+  description: "Database and infrastructure configuration — extensible via plugins",
+};
+
+const SYNC_TILE = {
+  id: "sync",
+  label: "Data Sync",
+  displayLabel: "Content Sync",
+  name: "Data Sync",
+  description: "Import content from external platforms and sync config to filesystem",
+};
+
+const TRASH_TILE = {
+  id: "trash",
+  label: "Trash",
+  displayLabel: "Trash",
+  name: "Trash",
+  description: "Recover or permanently delete soft-deleted content",
+};
+
+describe("config tile search", () => {
+  it("matches the label, key, and description regardless of case", () => {
+    expect(matchesConfigQuery(SETTINGS_TILE, tokenizeConfigQuery("settings"))).toBe(true);
+    expect(matchesConfigQuery(SETTINGS_TILE, tokenizeConfigQuery("INFRASTRUCTURE"))).toBe(true);
+    expect(matchesConfigQuery(SETTINGS_TILE, tokenizeConfigQuery("extensible"))).toBe(true);
+  });
+
+  it("folds punctuation so hyphenated queries still match", () => {
+    expect(matchesConfigQuery(SETTINGS_TILE, tokenizeConfigQuery("system-settings"))).toBe(true);
+    expect(matchesConfigQuery(SYNC_TILE, tokenizeConfigQuery("data_sync"))).toBe(true);
+  });
+
+  it("finds setting-level terms through the aliases", () => {
+    expect(matchesConfigQuery(SETTINGS_TILE, tokenizeConfigQuery("cache"))).toBe(true);
+    expect(matchesConfigQuery(SETTINGS_TILE, tokenizeConfigQuery("smtp"))).toBe(true);
+    expect(matchesConfigQuery(SETTINGS_TILE, tokenizeConfigQuery("2fa"))).toBe(true);
+    expect(matchesConfigQuery(SYNC_TILE, tokenizeConfigQuery("wordpress"))).toBe(true);
+    expect(matchesConfigQuery(TRASH_TILE, tokenizeConfigQuery("restore"))).toBe(true);
+  });
+
+  it("requires every token (AND semantics)", () => {
+    expect(matchesConfigQuery(SYNC_TILE, tokenizeConfigQuery("import migration"))).toBe(true);
+    expect(matchesConfigQuery(SYNC_TILE, tokenizeConfigQuery("import cache"))).toBe(false);
+  });
+
+  it("returns false when nothing matches and true for an empty query", () => {
+    expect(matchesConfigQuery(TRASH_TILE, tokenizeConfigQuery("no-such-page"))).toBe(false);
+    expect(matchesConfigQuery(TRASH_TILE, tokenizeConfigQuery("   "))).toBe(true);
+    expect(tokenizeConfigQuery("   ")).toEqual([]);
+  });
+
+  it("keeps aliases lower-case, trimmed, and non-empty", () => {
+    for (const alias of Object.values(CONFIG_SEARCH_ALIASES)) {
+      expect(alias.length).toBeGreaterThan(0);
+      expect(alias).toBe(alias.trim());
+      expect(alias).toBe(alias.toLowerCase());
+    }
+  });
+});
+
+const migrationEvent = {} as unknown as Parameters<typeof loadMigration>[0];
+
+describe("config/migration +page.server", () => {
+  it("permanently redirects to the smart-importer plugin page (load-contract)", async () => {
+    // `load` throws synchronously, so wrap it to get a rejected promise.
+    await expect(async () => loadMigration(migrationEvent)).rejects.toMatchObject({
+      status: 301,
+      location: "/config?plugin=smart-importer",
+    });
+  });
+
+  it("no longer loops back to the removed in-app wizard route (failure-path)", async () => {
+    const redirectError = (await Promise.resolve()
+      .then(() => loadMigration(migrationEvent))
+      .catch((err: unknown) => err)) as {
+      status?: number;
+      location?: string;
+    };
+
+    expect(redirectError.status).toBe(301);
+    expect(redirectError.location).not.toBe("/config/migration");
+    expect(redirectError.location).toContain("plugin=smart-importer");
   });
 });

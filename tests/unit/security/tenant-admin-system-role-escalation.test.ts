@@ -40,6 +40,7 @@ import {
   TENANT_ADMIN_ROLE as tenantAdminRole,
   createMockMasterAdmin,
 } from "../utils/mock-factories/system-admin";
+import { createSecurityJsonEvent, createTenantAdmin } from "../helpers/security-fixtures";
 
 vi.mock("@src/services/security/audit-service", () => ({
   auditLogService: { log: vi.fn(async () => {}) },
@@ -50,20 +51,14 @@ vi.mock("@src/services/security/audit-service", () => ({
   },
 }));
 
-const tenantAdminA1 = {
+const tenantAdminA1 = createTenantAdmin({
   _id: "user-tenant-admin-a1",
   email: "ta1@example.com",
-  role: "admin",
-  isAdmin: true,
-  tenantId: "tenant-a",
-};
-const tenantAdminA2 = {
+});
+const tenantAdminA2 = createTenantAdmin({
   _id: "user-tenant-admin-a2",
   email: "ta2@example.com",
-  role: "admin",
-  isAdmin: true,
-  tenantId: "tenant-a",
-};
+});
 const masterAdmin = createMockMasterAdmin({
   _id: "user-master",
   email: "master@example.com",
@@ -75,24 +70,13 @@ function makeEvent(
   extraLocals: Record<string, unknown> = {},
   path = "/api/user/create-user",
 ): RequestEvent {
-  return {
-    request: new Request(`http://localhost${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-    locals: { user, roles: roleSet, ...extraLocals },
-    url: new URL(`http://localhost${path}`),
-    params: {},
-    cookies: { get: () => undefined },
-    getClientAddress: () => "127.0.0.1",
-    fetch: vi.fn(),
-    platform: undefined,
-    route: { id: "/api/[...path]" },
-    setHeaders: vi.fn(),
-    isDataRequest: false,
-    isSubRequest: false,
-  } as unknown as RequestEvent;
+  return createSecurityJsonEvent({
+    path,
+    body,
+    user: user as Record<string, unknown>,
+    roles: roleSet as unknown as readonly Record<string, unknown>[],
+    extraLocals,
+  });
 }
 
 function makeCms() {

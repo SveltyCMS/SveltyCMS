@@ -18,19 +18,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuditChainService } from "@src/services/audit-chain";
+import {
+  auditMockDb,
+  installAuditRows,
+  resetAuditPreferences,
+} from "./helpers/audit-chain-fixtures";
 
-const db = (globalThis as Record<string, unknown>).mockDbAdapter as {
-  system: { preferences: { get: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> } };
-  crud: Record<string, unknown>;
-};
-
+const db = auditMockDb();
 const HEAD = "a".repeat(64);
 
 describe("audit chain checkpoint health", () => {
   beforeEach(() => {
-    db.system.preferences.get = vi.fn(async () => ({ success: true, data: null }));
-    db.system.preferences.set = vi.fn(async () => ({ success: true }));
-    db.crud.findMany = vi.fn(async () => ({ success: true, data: [] }));
+    resetAuditPreferences();
+    installAuditRows([]);
   });
 
   it("reports healthy before any failure", () => {

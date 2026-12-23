@@ -3,6 +3,9 @@
  * @description Distributed (cross-node) revocation markers: a revocation published
  * by one worker must be observed by another worker whose in-process epoch is empty.
  *
+ * A fresh "node" is modelled by resetting the in-process epochs and advancing a
+ * fake `Date` past the 5s distributed-read memo — no per-test module resets.
+ *
  * Features:
  * - Tenant-scope and global-scope markers published on "node A", read on "node B"
  * - User-scope publication stays byte-compatible with its existing reader
@@ -11,7 +14,10 @@
  * - Fail-open marker write/read (the in-process epoch stays authoritative)
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, it, expect, vi } from "vitest";
+import { cacheService } from "@src/databases/cache/cache-service";
+import * as revocationPublish from "@src/databases/auth/revocation-publish.server";
+import * as revocationEpoch from "@src/databases/auth/revocation-epoch";
 
 /**
  * Shared cache stand-in: both "nodes" resolve the same `cacheService` store, the
@@ -31,33 +37,55 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
-type PublishModule = typeof import("@src/databases/auth/revocation-publish.server");
-type EpochModule = typeof import("@src/databases/auth/revocation-epoch");
-type CacheModule = typeof import("@src/databases/cache/cache-service");
-
 interface NodeRuntime {
-  publish: PublishModule;
-  epoch: EpochModule;
-  cache: CacheModule;
+  publish: typeof revocationPublish;
+  epoch: typeof revocationEpoch;
+  cache: { cacheService: typeof cacheService };
 }
 
 /**
- * Loads a fresh module graph = a separate process: module-local epochs, pruning
- * maps and read memos all start empty, while the mocked cache is shared.
+ * Distributed reads are memoized for 5s in a module-local map with no reset
+ * seam; advancing fake `Date` (only the clock, no timers) expires it like a
+ * fresh process while the mocked cache remains shared.
  */
-async function loadNode(): Promise<NodeRuntime> {
-  vi.resetModules();
+const clock = vi.hoisted(() => ({ now: 0 }));
+const MEMO_WINDOW_MS = 6_000;
+
+function advanceMemoWindow(): void {
+  clock.now += MEMO_WINDOW_MS;
+  vi.setSystemTime(clock.now);
+}
+
+/**
+ * "Node B" = empty in-process epoch maps and an expired distributed-read memo,
+ * while the mocked cache is shared with "node A".
+ */
+function loadNode(): NodeRuntime {
+  advanceMemoWindow();
+  revocationEpoch.resetRevocationEpochs();
   return {
-    publish: await import("@src/databases/auth/revocation-publish.server"),
-    epoch: await import("@src/databases/auth/revocation-epoch"),
-    cache: await import("@src/databases/cache/cache-service"),
+    publish: revocationPublish,
+    epoch: revocationEpoch,
+    cache: { cacheService },
   };
 }
+
+beforeAll(() => {
+  clock.now = Date.now();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(clock.now);
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+  revocationEpoch.resetRevocationEpochs();
+});
 
 describe("Distributed revocation markers", () => {
   beforeEach(() => {
     store.clear();
-    vi.resetModules();
+    advanceMemoWindow();
+    revocationEpoch.resetRevocationEpochs();
     vi.clearAllMocks();
   });
 

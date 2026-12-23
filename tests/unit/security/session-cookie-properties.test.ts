@@ -18,6 +18,11 @@
 
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
+import {
+  SECURITY_ENV_KEYS,
+  withSecurityEnv,
+  type SecurityEnvPatch,
+} from "../helpers/security-fixtures";
 import { Auth } from "@src/databases/auth/auth-service";
 import {
   HOST_SESSION_COOKIE_NAME,
@@ -54,34 +59,12 @@ function cookieAttributes(cookie: { attributes: unknown }): SessionCookieAttribu
   return cookie.attributes as SessionCookieAttributes;
 }
 
-const ENV_KEYS = [
-  "NODE_ENV",
-  "TEST_MODE",
-  "VITE_TEST_MODE",
-  "PLAYWRIGHT_TEST",
-  "TEST_API_SECRET",
-  "ALLOW_TEST_MODE_IN_PROD",
-] as const;
+const ENV_KEYS = [...SECURITY_ENV_KEYS];
 type EnvKey = (typeof ENV_KEYS)[number];
-type EnvPatch = Record<EnvKey, string | undefined>;
+type EnvPatch = SecurityEnvPatch & Record<EnvKey, string | undefined>;
 
 function withProcessEnv<T>(env: EnvPatch, fn: () => T): T {
-  const saved: Partial<Record<EnvKey, string | undefined>> = {};
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
-  try {
-    for (const key of ENV_KEYS) {
-      const value = env[key];
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-    return fn();
-  } finally {
-    for (const key of ENV_KEYS) {
-      const value = saved[key];
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  }
+  return withSecurityEnv(env, fn);
 }
 
 const envValueArb = fc.oneof(

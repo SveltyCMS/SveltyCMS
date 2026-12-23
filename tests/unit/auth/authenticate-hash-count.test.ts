@@ -12,12 +12,14 @@ import type { SessionStore, User } from "@src/databases/auth/types";
 import { dateToISODateString } from "@src/utils/date";
 
 const cryptoMocks = vi.hoisted(() => ({
-  verifyPassword: vi.fn(),
-  verifyDummyPassword: vi.fn(),
+  verifyPassword: vi.fn(async () => false),
+  verifyDummyPassword: vi.fn(async () => false),
 }));
 
-// Spies around the real exports: the default implementation remains the real
-// Argon2 verification; individual tests override it (e.g. wrong-password).
+// The contract here is HOW MANY verifications run per null return, not the KDF
+// outcome (real Argon2id correctness is pinned in auth-service-lifecycle). The
+// stubbed default keeps the invariant test fast; individual tests override the
+// resolved boolean where the branch depends on it.
 vi.mock("@utils/security/crypto", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@utils/security/crypto")>();
   return {
@@ -69,14 +71,11 @@ function createHarness(user: User | null) {
 }
 
 describe("Auth.authenticate — exactly one Argon2 verification per null return", () => {
-  beforeEach(async () => {
-    // Restore the real Argon2 implementations between tests.
-    const actual =
-      await vi.importActual<typeof import("@utils/security/crypto")>("@utils/security/crypto");
+  beforeEach(() => {
     cryptoMocks.verifyPassword.mockReset();
+    cryptoMocks.verifyPassword.mockResolvedValue(false);
     cryptoMocks.verifyDummyPassword.mockReset();
-    cryptoMocks.verifyPassword.mockImplementation(actual.verifyPassword);
-    cryptoMocks.verifyDummyPassword.mockImplementation(actual.verifyDummyPassword);
+    cryptoMocks.verifyDummyPassword.mockResolvedValue(false);
   });
 
   it("unknown email: zero real verifies, one dummy verify", async () => {

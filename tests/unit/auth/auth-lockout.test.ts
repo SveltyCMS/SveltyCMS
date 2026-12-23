@@ -7,13 +7,21 @@
  * DB edge (db.auth.*) that Auth delegates to.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeAll, beforeEach, describe, it, expect, vi } from "vitest";
 import { Auth } from "@src/databases/auth";
-import type { SessionStore, User } from "@src/databases/auth/types";
+import type { Session, User } from "@src/databases/auth/types";
 // User imported for DatabaseId-branded _id casts in harness seeds
 import { hashPassword, DUMMY_ARGON2_HASH } from "@utils/security/crypto";
 import { dateToISODateString } from "@src/utils/date";
-import { createLockedUser } from "./utils/auth-test-utils";
+import { createInMemorySessionStore, createLockedUser } from "./utils/auth-test-utils";
+
+// The CWE-208 call-count invariant (including the dummy verify) is pinned in
+// authenticate-hash-count; here the dummy verifier only has to return `false`
+// on the locked/unknown paths, avoiding two production-cost KDF runs.
+vi.mock("@utils/security/crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@utils/security/crypto")>();
+  return { ...actual, verifyDummyPassword: vi.fn(async () => false) };
+});
 
 // Session device policy override (null = default single-per-device)
 let sessionDevicePolicy: string | null = null;
@@ -44,30 +52,6 @@ vi.mock("@src/databases/auth/session-cache", () => ({
 vi.mock("@src/hooks.server", () => ({
   invalidateTurboAuthForUser: vi.fn(),
 }));
-
-function createMemorySessionStore(): SessionStore {
-  const map = new Map<string, { user: User; expires: string }>();
-  return {
-    async close() {
-      map.clear();
-    },
-    async delete(sessionId) {
-      map.delete(String(sessionId));
-    },
-    async deletePattern() {
-      return 0;
-    },
-    async get(sessionId) {
-      return map.get(String(sessionId))?.user ?? null;
-    },
-    async set(sessionId, user, expiration) {
-      map.set(String(sessionId), { user, expires: expiration });
-    },
-    async validateWithDB(sessionId, dbValidationFn) {
-      return (await dbValidationFn(sessionId)) ?? map.get(String(sessionId))?.user ?? null;
-    },
-  };
-}
 
 function createAuthHarness(userSeed: Partial<User> & { password: string }) {
   const users = new Map<string, User>();
@@ -123,15 +107,20 @@ function createAuthHarness(userSeed: Partial<User> & { password: string }) {
     },
   } as any;
 
-  const auth = new Auth(dbAdapter, createMemorySessionStore());
+  const auth = new Auth(dbAdapter, createInMemorySessionStore());
   return { auth, dbAdapter, updateUserAttributes, createSession, users, user };
 }
 
 describe("Auth.authenticate (real Auth class — lockout & sessions)", () => {
   let passwordHash: string;
 
-  beforeEach(async () => {
+  // One real Argon2id hash per file: every test authenticates against the same
+  // credential, so hashing it in `beforeEach` paid 16 KDF runs for one fixture.
+  beforeAll(async () => {
     passwordHash = await hashPassword("ValidPass1!");
+  });
+
+  beforeEach(() => {
     sessionDevicePolicy = null;
     sessionTtlHours = null;
     sessionMaxPerUser = null;
@@ -487,5 +476,83 @@ describe("Auth.createUser (real Auth class — password strength)", () => {
       failedAttempts: 0,
       lockoutUntil: null,
     });
+  });
+});
+
+const ROTATION_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0";
+
+const rotationPredecessor = {
+  _id: "session-old",
+  user_id: "user-1",
+  expires: dateToISODateString(new Date(Date.now() + 24 * 60 * 60 * 1000)),
+  userAgent: ROTATION_UA,
+  deviceId: undefined,
+} as unknown as Session;
+
+function createRotationHarness() {
+  const user = {
+    _id: "user-1",
+    email: "admin@test.com",
+    role: "admin",
+    isAdmin: true,
+  } as unknown as User;
+  const deleteSession = vi.fn(async () => ({ success: true as const }));
+  const dbAdapter = {
+    auth: {
+      createSession: vi.fn(async (sessionData: Record<string, unknown>) => ({
+        success: true as const,
+        data: {
+          _id: "session-new",
+          user_id: sessionData.user_id,
+          expires: sessionData.expires,
+          tenantId: sessionData.tenantId ?? null,
+          userAgent: sessionData.userAgent,
+        },
+      })),
+      getUserById: vi.fn(async () => ({ success: true as const, data: user })),
+      getAllRoles: vi.fn(async () => ({ success: true as const, data: [] })),
+      getActiveSessions: vi.fn(async () => ({
+        success: true as const,
+        data: [rotationPredecessor],
+      })),
+      deleteSession,
+    },
+  } as unknown as ConstructorParameters<typeof Auth>[0];
+  return {
+    auth: new Auth(dbAdapter, createInMemorySessionStore()),
+    deleteSession,
+  };
+}
+
+describe("Auth.createSession during token rotation", () => {
+  beforeEach(() => {
+    sessionDevicePolicy = "single-per-device";
+    sessionMaxPerUser = 5;
+  });
+
+  it("does not evict the session being rotated away from", async () => {
+    const { auth, deleteSession } = createRotationHarness();
+
+    const created = await auth.createSession({
+      user_id: "user-1" as never,
+      expires: dateToISODateString(new Date(Date.now() + 24 * 60 * 60 * 1000)),
+      userAgent: ROTATION_UA,
+      isRotation: true,
+    });
+
+    expect(created._id).toBe("session-new");
+    expect(deleteSession).not.toHaveBeenCalled();
+  });
+
+  it("still enforces the device policy on a real login", async () => {
+    const { auth, deleteSession } = createRotationHarness();
+
+    await auth.createSession({
+      user_id: "user-1" as never,
+      expires: dateToISODateString(new Date(Date.now() + 24 * 60 * 60 * 1000)),
+      userAgent: ROTATION_UA,
+    });
+
+    expect(deleteSession).toHaveBeenCalledWith("session-old", undefined);
   });
 });

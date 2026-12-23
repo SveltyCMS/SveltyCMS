@@ -56,7 +56,9 @@ import {
 } from "@src/hooks/handle-turbo-get";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 import { AppError } from "@utils/error-handling";
-import { createMockEvent } from "./test-utils";
+import { readCollectionWriteBody } from "@src/routes/api/[...path]/handlers/collections";
+import { createMockEvent } from "./hooks-fixtures";
+import { createMockRequestEvent } from "../utils/mock-event";
 import type { RequestEvent } from "@sveltejs/kit";
 
 beforeEach(() => {
@@ -613,5 +615,62 @@ describe("tryGraphqlWriteLane", () => {
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "SESSION_RISK_STEP_UP" });
     expect(resolve).not.toHaveBeenCalled();
+  });
+});
+
+describe("readCollectionWriteBody", () => {
+  it("returns the warm-lane parsed body without reading the request", async () => {
+    const event = createMockRequestEvent({ method: "POST", path: "collections/posts/bulk" });
+    const parsed = [{ title: "Safe" }];
+    (event.locals as unknown as Record<string, unknown>).__parsedJsonBody = parsed;
+
+    await expect(readCollectionWriteBody(event)).resolves.toBe(parsed);
+    expect(vi.mocked(event.request.json)).not.toHaveBeenCalled();
+  });
+
+  it("parses cached raw text once and caches the parsed body", async () => {
+    const event = createMockRequestEvent({ method: "POST", path: "collections/posts/bulk" });
+    const parsed = [{ title: "Safe" }];
+    const locals = event.locals as unknown as Record<string, unknown>;
+    locals.__collectionWriteBodyText = JSON.stringify(parsed);
+
+    await expect(readCollectionWriteBody(event)).resolves.toEqual(parsed);
+    expect(locals.__parsedJsonBody).toEqual(parsed);
+    expect(vi.mocked(event.request.json)).not.toHaveBeenCalled();
+    await expect(readCollectionWriteBody(event)).resolves.toEqual(parsed);
+  });
+
+  it("falls back to request.json() for the cold pipeline", async () => {
+    const body = [{ title: "Cold" }];
+    const event = createMockRequestEvent({
+      method: "POST",
+      path: "collections/posts/bulk",
+      body,
+    });
+
+    await expect(readCollectionWriteBody(event)).resolves.toEqual(body);
+    expect(vi.mocked(event.request.json)).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps invalid cached text to the shared 400 BAD_REQUEST error", async () => {
+    const event = createMockRequestEvent({ method: "POST", path: "collections/posts/bulk" });
+    (event.locals as unknown as Record<string, unknown>).__collectionWriteBodyText = "{broken";
+
+    await expect(readCollectionWriteBody(event)).rejects.toMatchObject({
+      status: 400,
+      code: "BAD_REQUEST",
+      message: "Invalid JSON body in request",
+    });
+  });
+
+  it("maps a rejected cold request.json() to the shared 400 BAD_REQUEST error", async () => {
+    const event = createMockRequestEvent({ method: "POST", path: "collections/posts/bulk" });
+    vi.mocked(event.request.json).mockRejectedValueOnce(new SyntaxError("Unexpected token"));
+
+    await expect(readCollectionWriteBody(event)).rejects.toMatchObject({
+      status: 400,
+      code: "BAD_REQUEST",
+      message: "Invalid JSON body in request",
+    });
   });
 });

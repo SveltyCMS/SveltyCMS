@@ -1,7 +1,17 @@
 /**
  * @file tests/unit/routes/oauth-page-server.test.ts
- * @description OAuth callback page rejects an existing MFA-required user
- * before creating a session or setting a session cookie.
+ * @description OAuth callback page contract: MFA enforcement, plugin denial,
+ * successful login with audit logging (and its non-fatal failure), auth-hook
+ * 2FA enforcement, and the open-signup demo tenant path.
+ *
+ * Features:
+ * - Rejects an existing MFA-enrolled user before creating a session/cookie
+ * - Blocks login when a plugin hook denies before session creation
+ * - Completes login, creates a session, and records a non-fatal audit event
+ * - Issues a demo tenant cookie and creates the tenant for open signup
+ *
+ * Boundaries mocked: auth adapter, plugin registry, google-auth helpers, MFA
+ * policy, media storage, CSRF, tenant isolation/creation, and the audit service.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,16 +19,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   auth: {
     getUserCount: vi.fn(async () => 1),
-    checkUser: vi.fn(async () => ({
-      _id: "oauth-user-1",
-      email: "mfa@example.com",
-      username: "mfa-user",
-      role: "editor",
+    checkUser: vi.fn(async () => null as null | Record<string, unknown>),
+    updateUserAttributes: vi.fn(async () => ({ success: true })),
+    getAllRoles: vi.fn(async () => [{ _id: "admin", isAdmin: true }]),
+    createUser: vi.fn(async (data: Record<string, unknown>) => ({
+      _id: "new-user",
+      email: data.email,
+      role: data.role,
       blocked: false,
     })),
-    updateUserAttributes: vi.fn(async () => ({ success: true })),
-    getAllRoles: vi.fn(async () => []),
-    createUser: vi.fn(),
     validateRegistrationToken: vi.fn(),
     consumeRegistrationToken: vi.fn(),
     createSession: vi.fn(async () => ({ _id: "session-1" })),
@@ -28,16 +37,24 @@ const mocks = vi.hoisted(() => ({
       attributes: {},
     })),
   },
-  resolveLoginMfaPolicy: vi.fn(),
-  runAuthHooks: vi.fn(),
+  runAuthHooks: vi.fn(async () => null as null | Record<string, unknown>),
+  resolveLoginMfaPolicy: vi.fn(async () => ({
+    requires2FA: false,
+    roleMfaRequired: false,
+    totpRequired: false,
+    webauthnRequired: false,
+  })),
+  auditLogEvent: vi.fn(async () => {}),
+  isMultiTenantEnabled: vi.fn(() => false),
+  createTenant: vi.fn(async () => {}),
+  verifyOAuthState: vi.fn(() => null as string | null),
 }));
 
 vi.mock("@src/plugins", () => ({
   pluginRegistry: { runAuthHooks: mocks.runAuthHooks },
 }));
-
 vi.mock("@src/content/index.server", () => ({
-  contentSystem: { getFirstCollectionRedirectUrl: vi.fn(async () => "/") },
+  contentSystem: { getFirstCollectionRedirectUrl: vi.fn(async () => "/en/posts") },
 }));
 vi.mock("@src/databases/db", () => ({
   auth: mocks.auth,
@@ -45,7 +62,7 @@ vi.mock("@src/databases/db", () => ({
   dbAdapter: {},
 }));
 vi.mock("@src/databases/auth/google-auth", () => ({
-  verifyOAuthState: vi.fn(() => null),
+  verifyOAuthState: mocks.verifyOAuthState,
   getOAuthRedirectUri: vi.fn(() => "http://localhost/login/oauth"),
   generateGoogleAuthUrl: vi.fn(async () => "https://accounts.google.com/auth"),
   generateGithubAuthUrl: vi.fn(async () => "https://github.com/login/oauth"),
@@ -84,6 +101,16 @@ vi.mock("@utils/media/media-storage.server", () => ({
 vi.mock("@utils/security/csrf-utils", () => ({
   bindCsrfToSession: vi.fn(),
 }));
+vi.mock("@src/services/security/audit-service", () => ({
+  auditService: { logEvent: mocks.auditLogEvent },
+  AuditEventType: { USER_LOGIN: "user.login" },
+}));
+vi.mock("@utils/tenant-isolation.server", () => ({
+  isMultiTenantEnabled: mocks.isMultiTenantEnabled,
+}));
+vi.mock("@src/services/core/tenant-service", () => ({
+  tenantService: { createTenant: mocks.createTenant },
+}));
 
 import { load } from "@src/routes/login/oauth/+page.server";
 
@@ -98,18 +125,57 @@ function makeCookies() {
   };
 }
 
+function makeEvent(url: URL, cookies = makeCookies()) {
+  return {
+    url,
+    cookies,
+    fetch: vi.fn(async () => new Response("{}", { status: 200 })),
+    request: new Request(url),
+    getClientAddress: () => "127.0.0.1",
+  } as never;
+}
+
+function callbackUrl(extra: Record<string, string> = {}) {
+  const url = new URL("http://localhost/login/oauth");
+  url.searchParams.set("code", "mock-code");
+  url.searchParams.set("__test_oauth_mock__", "true");
+  url.searchParams.set("__test_email", "user@example.com");
+  url.searchParams.set("__test_name", "Test User");
+  for (const [key, value] of Object.entries(extra)) url.searchParams.set(key, value);
+  return url;
+}
+
+async function captureThrown(loadPromise: unknown): Promise<unknown> {
+  try {
+    await loadPromise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("expected the OAuth callback to throw");
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   process.env.TEST_MODE = "true";
   process.env.NODE_ENV = "test";
   mocks.resolveLoginMfaPolicy.mockResolvedValue({
-    requires2FA: true,
+    requires2FA: false,
     roleMfaRequired: false,
     totpRequired: false,
     webauthnRequired: false,
   });
-  mocks.runAuthHooks.mockReset();
   mocks.runAuthHooks.mockResolvedValue(null);
+  mocks.verifyOAuthState.mockReturnValue(null);
+  mocks.isMultiTenantEnabled.mockReturnValue(false);
+  mocks.auth.getUserCount.mockResolvedValue(1);
+  mocks.auth.getAllRoles.mockResolvedValue([{ _id: "admin", isAdmin: true }]);
+  mocks.auth.checkUser.mockResolvedValue({
+    _id: "oauth-user-1",
+    email: "user@example.com",
+    username: "test-user",
+    role: "editor",
+    blocked: false,
+  });
 });
 
 afterEach(() => {
@@ -121,22 +187,26 @@ afterEach(() => {
 
 describe("OAuth callback page MFA enforcement", () => {
   it("rejects an existing MFA-enrolled user before issuing a session", async () => {
+    mocks.resolveLoginMfaPolicy.mockResolvedValue({
+      requires2FA: true,
+      roleMfaRequired: false,
+      totpRequired: false,
+      webauthnRequired: false,
+    });
+    mocks.auth.checkUser.mockResolvedValue({
+      _id: "oauth-user-1",
+      email: "mfa@example.com",
+      username: "mfa-user",
+      role: "editor",
+      blocked: false,
+    });
     const cookies = makeCookies();
-    const url = new URL(
-      "http://localhost/login/oauth?code=mock-code&__test_oauth_mock__=true&__test_email=mfa%40example.com&__test_name=MFA%20User",
-    );
+    const url = callbackUrl({
+      __test_email: "mfa@example.com",
+      __test_name: "MFA User",
+    });
 
-    let thrown: unknown;
-    try {
-      await load({
-        url,
-        cookies,
-        fetch: vi.fn(),
-        request: new Request(url),
-      } as never);
-    } catch (error) {
-      thrown = error;
-    }
+    const thrown = await captureThrown(load(makeEvent(url, cookies)));
 
     expect(mocks.resolveLoginMfaPolicy).toHaveBeenCalled();
     expect(mocks.auth.checkUser).toHaveBeenCalledWith({ email: "mfa@example.com" });
@@ -148,9 +218,10 @@ describe("OAuth callback page MFA enforcement", () => {
 
   it("blocks OAuth login when a plugin denies before creating a session", async () => {
     const cookies = makeCookies();
-    const url = new URL(
-      "http://localhost/login/oauth?code=mock-code&__test_oauth_mock__=true&__test_email=denied%40example.com&__test_name=Denied%20User",
-    );
+    const url = callbackUrl({
+      __test_email: "denied@example.com",
+      __test_name: "Denied User",
+    });
     mocks.resolveLoginMfaPolicy.mockResolvedValueOnce({
       requires2FA: false,
       roleMfaRequired: false,
@@ -159,21 +230,55 @@ describe("OAuth callback page MFA enforcement", () => {
     });
     mocks.runAuthHooks.mockResolvedValueOnce({ deny: true, message: "OAuth blocked by plugin" });
 
-    let thrown: unknown;
-    try {
-      await load({
-        url,
-        cookies,
-        fetch: vi.fn(),
-        request: new Request(url),
-      } as never);
-    } catch (error) {
-      thrown = error;
-    }
+    const thrown = await captureThrown(load(makeEvent(url, cookies)));
 
     expect(mocks.runAuthHooks).toHaveBeenCalledWith(expect.objectContaining({ method: "oauth" }));
     expect(mocks.auth.createSession).not.toHaveBeenCalled();
     expect(cookies.set).not.toHaveBeenCalled();
     expect((thrown as { status?: number }).status).toBe(403);
+  });
+});
+
+describe("OAuth callback success paths", () => {
+  it("completes login, creates a session, and records an audit event", async () => {
+    const cookies = makeCookies();
+
+    await expect(load(makeEvent(callbackUrl(), cookies))).rejects.toMatchObject({ status: 302 });
+
+    expect(mocks.auth.createSession).toHaveBeenCalled();
+    expect(cookies.set).toHaveBeenCalled();
+    expect(mocks.auditLogEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "sso_oauth_login", result: "success" }),
+    );
+  });
+
+  it("still redirects when audit logging fails (non-fatal)", async () => {
+    mocks.auditLogEvent.mockRejectedValueOnce(new Error("audit service down"));
+
+    await expect(load(makeEvent(callbackUrl()))).rejects.toMatchObject({ status: 302 });
+  });
+
+  it("rejects the login when an auth hook demands a second factor", async () => {
+    mocks.runAuthHooks.mockResolvedValueOnce({ requires2FA: true });
+
+    await expect(load(makeEvent(callbackUrl()))).rejects.toMatchObject({ status: 403 });
+    expect(mocks.auth.createSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("OAuth open-signup demo path", () => {
+  it("issues a demo tenant cookie and creates the tenant for open signup", async () => {
+    mocks.isMultiTenantEnabled.mockReturnValue(true);
+    mocks.auth.checkUser.mockResolvedValue(null);
+    mocks.auth.getAllRoles.mockResolvedValue([{ _id: "admin", isAdmin: true }]);
+    mocks.verifyOAuthState.mockReturnValue("no-token");
+    const cookies = makeCookies();
+
+    const url = callbackUrl({ state: "no-token" });
+    await expect(load(makeEvent(url, cookies))).rejects.toMatchObject({ status: 302 });
+
+    expect(cookies.get).toHaveBeenCalledWith("demo_tenant_id");
+    expect(mocks.auth.createUser).toHaveBeenCalled();
+    expect(mocks.createTenant).toHaveBeenCalled();
   });
 });

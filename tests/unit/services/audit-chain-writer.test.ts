@@ -21,17 +21,21 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // suite exercises the real writer, so opt out before importing it.
 vi.unmock("@src/services/security/audit-service");
 
+import type { DatabaseId } from "@src/databases/db-interface";
 import { AuditChainService, GENESIS_HASH } from "@src/services/audit-chain";
 import { AuditService, AuditEventType } from "@src/services/security/audit-service";
-
-type Row = Record<string, any>;
+import {
+  auditMockDb,
+  storedAuditEntry as storedEntry,
+  type AuditRow,
+} from "./helpers/audit-chain-fixtures";
 
 interface FakeStore {
-  rows: Row[];
+  rows: AuditRow[];
 }
 
 /** The global mock adapter is the object `audit-chain`/`audit-service` import. */
-const db = (globalThis as any).mockDbAdapter as { crud: Record<string, any> };
+const db = auditMockDb();
 
 /**
  * In-memory stand-in for the `auditLogs` table. Sorting mirrors the verifier's
@@ -42,24 +46,31 @@ const db = (globalThis as any).mockDbAdapter as { crud: Record<string, any> };
 function installFakeStore(): FakeStore {
   const store: FakeStore = { rows: [] };
 
-  db.crud.findMany = vi.fn(async (_collection: string, filter: any, options: any) => {
-    let rows = store.rows.filter((row) => !filter?.tenantId || row.tenantId === filter.tenantId);
-    const direction = (options?.sort as Row | undefined)?.timestamp;
+  db.crud.findMany = vi.fn(async (_collection: string, filter: unknown, options: unknown) => {
+    const filterRecord = (filter ?? {}) as { tenantId?: string };
+    const opts = (options ?? {}) as {
+      sort?: Record<string, unknown>;
+      limit?: number;
+    };
+    let rows = store.rows.filter(
+      (row) => !filterRecord.tenantId || row.tenantId === filterRecord.tenantId,
+    );
+    const direction = opts.sort?.timestamp;
     if (direction !== undefined) {
       const desc = direction === "desc" || direction === -1;
       rows = [...rows].sort((a, b) => {
         if (a.timestamp === b.timestamp) return 0;
-        const less = a.timestamp < b.timestamp;
+        const less = String(a.timestamp) < String(b.timestamp);
         return (less ? -1 : 1) * (desc ? -1 : 1);
       });
     }
-    return { success: true, data: rows.slice(0, options?.limit ?? rows.length) };
+    return { success: true, data: rows.slice(0, opts.limit ?? rows.length) };
   });
 
-  db.crud.insertMany = vi.fn(async (_collection: string, entries: Row[]) => {
+  db.crud.insertMany = vi.fn(async (_collection: string, entries: AuditRow[]) => {
     for (const entry of entries) {
       // Copy like a real adapter round-trip would (no shared references).
-      store.rows.push({ ...entry, details: { ...entry.details } });
+      store.rows.push({ ...entry, details: { ...(entry.details as AuditRow) } });
     }
     return { success: true, data: entries };
   });
@@ -67,20 +78,6 @@ function installFakeStore(): FakeStore {
   db.crud.insert = vi.fn(async () => ({ success: true, data: {} }));
 
   return store;
-}
-
-function storedEntry(action: string, tenantId: string, timestamp: string, details: Row = {}) {
-  return {
-    action,
-    tenantId,
-    timestamp,
-    actorEmail: "admin@example.com",
-    actorRole: "admin",
-    eventType: "data_import",
-    severity: "low",
-    result: "success",
-    details,
-  };
 }
 
 describe("audit chain writer (AuditService.log → AuditChainService → verifyChain)", () => {
@@ -134,12 +131,12 @@ describe("audit chain writer (AuditService.log → AuditChainService → verifyC
       for (const action of ["login", "update", "logout"]) {
         await service.log(
           action,
-          { id: "usr_1" as any, email: "admin@example.com", role: "admin" },
-          { type: "auth", id: "auth_1" as any },
+          { id: "usr_1" as DatabaseId, email: "admin@example.com", role: "admin" },
+          { type: "auth", id: "auth_1" as DatabaseId },
           AuditEventType.USER_LOGIN,
           "low",
           { session: action },
-          "tenant-a" as any,
+          "tenant-a" as DatabaseId,
         );
       }
       await service.flush();
@@ -214,16 +211,16 @@ describe("audit chain writer (AuditService.log → AuditChainService → verifyC
       for (let i = 0; i < 5; i++) {
         await service.log(
           `overflow_${i}`,
-          { id: `usr_${i}` as any, email: "admin@example.com" },
-          { type: "test", id: `res_${i}` as any },
+          { id: `usr_${i}` as DatabaseId, email: "admin@example.com" },
+          { type: "test", id: `res_${i}` as DatabaseId },
           AuditEventType.DATA_EXPORT,
           "low",
           {},
-          "tenant-d" as any,
+          "tenant-d" as DatabaseId,
         );
       }
 
-      const buffered = (service as any).buffer as Row[];
+      const buffered = (service as unknown as { buffer: Array<{ action: string }> }).buffer;
       expect(buffered.map((entry) => entry.action)).toEqual([
         "overflow_2",
         "overflow_3",

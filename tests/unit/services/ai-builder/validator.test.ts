@@ -62,10 +62,14 @@ describe("validateProposal", () => {
     expect(proposal.fields[0]).toMatchObject({ name: "title", widget: "Input" });
   });
 
-  it("rejects non-object output", () => {
-    for (const raw of [null, "hello", 42, true, []]) {
-      expectAppError(() => validateProposal(raw), 400, "AI_OUTPUT_INVALID");
-    }
+  it.each([
+    ["null", null],
+    ["a string", "hello"],
+    ["a number", 42],
+    ["a boolean", true],
+    ["an array", []],
+  ])("rejects %s output", (_label, raw) => {
+    expectAppError(() => validateProposal(raw), 400, "AI_OUTPUT_INVALID");
   });
 
   it("rejects a proposal without fields", () => {
@@ -89,26 +93,26 @@ describe("validateProposal", () => {
     expect(err.message).toContain("unique");
   });
 
-  it("rejects reserved field names", () => {
-    for (const reserved of RESERVED_FIELD_NAMES) {
-      const raw = validRawProposal({ fields: [{ name: reserved, widget: "Input" }] });
-      expectAppError(() => validateProposal(raw), 400, "AI_OUTPUT_INVALID");
-    }
+  it.each([...RESERVED_FIELD_NAMES])("rejects reserved field name %s", (reserved) => {
+    const raw = validRawProposal({ fields: [{ name: reserved, widget: "Input" }] });
+    expectAppError(() => validateProposal(raw), 400, "AI_OUTPUT_INVALID");
   });
 
-  it("rejects field names violating the camelCase convention", () => {
-    for (const name of ["Title", "_leading", "with-dash", "with space", "1leading", "café"]) {
+  it.each(["Title", "_leading", "with-dash", "with space", "1leading", "café"])(
+    "rejects field name %s violating the camelCase convention",
+    (name) => {
       const raw = validRawProposal({ fields: [{ name, widget: "Input" }] });
       expectAppError(() => validateProposal(raw), 400, "AI_OUTPUT_INVALID");
-    }
-  });
+    },
+  );
 
-  it("rejects invalid slugs", () => {
-    for (const slug of ["Blog-Post", "blog_post", "blog post", "", "blog.post"]) {
+  it.each(["Blog-Post", "blog_post", "blog post", "", "blog.post"])(
+    "rejects invalid slug %s",
+    (slug) => {
       const raw = validRawProposal({ slug });
       expectAppError(() => validateProposal(raw), 400, "AI_OUTPUT_INVALID");
-    }
-  });
+    },
+  );
 
   it("accepts a slug containing digits and hyphens", () => {
     const proposal = validateProposal(validRawProposal({ slug: "blog-2026-post" }));

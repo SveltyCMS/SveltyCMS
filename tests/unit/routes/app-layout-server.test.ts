@@ -1,8 +1,19 @@
 /**
  * @file tests/unit/routes/app-layout-server.test.ts
- * @description Admin layout loader capability flags: role-derived publish and
- * delete capabilities are resolved through `hasPagePermission` on the normal
- * path and inherited from `isAdmin` in the minimal-shell fallback.
+ * @description `(app)` layout loader contract: role-derived publish/delete
+ * capabilities (plus the minimal-shell fallback), theme fallback and override
+ * resolution, locked presets, widget discovery, inbox unread count, and
+ * available-theme listing — each with its graceful-degradation path.
+ *
+ * Features:
+ * - `hasPagePermission` drives publish/delete/media capabilities on the normal path
+ * - `isAdmin` fallback when content initialization fails
+ * - Theme fallback, locked presets, and user theme overrides
+ * - Admin-only widget discovery, session-scoped unread count, and theme summaries
+ *
+ * Boundaries mocked: content system, theme manager, admin-theme service, widget
+ * discovery, messaging, cache service, behavioral learner, page guards, layout
+ * caches, and route resource state machine.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,10 +27,14 @@ const mocks = vi.hoisted(() => ({
   getFreshLayoutUser: vi.fn(async (user: unknown) => user),
   getLayoutPluginStates: vi.fn(async () => ({})),
   getWidgetDiscovery: vi.fn(async () => ({ pending: ["todoWidget"] })),
-  listThemes: vi.fn(async () => []),
-  getAdminTheme: vi.fn(async () => null),
+  listThemes: vi.fn(
+    async () => [] as Array<{ id: string; name: string; isActive: boolean; isDefault: boolean }>,
+  ),
+  getTheme: vi.fn(async () => ({ name: "theme" })),
+  getThemeById: vi.fn(
+    async () => null as null | { id: string; name?: string; adminTheme?: { customCss?: string } },
+  ),
   unreadCount: vi.fn(async () => 2),
-  getPublicSetting: vi.fn(async () => null),
   getUserCount: vi.fn(async () => 3),
   getPrivateSetting: vi.fn(async () => null),
   getCollectionOrder: vi.fn(async () => ["posts"]),
@@ -35,9 +50,9 @@ vi.mock("@src/databases/db", () => ({
   auth: { getUserCount: mocks.getUserCount },
 }));
 vi.mock("@src/databases/theme-manager", () => ({
-  DEFAULT_THEME: { name: "default" },
+  DEFAULT_THEME: { name: "default-theme" },
   ThemeManager: {
-    getInstance: () => ({ getTheme: vi.fn(async () => ({ name: "theme" })) }),
+    getInstance: () => ({ getTheme: mocks.getTheme }),
   },
 }));
 vi.mock("@src/stores/global-settings.svelte", () => ({
@@ -59,7 +74,7 @@ vi.mock("@src/services/core/widget-discovery.server", () => ({
 vi.mock("@src/services/core/admin-theme-service", () => ({
   adminThemeService: {
     listThemes: mocks.listThemes,
-    getThemeById: vi.fn(async () => null),
+    getThemeById: mocks.getThemeById,
   },
 }));
 vi.mock("@utils/collection-order.server", () => ({
@@ -103,16 +118,32 @@ function makeEvent(locals: Record<string, unknown>) {
   } as never;
 }
 
+function baseLocals(overrides: Record<string, unknown> = {}) {
+  return {
+    user: { _id: "u1", email: "editor@example.com", role: "editor", permissions: [] },
+    cspNonce: "nonce",
+    tenantId: "t1",
+    isAdmin: true,
+    roles: [],
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.contentStore.initState = "initialized";
+  mocks.initializeContent.mockResolvedValue(undefined);
   mocks.getFreshLayoutUser.mockImplementation(async (user: unknown) => user);
   mocks.hasPagePermission.mockImplementation(
     (_locals: unknown, permission: string) => permission === "content:publish",
   );
-  mocks.getUserCount.mockResolvedValue(3);
+  mocks.getTheme.mockResolvedValue({ name: "theme" });
+  mocks.getThemeById.mockResolvedValue(null);
+  mocks.listThemes.mockResolvedValue([]);
   mocks.getWidgetDiscovery.mockResolvedValue({ pending: ["todoWidget"] });
   mocks.unreadCount.mockResolvedValue(2);
+  mocks.getUserCount.mockResolvedValue(3);
+  mocks.getPrivateSetting.mockResolvedValue(null);
   mocks.getCollectionOrder.mockResolvedValue(["posts"]);
 });
 
@@ -162,5 +193,125 @@ describe("(app) layout load content capabilities", () => {
     expect(result.canReadUsers).toBe(false);
     expect(result.user).toMatchObject({ _id: "admin-1" });
     expect(result.layoutError).toMatchObject({ code: "LAYOUT_LOAD_ERROR" });
+  });
+});
+
+describe("(app) layout theme resolution", () => {
+  it("extracts locked settings and marks a locked theme preset", async () => {
+    const locals = baseLocals({
+      theme: {
+        name: "locked",
+        config: { adminTheme: { lockedSettings: { themeId: "locked-id" } } },
+      },
+    });
+
+    const result = (await load(makeEvent(locals))) as Record<string, unknown>;
+
+    expect(result.themePresetLocked).toBe(true);
+    expect((result.lockedSettings as Record<string, unknown>).themeId).toBe("locked-id");
+    expect(result.userThemeOverride).toBeNull();
+  });
+
+  it("falls back to the default theme when getTheme rejects", async () => {
+    mocks.getTheme.mockRejectedValueOnce(new Error("theme store offline"));
+    const locals = baseLocals({ theme: undefined });
+
+    const result = (await load(makeEvent(locals))) as Record<string, unknown>;
+
+    expect(result.theme).toMatchObject({ name: "default-theme" });
+  });
+
+  it("applies a user theme override when the preset is not locked", async () => {
+    mocks.getFreshLayoutUser.mockResolvedValueOnce({
+      _id: "u1",
+      preferences: { theme: { themeId: "custom" } },
+    });
+    mocks.getThemeById.mockResolvedValueOnce({
+      id: "custom",
+      name: "Custom",
+      adminTheme: { customCss: "body{}" },
+    });
+
+    const result = (await load(makeEvent(baseLocals()))) as Record<string, unknown>;
+
+    expect(mocks.getThemeById).toHaveBeenCalledWith("custom", "t1");
+    expect(result.userThemeOverride).toMatchObject({ id: "custom", name: "Custom" });
+  });
+
+  it("ignores a failed theme override lookup", async () => {
+    mocks.getFreshLayoutUser.mockResolvedValueOnce({
+      _id: "u1",
+      preferences: { theme: { themeId: "custom" } },
+    });
+    mocks.getThemeById.mockRejectedValueOnce(new Error("theme lookup failed"));
+
+    const result = (await load(makeEvent(baseLocals()))) as Record<string, unknown>;
+
+    expect(result.userThemeOverride).toBeNull();
+  });
+});
+
+describe("(app) layout widget discovery and inbox", () => {
+  it("returns no pending widgets for non-admins", async () => {
+    mocks.getWidgetDiscovery.mockResolvedValue({ pending: ["should-not-be-read"] });
+    const result = (await load(makeEvent(baseLocals({ isAdmin: false })))) as Record<
+      string,
+      unknown
+    >;
+
+    expect(result.pendingWidgets).toEqual([]);
+    expect(mocks.getWidgetDiscovery).not.toHaveBeenCalled();
+  });
+
+  it("surfaces discovered pending widgets for admins", async () => {
+    mocks.getWidgetDiscovery.mockResolvedValueOnce({ pending: ["todoWidget"] });
+    const result = (await load(makeEvent(baseLocals()))) as Record<string, unknown>;
+
+    expect(result.pendingWidgets).toEqual(["todoWidget"]);
+  });
+
+  it("ignores a failed widget discovery", async () => {
+    mocks.getWidgetDiscovery.mockRejectedValueOnce(new Error("discovery down"));
+    const result = (await load(makeEvent(baseLocals()))) as Record<string, unknown>;
+
+    expect(result.pendingWidgets).toEqual([]);
+  });
+
+  it("returns zero unread for an anonymous (no session user) layout", async () => {
+    mocks.unreadCount.mockResolvedValue(5);
+    const result = (await load(makeEvent(baseLocals({ user: null })))) as Record<string, unknown>;
+
+    expect(result.inboxUnread).toBe(0);
+    expect(mocks.unreadCount).not.toHaveBeenCalled();
+  });
+
+  it("ignores a failed unread count", async () => {
+    mocks.unreadCount.mockRejectedValueOnce(new Error("inbox down"));
+    const result = (await load(makeEvent(baseLocals()))) as Record<string, unknown>;
+
+    expect(result.inboxUnread).toBe(0);
+  });
+});
+
+describe("(app) layout available themes", () => {
+  it("maps the theme list to the sidebar summaries", async () => {
+    mocks.listThemes.mockResolvedValueOnce([
+      { id: "t1", name: "Theme 1", isActive: true, isDefault: false },
+      { id: "t2", name: "Theme 2", isActive: false, isDefault: true },
+    ]);
+
+    const result = (await load(makeEvent(baseLocals()))) as Record<string, unknown>;
+
+    expect(result.availableThemes).toEqual([
+      { id: "t1", name: "Theme 1", isActive: true, isDefault: false },
+      { id: "t2", name: "Theme 2", isActive: false, isDefault: true },
+    ]);
+  });
+
+  it("ignores a failed theme list", async () => {
+    mocks.listThemes.mockRejectedValueOnce(new Error("theme list down"));
+    const result = (await load(makeEvent(baseLocals()))) as Record<string, unknown>;
+
+    expect(result.availableThemes).toEqual([]);
   });
 });

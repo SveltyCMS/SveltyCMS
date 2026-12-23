@@ -5,7 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Cookies } from "@sveltejs/kit";
+import { createCsrfCookieJar } from "../helpers/security-fixtures";
 
 const JWT_SECRET = "unit-test-jwt-secret-key-0123456789abcdef";
 const TOKEN = "0123456789abcdef".repeat(4);
@@ -23,24 +23,7 @@ import {
   validateCsrfToken,
 } from "@utils/security/csrf-utils";
 
-interface CookieJar extends Cookies {
-  store: Map<string, string>;
-  delete(name: string): void;
-}
-
-function makeJar(initial: Record<string, string> = {}): CookieJar {
-  const store = new Map(Object.entries(initial));
-  return {
-    store,
-    get: (name: string) => store.get(name),
-    set: (name: string, value: string) => {
-      store.set(name, value);
-    },
-    delete: (name: string) => {
-      store.delete(name);
-    },
-  } as unknown as CookieJar;
-}
+const makeJar = (initial: Record<string, string> = {}) => createCsrfCookieJar(initial);
 
 describe("csrf-utils — session-bound double submit", () => {
   beforeEach(() => {

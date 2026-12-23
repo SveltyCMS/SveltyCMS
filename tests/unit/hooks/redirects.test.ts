@@ -19,7 +19,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleRedirects, invalidateRedirectCache } from "@src/hooks/handle-redirects";
-import { createMockEvent, mockResolve } from "./test-utils";
+import { createMockEvent, mockResolve } from "./hooks-fixtures";
 
 /**
  * Hoisted control surface — `vi.mock` factories run before imports, so per-test

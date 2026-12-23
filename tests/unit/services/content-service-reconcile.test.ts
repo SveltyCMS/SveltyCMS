@@ -4,6 +4,12 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import fs from "node:fs/promises";
+import { contentService } from "../../../src/content/engine.server";
+import { loadSchema } from "../../../src/content/loader.server";
+import { contentStore } from "../../../src/stores/content-registry.svelte";
+import { eventBus } from "../../../src/utils/event-bus";
+import { cacheService } from "../../../src/databases/cache/cache-service";
 
 // Mock dependencies
 vi.mock("node:fs/promises", () => {
@@ -60,21 +66,11 @@ vi.mock("../../../src/content/loader.server", () => ({
 }));
 
 describe("ContentService - Incremental Reconciliation", () => {
-  let contentService: any;
-
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.clearAllMocks();
-    const module = await import("../../../src/content/engine.server");
-    contentService = module.contentService;
   });
 
   it("should perform a surgical update when a single file changes", async () => {
-    const { loadSchema } = await import("../../../src/content/loader.server");
-
-    const { contentStore } = await import("../../../src/stores/content-registry.svelte");
-    const { eventBus } = await import("../../../src/utils/event-bus");
-    const fs = (await import("node:fs/promises")).default;
-
     const mockSchema = {
       _id: "test-col",
       name: "Test Collection",
@@ -133,10 +129,6 @@ describe("ContentService - Incremental Reconciliation", () => {
   });
 
   it("should skip processing if file hash matches cache (HMR optimization)", async () => {
-    const { cacheService } = await import("../../../src/databases/cache/cache-service");
-    const { loadSchema } = await import("../../../src/content/loader.server");
-    const fs = (await import("node:fs/promises")).default;
-
     (fs.stat as any).mockResolvedValue({ mtimeMs: 12345 });
     (cacheService.get as any).mockResolvedValue({
       hash: "abc-hash",

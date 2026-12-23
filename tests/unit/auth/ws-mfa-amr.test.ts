@@ -109,32 +109,27 @@ describe("WebSocket upgrade role-mandated MFA enforcement", () => {
     await expect(upgrade(sessionCtx())).resolves.toBe(false);
   });
 
-  it("accepts a session upgrade when role-mandated MFA is satisfied by the mfa AMR", async () => {
-    authMocks.resolveSessionForWebSocket.mockResolvedValueOnce({
-      ok: true,
-      user: SESSION_USER,
-      tenantId: "t1",
-      amr: ["pwd", "mfa"],
-    });
+  it.each([
+    ["mfa", ["pwd", "mfa"]],
+    ["webauthn", ["webauthn"]],
+  ])(
+    "accepts a session upgrade when role-mandated MFA is satisfied by the %s AMR",
+    async (_label, amr) => {
+      authMocks.resolveSessionForWebSocket.mockResolvedValueOnce({
+        ok: true,
+        user: SESSION_USER,
+        tenantId: "t1",
+        amr: [...amr],
+      });
 
-    const result = await upgrade(sessionCtx());
-    expect(result).not.toBe(false);
-    if (result) {
-      expect(result.profile._id).toBe("u-ws-mfa");
-      expect(result.tenantId).toBe("t1");
-    }
-  });
-
-  it("accepts a session upgrade when role-mandated MFA is satisfied by the webauthn AMR", async () => {
-    authMocks.resolveSessionForWebSocket.mockResolvedValueOnce({
-      ok: true,
-      user: SESSION_USER,
-      tenantId: "t1",
-      amr: ["webauthn"],
-    });
-
-    await expect(upgrade(sessionCtx())).resolves.not.toBe(false);
-  });
+      const result = await upgrade(sessionCtx());
+      expect(result).not.toBe(false);
+      if (result) {
+        expect(result.profile._id).toBe("u-ws-mfa");
+        expect(result.tenantId).toBe("t1");
+      }
+    },
+  );
 
   it("accepts a session upgrade without AMR when the role does not mandate MFA", async () => {
     mfaMocks.resolveRoleMfaRequirement.mockResolvedValueOnce({

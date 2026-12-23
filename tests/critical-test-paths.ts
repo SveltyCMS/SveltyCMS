@@ -117,7 +117,6 @@ export const CRITICAL_API_DOMAINS: CriticalTestEntry[] = [
       "tests/unit/auth/magic-link-mfa-bypass.test.ts",
       "tests/unit/auth/mfa-login-paths.test.ts",
       "tests/unit/auth/mfa-policy.test.ts",
-      "tests/unit/auth/mfa-policy-server.test.ts",
       "tests/unit/auth/roles/mfa-rbac-enforcement.test.ts",
       "tests/unit/auth/roles/role-mfa.test.ts",
       "tests/unit/auth/sessions/trusted-device-stepup.test.ts",
@@ -162,7 +161,6 @@ export const CRITICAL_API_DOMAINS: CriticalTestEntry[] = [
     domain: "Auth SSO boundaries (OIDC, SAML, Google OAuth)",
     testFiles: [
       "tests/unit/auth/oidc-callback-security.test.ts",
-      "tests/unit/auth/oidc-login-redirect.test.ts",
       "tests/unit/auth/google-auth.test.ts",
       "tests/unit/auth/sso/oidc-jwt-verification.test.ts",
       "tests/unit/auth/sso/saml.test.ts",
@@ -206,7 +204,7 @@ export const CRITICAL_API_DOMAINS: CriticalTestEntry[] = [
     domain: "Admin remote-function command guards",
     testFiles: [
       "tests/unit/routes/collectionbuilder-remote.test.ts",
-      "tests/unit/routes/queue-remote-runtime.test.ts",
+      "tests/unit/routes/queue-remote-admin.test.ts",
       "tests/unit/routes/tenants-remote.test.ts",
       "tests/unit/routes/remote-upload-command.test.ts",
       "tests/unit/routes/user-remote-commands.test.ts",

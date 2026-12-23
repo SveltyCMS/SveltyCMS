@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMockEvent } from "./test-utils";
+import { createMockEvent } from "./hooks-fixtures";
 import type { RequestEvent } from "@sveltejs/kit";
 import { setTurboAuthContext, clearTurboAuthCache } from "@src/hooks/handle-turbo-get";
 import { responseCache, buildUserResponseCacheKey } from "@src/services/cache/response-cache";

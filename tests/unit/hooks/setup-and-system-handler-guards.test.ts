@@ -13,7 +13,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
-import { createMockEvent } from "./test-utils";
+import { createMockEvent } from "./hooks-fixtures";
 
 const setupMock = vi.hoisted(() => ({
   complete: true,

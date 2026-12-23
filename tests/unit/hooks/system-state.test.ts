@@ -16,7 +16,7 @@ import {
   type ServiceName,
 } from "@src/stores/system/state.svelte.ts";
 import { handleSystemState, resetInitializationState } from "@src/hooks/handle-system-state";
-import { createMockEvent } from "./test-utils";
+import { createMockEvent } from "./hooks-fixtures";
 
 // Disable TEST_MODE so the state machine logic actually runs (CI sets TEST_MODE=true)
 const originalTestMode = process.env.TEST_MODE;

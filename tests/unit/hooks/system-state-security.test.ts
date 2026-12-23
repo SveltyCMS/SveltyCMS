@@ -36,7 +36,7 @@ import {
 } from "@src/stores/system/state.svelte.ts";
 import { handleSystemState } from "@src/hooks/handle-system-state";
 import { isSetupComplete, getSetupState, SetupState } from "@src/utils/server/setup-check";
-import { createMockEvent } from "./test-utils";
+import { createMockEvent } from "./hooks-fixtures";
 
 const mockResolve = vi.fn(() => Promise.resolve(new Response("OK", { status: 200 })));
 

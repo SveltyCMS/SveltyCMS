@@ -2,6 +2,11 @@
  * @file tests/unit/routes/user-page-server.test.ts
  * @description Unit tests for /user +page.server.ts load: permission wiring,
  * password redaction, admin-area permission flags, and error fallback.
+ *
+ * Features:
+ * - Password redaction and permission projection from locals
+ * - Admin-area flags for manage-users and plain users
+ * - Deferred initial user/session promises and safe error fallback
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -28,6 +33,7 @@ vi.mock("@utils/server/layout-caches.server", () => ({
 }));
 
 import { getUntypedSetting } from "@src/services/core/settings-service";
+import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { load } from "../../../src/routes/(app)/user/+page.server";
 
 const mockUntypedSetting = vi.mocked(getUntypedSetting) as unknown as {
@@ -166,7 +172,6 @@ describe("user +page.server load", () => {
   });
 
   it("returns safe error payload when load throws non-redirect", async () => {
-    const { getAuthenticatedUser } = await import("@utils/page-guards.server");
     vi.mocked(getAuthenticatedUser).mockImplementationOnce(() => {
       throw new Error("boom");
     });

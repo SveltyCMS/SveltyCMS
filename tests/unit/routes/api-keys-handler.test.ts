@@ -1,18 +1,26 @@
 /**
  * @file tests/unit/routes/api-keys-handler.test.ts
  * @description Unit tests for API key admin handler.
+ *
+ * Features:
+ * - GET lists keys without leaking the hash field
+ * - POST returns the plaintext key exactly once and omits the stored hash
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
+import { makeRouteEvent } from "./helpers/request-event";
 
-vi.mock("@src/databases/db", () => ({
+const dbMocks = vi.hoisted(() => ({
   auth: {
     listApiKeys: vi.fn(),
     createApiKey: vi.fn(),
     getApiKeyById: vi.fn(),
     revokeApiKey: vi.fn(),
   },
+}));
+
+vi.mock("@src/databases/db", () => ({
+  auth: dbMocks.auth,
   getDbInitPromise: vi.fn().mockResolvedValue(null),
 }));
 
@@ -24,15 +32,10 @@ vi.mock("@src/databases/auth/api-keys", () => ({
   })),
 }));
 
-function mockEvent(method: string, user: any, body?: any): RequestEvent {
-  return {
-    request: {
-      method,
-      json: async () => body,
-    } as any,
-    locals: { user, isAdmin: true },
-    url: new URL("http://localhost/api/api-keys"),
-  } as RequestEvent;
+import { handleApiKeyRoutes } from "@src/routes/api/[...path]/handlers/tokens";
+
+function mockEvent(method: string, user: Record<string, unknown>, body?: unknown) {
+  return makeRouteEvent({ method, path: "api-keys", body, user, isAdmin: true });
 }
 
 describe("handleApiKeyRoutes", () => {
@@ -41,8 +44,7 @@ describe("handleApiKeyRoutes", () => {
   });
 
   it("GET should list keys without hash field", async () => {
-    const { auth } = await import("@src/databases/db");
-    (auth.listApiKeys as any).mockResolvedValue({
+    dbMocks.auth.listApiKeys.mockResolvedValue({
       success: true,
       data: [
         {
@@ -60,10 +62,9 @@ describe("handleApiKeyRoutes", () => {
       ],
     });
 
-    const { handleApiKeyRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
     const res = await handleApiKeyRoutes(
       mockEvent("GET", { _id: "u1", role: "admin" }),
-      "global" as any,
+      "global" as never,
       ["api-keys"],
     );
     const body = await res.json();
@@ -73,8 +74,7 @@ describe("handleApiKeyRoutes", () => {
   });
 
   it("POST should return plaintext key once", async () => {
-    const { auth } = await import("@src/databases/db");
-    (auth.createApiKey as any).mockResolvedValue({
+    dbMocks.auth.createApiKey.mockResolvedValue({
       success: true,
       data: {
         _id: "k2",
@@ -90,10 +90,9 @@ describe("handleApiKeyRoutes", () => {
       },
     });
 
-    const { handleApiKeyRoutes } = await import("@src/routes/api/[...path]/handlers/tokens");
     const res = await handleApiKeyRoutes(
       mockEvent("POST", { _id: "u1", role: "admin" }, { name: "Deploy" }),
-      "global" as any,
+      "global" as never,
       ["api-keys"],
     );
     const body = await res.json();

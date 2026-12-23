@@ -15,12 +15,12 @@
  * - the session-store branch exposes the refreshed epoch
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
 import { dateToISODateString } from "@utils/date";
 import type { DatabaseId } from "@src/databases/db-interface";
 import type { Role, User } from "@src/databases/auth/types";
+import { createAuthTestEvent } from "./utils/auth-test-utils";
 
 const cache = vi.hoisted(() => {
   const store = new Map<string, { value: unknown; ttl: number }>();
@@ -96,6 +96,20 @@ vi.mock("@src/databases/auth/session-manager", () => {
   return { getDefaultSessionStore: () => store, getDefaultSessionManager: () => store };
 });
 
+import {
+  getPermissionBit,
+  getRoleBitsetVersion,
+  hasPermissionBitmask,
+  invalidateRoleBitsetsGlobally,
+  isPermissionBitsetStale,
+} from "@src/databases/auth/permission-bitmask";
+import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
+import { can, actorFromLocals } from "@src/databases/auth/can";
+import { handleAuthentication } from "@src/hooks/handle-authentication";
+import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
+import { resetRevocationEpochs } from "@src/databases/auth/revocation-epoch";
+import { resetPermissionEpochMemoForTests } from "@src/databases/auth/permission-epoch.server";
+
 const SESSION_ID = "sess-epoch-1";
 const ROLE: Role = {
   _id: "editor" as DatabaseId,
@@ -116,21 +130,12 @@ const USER: User = {
   updatedAt: dateToISODateString(new Date()),
 } as User;
 
-function createEvent(pathname = "/dashboard"): RequestEvent {
-  const url = new URL(pathname, "http://localhost");
-  return {
-    url,
-    request: new Request(url.toString()),
-    cookies: {
-      get: vi.fn((name: string) => (name === SESSION_COOKIE_NAME ? SESSION_ID : null)),
-      set: vi.fn(),
-      delete: vi.fn(),
-    },
-    locals: { user: null, tenantId: null },
-    route: { id: pathname },
-    params: {},
-    getClientAddress: () => "127.0.0.1",
-  } as unknown as RequestEvent;
+function createEvent(pathname = "/dashboard") {
+  return createAuthTestEvent({
+    pathname,
+    sessionId: SESSION_ID,
+    cookieName: SESSION_COOKIE_NAME,
+  });
 }
 
 describe("locals carry the permission epoch", () => {
@@ -140,30 +145,35 @@ describe("locals carry the permission epoch", () => {
     vi.clearAllMocks();
     cache.get.mockReset();
     cache.get.mockImplementation(cache.read);
+    // The bitmask module is shared across tests now; reset its module-local
+    // epoch/caches deterministically instead of re-importing a fresh graph.
+    clearAllSessionCaches();
+    clearTurboAuthCache();
+    resetRevocationEpochs();
+    resetPermissionEpochMemoForTests();
+  });
+
+  afterAll(() => {
+    resetRevocationEpochs();
+    resetPermissionEpochMemoForTests();
+    clearAllSessionCaches();
   });
 
   it("publishes the turbo context's mask AND its epoch, and distrusts a stale mask", async () => {
-    vi.resetModules();
-    const bitmask = await import("@src/databases/auth/permission-bitmask");
-    const turbo = await import("@src/hooks/handle-turbo-get");
-    const { can, actorFromLocals } = await import("@src/databases/auth/can");
-    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
-
     // A mask compiled at an earlier epoch: it still carries content:publish,
     // which the role no longer grants.
-    const staleRev = bitmask.getRoleBitsetVersion();
-    const staleMask = bitmask.getPermissionBit("content:publish");
+    const staleRev = getRoleBitsetVersion();
+    const staleMask = getPermissionBit("content:publish");
     expect(staleMask).not.toBe(0n);
-    turbo.clearTurboAuthCache();
     // `mfaPolicyKnown: false` = a context primed before the role policy was read,
     // so the warm fast path declines it and the hook resolves the session through
     // the turbo context branch below (the one that publishes mask + epoch).
-    turbo.setTurboAuthContext(SESSION_ID, USER, [ROLE], null, staleMask, staleRev, {
+    setTurboAuthContext(SESSION_ID, USER, [ROLE], null, staleMask, staleRev, {
       mfaPolicyKnown: false,
     });
 
     // The role change happened after that context was compiled.
-    bitmask.invalidateRoleBitsetsGlobally();
+    invalidateRoleBitsetsGlobally();
 
     const event = createEvent();
     await handleAuthentication({
@@ -175,7 +185,7 @@ describe("locals carry the permission epoch", () => {
     expect(event.locals.permMask).toBe(staleMask);
     // Without this the mask below is indistinguishable from a fresh one.
     expect(event.locals.permRev).toBe(staleRev);
-    expect(bitmask.isPermissionBitsetStale(event.locals.permRev)).toBe(true);
+    expect(isPermissionBitsetStale(event.locals.permRev)).toBe(true);
 
     // The stale mask must not answer; the string grants do, and they deny.
     expect(can(actorFromLocals(event.locals as never), "content:publish")).toBe(false);
@@ -184,18 +194,14 @@ describe("locals carry the permission epoch", () => {
   });
 
   it("exposes the refreshed epoch from the session-store branch", async () => {
-    vi.resetModules();
-    const bitmask = await import("@src/databases/auth/permission-bitmask");
-    const { handleAuthentication } = await import("@src/hooks/handle-authentication");
-
-    bitmask.invalidateRoleBitsetsGlobally();
-    const epoch = bitmask.getRoleBitsetVersion();
+    invalidateRoleBitsetsGlobally();
+    const epoch = getRoleBitsetVersion();
     sessionData.value = {
       user: USER,
       issuedAtMs: Date.now(),
       // A session stamped before the current epoch: resolveSessionPermissions
       // re-resolves it, and locals must carry the value it resolved at.
-      permMask: bitmask.getPermissionBit("content:publish"),
+      permMask: getPermissionBit("content:publish"),
       permRev: epoch - 5,
     };
 
@@ -210,9 +216,7 @@ describe("locals carry the permission epoch", () => {
     expect(event.locals.permRev).toBeGreaterThanOrEqual(epoch);
     // The refreshed mask is the role's grants, not the stale one it carried.
     expect(event.locals.permMask).toBeDefined();
-    expect(bitmask.hasPermissionBitmask(event.locals.permMask as bigint, "content:publish")).toBe(
-      false,
-    );
-    expect(event.locals.permMask).not.toBe(bitmask.getPermissionBit("content:publish"));
+    expect(hasPermissionBitmask(event.locals.permMask as bigint, "content:publish")).toBe(false);
+    expect(event.locals.permMask).not.toBe(getPermissionBit("content:publish"));
   });
 });

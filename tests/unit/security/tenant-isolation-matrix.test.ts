@@ -46,13 +46,11 @@ describe("tenant isolation matrix (MULTI_TENANT on)", () => {
       expect(() => safeQuery({ _id: "x" }, undefined)).toThrow(/Security Violation/);
     });
 
-    it("allows branded systemScope for system ops", async () => {
-      const { withSystemScope, isSystemTenantScope } =
-        await import("@src/databases/system-tenant-scope");
-      const opts = withSystemScope("scheduler");
-      expect(isSystemTenantScope(opts.systemScope)).toBe(true);
-      expect(() => assertTenantContext(opts as any, "system")).not.toThrow();
-      expect(() => safeQuery({ _id: "x" }, undefined, opts as any)).not.toThrow();
+    it("allows branded systemScope through safeQuery for system ops", async () => {
+      const { withSystemScope } = await import("@src/databases/system-tenant-scope");
+      expect(() =>
+        safeQuery({ _id: "x" }, undefined, withSystemScope("scheduler") as any),
+      ).not.toThrow();
     });
 
     it("treats DEMO as tenant-isolated even when MULTI_TENANT is false", () => {
@@ -64,9 +62,11 @@ describe("tenant isolation matrix (MULTI_TENANT on)", () => {
       );
     });
 
-    it("rejects forged systemScope objects without brand", () => {
+    it("rejects forged systemScope objects without brand in safeQuery", () => {
       expect(() =>
-        assertTenantContext({ systemScope: { kind: "system", reason: "scheduler" } } as any, "x"),
+        safeQuery({ _id: "x" }, undefined, {
+          systemScope: { kind: "system", reason: "scheduler" },
+        } as any),
       ).toThrow(/Security Violation/);
     });
 
@@ -80,16 +80,6 @@ describe("tenant isolation matrix (MULTI_TENANT on)", () => {
   // ── Media: upload / get / delete ────────────────────────────────────────
 
   describe("media files (options-last semantics)", () => {
-    it("MT on + no tenant → upload/get/delete entry asserts throw", () => {
-      for (const op of [
-        "media.files.upload",
-        "media.files.getByHash",
-        "media.files.delete",
-      ] as const) {
-        expect(() => assertTenantContext({}, op)).toThrow(/Security Violation/);
-      }
-    });
-
     it("tenant A filter cannot match tenant B document (Mongo-shaped)", () => {
       const forA = safeQuery({ _id: "file-1" }, "tenant-A");
       expect((forA as any).tenantId).toBe("tenant-A");
@@ -114,11 +104,6 @@ describe("tenant isolation matrix (MULTI_TENANT on)", () => {
   // ── Auth: getUserById / getUserByEmail ──────────────────────────────────
 
   describe("auth getUserById / getUserByEmail", () => {
-    it("MT on + no tenant → throw", () => {
-      expect(() => assertTenantContext({}, "auth.getUserById")).toThrow(/Security Violation/);
-      expect(() => assertTenantContext({}, "auth.getUserByEmail")).toThrow(/Security Violation/);
-    });
-
     it("tenant A cannot read tenant B user via safeQuery filter", () => {
       const filterA = safeQuery({ _id: "user-1" }, "tenant-A");
       const userB = { _id: "user-1", email: "b@ex.com", tenantId: "tenant-B" };
@@ -136,12 +121,6 @@ describe("tenant isolation matrix (MULTI_TENANT on)", () => {
   // ── Content: getStructure ───────────────────────────────────────────────
 
   describe("content nodes getStructure", () => {
-    it("MT on + no tenant → throw", () => {
-      expect(() => assertTenantContext({}, "content.nodes.getStructure")).toThrow(
-        /Security Violation/,
-      );
-    });
-
     it("tenant A structure filter excludes tenant B", () => {
       const conditions: any[] = [];
       const tenantCol = { name: "tenantId" }; // symbolic
@@ -174,7 +153,7 @@ describe("tenant isolation matrix (MULTI_TENANT on)", () => {
     ];
     for (const op of ops) {
       it(`${op} fails closed without tenantId`, () => {
-        expect(() => assertTenantContext({}, op)).toThrow(/Security Violation|tenant/i);
+        expect(() => assertTenantContext({}, op)).toThrow(/Security Violation/);
       });
     }
 

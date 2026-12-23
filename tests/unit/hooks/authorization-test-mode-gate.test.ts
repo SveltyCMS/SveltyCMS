@@ -14,6 +14,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
+import { applyHooksEnv, restoreHooksEnv, snapshotHooksEnv } from "./hooks-fixtures";
 
 vi.mock("@src/databases/db", () => ({
   dbAdapter: {
@@ -33,38 +34,18 @@ vi.mock("$app/environment", () => ({
   dev: false,
 }));
 
-const ENV_KEYS = [
-  "NODE_ENV",
-  "TEST_MODE",
-  "VITE_TEST_MODE",
-  "PLAYWRIGHT_TEST",
-  "TEST_API_SECRET",
-  "ALLOW_TEST_MODE_IN_PROD",
-] as const;
-
-function snapshotEnv(): Record<string, string | undefined> {
-  const saved: Record<string, string | undefined> = {};
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
-  return saved;
-}
-
-function restoreEnv(saved: Record<string, string | undefined>): void {
-  for (const key of ENV_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
-  }
-}
-
 describe("authorization hook — production test-mode gate", () => {
   it("does not bypass /api authorization when VITE_TEST_MODE=true and no test secret", async () => {
-    const saved = snapshotEnv();
+    const saved = snapshotHooksEnv();
     try {
-      process.env.NODE_ENV = "production";
-      process.env.VITE_TEST_MODE = "true";
-      delete process.env.TEST_MODE;
-      delete process.env.PLAYWRIGHT_TEST;
-      delete process.env.TEST_API_SECRET;
-      delete process.env.ALLOW_TEST_MODE_IN_PROD;
+      applyHooksEnv({
+        NODE_ENV: "production",
+        VITE_TEST_MODE: "true",
+        TEST_MODE: undefined,
+        PLAYWRIGHT_TEST: undefined,
+        TEST_API_SECRET: undefined,
+        ALLOW_TEST_MODE_IN_PROD: undefined,
+      });
 
       vi.resetModules();
       const { handleAuthorization } = await import("@src/hooks/handle-authorization");
@@ -83,20 +64,22 @@ describe("authorization hook — production test-mode gate", () => {
       expect(resolve).not.toHaveBeenCalled();
       expect((response as Response).status).toBe(401);
     } finally {
-      restoreEnv(saved);
+      restoreHooksEnv(saved);
       vi.resetModules();
     }
   });
 
   it("still bypasses /api authorization in a production harness that carries TEST_API_SECRET", async () => {
-    const saved = snapshotEnv();
+    const saved = snapshotHooksEnv();
     try {
-      process.env.NODE_ENV = "production";
-      process.env.VITE_TEST_MODE = "true";
-      delete process.env.TEST_MODE;
-      delete process.env.PLAYWRIGHT_TEST;
-      process.env.TEST_API_SECRET = "harness-secret";
-      delete process.env.ALLOW_TEST_MODE_IN_PROD;
+      applyHooksEnv({
+        NODE_ENV: "production",
+        VITE_TEST_MODE: "true",
+        TEST_MODE: undefined,
+        PLAYWRIGHT_TEST: undefined,
+        TEST_API_SECRET: "harness-secret",
+        ALLOW_TEST_MODE_IN_PROD: undefined,
+      });
 
       vi.resetModules();
       const { handleAuthorization } = await import("@src/hooks/handle-authorization");
@@ -116,7 +99,7 @@ describe("authorization hook — production test-mode gate", () => {
       expect(resolve).toHaveBeenCalled();
       expect(await (response as Response).text()).toBe("ok");
     } finally {
-      restoreEnv(saved);
+      restoreHooksEnv(saved);
       vi.resetModules();
     }
   });

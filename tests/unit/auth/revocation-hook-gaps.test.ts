@@ -6,9 +6,10 @@
  * session-store branches never consulted the distributed USER marker (they only
  * inherited tenant/global coverage from `session-manager`).
  *
- * "Node A" publishes the marker through `revocation-publish.server.ts`; "node B"
- * is the hook loaded in a fresh module graph — empty in-process epochs, empty
- * read memo — sharing the one cache, exactly like a second worker.
+ * "Node A" publishes the marker; "node B" is the reader with an empty in-process
+ * epoch and an empty distributed-read memo, sharing the one cache — modelled by
+ * resetting the epoch maps and advancing a fake clock past the 5s memo window
+ * instead of re-importing the whole hook graph per test.
  *
  * Features:
  * - Snapshot branch rejects a session issued before a user / tenant / global marker
@@ -18,11 +19,9 @@
  * - A locally-known revoke short-circuits before any marker cache read
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import type { RequestEvent } from "@sveltejs/kit";
-import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
-import { dateToISODateString } from "@utils/date";
+import { afterAll, beforeAll, beforeEach, describe, it, expect, vi } from "vitest";
 import type { DatabaseId, User } from "@src/databases/db-interface";
+import { createAuthTestEvent, createAuthTestUser } from "./utils/auth-test-utils";
 
 /** Shared cache stand-in: every module graph resolves `cacheService` to these spies. */
 const cache = vi.hoisted(() => {
@@ -86,87 +85,109 @@ vi.mock("@src/services/core/settings-service", () => ({
 const storeState = vi.hoisted(() => ({
   sessionData: null as unknown,
   user: null as unknown,
+  shape: "sessionData" as "sessionData" | "get",
 }));
 
-type PublishModule = typeof import("@src/databases/auth/revocation-publish.server");
-type EpochModule = typeof import("@src/databases/auth/revocation-epoch");
+vi.mock("@src/databases/auth/session-manager", () => {
+  const build = () => {
+    const base = {
+      set: async () => {},
+      delete: async () => {},
+      deletePattern: async () => 0,
+      close: async () => {},
+    };
+    if (storeState.shape === "sessionData") {
+      return {
+        ...base,
+        getSessionData: async () => storeState.sessionData,
+        get: async () => null,
+      };
+    }
+    return { ...base, get: async () => storeState.user };
+  };
+  return { getDefaultSessionStore: build, getDefaultSessionManager: build };
+});
+
+import * as revocationPublish from "@src/databases/auth/revocation-publish.server";
+import {
+  isSessionRevoked,
+  resetRevocationEpochs,
+  revokeUserSessions,
+} from "@src/databases/auth/revocation-epoch";
+import { handleAuthentication } from "@src/hooks/handle-authentication";
+import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
+import { clearTurboAuthCache } from "@src/hooks/handle-turbo-get";
+
+type PublishModule = typeof revocationPublish;
 type HookModule = typeof import("@src/hooks/handle-authentication");
 
-interface HookRuntime {
-  hook: HookModule;
-  epoch: EpochModule;
+/**
+ * Module-local distributed-read memo has no reset seam; advancing fake time past
+ * its 5s window makes the next read hit the shared cache, exactly like a fresh
+ * node. Fake `Date` only (no timers) — the hook and stores only read the clock.
+ */
+const clock = vi.hoisted(() => ({ now: 0 }));
+const MEMO_WINDOW_MS = 6_000;
+
+function advanceMemoWindow(): void {
+  clock.now += MEMO_WINDOW_MS;
+  vi.setSystemTime(clock.now);
 }
 
-/** A fresh graph = a separate worker: in-process epochs and read memo start empty. */
-async function loadPublisher(): Promise<PublishModule> {
-  vi.resetModules();
-  return await import("@src/databases/auth/revocation-publish.server");
+/** Publisher wrapper: "node A" publishes, then "node B" starts with empty epochs. */
+const publisherModule: PublishModule = {
+  ...revocationPublish,
+  async publishUserRevocation(userId: string, tenantId?: string | null) {
+    const epoch = await revocationPublish.publishUserRevocation(userId, tenantId);
+    resetRevocationEpochs();
+    advanceMemoWindow();
+    return epoch;
+  },
+  async publishGlobalRevocation() {
+    const epoch = await revocationPublish.publishGlobalRevocation();
+    resetRevocationEpochs();
+    advanceMemoWindow();
+    return epoch;
+  },
+  async publishTenantRevocation(tenantId: string) {
+    const epoch = await revocationPublish.publishTenantRevocation(tenantId);
+    resetRevocationEpochs();
+    advanceMemoWindow();
+    return epoch;
+  },
+};
+
+function loadPublisher(): PublishModule {
+  return publisherModule;
+}
+
+interface HookRuntime {
+  hook: { handleAuthentication: typeof handleAuthentication };
+  epoch: {
+    isSessionRevoked: typeof isSessionRevoked;
+    revokeUserSessions: typeof revokeUserSessions;
+  };
 }
 
 type StoreShape = "sessionData" | "get";
 
-function buildStore(shape: StoreShape) {
-  const base = {
-    set: async () => {},
-    delete: async () => {},
-    deletePattern: async () => 0,
-    close: async () => {},
-  };
-  if (shape === "sessionData") {
-    return {
-      ...base,
-      getSessionData: async () => storeState.sessionData,
-      get: async () => null,
-    };
-  }
-  return { ...base, get: async () => storeState.user };
-}
-
-/** Loads the hook as "node B" with the requested store shape. */
-async function loadHookNode(shape: StoreShape = "sessionData"): Promise<HookRuntime> {
-  vi.resetModules();
-  vi.doMock("@src/databases/auth/session-manager", () => {
-    const store = buildStore(shape);
-    return { getDefaultSessionStore: () => store, getDefaultSessionManager: () => store };
-  });
+/** Selects the store shape the mocked session-manager exposes. */
+function loadHookNode(shape: StoreShape = "sessionData"): HookRuntime {
+  storeState.shape = shape;
+  resetRevocationEpochs();
+  advanceMemoWindow();
   return {
-    hook: await import("@src/hooks/handle-authentication"),
-    epoch: await import("@src/databases/auth/revocation-epoch"),
+    hook: { handleAuthentication },
+    epoch: { isSessionRevoked, revokeUserSessions },
   };
 }
 
 function makeUser(overrides: Partial<User> = {}): User {
-  return {
-    _id: "user-1" as DatabaseId,
-    email: "editor@example.com",
-    role: "editor",
-    permissions: [],
-    tenantId: null,
-    createdAt: dateToISODateString(new Date()),
-    updatedAt: dateToISODateString(new Date()),
-    ...overrides,
-  };
+  return createAuthTestUser(overrides);
 }
 
-function createEvent(
-  pathname: string,
-  sessionId: string,
-  tenantId: string | null = null,
-): RequestEvent {
-  const url = new URL(pathname, "http://localhost");
-  return {
-    url,
-    request: new Request(url.toString()),
-    cookies: {
-      get: vi.fn((name: string) => (name === SESSION_COOKIE_NAME ? sessionId : null)),
-      set: vi.fn(),
-      delete: vi.fn(),
-    },
-    locals: { user: null, tenantId },
-    route: { id: pathname },
-    params: {},
-    getClientAddress: () => "127.0.0.1",
-  } as unknown as RequestEvent;
+function createEvent(pathname: string, sessionId: string, tenantId: string | null = null) {
+  return createAuthTestEvent({ pathname, sessionId, tenantId });
 }
 
 interface SnapshotEntry {
@@ -190,7 +211,7 @@ function seedSnapshot(
   cache.store.set(cache.toKey(name, tenantId), { value, ttl: 3_600_000 });
 }
 
-async function request(runtime: HookRuntime, event: RequestEvent): Promise<void> {
+async function request(runtime: HookRuntime, event: ReturnType<typeof createEvent>): Promise<void> {
   await runtime.hook.handleAuthentication({
     event,
     resolve: vi.fn(async () => new Response("OK")),
@@ -204,15 +225,31 @@ function markerReads(): string[] {
     .filter((name) => name.startsWith("auth:revoke:"));
 }
 
+beforeAll(() => {
+  clock.now = Date.now();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(clock.now);
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+  resetRevocationEpochs();
+  clearAllSessionCaches();
+});
+
 describe("distributed snapshot branch honours revocation", () => {
   beforeEach(() => {
+    advanceMemoWindow();
     cache.store.clear();
     vi.clearAllMocks();
-    vi.doUnmock("@src/databases/auth/session-manager");
     cache.get.mockReset();
     cache.get.mockImplementation(cache.read);
     storeState.sessionData = null;
     storeState.user = null;
+    storeState.shape = "sessionData";
+    resetRevocationEpochs();
+    clearAllSessionCaches();
+    clearTurboAuthCache();
   });
 
   it("rejects a snapshot issued before the user marker", async () => {
@@ -288,13 +325,17 @@ describe("distributed snapshot branch honours revocation", () => {
 
 describe("session-store branches honour the distributed user marker", () => {
   beforeEach(() => {
+    advanceMemoWindow();
     cache.store.clear();
     vi.clearAllMocks();
-    vi.doUnmock("@src/databases/auth/session-manager");
     cache.get.mockReset();
     cache.get.mockImplementation(cache.read);
     storeState.sessionData = null;
     storeState.user = null;
+    storeState.shape = "sessionData";
+    resetRevocationEpochs();
+    clearAllSessionCaches();
+    clearTurboAuthCache();
   });
 
   it("rejects a `getSessionData` entry issued before the user marker", async () => {
@@ -342,13 +383,17 @@ describe("session-store branches honour the distributed user marker", () => {
 
 describe("revocation gate failure semantics", () => {
   beforeEach(() => {
+    advanceMemoWindow();
     cache.store.clear();
     vi.clearAllMocks();
-    vi.doUnmock("@src/databases/auth/session-manager");
     cache.get.mockReset();
     cache.get.mockImplementation(cache.read);
     storeState.sessionData = null;
     storeState.user = null;
+    storeState.shape = "sessionData";
+    resetRevocationEpochs();
+    clearAllSessionCaches();
+    clearTurboAuthCache();
   });
 
   it("keeps the session valid when the marker read fails", async () => {

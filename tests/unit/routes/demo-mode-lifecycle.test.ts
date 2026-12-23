@@ -1,6 +1,11 @@
 /**
  * @file tests/unit/routes/demo-mode-lifecycle.test.ts
  * @description Unit tests for demo mode lifecycle, tenant isolation, and first-collection order preservation.
+ *
+ * Features:
+ * - Preset order preservation across restarts
+ * - System collections filtered from first-collection selection
+ * - Tenant isolation in the content registry
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
@@ -11,13 +16,10 @@ import {
   getCollectionRedirectPathFromSchema,
 } from "@src/content/first-collection";
 import type { Schema } from "@src/content/types";
+import { contentStore } from "@src/stores/content-registry.svelte";
 
 describe("Demo Mode & First Collection Lifecycle", () => {
-  let contentStore: typeof import("@src/stores/content-registry.svelte").contentStore;
-
-  beforeEach(async () => {
-    const mod = await import("@src/stores/content-registry.svelte");
-    contentStore = mod.contentStore;
+  beforeEach(() => {
     contentStore.initState = "uninitialized";
   });
 

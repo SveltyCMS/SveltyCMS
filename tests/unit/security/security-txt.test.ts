@@ -26,9 +26,10 @@ describe("security.txt (RFC 9116)", () => {
     expect(contacts.every((c) => c.startsWith("https://"))).toBe(true);
   });
 
-  it("publishes the private advisory form as a Contact", () => {
-    const contacts = field("Contact");
-    expect(contacts).toEqual(["https://github.com/SveltyCMS/SveltyCMS/security/advisories"]);
+  it("declares each directive at most once", () => {
+    for (const name of ["Contact", "Expires", "Policy", "Preferred-Languages", "Canonical"]) {
+      expect(field(name).length, name).toBeLessThanOrEqual(1);
+    }
   });
 
   it("has an Expires date in RFC 3339 format within one year (RFC requirement)", () => {

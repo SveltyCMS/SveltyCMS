@@ -13,8 +13,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
+import { handleAuthentication } from "@src/hooks/handle-authentication";
+import { clearAllSessionCaches, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
+import {
+  handleTurboGet,
+  clearTurboAuthCache,
+  getTurboAuthContext,
+  rememberTurboSessionSurface,
+  setTurboAuthContext,
+} from "@src/hooks/handle-turbo-get";
+import { dbAdapter } from "@src/databases/db";
+import { cacheService } from "@src/databases/cache/cache-service";
+import { createMockEvent } from "./hooks-fixtures";
 
-const mockPrivateSettings = new Map<string, unknown>();
+const mockPrivateSettings = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock("@src/databases/db", () => {
   const mockAdapter = {
@@ -60,20 +72,6 @@ vi.mock("@src/databases/cache/cache-service", () => ({
     clearByTags: vi.fn().mockResolvedValue(undefined),
   },
 }));
-
-const { handleAuthentication } = await import("@src/hooks/handle-authentication");
-const { clearAllSessionCaches, primeSessionMemoryCache } =
-  await import("@src/databases/auth/session-cache");
-const {
-  handleTurboGet,
-  clearTurboAuthCache,
-  getTurboAuthContext,
-  rememberTurboSessionSurface,
-  setTurboAuthContext,
-} = await import("@src/hooks/handle-turbo-get");
-const { dbAdapter } = await import("@src/databases/db");
-const { cacheService } = await import("@src/databases/cache/cache-service");
-const { createMockEvent } = await import("./test-utils");
 
 const MFA_USER = { _id: "user-mfa", email: "mfa@test.local", role: "admin" };
 const MFA_ROLE = {

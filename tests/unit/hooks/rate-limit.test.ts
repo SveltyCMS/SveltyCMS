@@ -66,7 +66,7 @@ vi.mock("@utils/tenant-isolation.server", () => ({
 import { handleRateLimit, resetRateLimitBuckets, RateLimiter } from "@src/hooks/handle-rate-limit";
 import { getPressureScale, shouldRejectMutations } from "@utils/rate-limit/system-pressure";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
-import { createMockEvent, mockResolve } from "./test-utils";
+import { createMockEvent, mockResolve } from "./hooks-fixtures";
 
 const REMOTE_IP = "203.0.113.7";
 

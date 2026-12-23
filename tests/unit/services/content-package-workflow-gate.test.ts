@@ -15,6 +15,7 @@
  * - update lane: the transition to published is gated with the existing entry id
  * - unresolvable / missing actor fails closed instead of skipping the gate
  * - a known-absent workflow skips the actor lookup and the workflow import
+ * - import plans are consumed on apply, pruned when expired, and capped
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -270,5 +271,87 @@ describe("content package import publication gate", () => {
     expect(mocks.assertPublishAllowed).not.toHaveBeenCalled();
     expect(mocks.getUserById).not.toHaveBeenCalled();
     expect(mocks.insert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ContentPackageService import plan retention", () => {
+  interface PlanInternals {
+    importPlans: Map<string, unknown>;
+    importPlanCreatedAt: Map<string, number>;
+  }
+  const planInternals = () => contentPackageService as unknown as PlanInternals;
+
+  it("consumes the plan on applyImport and rejects a second apply", async () => {
+    const plan = await contentPackageService.planImport(makePackage("draft"), {
+      tenantId: TENANT,
+      userId: "u-editor",
+    });
+    const internal = planInternals();
+    expect(internal.importPlans.has(plan.planId)).toBe(true);
+
+    const first = await contentPackageService.applyImport(plan.planId, {
+      tenantId: TENANT,
+      userId: "u-editor",
+      background: false,
+    });
+    expect(first.success).toBe(true);
+    expect(internal.importPlans.has(plan.planId)).toBe(false);
+    expect(internal.importPlanCreatedAt.has(plan.planId)).toBe(false);
+
+    const second = await contentPackageService.applyImport(plan.planId, {
+      tenantId: TENANT,
+      userId: "u-editor",
+      background: false,
+    });
+    expect(second.success).toBe(false);
+    expect(second.message).toMatch(/not found/i);
+    expect(mocks.insert).toHaveBeenCalledTimes(1);
+  });
+
+  it("prunes expired plans when a new plan is created", async () => {
+    const internal = planInternals();
+    const expiredId = "import_expired-plan";
+    internal.importPlans.set(expiredId, { planId: expiredId });
+    internal.importPlanCreatedAt.set(expiredId, Date.now() - 31 * 60 * 1000);
+
+    try {
+      const plan = await contentPackageService.planImport(makePackage("draft"), {
+        tenantId: TENANT,
+      });
+      expect(internal.importPlans.has(expiredId)).toBe(false);
+      expect(internal.importPlanCreatedAt.has(expiredId)).toBe(false);
+      expect(internal.importPlans.has(plan.planId)).toBe(true);
+      internal.importPlans.delete(plan.planId);
+      internal.importPlanCreatedAt.delete(plan.planId);
+    } finally {
+      internal.importPlans.delete(expiredId);
+      internal.importPlanCreatedAt.delete(expiredId);
+    }
+  });
+
+  it("caps retained plans and evicts the oldest entries first", () => {
+    const internal = planInternals();
+    const addedIds: string[] = [];
+    const now = Date.now();
+
+    try {
+      for (let i = 0; i < 120; i++) {
+        const id = `import_cap-${String(i).padStart(3, "0")}`;
+        addedIds.push(id);
+        internal.importPlans.set(id, { planId: id });
+        internal.importPlanCreatedAt.set(id, now - (120 - i) * 1000);
+      }
+
+      contentPackageService.cleanupImportPlans(60_000);
+
+      expect(internal.importPlans.size).toBeLessThanOrEqual(100);
+      expect(internal.importPlans.has(addedIds[0]!)).toBe(false);
+      expect(internal.importPlans.has(addedIds[119]!)).toBe(true);
+    } finally {
+      for (const id of addedIds) {
+        internal.importPlans.delete(id);
+        internal.importPlanCreatedAt.delete(id);
+      }
+    }
   });
 });

@@ -89,6 +89,8 @@ vi.mock("@src/databases/db", () => ({
   isDbConnected: vi.fn(() => true),
 }));
 
+import { load, actions } from "../../../src/routes/(app)/inbox/+page.server";
+
 const TENANT_ROLES: Role[] = [
   { _id: "author", name: "Author", permissions: ["collections:read"] },
   { _id: "editor", name: "Editor", permissions: ["collections:read", "content:editor"] },
@@ -151,24 +153,34 @@ const DIRECT_ROW = {
   subject: "Your entry was approved",
 };
 
-async function callLoad(user: User) {
-  vi.resetModules();
-  const page = (await import("../../../src/routes/(app)/inbox/+page.server")) as unknown as {
-    load: (event: unknown) => Promise<any>;
-  };
-  return await page.load({ locals: localsFor(user) });
+interface InboxMessageDto {
+  id: string;
+  subject: string;
+  body: string;
+  readAt: string | null;
+  resolvedAt: string | null;
+  url: string | null;
 }
 
-async function callMarkRead(user: User, id: string) {
-  vi.resetModules();
-  const page = (await import("../../../src/routes/(app)/inbox/+page.server")) as unknown as {
-    actions: { markRead: (event: unknown) => Promise<any> };
-  };
+interface InboxLoadResult {
+  messages: InboxMessageDto[];
+  unread: number;
+  smtpConfigured: boolean;
+  unavailable: boolean;
+}
+
+async function callLoad(user: User): Promise<InboxLoadResult> {
+  const data = await load({ locals: localsFor(user) } as never);
+  return data as unknown as InboxLoadResult;
+}
+
+async function callMarkRead(user: User, id: string): Promise<{ updated: number }> {
   const request = new Request("http://localhost/inbox?/markRead", {
     method: "POST",
     body: new URLSearchParams({ id }),
   });
-  return await page.actions.markRead({ request, locals: localsFor(user) });
+  const result = await actions.markRead({ request, locals: localsFor(user) } as never);
+  return result as unknown as { updated: number };
 }
 
 describe("inbox scope is the caller's own roles", () => {

@@ -14,7 +14,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createMockEvent } from "./test-utils";
+import { createMockEvent } from "./hooks-fixtures";
 
 let multiTenantEnabled = false;
 

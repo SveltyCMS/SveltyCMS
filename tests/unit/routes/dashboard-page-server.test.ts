@@ -1,8 +1,14 @@
 /**
  * @file tests/unit/routes/dashboard-page-server.test.ts
- * @description Unit tests for dashboard +page.server load permission gating
- * and widget discovery shape (widget list is install-specific; we only assert
- * structure and permission fail-closed).
+ * @description Unit tests for dashboard `+page.server.ts`: load permission
+ * gating, seeded non-admin role access, widget discovery shape, concurrency,
+ * and the default widget form action.
+ *
+ * Features:
+ * - Admin and `dashboard:read`/`system:dashboard` permission gating
+ * - Seeded developer/editor roles open the dashboard; guest is refused
+ * - Per-request user/tenant state under parallel loads
+ * - Plain serializable widget payloads and malformed-JSON 400 handling
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -18,6 +24,7 @@ vi.mock("@utils/native-utils", async (importOriginal) => {
 
 import { load, actions } from "../../../src/routes/(app)/dashboard/+page.server";
 import { dbAdapter } from "@src/databases/db";
+import { DEFAULT_ROLE_GRANTS } from "@src/databases/auth/permission-catalog";
 
 function makeLocals(overrides: Record<string, unknown> = {}) {
   return {
@@ -39,13 +46,25 @@ function makeLocals(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function roleLocals(role: string, permissions: readonly string[], isAdmin = false) {
+  return makeLocals({
+    user: { _id: { toString: () => "u1" }, email: `${role}@test.com`, role },
+    isAdmin,
+    roles: [{ _id: role, name: role, permissions: [...permissions] }],
+  });
+}
+
 describe("dashboard +page.server load", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("returns pageData.user and availableWidgets array for admin", async () => {
-    const data: any = await load({ locals: makeLocals() } as any);
+    const data = (await load({ locals: makeLocals() } as never)) as {
+      pageData: { user: { id: string }; isAdmin: boolean };
+      availableWidgets: Array<Record<string, unknown>>;
+      initialPreferences: unknown[];
+    };
     expect(data.pageData.user.id).toBe("u1");
     expect(data.pageData.isAdmin).toBe(true);
     expect(Array.isArray(data.availableWidgets)).toBe(true);
@@ -61,7 +80,7 @@ describe("dashboard +page.server load", () => {
   });
 
   it("allows non-admin with dashboard:read permission", async () => {
-    const data: any = await load({
+    const data = (await load({
       locals: makeLocals({
         isAdmin: false,
         // user.role must not be "admin" — load treats role===admin as isAdmin
@@ -72,7 +91,7 @@ describe("dashboard +page.server load", () => {
         },
         roles: [{ _id: "editor", permissions: ["dashboard:read", "collection:read"] }],
       }),
-    } as any);
+    } as never)) as { pageData: { isAdmin: boolean; user: { id: string } } };
     expect(data.pageData.isAdmin).toBe(false);
     expect(data.pageData.user.id).toBe("u1");
   });
@@ -89,8 +108,45 @@ describe("dashboard +page.server load", () => {
           },
           roles: [{ _id: "viewer", permissions: ["collection:read"] }],
         }),
-      } as any),
+      } as never),
     ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it.each([
+    ["developer", DEFAULT_ROLE_GRANTS.developer],
+    ["editor", DEFAULT_ROLE_GRANTS.editor],
+  ] as const)(
+    "opens the dashboard for a seeded %s (system:dashboard only)",
+    async (role, grants) => {
+      const data = (await load({
+        locals: roleLocals(role, grants),
+      } as never)) as { pageData: { isAdmin: boolean } };
+
+      expect(data.pageData.isAdmin).toBe(false);
+    },
+  );
+
+  it("still opens it for the canonical dashboard:read grant", async () => {
+    const data = (await load({
+      locals: roleLocals("custom", ["dashboard:read"]),
+    } as never)) as { pageData: { user: { id: string }; isAdmin: boolean } };
+
+    expect(data.pageData.user.id).toBe("u1");
+    expect(data.pageData.isAdmin).toBe(false);
+  });
+
+  it("still refuses a role that grants neither id", async () => {
+    await expect(
+      load({ locals: roleLocals("guest", DEFAULT_ROLE_GRANTS.guest) } as never),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("always lets an admin in", async () => {
+    const data = (await load({
+      locals: roleLocals("admin", [], true),
+    } as never)) as { pageData: { isAdmin: boolean } };
+
+    expect(data.pageData.isAdmin).toBe(true);
   });
 });
 
@@ -168,7 +224,7 @@ describe("dashboard +page.server actions.default", () => {
     const result = await actions.default({
       locals: makeLocals(),
       request: new Request("http://localhost/dashboard", { method: "POST", body: fd }),
-    } as any);
+    } as never);
 
     expect(result).not.toBeInstanceOf(Response);
     expect(result).toMatchObject({
@@ -192,7 +248,7 @@ describe("dashboard +page.server actions.default", () => {
           roles: [{ _id: "viewer", permissions: ["collection:read"] }],
         }),
         request: new Request("http://localhost/dashboard", { method: "POST", body: fd }),
-      } as any),
+      } as never),
     ).rejects.toMatchObject({ status: 403 });
   });
 
@@ -204,7 +260,7 @@ describe("dashboard +page.server actions.default", () => {
         headers: { "content-type": "application/json" },
         body: "{not-json",
       }),
-    } as any)) as { status?: number; data?: { error?: string } };
+    } as never)) as { status?: number; data?: { error?: string } };
 
     expect(result.status).toBe(400);
     expect(result.data?.error).toBe("Invalid widget payload");

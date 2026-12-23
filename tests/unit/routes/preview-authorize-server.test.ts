@@ -1,11 +1,15 @@
 /**
  * @file tests/unit/routes/preview-authorize-server.test.ts
- * @description Behavioural tests for `POST /api/preview/authorize`.
+ * @description Behavioural tests for Live Preview authorization on
+ * `POST /api/preview/authorize` and its public-middleware `POST /api/preview`
+ * entry point.
  *
- * Covers the route-behaviour classes the scorer grades:
+ * Features:
  * - load-contract: a signed preview URL is returned for a schema + entry
  * - failure-path: CSRF, anonymous, malformed body, missing fields, no secret
  * - concurrency: parallel authorizations keep their own entry/target
+ * - editors/reviewers are authorized by the handler's own collection-read check
+ * - the first use bootstraps the preview signing secret
  *
  * The preview service and the license gate are boundaries; guard ordering,
  * CSRF wiring and error mapping run for real.
@@ -28,8 +32,9 @@ vi.mock("@utils/security/csrf-utils", () => ({
   validateCsrfForRequest: vi.fn(),
 }));
 
-// The route gates preview authorization on `collections:read`; grant it so these
-// tests exercise the authorization contract instead of the RBAC guard.
+// The route gates preview authorization on `collections:read`; grant it per
+// test so these suites can exercise both the authorization contract and the
+// RBAC refusal branch.
 vi.mock("@src/databases/auth/permissions", () => ({
   hasPermissionWithRoles: vi.fn(() => true),
 }));
@@ -37,15 +42,21 @@ vi.mock("@src/databases/auth/permissions", () => ({
 import { previewService } from "@src/services/content/preview-service";
 import { requireEditableWebsiteLicense } from "@src/plugins/editable-website/license-gate.server";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { POST } from "../../../src/routes/api/preview/authorize/+server";
+import { POST as previewPOST } from "../../../src/routes/api/preview/+server";
 
+const authorizePOST = POST;
 const mockGenerate = vi.mocked(previewService.generatePreviewUrl);
+const mockEnsure = vi.mocked(previewService.ensurePreviewSecret);
 const mockLicense = vi.mocked(requireEditableWebsiteLicense);
 const mockCsrf = vi.mocked(validateCsrfForRequest);
+const mockPermission = vi.mocked(hasPermissionWithRoles);
 const mockFindById = vi.fn();
 const mockGetSchema = vi.fn();
 
 type AuthorizeEvent = Parameters<typeof POST>[0];
+type PreviewEvent = Parameters<typeof previewPOST>[0];
 
 function makeCookies() {
   return { set: vi.fn(), get: vi.fn(), delete: vi.fn() };
@@ -53,9 +64,9 @@ function makeCookies() {
 
 function makeEvent(
   body: unknown,
-  options: { user?: unknown; rawBody?: string } = {},
+  options: { user?: unknown; rawBody?: string; url?: URL } = {},
 ): AuthorizeEvent {
-  const url = new URL("http://localhost/api/preview/authorize");
+  const url = options.url ?? new URL("http://localhost/api/preview/authorize");
   return {
     request: new Request(url, {
       method: "POST",
@@ -98,6 +109,8 @@ describe("POST /api/preview/authorize", () => {
       daysRemaining: 30,
       hasLicense: true,
     });
+    mockEnsure.mockResolvedValue(true);
+    mockPermission.mockReturnValue(true);
     mockGenerate.mockReturnValue("https://example.test/posts/draft?preview_token=signed-token");
     mockFindById.mockImplementation(async (_collectionId: string, entryId: string) => ({
       success: true,
@@ -212,5 +225,62 @@ describe("POST /api/preview/authorize", () => {
     expect([first.status, second.status]).toEqual([200, 200]);
     expect(firstBody.previewUrl).toBe("https://example.test/entry-a/a?preview_token=entry-a");
     expect(secondBody.previewUrl).toBe("https://example.test/entry-b/b?preview_token=entry-b");
+  });
+});
+
+describe("preview authorization for editors/reviewers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCsrf.mockReturnValue({ isValid: true } as ReturnType<typeof validateCsrfForRequest>);
+    mockLicense.mockResolvedValue({
+      active: true,
+      daysRemaining: 30,
+      hasLicense: true,
+    });
+    mockEnsure.mockResolvedValue(true);
+    mockGenerate.mockReturnValue("https://example.test/draft?preview_token=t");
+    mockFindById.mockResolvedValue({ success: true, data: { _id: "e1", title: "Draft" } });
+    mockGetSchema.mockResolvedValue(schema);
+    mockPermission.mockReturnValue(true);
+  });
+
+  it("has a public-middleware POST /api/preview entry that bootstraps the secret", async () => {
+    const response = await previewPOST(
+      makeEvent(
+        { collectionId: "pages", entryId: "e1" },
+        { url: new URL("http://localhost/api/preview") },
+      ) as unknown as PreviewEvent,
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockEnsure).toHaveBeenCalledTimes(1);
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the handler's own collection-read check decide for the alias route", async () => {
+    mockPermission.mockReturnValue(true);
+
+    const response = await authorizePOST(
+      makeEvent({ collectionId: "pages", entryId: "e1" }) as unknown as Parameters<
+        typeof authorizePOST
+      >[0],
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockPermission).toHaveBeenCalled();
+  });
+
+  it("rejects a caller without collection read on the handler's own check", async () => {
+    mockPermission.mockReturnValue(false);
+
+    const response = await previewPOST(
+      makeEvent(
+        { collectionId: "pages", entryId: "e1" },
+        { url: new URL("http://localhost/api/preview") },
+      ) as unknown as PreviewEvent,
+    );
+
+    expect(response.status).toBe(403);
+    expect(mockGenerate).not.toHaveBeenCalled();
   });
 });

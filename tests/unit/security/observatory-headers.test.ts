@@ -1,51 +1,66 @@
 /**
  * @file tests/unit/security/observatory-headers.test.ts
- * @description Unit tests verifying Mozilla HTTP Observatory A+ and SecurityHeaders.com compliance.
+ * @description Mozilla HTTP Observatory A+ / SecurityHeaders.com baseline
+ * contract for `applySecurityHeaders` (the shared header helper used by the
+ * boundary/error responses). The full `applyAllSecurityHeaders` matrix lives in
+ * `tests/unit/hooks/security-headers.test.ts`; this suite pins the base-header
+ * helper's exact values and HSTS gating without re-testing that matrix.
  */
 
 import { describe, it, expect } from "vitest";
-import { applyAllSecurityHeaders } from "@src/hooks/handle-security-headers";
 import { applySecurityHeaders } from "@src/utils/hook-utils";
 
-describe("Mozilla Observatory & SecurityHeaders.com Standards", () => {
-  it("applies strict baseline security headers and HSTS via applySecurityHeaders", () => {
+const BASELINE_HEADERS: [string, string][] = [
+  ["X-Frame-Options", "DENY"],
+  ["X-Content-Type-Options", "nosniff"],
+  ["Referrer-Policy", "strict-origin-when-cross-origin"],
+  ["Cross-Origin-Opener-Policy", "same-origin"],
+  ["Cross-Origin-Embedder-Policy", "require-corp"],
+  ["X-DNS-Prefetch-Control", "off"],
+  ["X-Permitted-Cross-Domain-Policies", "none"],
+];
+
+describe("applySecurityHeaders — Observatory baseline", () => {
+  it.each(BASELINE_HEADERS)("sets %s to %s", (name, expected) => {
+    const headers = new Headers();
+    applySecurityHeaders(headers, true);
+    expect(headers.get(name)).toBe(expected);
+  });
+
+  it("sets HSTS with one year, subdomains and preload on HTTPS", () => {
     const headers = new Headers();
     applySecurityHeaders(headers, true);
 
     expect(headers.get("Strict-Transport-Security")).toBe(
       "max-age=31536000; includeSubDomains; preload",
     );
-    expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(headers.get("X-Frame-Options")).toBe("DENY");
-    expect(headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
   });
 
-  it("applies Content-Security-Policy, Permissions-Policy, and COOP/COEP isolation headers on API responses", () => {
-    const headers = new Headers({
-      "content-type": "application/json",
-    });
-
-    applyAllSecurityHeaders(headers, true, "https://sveltycms.example.com", "/api/content");
-
-    // Content Security Policy
-    const csp = headers.get("Content-Security-Policy");
-    expect(csp).toBeDefined();
-    expect(csp).toContain("script-src 'self'");
-    expect(csp).not.toContain("unsafe-eval");
-
-    // Isolation headers
-    expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(headers.get("X-Frame-Options")).toBe("DENY");
-    expect(headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
-    expect(headers.get("Cross-Origin-Embedder-Policy")).toBe("require-corp");
-    expect(headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
-    expect(headers.get("Permissions-Policy")).toContain("camera=()");
-  });
-
-  it("applies credentialless COEP for media gallery endpoints to support remote asset previews", () => {
+  it("omits HSTS on plain HTTP", () => {
     const headers = new Headers();
-    applyAllSecurityHeaders(headers, true, null, "/api/media/files");
+    applySecurityHeaders(headers, false);
+    expect(headers.get("Strict-Transport-Security")).toBeNull();
+  });
 
-    expect(headers.get("Cross-Origin-Embedder-Policy")).toBe("credentialless");
+  it("overwrites spoofed baseline headers with the strict values", () => {
+    const headers = new Headers([
+      ["X-Frame-Options", "ALLOWALL"],
+      ["X-Content-Type-Options", "sniff"],
+    ]);
+    applySecurityHeaders(headers, false);
+
+    expect(headers.get("X-Frame-Options")).toBe("DENY");
+    expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("leaves unrelated response headers untouched", () => {
+    const headers = new Headers({
+      "X-Request-ID": "req-123",
+      "Cache-Control": "no-store",
+    });
+    applySecurityHeaders(headers, true);
+
+    expect(headers.get("X-Request-ID")).toBe("req-123");
+    expect(headers.get("Cache-Control")).toBe("no-store");
   });
 });

@@ -1,12 +1,13 @@
 /**
  * @file tests/unit/services/audit-chain-anchor.test.ts
- * @description The out-of-database anchor: the half of tamper-evidence the DB
- * checkpoint cannot provide.
+ * @description The out-of-database anchor and empty-chain verdicts: the half of
+ * tamper-evidence the DB checkpoint cannot provide.
  *
  * WHY: the checkpoint catches a deleted chain tail — unless the actor also
  * deletes the checkpoint row, which sits in the same database. The anchor is
  * written to a filesystem path the database cannot reach, so a chain shortened
- * in the DB still disagrees with it.
+ * in the DB still disagrees with it. An empty table has nothing to verify and
+ * must stay valid without tamper wording.
  *
  * ### Features:
  * - the anchor is written on every committed checkpoint, atomically
@@ -14,6 +15,8 @@
  * - verification fails when the anchor head is no longer in the chain, even if
  *   the DB checkpoint was deleted with the tail
  * - no configured anchor (or none on disk yet) is not an integrity failure
+ * - an empty chain with a stale checkpoint or anchor stays valid, while a
+ *   corrupted non-empty chain still fails verification
  */
 
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -22,44 +25,23 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuditChainService, resetAuditAnchorCache } from "@src/services/audit-chain";
-
-type Row = Record<string, unknown>;
-
-const db = (globalThis as Record<string, unknown>).mockDbAdapter as {
-  system: { preferences: { get: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> } };
-  crud: Record<string, unknown>;
-};
+import {
+  auditMockDb,
+  installAuditRows,
+  resetAuditPreferences,
+} from "./helpers/audit-chain-fixtures";
 
 const HEAD = "b".repeat(64);
+const EMPTY_HEAD = "e".repeat(64);
 let anchorDir = "";
-
-/** Minimal `auditLogs` reader the verifier walks. */
-function installRows(rows: Row[]): void {
-  db.crud.findMany = vi.fn(async (_collection: string, _filter: unknown, options: unknown) => {
-    const direction = (options as { sort?: { timestamp?: string } })?.sort?.timestamp;
-    const sorted = [...rows].sort((a, b) =>
-      String(a.timestamp) < String(b.timestamp)
-        ? -1
-        : String(a.timestamp) > String(b.timestamp)
-          ? 1
-          : 0,
-    );
-    const ordered = direction === "desc" ? sorted.reverse() : sorted;
-    return {
-      success: true,
-      data: ordered.slice(0, (options as { limit?: number })?.limit ?? ordered.length),
-    };
-  });
-}
 
 describe("audit chain independent anchor", () => {
   beforeEach(async () => {
     anchorDir = await mkdtemp(join(tmpdir(), "svelty-audit-anchor-"));
     process.env.AUDIT_ANCHOR_PATH = anchorDir;
     resetAuditAnchorCache();
-    db.system.preferences.get = vi.fn(async () => ({ success: true, data: null }));
-    db.system.preferences.set = vi.fn(async () => ({ success: true }));
-    installRows([]);
+    resetAuditPreferences();
+    installAuditRows([]);
   });
 
   afterEach(async () => {
@@ -118,8 +100,7 @@ describe("audit chain independent anchor", () => {
     const service = new AuditChainService();
     // One chained row survives, so the chain is NOT empty — the anchor is the only
     // remaining evidence that more entries existed. (An empty chain is reported as
-    // empty rather than tampered: see the next test and
-    // `audit-chain-empty-chain.test.ts`.)
+    // empty rather than tampered: see the empty-chain suite below.)
     const surviving = await service.append({
       action: "login",
       tenantId: "tenant-a",
@@ -127,8 +108,8 @@ describe("audit chain independent anchor", () => {
     });
     await service.commitCheckpoint("tenant-a", HEAD, 9);
     // The actor deleted the newest rows *and* the checkpoint row; the anchor survives.
-    db.system.preferences.get = vi.fn(async () => ({ success: true, data: null }));
-    installRows([surviving]);
+    resetAuditPreferences();
+    installAuditRows([surviving]);
 
     const result = await service.verifyChain("tenant-a");
 
@@ -141,7 +122,7 @@ describe("audit chain independent anchor", () => {
     const service = new AuditChainService();
     await service.commitCheckpoint("tenant-a", HEAD, 9);
     // A reset (fresh database, same install directory) leaves the anchor behind.
-    installRows([]);
+    installAuditRows([]);
 
     const result = await service.verifyChain("tenant-a");
 
@@ -153,5 +134,81 @@ describe("audit chain independent anchor", () => {
     expect(details).toContain("empty");
     expect(details).not.toContain("tamper");
     expect(details).not.toContain("truncat");
+  });
+});
+
+describe("audit chain — empty chain", () => {
+  beforeEach(() => {
+    delete process.env.AUDIT_ANCHOR_PATH;
+    resetAuditAnchorCache();
+    resetAuditPreferences();
+    installAuditRows([]);
+  });
+
+  it("reports an empty chain as valid when no checkpoint exists", async () => {
+    const result = await new AuditChainService().verifyChain("tenant-fresh");
+
+    expect(result.valid).toBe(true);
+    expect(result.totalEntries).toBe(0);
+    expect(result.tamperedEntries).toBe(0);
+    expect(result.brokenAt).toBeNull();
+    expect(result.checkpoint).toBeNull();
+    expect(result.details).toBeUndefined();
+    expect(result.anchor?.present).toBe(false);
+  });
+
+  it("keeps a stale checkpoint from a reset chain out of the tamper verdict", async () => {
+    auditMockDb().system.preferences.get = vi.fn(async () => ({
+      success: true,
+      data: {
+        headHash: EMPTY_HEAD,
+        entryCount: 12,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    }));
+
+    const result = await new AuditChainService().verifyChain("tenant-reset");
+
+    expect(result.valid).toBe(true);
+    expect(result.totalEntries).toBe(0);
+    expect(result.tamperedEntries).toBe(0);
+    expect(result.brokenAt).toBeNull();
+    expect(result.checkpoint).toMatchObject({
+      expectedEntries: 12,
+      foundEntries: 0,
+      expectedHead: EMPTY_HEAD,
+      matched: false,
+    });
+
+    const details = (result.details ?? []).join(" ").toLowerCase();
+    expect(details).toContain("empty");
+    expect(details).not.toContain("tamper");
+    expect(details).not.toContain("truncat");
+  });
+
+  it("still fails a non-empty chain whose payload was corrupted", async () => {
+    const chain = new AuditChainService();
+    installAuditRows([]);
+    const first = await chain.append({
+      action: "login",
+      tenantId: "tenant-tamper",
+      timestamp: "2026-01-01T00:00:00.000Z",
+    });
+    const second = await chain.append({
+      action: "update",
+      tenantId: "tenant-tamper",
+      timestamp: "2026-01-01T00:00:01.000Z",
+    });
+
+    // The second row's stored chainHash no longer matches its payload.
+    installAuditRows([first, { ...second, action: "deleted" }]);
+
+    const result = await chain.verifyChain("tenant-tamper");
+
+    expect(result.valid).toBe(false);
+    expect(result.totalEntries).toBe(2);
+    expect(result.tamperedEntries).toBe(1);
+    expect(result.brokenAt).toBe(2);
+    expect(result.details?.[0]).toContain("Entry #2");
   });
 });

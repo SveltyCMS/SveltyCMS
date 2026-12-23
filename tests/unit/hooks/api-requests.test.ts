@@ -4,6 +4,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { handleApiRequests, serveCachedEntry } from "@src/hooks/handle-api-requests";
 import type { RequestEvent } from "@sveltejs/kit";
 
@@ -56,7 +58,7 @@ vi.mock("@src/services/cache/collection-etag", async (importOriginal) => {
 
 import { cacheService } from "@src/databases/cache/cache-service";
 import { responseCache } from "@src/services/cache/response-cache";
-import { createMockEvent } from "./test-utils";
+import { createMockEvent } from "./hooks-fixtures";
 
 beforeEach(() => {
   etagMocks.tryCollectionNotModified.mockReset().mockReturnValue(null);
@@ -554,8 +556,6 @@ describe("handleApiRequests middleware paths", () => {
   });
 
   it("declares getPipeline and pipeline caches before overallState.subscribe in hooks.server.ts (no boot TDZ)", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
     const src = readFileSync(join(process.cwd(), "src", "hooks.server.ts"), "utf8");
     const subscribeIdx = src.indexOf("const unsubscribe = overallState.subscribe(");
     const cacheDeclIdx = src.indexOf("let cachedPipelineReady");

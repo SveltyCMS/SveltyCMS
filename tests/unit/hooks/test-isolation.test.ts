@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createMockEvent, mockResolve } from "./test-utils";
+import { createMockEvent, mockResolve } from "./hooks-fixtures";
 
 // The master secret is resolved once per process and cached at module scope, so
 // pin it before the first request. A real value also avoids relying on the

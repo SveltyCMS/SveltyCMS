@@ -1,9 +1,16 @@
 /**
  * @file tests/unit/services/ai-builder/schema-ast.test.ts
- * @description Unit tests for the Phase 1 collection schema AST generator.
+ * @description Unit tests for the Phase 1 collection schema AST generator and
+ * the schema diff engine.
+ *
+ * Features:
+ * - emitted schema source, widget factories, and header neutralization
+ * - diff classification: added/removed/changed, tolerance for legacy shapes
+ * - reserved system fields are never reported as removed
  */
 
 import { describe, expect, it } from "vitest";
+import { diffSchema } from "@src/services/ai-builder/diff";
 import { generateCollectionSourceFromProposal } from "@src/services/ai-builder/schema-ast";
 import { AppError } from "@utils/error-handling";
 import type { CollectionDesignProposal } from "@src/services/ai-builder/types";
@@ -107,5 +114,85 @@ describe("generateCollectionSourceFromProposal", () => {
     expect(header).toContain("@file config/collections/x * / pwned / *.ts");
     expect(header).toContain("- draft-gated until published in Collection Builder");
     expect(source).toContain("export const schema: Schema");
+  });
+});
+
+const diffProposal: CollectionDesignProposal = {
+  name: "Blog Post",
+  slug: "blog-post",
+  label: "Blog Post",
+  fields: [
+    { name: "title", label: "Title", widget: "Input", required: true },
+    { name: "body", widget: "RichText" },
+  ],
+};
+
+describe("diffSchema", () => {
+  it("treats an empty/unknown schema as all-added", () => {
+    for (const existing of [undefined, null, {}, "garbage", 42]) {
+      const diff = diffSchema(existing, diffProposal);
+      expect(diff.added).toHaveLength(2);
+      expect(diff.removed).toHaveLength(0);
+      expect(diff.changed).toHaveLength(0);
+    }
+  });
+
+  it("reports removed fields absent from the proposal", () => {
+    const existing = { fields: [{ db_fieldName: "oldField", widget: "Number" }] };
+    const diff = diffSchema(existing, diffProposal);
+    expect(diff.removed).toEqual([{ name: "oldField" }]);
+    expect(diff.added).toHaveLength(2);
+    expect(diff.changed).toHaveLength(0);
+  });
+
+  it("detects changed fields and keeps the raw before value", () => {
+    const before = { db_fieldName: "title", widget: "RichText", required: false };
+    const existing = { fields: [before] };
+    const diff = diffSchema(existing, diffProposal);
+    expect(diff.changed).toEqual([{ name: "title", before, after: diffProposal.fields[0] }]);
+    expect(diff.removed).toHaveLength(0);
+    expect(diff.added.map((field) => field.name)).toEqual(["body"]);
+  });
+
+  it("leaves equivalent fields untouched", () => {
+    const existing = {
+      fields: [
+        { name: "title", label: "Title", widget: "Input", required: true },
+        { db_fieldName: "body", widget: { Name: "RichText" } },
+      ],
+    };
+    const diff = diffSchema(existing, diffProposal);
+    expect(diff.added).toHaveLength(0);
+    expect(diff.removed).toHaveLength(0);
+    expect(diff.changed).toHaveLength(0);
+  });
+
+  it("never reports reserved system fields as removed", () => {
+    const existing = {
+      fields: [
+        { db_fieldName: "tenantId", widget: "Input" },
+        { db_fieldName: "status", widget: "Input" },
+      ],
+    };
+    const diff = diffSchema(existing, diffProposal);
+    expect(diff.removed).toEqual([]);
+  });
+
+  it("supports string-only field lists and array-shaped schemas", () => {
+    const existing = ["title", "legacy"];
+    const diff = diffSchema(existing, diffProposal);
+    expect(diff.added.map((field) => field.name)).toEqual(["body"]);
+    expect(diff.removed).toEqual([{ name: "legacy" }]);
+    expect(diff.changed).toEqual([
+      { name: "title", before: "title", after: diffProposal.fields[0] },
+    ]);
+  });
+
+  it("treats validation-object changes as field changes", () => {
+    const existing = {
+      fields: [{ name: "body", widget: "RichText", validation: { maxLength: 100 } }],
+    };
+    const diff = diffSchema(existing, diffProposal);
+    expect(diff.changed.map((change) => change.name)).toEqual(["body"]);
   });
 });

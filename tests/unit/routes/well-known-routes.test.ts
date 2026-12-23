@@ -7,11 +7,17 @@
  * builders and the route-level error handling run for real, so the assertions
  * cover the documents a crawler actually receives. The in-memory sitemap cache
  * is real too — each test uses its own tenant key and starts from a cold cache.
+ *
+ * Features:
+ * - Happy-path documents for every discovery route (indexnow, robots, llms, sitemaps)
+ * - Tenant isolation, opt-out/noindex filtering, and concurrency
+ * - Failure paths when the DB adapter is unavailable or settings reads throw
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({
+  dbAdapter: { name: "well-known-route-test-adapter" } as Record<string, unknown> | null,
   getPublicSettingSync: vi.fn<(key: string) => unknown>(),
   listCollections: vi.fn<() => Promise<unknown>>(),
   findEntries: vi.fn<(collection: string, options?: unknown) => Promise<unknown>>(),
@@ -20,7 +26,9 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@src/databases/db", () => ({
-  dbAdapter: { name: "well-known-route-test-adapter" },
+  get dbAdapter() {
+    return h.dbAdapter;
+  },
 }));
 
 vi.mock("@src/services/sdk", () => ({
@@ -82,6 +90,7 @@ function settings(values: Record<string, unknown>): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.dbAdapter = { name: "well-known-route-test-adapter" };
   invalidateSitemapCache(`llms:${LLMS_TENANT_A}`);
   invalidateSitemapCache(`llms:${LLMS_TENANT_B}`);
   invalidateSitemapCache(LLMS_TENANT_EDGE);
@@ -569,5 +578,53 @@ describe("GET /sitemap-news.xml", () => {
     expect(body).not.toContain("forms");
     expect(h.findEntries).toHaveBeenCalledTimes(1);
     expect(h.findEntries).toHaveBeenCalledWith("news", expect.anything());
+  });
+});
+
+describe("discovery routes without a database", () => {
+  beforeEach(() => {
+    h.dbAdapter = null;
+  });
+
+  it("llms.txt returns a 500 when the adapter is unavailable", async () => {
+    const response = await getLlms(makeEvent("/llms.txt"));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("Database not initialized");
+  });
+
+  it("sitemap.xml returns a 500 when the adapter is unavailable", async () => {
+    const response = await getSitemap(makeEvent("/sitemap.xml"));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("Database not initialized");
+  });
+
+  it("sitemap-images.xml returns a 500 when the adapter is unavailable", async () => {
+    const response = await getSitemapImages(makeEvent("/sitemap-images.xml"));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("Database not initialized");
+  });
+
+  it("sitemap-news.xml returns a 500 when the adapter is unavailable", async () => {
+    const response = await getSitemapNews(makeEvent("/sitemap-news.xml"));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("Database not initialized");
+  });
+});
+
+describe("robots.txt with a broken settings read", () => {
+  beforeEach(() => {
+    h.dbAdapter = null;
+  });
+
+  it("rejects when the public setting cannot be read", async () => {
+    h.getPublicSettingSync.mockImplementationOnce(() => {
+      throw new Error("settings unavailable");
+    });
+
+    await expect(getRobots(makeEvent("/robots.txt"))).rejects.toThrow("settings unavailable");
   });
 });

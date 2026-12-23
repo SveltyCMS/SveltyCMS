@@ -2,15 +2,32 @@
  * @file tests/unit/auth/totp/totp-encryption.test.ts
  * @description Unit tests for TOTP secret encryption/decryption, trusted device tokens,
  *              AAD user binding, fail-closed key handling, and legacy migration.
+ *
+ * Features:
+ * - AES-256-GCM envelope round-trip, unique IVs, tamper/garbage/legacy rejection
+ * - AAD user binding (same user, copied envelope, missing user)
+ * - Fail-closed `TOTP_KEY_MISSING` when no encryption key is configured
+ * - HKDF dual-read of pre-HKDF SHA-256 envelopes
+ * - Trusted-device token signing, fingerprint rebinding, and fingerprint building
+ * - TOTP code generation, verification, and secret validation
  */
 
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  buildDeviceFingerprint,
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateTOTPSecret,
+  generateTrustedDeviceToken,
+  getCurrentTOTPCode,
+  isValidTOTPSecret,
+  resetTotpEncryptionKeyCache,
+  verifyTOTPCode,
+  verifyTrustedDeviceToken,
+} from "@src/databases/auth/totp";
 
-// Set encryption key before importing totp module
 const ENCRYPTION_KEY = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4";
-
-import { resetTotpEncryptionKeyCache } from "@src/databases/auth/totp";
 
 describe("TOTP Secret Encryption", () => {
   beforeEach(() => {
@@ -26,7 +43,6 @@ describe("TOTP Secret Encryption", () => {
   });
 
   it("should encrypt a TOTP secret and produce a non-plaintext string", async () => {
-    const { encryptTotpSecret } = await import("@src/databases/auth/totp");
     const secret = "JBSWY3DPEHPK3PXP"; // valid base32
 
     const encrypted = await encryptTotpSecret(secret);
@@ -40,7 +56,6 @@ describe("TOTP Secret Encryption", () => {
   });
 
   it("should decrypt an encrypted secret back to the original", async () => {
-    const { encryptTotpSecret, decryptTotpSecret } = await import("@src/databases/auth/totp");
     const original = "JBSWY3DPEHPK3PXP";
 
     const encrypted = await encryptTotpSecret(original);
@@ -50,7 +65,6 @@ describe("TOTP Secret Encryption", () => {
   });
 
   it("should produce different ciphertext for the same plaintext (unique IV)", async () => {
-    const { encryptTotpSecret } = await import("@src/databases/auth/totp");
     const secret = "JBSWY3DPEHPK3PXP";
 
     const enc1 = await encryptTotpSecret(secret);
@@ -61,11 +75,6 @@ describe("TOTP Secret Encryption", () => {
   });
 
   it("should decrypt to null for tampered ciphertext", async () => {
-    vi.stubEnv("ENCRYPTION_KEY", ENCRYPTION_KEY);
-    process.env.ENCRYPTION_KEY = ENCRYPTION_KEY;
-    const { encryptTotpSecret, decryptTotpSecret, resetTotpEncryptionKeyCache } =
-      await import("@src/databases/auth/totp");
-    resetTotpEncryptionKeyCache();
     const original = "JBSWY3DPEHPK3PXP";
 
     const encrypted = await encryptTotpSecret(original);
@@ -82,22 +91,17 @@ describe("TOTP Secret Encryption", () => {
   });
 
   it("should handle empty string input", async () => {
-    const { decryptTotpSecret } = await import("@src/databases/auth/totp");
-
     const result = await decryptTotpSecret("");
     expect(result).toBeNull();
   });
 
   it("should return null for garbage input", async () => {
-    const { decryptTotpSecret } = await import("@src/databases/auth/totp");
-
     const result = await decryptTotpSecret("not-valid-base64-or-base32!!");
     expect(result).toBeNull();
   });
 
   describe("AAD user binding", () => {
     it("round-trips when the same user ID is supplied", async () => {
-      const { encryptTotpSecret, decryptTotpSecret } = await import("@src/databases/auth/totp");
       const secret = "JBSWY3DPEHPK3PXP";
 
       const encrypted = await encryptTotpSecret(secret, "user-1");
@@ -105,7 +109,6 @@ describe("TOTP Secret Encryption", () => {
     });
 
     it("rejects an envelope copied to a different user", async () => {
-      const { encryptTotpSecret, decryptTotpSecret } = await import("@src/databases/auth/totp");
       const secret = "JBSWY3DPEHPK3PXP";
 
       const encrypted = await encryptTotpSecret(secret, "user-1");
@@ -113,7 +116,6 @@ describe("TOTP Secret Encryption", () => {
     });
 
     it("rejects a user-bound envelope when no user ID is supplied", async () => {
-      const { encryptTotpSecret, decryptTotpSecret } = await import("@src/databases/auth/totp");
       const secret = "JBSWY3DPEHPK3PXP";
 
       const encrypted = await encryptTotpSecret(secret, "user-1");
@@ -122,22 +124,14 @@ describe("TOTP Secret Encryption", () => {
   });
 
   describe("Legacy plaintext secrets", () => {
-    it("rejects an unencrypted base32 secret instead of returning it", async () => {
-      const { decryptTotpSecret } = await import("@src/databases/auth/totp");
-      const legacySecret = "JBSWY3DPEHPK3PXP"; // valid base32 TOTP secret
-
-      await expect(decryptTotpSecret(legacySecret)).resolves.toBeNull();
-    });
-
-    it("rejects legacy secrets with padding", async () => {
-      const { decryptTotpSecret } = await import("@src/databases/auth/totp");
-      const legacySecret = "JBSWY3DPEHPK3PXP===="; // with padding
-
+    it.each([
+      ["unencrypted base32", "JBSWY3DPEHPK3PXP"],
+      ["base32 with padding", "JBSWY3DPEHPK3PXP===="],
+    ])("rejects a legacy %s secret instead of returning it", async (_label, legacySecret) => {
       await expect(decryptTotpSecret(legacySecret)).resolves.toBeNull();
     });
 
     it("encrypt-then-decrypt round-trip for legacy migration", async () => {
-      const { encryptTotpSecret, decryptTotpSecret } = await import("@src/databases/auth/totp");
       const legacySecret = "JBSWY3DPEHPK3PXP";
 
       // Simulate migration: encrypt the legacy secret
@@ -155,14 +149,9 @@ describe("TOTP Secret Encryption", () => {
       const previousSecretKey = process.env.SECRET_ENCRYPTION_KEY;
       delete process.env.ENCRYPTION_KEY;
       delete process.env.SECRET_ENCRYPTION_KEY;
-      vi.resetModules();
+      resetTotpEncryptionKeyCache();
 
-      let resetCache: (() => void) | undefined;
       try {
-        const { encryptTotpSecret, resetTotpEncryptionKeyCache } =
-          await import("@src/databases/auth/totp");
-        resetCache = resetTotpEncryptionKeyCache;
-        resetCache();
         const secret = "JBSWY3DPEHPK3PXP";
 
         await expect(encryptTotpSecret(secret)).rejects.toMatchObject({
@@ -174,7 +163,7 @@ describe("TOTP Secret Encryption", () => {
         else process.env.ENCRYPTION_KEY = previousEncryptionKey;
         if (previousSecretKey === undefined) delete process.env.SECRET_ENCRYPTION_KEY;
         else process.env.SECRET_ENCRYPTION_KEY = previousSecretKey;
-        resetCache?.();
+        resetTotpEncryptionKeyCache();
       }
     });
   });
@@ -186,15 +175,12 @@ describe("TOTP passphrase HKDF dual-read", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
-    vi.resetModules();
+    resetTotpEncryptionKeyCache();
   });
 
   it("round-trips a TOTP secret under a passphrase ENCRYPTION_KEY", async () => {
     vi.stubEnv("ENCRYPTION_KEY", envKeyMaterial);
     vi.stubEnv("SECRET_ENCRYPTION_KEY", undefined);
-    vi.resetModules();
-    const { encryptTotpSecret, decryptTotpSecret, resetTotpEncryptionKeyCache } =
-      await import("@src/databases/auth/totp");
     resetTotpEncryptionKeyCache();
 
     const encrypted = await encryptTotpSecret(totpBase32);
@@ -205,9 +191,6 @@ describe("TOTP passphrase HKDF dual-read", () => {
   it("decrypts SHA-256(raw) envelopes written before HKDF", async () => {
     vi.stubEnv("ENCRYPTION_KEY", envKeyMaterial);
     vi.stubEnv("SECRET_ENCRYPTION_KEY", undefined);
-    vi.resetModules();
-    const { decryptTotpSecret, resetTotpEncryptionKeyCache } =
-      await import("@src/databases/auth/totp");
     resetTotpEncryptionKeyCache();
 
     const legacyKey = createHash("sha256").update(envKeyMaterial, "utf8").digest();
@@ -230,15 +213,15 @@ describe("TOTP passphrase HKDF dual-read", () => {
 describe("Trusted Device Tokens", () => {
   beforeEach(() => {
     vi.stubEnv("ENCRYPTION_KEY", ENCRYPTION_KEY);
+    resetTotpEncryptionKeyCache();
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    resetTotpEncryptionKeyCache();
   });
 
   it("should generate a valid token for a user", async () => {
-    const { generateTrustedDeviceToken } = await import("@src/databases/auth/totp");
-
     const token = await generateTrustedDeviceToken("user-1", "192.168:abc123");
     expect(token).not.toBeNull();
     expect(token).toContain("user-1");
@@ -246,9 +229,6 @@ describe("Trusted Device Tokens", () => {
   });
 
   it("should verify a valid token", async () => {
-    const { generateTrustedDeviceToken, verifyTrustedDeviceToken } =
-      await import("@src/databases/auth/totp");
-
     const token = await generateTrustedDeviceToken("user-1", "192.168:abc123");
     const userId = await verifyTrustedDeviceToken(token!);
 
@@ -256,9 +236,6 @@ describe("Trusted Device Tokens", () => {
   });
 
   it("should reject a tampered token", async () => {
-    const { generateTrustedDeviceToken, verifyTrustedDeviceToken } =
-      await import("@src/databases/auth/totp");
-
     const token = await generateTrustedDeviceToken("user-1", "192.168:abc123");
     // Tamper with the user ID portion
     const tampered = token!.replace("user-1", "user-2");
@@ -268,16 +245,11 @@ describe("Trusted Device Tokens", () => {
   });
 
   it("should reject tokens with insufficient parts", async () => {
-    const { verifyTrustedDeviceToken } = await import("@src/databases/auth/totp");
-
     expect(await verifyTrustedDeviceToken("too-few-parts")).toBeNull();
     expect(await verifyTrustedDeviceToken("")).toBeNull();
   });
 
   it("should verify a token presented by the same device fingerprint (M9 rebinding)", async () => {
-    const { generateTrustedDeviceToken, verifyTrustedDeviceToken } =
-      await import("@src/databases/auth/totp");
-
     const token = await generateTrustedDeviceToken("user-1", "192.168:abc123");
     const userId = await verifyTrustedDeviceToken(token!, "192.168:abc123");
 
@@ -285,9 +257,6 @@ describe("Trusted Device Tokens", () => {
   });
 
   it("should reject a token presented by a different device fingerprint (M9 rebinding)", async () => {
-    const { generateTrustedDeviceToken, verifyTrustedDeviceToken } =
-      await import("@src/databases/auth/totp");
-
     const token = await generateTrustedDeviceToken("user-1", "192.168:abc123");
     // Stolen cookie replayed from another IP prefix / UA must NOT skip 2FA.
     const userId = await verifyTrustedDeviceToken(token!, "203.0.113:other-ua-hash");
@@ -296,8 +265,6 @@ describe("Trusted Device Tokens", () => {
   });
 
   it("should build a device fingerprint from IP and user-agent", async () => {
-    const { buildDeviceFingerprint } = await import("@src/databases/auth/totp");
-
     const fp = await buildDeviceFingerprint("192.168.1.100", "Mozilla/5.0 (Windows NT 10.0)");
 
     expect(fp).toContain("192.168");
@@ -306,8 +273,6 @@ describe("Trusted Device Tokens", () => {
   });
 
   it("should produce different fingerprints for different user agents", async () => {
-    const { buildDeviceFingerprint } = await import("@src/databases/auth/totp");
-
     const fp1 = await buildDeviceFingerprint("10.0.0.1", "Chrome/120");
     const fp2 = await buildDeviceFingerprint("10.0.0.1", "Firefox/121");
 
@@ -323,9 +288,6 @@ describe("Configurable TOTP Window", () => {
   it("should default to window 1", async () => {
     vi.stubEnv("TOTP_WINDOW", undefined);
     // The TOTP_CONFIG is set at module load time, so we can read it
-    const { getCurrentTOTPCode, verifyTOTPCode, generateTOTPSecret } =
-      await import("@src/databases/auth/totp");
-
     const secret = await generateTOTPSecret();
     const code = await getCurrentTOTPCode(secret);
 
@@ -335,8 +297,6 @@ describe("Configurable TOTP Window", () => {
   });
 
   it("should generate valid 6-digit TOTP codes", async () => {
-    const { generateTOTPSecret, getCurrentTOTPCode } = await import("@src/databases/auth/totp");
-
     const secret = await generateTOTPSecret();
     const code = await getCurrentTOTPCode(secret);
 
@@ -344,8 +304,6 @@ describe("Configurable TOTP Window", () => {
   });
 
   it("should reject wrong codes", async () => {
-    const { generateTOTPSecret, verifyTOTPCode } = await import("@src/databases/auth/totp");
-
     const secret = await generateTOTPSecret();
 
     // Verify with deliberately wrong code
@@ -357,8 +315,6 @@ describe("Configurable TOTP Window", () => {
   });
 
   it("should accept valid TOTP secret format", async () => {
-    const { isValidTOTPSecret } = await import("@src/databases/auth/totp");
-
     expect(isValidTOTPSecret("JBSWY3DPEHPK3PXP")).toBe(true);
     expect(isValidTOTPSecret("short")).toBe(false);
     expect(isValidTOTPSecret("")).toBe(false);

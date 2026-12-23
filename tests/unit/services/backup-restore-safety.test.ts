@@ -101,6 +101,41 @@ describe("BackupService.runRestoreSync safety", () => {
     await fs.writeFile(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf-8");
   }
 
+  async function runRestore(
+    adapter: IDBAdapter,
+    options: { targetTenant?: string; manifestTenant?: string } = {},
+  ): Promise<void> {
+    const targetTenant = options.targetTenant ?? "global";
+    const internals = service as unknown as {
+      runRestoreSync: (
+        adapter: IDBAdapter,
+        backupPath: string,
+        targetTenant: string,
+        manifest: BackupManifest,
+        decryptionKey: string | undefined,
+        collectionFilter: string[] | undefined,
+      ) => Promise<void>;
+    };
+    return internals.runRestoreSync(
+      adapter,
+      tmpDir,
+      targetTenant,
+      makeManifest(options.manifestTenant ?? targetTenant),
+      undefined,
+      undefined,
+    );
+  }
+
+  function restorePlanInternals(): {
+    restorePlans: Map<string, unknown>;
+    restorePlanCreatedAt: Map<string, number>;
+  } {
+    return service as unknown as {
+      restorePlans: Map<string, unknown>;
+      restorePlanCreatedAt: Map<string, number>;
+    };
+  }
+
   it("preserves _id on same-tenant restore and passes transaction handle", async () => {
     await writeCollection("pages", [
       { _id: "id-1", title: "Home", tenantId: "global" },
@@ -111,18 +146,7 @@ describe("BackupService.runRestoreSync safety", () => {
     const insertMany = vi.fn().mockResolvedValue({ success: true, data: [] });
     const adapter = makeAdapter({ deleteMany, insertMany });
 
-    await (
-      service as unknown as {
-        runRestoreSync: (
-          adapter: IDBAdapter,
-          backupPath: string,
-          targetTenant: string,
-          manifest: BackupManifest,
-          decryptionKey: string | undefined,
-          collectionFilter: string[] | undefined,
-        ) => Promise<void>;
-      }
-    ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined);
+    await runRestore(adapter);
 
     expect(deleteMany).toHaveBeenCalledWith(
       "pages",
@@ -149,18 +173,7 @@ describe("BackupService.runRestoreSync safety", () => {
     const insertMany = vi.fn().mockResolvedValue({ success: true, data: [] });
     const adapter = makeAdapter({ insertMany });
 
-    await (
-      service as unknown as {
-        runRestoreSync: (
-          adapter: IDBAdapter,
-          backupPath: string,
-          targetTenant: string,
-          manifest: BackupManifest,
-          decryptionKey: string | undefined,
-          collectionFilter: string[] | undefined,
-        ) => Promise<void>;
-      }
-    ).runRestoreSync(adapter, tmpDir, "tenant-b", makeManifest("tenant-a"), undefined, undefined);
+    await runRestore(adapter, { targetTenant: "tenant-b", manifestTenant: "tenant-a" });
 
     const insertedBatch = insertMany.mock.calls[0][1] as Array<Record<string, unknown>>;
     expect(insertedBatch[0]._id).toBeUndefined();
@@ -173,20 +186,7 @@ describe("BackupService.runRestoreSync safety", () => {
     const insertMany = vi.fn().mockResolvedValue({ success: false, message: "disk full" });
     const adapter = makeAdapter({ insertMany });
 
-    await expect(
-      (
-        service as unknown as {
-          runRestoreSync: (
-            adapter: IDBAdapter,
-            backupPath: string,
-            targetTenant: string,
-            manifest: BackupManifest,
-            decryptionKey: string | undefined,
-            collectionFilter: string[] | undefined,
-          ) => Promise<void>;
-        }
-      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
-    ).rejects.toThrow(/disk full/i);
+    await expect(runRestore(adapter)).rejects.toThrow(/disk full/i);
   });
 
   it("does not clear existing data when a collection file cannot be read", async () => {
@@ -197,20 +197,7 @@ describe("BackupService.runRestoreSync safety", () => {
     const insertMany = vi.fn().mockResolvedValue({ success: true, data: [] });
     const adapter = makeAdapter({ deleteMany, insertMany });
 
-    await expect(
-      (
-        service as unknown as {
-          runRestoreSync: (
-            adapter: IDBAdapter,
-            backupPath: string,
-            targetTenant: string,
-            manifest: BackupManifest,
-            decryptionKey: string | undefined,
-            collectionFilter: string[] | undefined,
-          ) => Promise<void>;
-        }
-      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
-    ).rejects.toThrow(/read failed/i);
+    await expect(runRestore(adapter)).rejects.toThrow(/read failed/i);
 
     expect(deleteMany).not.toHaveBeenCalled();
     expect(insertMany).not.toHaveBeenCalled();
@@ -236,18 +223,7 @@ describe("BackupService.runRestoreSync safety", () => {
       supportsTransactions: false,
     });
 
-    await (
-      service as unknown as {
-        runRestoreSync: (
-          adapter: IDBAdapter,
-          backupPath: string,
-          targetTenant: string,
-          manifest: BackupManifest,
-          decryptionKey: string | undefined,
-          collectionFilter: string[] | undefined,
-        ) => Promise<void>;
-      }
-    ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined);
+    await runRestore(adapter);
 
     expect(transaction).not.toHaveBeenCalled();
     expect(findMany).toHaveBeenCalledTimes(1);
@@ -286,20 +262,7 @@ describe("BackupService.runRestoreSync safety", () => {
       supportsTransactions: false,
     });
 
-    await expect(
-      (
-        service as unknown as {
-          runRestoreSync: (
-            adapter: IDBAdapter,
-            backupPath: string,
-            targetTenant: string,
-            manifest: BackupManifest,
-            decryptionKey: string | undefined,
-            collectionFilter: string[] | undefined,
-          ) => Promise<void>;
-        }
-      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
-    ).rejects.toThrow(/rolled back from snapshot.*quota exceeded/i);
+    await expect(runRestore(adapter)).rejects.toThrow(/rolled back from snapshot.*quota exceeded/i);
 
     expect(insertMany).toHaveBeenNthCalledWith(2, "pages", snapshot, { tenantId: "global" });
   });
@@ -351,20 +314,9 @@ describe("BackupService.runRestoreSync safety", () => {
     );
     const adapter = makeAdapter({ deleteMany, insertMany, transaction });
 
-    await expect(
-      (
-        service as unknown as {
-          runRestoreSync: (
-            adapter: IDBAdapter,
-            backupPath: string,
-            targetTenant: string,
-            manifest: BackupManifest,
-            decryptionKey: string | undefined,
-            collectionFilter: string[] | undefined,
-          ) => Promise<void>;
-        }
-      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
-    ).rejects.toThrow(/atomic restore rolled back across \[a_pages, b_posts\].*write failed/i);
+    await expect(runRestore(adapter)).rejects.toThrow(
+      /atomic restore rolled back across \[a_pages, b_posts\].*write failed/i,
+    );
 
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(deleteMany).toHaveBeenCalledWith(
@@ -422,20 +374,9 @@ describe("BackupService.runRestoreSync safety", () => {
       supportsTransactions: false,
     });
 
-    await expect(
-      (
-        service as unknown as {
-          runRestoreSync: (
-            adapter: IDBAdapter,
-            backupPath: string,
-            targetTenant: string,
-            manifest: BackupManifest,
-            decryptionKey: string | undefined,
-            collectionFilter: string[] | undefined,
-          ) => Promise<void>;
-        }
-      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
-    ).rejects.toThrow(/rolled back from snapshot: \[b_posts, a_pages\].*disk full on b_posts/i);
+    await expect(runRestore(adapter)).rejects.toThrow(
+      /rolled back from snapshot: \[b_posts, a_pages\].*disk full on b_posts/i,
+    );
 
     expect(store.get("a_pages")).toEqual([{ _id: "orig-p", title: "Original Page" }]);
     expect(store.get("b_posts")).toEqual([{ _id: "orig-q", title: "Original Post" }]);
@@ -482,20 +423,7 @@ describe("BackupService.runRestoreSync safety", () => {
       supportsTransactions: false,
     });
 
-    await expect(
-      (
-        service as unknown as {
-          runRestoreSync: (
-            adapter: IDBAdapter,
-            backupPath: string,
-            targetTenant: string,
-            manifest: BackupManifest,
-            decryptionKey: string | undefined,
-            collectionFilter: string[] | undefined,
-          ) => Promise<void>;
-        }
-      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
-    ).rejects.toThrow(/rolled back from snapshot.*insert aborted/i);
+    await expect(runRestore(adapter)).rejects.toThrow(/rolled back from snapshot.*insert aborted/i);
 
     expect(findMany).toHaveBeenCalledTimes(3);
     expect(findMany.mock.calls.map((c) => c[2])).toEqual([
@@ -553,20 +481,7 @@ describe("BackupService.runRestoreSync safety", () => {
       supportsTransactions: false,
     });
 
-    await expect(
-      (
-        service as unknown as {
-          runRestoreSync: (
-            adapter: IDBAdapter,
-            backupPath: string,
-            targetTenant: string,
-            manifest: BackupManifest,
-            decryptionKey: string | undefined,
-            collectionFilter: string[] | undefined,
-          ) => Promise<void>;
-        }
-      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined),
-    ).rejects.toThrow(/rolled back from snapshot.*insert aborted/i);
+    await expect(runRestore(adapter)).rejects.toThrow(/rolled back from snapshot.*insert aborted/i);
 
     expect(insertBatchSizes).toHaveLength(20);
     expect(insertBatchSizes.every((n) => n === 500)).toBe(true);
@@ -596,18 +511,7 @@ describe("BackupService.runRestoreSync safety", () => {
 
     let errMessage = "";
     try {
-      await (
-        service as unknown as {
-          runRestoreSync: (
-            adapter: IDBAdapter,
-            backupPath: string,
-            targetTenant: string,
-            manifest: BackupManifest,
-            decryptionKey: string | undefined,
-            collectionFilter: string[] | undefined,
-          ) => Promise<void>;
-        }
-      ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined);
+      await runRestore(adapter);
     } catch (err) {
       errMessage = err instanceof Error ? err.message : String(err);
     }
@@ -660,18 +564,7 @@ describe("BackupService.runRestoreSync safety", () => {
       transaction: vi.fn(),
     } as unknown as IDBAdapter;
 
-    await (
-      service as unknown as {
-        runRestoreSync: (
-          adapter: IDBAdapter,
-          backupPath: string,
-          targetTenant: string,
-          manifest: BackupManifest,
-          decryptionKey: string | undefined,
-          collectionFilter: string[] | undefined,
-        ) => Promise<void>;
-      }
-    ).runRestoreSync(adapter, tmpDir, "global", makeManifest("global"), undefined, undefined);
+    await runRestore(adapter);
 
     expect(findMany).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
@@ -679,10 +572,7 @@ describe("BackupService.runRestoreSync safety", () => {
   });
 
   it("evicts expired UUID-keyed restore plans via restorePlanCreatedAt while keeping fresh ones", () => {
-    const internal = service as unknown as {
-      restorePlans: Map<string, unknown>;
-      restorePlanCreatedAt: Map<string, number>;
-    };
+    const internal = restorePlanInternals();
     const oldId = "plan_550e8400-e29b-41d4-a716-446655440000";
     const freshId = "plan_6ba7b810-9dad-11d1-80b4-00c04fd430c8";
     const orphanId = "plan_orphan-without-timestamp";
@@ -712,10 +602,7 @@ describe("BackupService.runRestoreSync safety", () => {
   });
 
   it("caps retained restore plans and evicts the oldest entries first", () => {
-    const internal = service as unknown as {
-      restorePlans: Map<string, unknown>;
-      restorePlanCreatedAt: Map<string, number>;
-    };
+    const internal = restorePlanInternals();
     const addedIds: string[] = [];
     const now = Date.now();
 

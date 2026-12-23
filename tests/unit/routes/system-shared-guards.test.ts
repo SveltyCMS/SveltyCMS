@@ -1,7 +1,13 @@
 /**
  * @file tests/unit/routes/system-shared-guards.test.ts
- * @description Pins the shared system-handler guards: 401-before-403 admin
- * checks and the super-admin-only `?tenantId=` override.
+ * @description Pins the shared system-handler guards (401-before-403 admin
+ * checks and the super-admin-only `?tenantId=` override) plus the health and
+ * version dispatch entries of `handleSystemRoutes`.
+ *
+ * Features:
+ * - 401/403 ordering for authenticated vs admin sessions
+ * - Super-admin-only tenant override with tenant-bound refusals
+ * - Health and version endpoint routing shapes
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +27,9 @@ import {
   requireTenant,
   resolveRequestTenant,
 } from "../../../src/routes/api/[...path]/handlers/system/system-shared";
+import { handleSystemRoutes } from "@src/routes/api/[...path]/handlers/system";
+import type { DatabaseId } from "@src/content/types";
+import type { LocalCMS } from "@src/services/sdk";
 
 const GLOBAL_ADMIN_ROLE = {
   _id: "admin",
@@ -138,5 +147,78 @@ describe("system-shared guards", () => {
         { role: "admin", isAdmin: true, tenantId: null, roleIds: ["admin"] as never },
       ),
     ).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("handleSystemRoutes - System Endpoints", () => {
+  it("routes GET /api/system/health to health handler", async () => {
+    const mockCms = {
+      db: {
+        isConnected: vi.fn().mockResolvedValue(true),
+      },
+    } as unknown as LocalCMS;
+
+    const mockUrl = new URL("http://localhost:5173/api/system/health");
+    const event = {
+      url: mockUrl,
+      request: new Request(mockUrl),
+      locals: {},
+    } as unknown as RequestEvent;
+
+    const response = await handleSystemRoutes(event, mockCms, "global" as DatabaseId, [
+      "system",
+      "health",
+    ]);
+    expect(response).toBeDefined();
+    expect(response?.status).toBe(200);
+
+    const body = await response?.json();
+    expect(body.success).toBe(true);
+    expect(body.data.database).toBe("connected");
+  });
+
+  it("routes GET /api/system?action=health to health handler", async () => {
+    const mockCms = {
+      db: {
+        isConnected: vi.fn().mockResolvedValue(true),
+      },
+    } as unknown as LocalCMS;
+
+    const mockUrl = new URL("http://localhost:5173/api/system?action=health");
+    const event = {
+      url: mockUrl,
+      request: new Request(mockUrl),
+      locals: {},
+    } as unknown as RequestEvent;
+
+    const response = await handleSystemRoutes(event, mockCms, "global" as DatabaseId, ["system"]);
+    expect(response).toBeDefined();
+    expect(response?.status).toBe(200);
+
+    const body = await response?.json();
+    expect(body.success).toBe(true);
+    expect(body.data.database).toBe("connected");
+  });
+
+  it("routes GET /api/system/version to version handler", async () => {
+    const mockCms = {} as unknown as LocalCMS;
+
+    const mockUrl = new URL("http://localhost:5173/api/system/version");
+    const event = {
+      url: mockUrl,
+      request: new Request(mockUrl),
+      locals: {},
+    } as unknown as RequestEvent;
+
+    const response = await handleSystemRoutes(event, mockCms, "global" as DatabaseId, [
+      "system",
+      "version",
+    ]);
+    expect(response).toBeDefined();
+    expect(response?.status).toBe(200);
+
+    const body = await response?.json();
+    expect(body.success).toBe(true);
+    expect(body.data).toHaveProperty("currentVersion");
   });
 });

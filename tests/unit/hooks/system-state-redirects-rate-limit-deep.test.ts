@@ -198,7 +198,7 @@ import {
 } from "@src/services/cache/response-cache";
 import { PERMISSION_BITS, getRoleBitsetVersion } from "@src/databases/auth/permission-bitmask";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
-import { createMockEvent } from "./test-utils";
+import { createMockEvent } from "./hooks-fixtures";
 
 const REDIRECT_TIMER_KEY = Symbol.for("svelty.redirects.timer");
 const SESSION_PEEKER_KEY = Symbol.for("svelty.session.peeker");

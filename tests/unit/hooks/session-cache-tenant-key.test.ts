@@ -16,6 +16,18 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearAllSessionCaches,
+  invalidateSessionCache,
+  invalidateUserSessionCaches,
+  lastAnomalyLog,
+  lastRefreshAttempt,
+  lastRotationAttempt,
+  memSessionKey,
+  primeSessionMemoryCache,
+  recentRotations,
+} from "@src/databases/auth/session-cache";
+import { peekSessionUserSync } from "@src/hooks/handle-rate-limit";
 
 vi.mock("@src/databases/db", () => {
   const mockAdapter = {
@@ -49,19 +61,6 @@ vi.mock("@src/databases/cache/cache-service", () => ({
     invalidateAll: vi.fn(),
   },
 }));
-
-const {
-  clearAllSessionCaches,
-  invalidateSessionCache,
-  invalidateUserSessionCaches,
-  lastAnomalyLog,
-  lastRefreshAttempt,
-  lastRotationAttempt,
-  memSessionKey,
-  primeSessionMemoryCache,
-  recentRotations,
-} = await import("@src/databases/auth/session-cache");
-const { peekSessionUserSync } = await import("@src/hooks/handle-rate-limit");
 
 const SESSION_ID = "shared-session-id";
 /** Tenant ids are branded `DatabaseId` values at the call sites below. */

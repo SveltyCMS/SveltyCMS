@@ -6,6 +6,11 @@
  * session, so any account — the guest role included — could read `SMTP_PASS` and
  * the Google OAuth client secret. These tests pin the read gate (admin for
  * admin-only groups and the `all` aggregate) and the masking of sensitive fields.
+ *
+ * Features:
+ * - Read gate for admin-only groups and the aggregate payload
+ * - Sensitive field masking and save delegation for admin sessions
+ * - System-operator gate for tenant-wide remote commands
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -114,6 +119,7 @@ import {
   runTenantMigration,
   setMultiTenantConfig,
 } from "@src/routes/(app)/config/system-settings/admin.remote";
+import { settingsGroups } from "@src/services/system/settings-groups.server";
 
 describe("admin.remote — system-operator gate", () => {
   it("rejects a tenant-bound admin for instance-wide commands", async () => {
@@ -246,7 +252,6 @@ describe("system settings remote functions", () => {
       mockUser = { _id: "editor-1", role: "editor", isAdmin: false };
       mockIsAdmin = false;
 
-      const { settingsGroups } = await import("@src/services/system/settings-groups.server");
       const adminOnlyIds = settingsGroups
         .filter((group) => group.adminOnly === true)
         .map((group) => group.id);

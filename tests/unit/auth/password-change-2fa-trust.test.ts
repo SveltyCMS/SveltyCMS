@@ -11,10 +11,11 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Auth } from "@src/databases/auth";
 import { applyUserAttributeUpdate } from "@utils/server/user-attribute-update.server";
-import type { SessionStore, User } from "@src/databases/auth/types";
+import type { User } from "@src/databases/auth/types";
 import type { DatabaseId } from "@src/databases/db-interface";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
+import { createInMemorySessionStore } from "./utils/auth-test-utils";
 
 vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
@@ -36,17 +37,6 @@ vi.mock("@utils/server/session-reauth.server", () => ({
   signUserReauthToken: vi.fn(),
   REAUTH_TOKEN_TTL_MS: 300_000,
 }));
-
-function memorySessionStore(): SessionStore {
-  return {
-    close: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
-    deletePattern: vi.fn(async () => 0),
-    get: vi.fn(async () => null),
-    set: vi.fn(async () => {}),
-    validateWithDB: vi.fn(async (sessionId, validate) => validate(sessionId)),
-  };
-}
 
 describe("Auth.updateUserPassword", () => {
   it("clears trusted 2FA devices on a password rotation", async () => {
@@ -72,7 +62,7 @@ describe("Auth.updateUserPassword", () => {
 
     const auth = new Auth(
       dbAdapter as unknown as ConstructorParameters<typeof Auth>[0],
-      memorySessionStore(),
+      createInMemorySessionStore(),
     );
     const result = await auth.updateUserPassword(user.email, "NewValid123!", {
       tenantId: "tenant-1" as DatabaseId,
