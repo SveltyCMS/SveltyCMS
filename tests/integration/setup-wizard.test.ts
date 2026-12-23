@@ -4,13 +4,20 @@
  * Refactored to be 100% Black-Box using the external API.
  */
 
-import { describe, expect, it, beforeAll } from "vitest";
+import { afterAll, describe, expect, it, beforeAll } from "vitest";
 import { parseActionResult } from "./helpers/action-result";
 import { getApiBaseUrl, safeFetch } from "./helpers/server";
+import { snapshotPrivateConfig } from "./helpers/private-config-snapshot";
 import fs from "node:fs";
 import path from "node:path";
 
+const restorePrivateConfig = snapshotPrivateConfig();
+afterAll(restorePrivateConfig);
+
 const API_BASE_URL = getApiBaseUrl();
+// Match the harness DB so setup actions never move the preview server onto a
+// throwaway database that later test processes cannot see.
+const setupDbName = process.env.DB_NAME || "sveltycms_test.sqlite";
 
 // This suite deliberately probes the closed-setup redirect and must observe the
 // state left by the sibling setup-* suites; a reset would fight the setup machine.
@@ -29,7 +36,7 @@ describe("Setup Wizard Integration (Black-Box)", () => {
       JSON.stringify({
         type: "sqlite",
         host: "config",
-        name: "svelty_setup_test.sqlite",
+        name: setupDbName,
         port: 0,
       }),
     );
@@ -76,7 +83,7 @@ describe("Setup Wizard Integration (Black-Box)", () => {
     const config = {
       type: "sqlite",
       host: "config",
-      name: "svelty_setup_test.sqlite",
+      name: setupDbName,
       port: 0,
     };
     formData.append("config", JSON.stringify(config));

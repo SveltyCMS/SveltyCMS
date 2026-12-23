@@ -3,7 +3,7 @@
  * @description Comprehensive integration tests for Setup Actions (SvelteKit Server Actions)
  */
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 // Increase default timeout for database-heavy setup tests
 const TEST_TIMEOUT = 60_000;
@@ -13,20 +13,30 @@ import type { DatabaseConfig } from "@src/databases/schemas";
 import { parseActionResult } from "../helpers/action-result";
 import { getApiBaseUrl, safeFetch } from "../helpers/server";
 import { cleanupTestDatabase } from "../helpers/test-setup";
+import { snapshotPrivateConfig } from "../helpers/private-config-snapshot";
+
+// The seedDatabase action rewrites config/private.test.ts with a throwaway DB
+// name; restore the harness config so later test processes connect to the same
+// database as the running server.
+const restorePrivateConfig = snapshotPrivateConfig();
+afterAll(restorePrivateConfig);
 
 const API_BASE_URL = getApiBaseUrl();
 
 // Dynamic DB type from environment
 const dbType = (process.env.DB_TYPE || "sqlite") as DatabaseConfig["type"];
 const defaultPort = dbType === "mariadb" ? "3306" : dbType === "postgresql" ? "5432" : "27017";
-const sqliteTestDbName = `setup_actions_test_${Date.now()}`;
+// Must match the running harness DB: setup actions re-point the preview server at
+// the submitted config, and later test processes open the harness DB directly.
+const harnessDbName =
+  process.env.DB_NAME || (dbType === "sqlite" ? "sveltycms_test.sqlite" : "sveltycms_test");
 
 // Verify what we are sending
 const testDbConfig: DatabaseConfig = {
   type: dbType,
   host: process.env.DB_HOST || "localhost",
   port: Number.parseInt(process.env.DB_PORT || defaultPort, 10),
-  name: dbType === "sqlite" ? sqliteTestDbName : process.env.DB_NAME || "sveltycms_test",
+  name: harnessDbName,
   user: process.env.DB_USER || "",
   password: process.env.DB_PASSWORD || "",
 };
