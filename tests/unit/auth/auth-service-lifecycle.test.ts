@@ -1318,6 +1318,14 @@ describe("Auth service lifecycle & full method surface", () => {
         message: "Failed to consume token",
         code: "ALREADY_USED",
       });
+      // Facade callers that omit the type still get the explicit access type —
+      // the adapter never receives an undefined type that would skip filtering.
+      expect(authAdapter.consumeToken).toHaveBeenLastCalledWith(
+        "t1",
+        undefined,
+        "access",
+        undefined,
+      );
 
       authAdapter.consumeToken.mockResolvedValueOnce({ success: true, data: { status: true } });
       expect(await auth.consumeToken("t1")).toEqual({

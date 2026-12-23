@@ -42,6 +42,7 @@
  */
 
 import { expect, test as base } from "@playwright/test";
+import { startPageCoverage } from "../helpers/coverage";
 import { attachZeroErrorGuard, getZeroErrorContext } from "../helpers/zero-error-guard";
 
 // Re-export the whole Playwright surface. The explicit `test`/`expect` below
@@ -112,56 +113,70 @@ export const test = base.extend<GuardOptions>({
   expectedFailedRequests: [[], { option: true }],
 
   page: async (
-    { page, zeroErrorGuard, expectedConsoleErrors, expectedServerErrors, expectedFailedRequests },
+    {
+      page,
+      baseURL,
+      zeroErrorGuard,
+      expectedConsoleErrors,
+      expectedServerErrors,
+      expectedFailedRequests,
+    },
     use,
+    testInfo,
   ) => {
-    if (GUARD_DISABLED || !zeroErrorGuard) {
+    // Coverage is a no-op unless E2E_COVERAGE=true and the engine is Chromium.
+    const coverage = await startPageCoverage({ page, testInfo, baseURL });
+    try {
+      if (GUARD_DISABLED || !zeroErrorGuard) {
+        await use(page);
+        return;
+      }
+
+      attachZeroErrorGuard(page);
       await use(page);
-      return;
+
+      const ctx = getZeroErrorContext(page);
+
+      const consoleErrors = ctx.consoleErrors
+        .filter((entry) => !isNoise(entry))
+        .filter((entry) => !isExpected(entry, expectedConsoleErrors));
+      const failedRequests = ctx.failedRequests
+        .filter((entry) => !isNoise(entry))
+        .filter((entry) => !isExpected(entry, expectedFailedRequests));
+      const serverErrors = ctx.serverErrors
+        .filter((entry) => !isNoise(entry))
+        .filter((entry) => !isExpected(entry, expectedServerErrors));
+
+      // 1. Uncaught exceptions: always fatal, never expectable. This is the M3 class.
+      // Filter known external Iconify CDN CORS rejections that WebKit surfaces as pageerror.
+      const pageErrors = ctx.pageErrors.filter(
+        (entry) =>
+          !/api2?\.iconify\.design/i.test(entry) && !/api\.(unisvg|simplesvg)\.com/i.test(entry),
+      );
+      expect(
+        pageErrors,
+        `[E2E PageError Guard] Uncaught page exception(s):\n${pageErrors.join("\n\n")}`,
+      ).toEqual([]);
+
+      // 2. console.error: fatal, minus browser-internal noise and declared expectations.
+      expect(
+        consoleErrors,
+        `[E2E Console Error Guard] Unexpected console.error(s):\n${consoleErrors.join("\n\n")}`,
+      ).toEqual([]);
+
+      // 3. Failed requests and same-origin 5xx: fatal, minus noise and expectations.
+      expect(
+        failedRequests,
+        `[E2E Network Guard] Failed request(s):\n${failedRequests.join("\n")}`,
+      ).toEqual([]);
+
+      expect(
+        serverErrors,
+        `[E2E Server Guard] Unhandled server error(s) (HTTP 5xx):\n${serverErrors.join("\n")}`,
+      ).toEqual([]);
+    } finally {
+      await coverage.stop();
     }
-
-    attachZeroErrorGuard(page);
-    await use(page);
-
-    const ctx = getZeroErrorContext(page);
-
-    const consoleErrors = ctx.consoleErrors
-      .filter((entry) => !isNoise(entry))
-      .filter((entry) => !isExpected(entry, expectedConsoleErrors));
-    const failedRequests = ctx.failedRequests
-      .filter((entry) => !isNoise(entry))
-      .filter((entry) => !isExpected(entry, expectedFailedRequests));
-    const serverErrors = ctx.serverErrors
-      .filter((entry) => !isNoise(entry))
-      .filter((entry) => !isExpected(entry, expectedServerErrors));
-
-    // 1. Uncaught exceptions: always fatal, never expectable. This is the M3 class.
-    // Filter known external Iconify CDN CORS rejections that WebKit surfaces as pageerror.
-    const pageErrors = ctx.pageErrors.filter(
-      (entry) =>
-        !/api2?\.iconify\.design/i.test(entry) && !/api\.(unisvg|simplesvg)\.com/i.test(entry),
-    );
-    expect(
-      pageErrors,
-      `[E2E PageError Guard] Uncaught page exception(s):\n${pageErrors.join("\n\n")}`,
-    ).toEqual([]);
-
-    // 2. console.error: fatal, minus browser-internal noise and declared expectations.
-    expect(
-      consoleErrors,
-      `[E2E Console Error Guard] Unexpected console.error(s):\n${consoleErrors.join("\n\n")}`,
-    ).toEqual([]);
-
-    // 3. Failed requests and same-origin 5xx: fatal, minus noise and expectations.
-    expect(
-      failedRequests,
-      `[E2E Network Guard] Failed request(s):\n${failedRequests.join("\n")}`,
-    ).toEqual([]);
-
-    expect(
-      serverErrors,
-      `[E2E Server Guard] Unhandled server error(s) (HTTP 5xx):\n${serverErrors.join("\n")}`,
-    ).toEqual([]);
   },
 });
 

@@ -175,10 +175,17 @@ export class TokenAdapter {
 
   async consumeToken(
     token: string,
-    userId?: DatabaseId,
-    type?: string,
+    userId: DatabaseId | undefined,
+    type: string,
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<void>> {
+    if (typeof type !== "string" || type.trim().length === 0) {
+      return {
+        success: false,
+        message: "Token type is required",
+        error: { code: "TOKEN_TYPE_REQUIRED", message: "Token type is required" },
+      };
+    }
     try {
       const tenantId = options?.tenantId;
       const hashedToken = await this._hashToken(token);
@@ -187,7 +194,7 @@ export class TokenAdapter {
         includeDeleted: true,
       });
       if (userId) filter.user_id = userId;
-      if (type) filter.type = type;
+      filter.type = type;
 
       // Only claim non-expired tokens (expiry must be in the claim filter)
       const claimFilter = {
@@ -204,7 +211,7 @@ export class TokenAdapter {
           includeDeleted: true,
         });
         if (userId) legacyFilter.user_id = userId;
-        if (type) legacyFilter.type = type;
+        legacyFilter.type = type;
         found = await this.TokenModel.findOneAndDelete({
           ...legacyFilter,
           expires: { $gt: new Date() },
@@ -223,7 +230,7 @@ export class TokenAdapter {
           includeDeleted: true,
         });
         if (userId) legacyFilter.user_id = userId;
-        if (type) legacyFilter.type = type;
+        legacyFilter.type = type;
         existing = await this.TokenModel.findOne(legacyFilter).lean();
       }
       if (!existing) {

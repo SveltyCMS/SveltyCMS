@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { FAST_CHECKS } from "../../../scripts/check/rule-registry";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
@@ -38,6 +39,22 @@ describe("package gate scripts", () => {
     expect(scripts["test:e2e:smoke"]).toContain("tests/e2e/smoke.spec.ts");
     expect(existsSync(join(ROOT, "tests/config/vitest.dom.config.ts"))).toBe(true);
     expect(existsSync(join(ROOT, "tests/e2e/smoke.spec.ts"))).toBe(true);
+  });
+
+  it("exposes the E2E coverage and security fuzzer entrypoints", () => {
+    const scripts = readPkgScripts();
+    expect(scripts["build:e2e:coverage"]).toBe(
+      "BUILD_SOURCEMAP=true COMPILE_ALL_ADAPTERS=true vite build",
+    );
+    expect(scripts["test:e2e:coverage"]).toBe(
+      "E2E_COVERAGE=true BUILD_SOURCEMAP=true bun run scripts/runs/run-e2e.ts",
+    );
+    expect(scripts["coverage:e2e"]).toBe("bun run scripts/test/e2e-coverage.ts");
+    expect(scripts["coverage:e2e:merge"]).toBe("bun run scripts/test/e2e-coverage.ts --merge");
+    expect(scripts["coverage:merge"]).toBe("bun run scripts/merge-coverage.ts");
+    expect(scripts["security:fuzz"]).toBe("bun run scripts/security/fuzzer.ts");
+    expect(existsSync(join(ROOT, "scripts/test/e2e-coverage.ts"))).toBe(true);
+    expect(existsSync(join(ROOT, "scripts/security/fuzzer.ts"))).toBe(true);
   });
 
   it("runs the type gates concurrently without dropping the warning gate", () => {
@@ -209,23 +226,52 @@ describe("CI wiring", () => {
     expect(ci).toContain("bun run test:unit:components");
   });
 
-  it("runs every policy gate that `bun run check` and the policy job run", () => {
+  it("runs the full fast-check registry in the always-on policy job", () => {
     const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(ci).toContain("bun run scripts/check/run-fast-checks.ts");
+    // Every gate that used to be an individual 01-policy command — plus the 12
+    // rule ids that previously had no workflow step — must live in FAST_CHECKS.
+    const ids = new Set(FAST_CHECKS.map((check) => check.id));
+    for (const id of [
+      "consolidate-shades",
+      "lint-widgets",
+      "lint-e2e-hydration",
+      "lint-trivial-assertions",
+      "lint-e2e-actionability",
+      "marketplace-conformance",
+      "marketplace-safety",
+      "marketplace-catalog",
+      "check-route-behaviour",
+      "check-route-manifest",
+      "check-integration-isolation",
+      "check-lockfile-sync",
+      "check-seam-assertions",
+      "version-verify",
+      "security-assurance",
+      "check-ast-gates",
+      "check-route-efficiency",
+      "check-translations",
+      "check-hardcoded-copy",
+      "check-pinned-actions",
+      "check-workflow-yaml",
+      "check-api-breaking",
+      "check-auth-session-creation",
+      "check-source-lints",
+      "docs-source-map",
+      "docs-references",
+    ]) {
+      expect(ids.has(id), `FAST_CHECKS is missing ${id}`).toBe(true);
+    }
+    const runner = readFileSync(join(ROOT, "scripts/check/run-fast-checks.ts"), "utf8");
+    expect(runner).toContain("FAST_CHECKS");
     for (const gate of [
+      "node scripts/security/check-node-runtime.ts",
       "bun run format --check",
       "bun run lint:ci",
-      "bun run scripts/lint/lint-design.ts",
-      "bun run scripts/lint/lint-duplicate-testids.ts",
-      "bun run scripts/lint/consolidate-shades.ts --check",
-      "bun run scripts/lint/lint-widgets.ts",
-      "bun run lint:e2e-hydration",
-      "bun run lint:trivial-assertions",
-      "bun run check:routes",
-      "bun run test:isolation",
-      "bun run scripts/check/check-lockfile-sync.ts",
-      "bun run check:seams",
-      "bun run version:verify",
+      "bun run test:contract",
+      "bun run security:fuzz",
       "bun run typecheck",
+      "bun run scripts/security/check-dependency-audit.ts",
       "bun run scripts/security/scan-security-risk.ts --strict",
       "bun run scripts/security/scan-secret-misuse.ts --strict --full",
       "bun run scripts/security/slop-scanner.ts --strict",
@@ -239,10 +285,54 @@ describe("CI wiring", () => {
     expect(ci).not.toContain("matrix.task == '01-static'");
   });
 
-  it("fails relative benchmark drift only on main / merge_group", () => {
+  it("keeps every CI flake gate fail-closed and caps skipped tests", () => {
+    const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+    const flakeLines = ci
+      .split("\n")
+      .filter(
+        (line) => line.includes("check-flake-budget.ts") || line.includes("check-flake-trend.ts"),
+      );
+    expect(flakeLines.length).toBeGreaterThanOrEqual(5);
+    for (const line of flakeLines) {
+      expect(line, `CI flake gate must not pass --allow-missing: ${line}`).not.toContain(
+        "--allow-missing",
+      );
+    }
+    expect(ci).toContain("--max-skipped=10");
+    expect(ci).toContain("--max-skipped=5");
+    expect(ci).toContain("--max-skipped=0");
+  });
+
+  it("wires E2E coverage from the sourcemap build through the merge job", () => {
+    const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(ci).toContain('BUILD_SOURCEMAP: "true"');
+    expect(ci).toContain("e2e-build");
+    expect(ci).toContain("build-e2e-coverage-output");
+    expect(ci).toContain("E2E_COVERAGE");
+    expect(ci).toContain("e2e-coverage-prep");
+    expect(ci).toContain("e2e-coverage-${{ matrix.shardId }}");
+    expect(ci).toContain("e2e-coverage-demo-mt");
+    expect(ci).toContain("bun run scripts/test/e2e-coverage.ts --merge");
+    expect(ci).toContain("coverage-e2e/raw/");
+  });
+
+  it("docs-lint triggers cover the source roots checked by bun run check", () => {
+    const docsLint = readFileSync(join(ROOT, ".github/workflows/docs-lint.yml"), "utf8");
+    for (const glob of [
+      '"src/routes/**"',
+      '"src/services/**"',
+      '"src/hooks/**"',
+      '"src/stores/**"',
+      '"src/components/**"',
+    ]) {
+      expect(docsLint).toContain(glob);
+    }
+  });
+
+  it("enforces relative benchmark drift on PRs, next, merge queue, main and nightly", () => {
     const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
     expect(ci).toContain(
-      "BENCHMARK_GATE_POLICY: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'fail' || 'warn' }}",
+      "BENCHMARK_GATE_POLICY: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') && 'fail' || 'warn' }}",
     );
     // The CVE summary must target the task that exists.
     expect(ci).toContain("if: matrix.task == '01-policy'");

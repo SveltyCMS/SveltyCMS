@@ -376,10 +376,16 @@ test.describe("Setup Wizard: Uncaught Error Contract", () => {
 
     // The persistence effect is armed from an async continuation of `onMount` (it
     // awaits the setup-hints request), so the DOM is complete before the throw. Wait
-    // for the page to go quiet instead of asserting on a selector that passes either way.
+    // for the page to go quiet, then for the next render frame so the continuation and
+    // Svelte's effect flush have run instead of asserting on a selector that passes
+    // either way.
     await page.waitForLoadState("networkidle");
-    // wait-allow: setup persistence is armed from an async onMount continuation
-    await page.waitForTimeout(250);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
 
     const { pageErrors, consoleErrors } = getZeroErrorContext(page);
     expect(pageErrors, `uncaught browser errors on /setup:\n${pageErrors.join("\n\n")}`).toEqual(

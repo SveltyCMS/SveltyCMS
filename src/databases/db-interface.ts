@@ -742,8 +742,8 @@ export interface IAuthAdapter {
   cleanupRotatedSessions?(): Promise<DatabaseResult<number>>;
   consumeToken(
     token: string,
-    userId?: DatabaseId,
-    type?: string,
+    userId: DatabaseId | undefined,
+    type: string,
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<{ status: boolean; message: string; code?: string }>>;
   createRole(role: Role, options?: BaseQueryOptions): Promise<DatabaseResult<Role>>;

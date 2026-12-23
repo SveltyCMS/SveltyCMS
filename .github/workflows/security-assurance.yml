@@ -1,15 +1,25 @@
 # .github/workflows/security-assurance.yml
-# Scheduled run of the time-based assurance gates.
+# Security-assurance gates on every PR / merge-queue run plus the nightly clock.
 #
-# Every code change already runs the full aggregate in `bun run check` and the
-# CI whitebox job (`01-policy`), and the 31-seam mutation harness runs in the
-# whitebox `04-unit` job (a 24-seam subset would be strictly redundant there).
-# What an event-driven gate cannot notice is that *time* has passed: an advisory
-# aging past its SLA, a threat model past its review window, or a stale
-# external-validation claim. This workflow exists only for that clock.
-name: Security Assurance (scheduled)
+# The aggregate checks advisory-ledger SLA, threat-model drift, test-strength
+# floors (advisory here when no mutation report exists) and external-validation
+# freshness. Running them on `pull_request`, `merge_group` and pushes to `main`
+# keeps dated/advisory regressions visible before merge, while the nightly
+# schedule still catches time-based drift (an advisory aging past its SLA, a
+# threat model past its review window, or a stale external-validation claim)
+# with no code change involved.
+#
+# No path filters on pull_request: this workflow is not the branch-protection
+# gate, but skipping it for docs-only changes would also hide a stale dated gate
+# that is unrelated to the changed paths.
+name: Security Assurance
 
 on:
+  pull_request:
+    branches: [main, next]
+  merge_group:
+  push:
+    branches: [main]
   schedule:
     # Nightly, off the top of the hour to avoid the benchmark/e2e queues.
     - cron: "23 4 * * *"
@@ -19,8 +29,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: security-assurance-${{ github.ref }}
-  cancel-in-progress: true
+  # PR/merge-queue runs cancel superseded commits; a push to `main` keeps the SHA
+  # so a release run is never cancelled mid-flight. The nightly run is not
+  # cancelled either.
+  group: security-assurance-${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 env:
   BUN_CACHE_DIR: .bun-cache
@@ -28,7 +41,7 @@ env:
 
 jobs:
   assurance:
-    name: Time-based assurance gates
+    name: Security assurance gates
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -60,8 +73,11 @@ jobs:
       - name: Generate Paraglide & SvelteKit types
         run: bun run paraglide && bun x svelte-kit sync
 
-      # Mutation floors are enforced by the whitebox 04-unit job on every full
-      # tier run; absence of a report here is expected (test-strength exits 0
-      # with a notice), while the dated checks below still fail on a breach.
-      - name: Time-based assurance (advisory SLA, threat-model age, external validation)
+      # Mutation floors are enforced by the whitebox 04-unit job on every CI run;
+      # absence of a report here is expected (test-strength exits 0 with a notice),
+      # while the dated checks below still fail on a breach.
+      - name: Security assurance (advisory SLA, threat-model age, external validation)
         run: bun run security:assurance
+
+      - name: API payload fuzzer (WAF must-block contract)
+        run: bun run security:fuzz

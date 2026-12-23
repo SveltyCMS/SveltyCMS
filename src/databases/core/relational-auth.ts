@@ -1127,7 +1127,19 @@ export class RelationalAuthModule implements IAuthAdapter {
     );
   }
 
-  async consumeToken(token: string, userId?: DatabaseId, type?: string, options?: any) {
+  async consumeToken(
+    token: string,
+    userId: DatabaseId | undefined,
+    type: string,
+    options?: any,
+  ): Promise<DatabaseResult<{ status: boolean; message: string; code?: string }>> {
+    if (typeof type !== "string" || type.trim().length === 0) {
+      return {
+        success: false as const,
+        message: "Token type is required",
+        error: { code: "TOKEN_TYPE_REQUIRED", message: "Token type is required" },
+      };
+    }
     return this.adapter.wrap(
       async () => {
         const hashedToken = await this._hashToken(token);
@@ -1136,7 +1148,7 @@ export class RelationalAuthModule implements IAuthAdapter {
           eq(this.schema.authTokens.consumed, false),
         ];
         if (userId) baseConditions.push(eq(this.schema.authTokens.user_id, userId as string));
-        if (type) baseConditions.push(eq(this.schema.authTokens.type, type));
+        baseConditions.push(eq(this.schema.authTokens.type, type));
         if (options?.tenantId !== undefined)
           baseConditions.push(
             options.tenantId === null
@@ -1159,8 +1171,11 @@ export class RelationalAuthModule implements IAuthAdapter {
             ),
           );
 
-        const isClaimed =
-          (result as any).changes > 0 || (result as any).affectedRows > 0 || result.length > 0;
+        // Drivers disagree on the write-result shape (postgres.js RowList `.count`,
+        // mysql2 `[ResultSetHeader, …]` tuple, SQLite `.changes`) — use the shared
+        // helper so a 0-row claim cannot read as claimed and a 1-row claim cannot
+        // read as empty.
+        const isClaimed = (rowsAffected(result) ?? 0) > 0;
 
         if (isClaimed) {
           return { status: true, message: "Consumed" };

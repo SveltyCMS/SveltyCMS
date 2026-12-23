@@ -87,6 +87,20 @@ describe("planPushCoverage with hooks changes", () => {
     expect(result.mode).toBe("p0-scoped");
     expect(result.budgetAreas).toEqual(["hooks"]);
   });
+
+  it("scopes login auth entrypoint changes to the auth-boundary budget areas", () => {
+    const remote = plan({ changedPaths: ["src/routes/login/auth.remote.ts"] });
+    expect(remote.mode).toBe("p0-scoped");
+    expect(remote.budgetAreas).toEqual(["routes/remotes"]);
+
+    const page = plan({ changedPaths: ["src/routes/login/+page.server.ts"] });
+    expect(page.mode).toBe("p0-scoped");
+    expect(page.budgetAreas).toEqual(["routes/login"]);
+
+    const handler = plan({ changedPaths: ["src/routes/api/[...path]/handlers/auth-session.ts"] });
+    expect(handler.mode).toBe("p0-scoped");
+    expect(handler.budgetAreas).toEqual(["routes/api"]);
+  });
 });
 
 describe("p0-coverage matcher", () => {
@@ -94,6 +108,11 @@ describe("p0-coverage matcher", () => {
     expect(isP0SourceFile("src/hooks/authentication.ts")).toBe(true);
     expect(isP0SourceFile("src/utils/security/csrf.ts")).toBe(true);
     expect(isP0SourceFile("src/routes/api/[...path]/+server.ts")).toBe(true);
+    expect(isP0SourceFile("src/routes/api/[...path]/endpoint-permissions.ts")).toBe(true);
+    expect(isP0SourceFile("src/routes/api/[...path]/handlers/auth-session.ts")).toBe(true);
+    expect(isP0SourceFile("src/routes/login/+page.server.ts")).toBe(true);
+    expect(isP0SourceFile("src/routes/login/auth.remote.ts")).toBe(true);
+    expect(isP0SourceFile("src/routes/(app)/user/user.remote.ts")).toBe(true);
     expect(isP0SourceFile("src/utils/logger.ts")).toBe(false);
     expect(isP0SourceFile("tests/unit/hooks/foo.test.ts")).toBe(false);
   });
@@ -108,8 +127,8 @@ describe("restrictReportToP0", () => {
   it("drops instrumented non-P0 files so the budget total stays comparable", () => {
     const report = {
       "/repo/src/hooks/a.ts": { path: "/repo/src/hooks/a.ts" },
-      "/repo/src/routes/login/+page.server.ts": {
-        path: "/repo/src/routes/login/+page.server.ts",
+      "/repo/src/routes/health/+server.ts": {
+        path: "/repo/src/routes/health/+server.ts",
       },
     };
     const restricted = restrictReportToP0(report, "/repo");

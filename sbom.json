@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:f9b08848-adf7-482e-82d2-04afe40ac1a8",
+  "serialNumber": "urn:uuid:dfe50edd-5dd2-45e6-95cf-f3e5bade4293",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-22T20:53:18.812Z",
+    "timestamp": "2026-12-23T00:10:48.865Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -5191,7 +5191,7 @@
       "name": "ast-v8-to-istanbul",
       "version": "1.1.1",
       "purl": "pkg:npm/ast-v8-to-istanbul@1.1.1",
-      "scope": "required",
+      "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-512",

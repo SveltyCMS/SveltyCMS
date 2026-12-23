@@ -63,12 +63,14 @@ re-introduced** — that is what this gate fails on.
 ```json
 {
   "version": 1,
-  "updated_at": "2026-11-05",
+  "updated_at": "2026-12-23",
   "default": 55,
   "floors": {
     "src/databases/auth/": 60,
     "src/utils/security/": 65,
     "src/utils/egress-guard.ts": 65,
+    "src/hooks/handle-authorization.ts": 65,
+    "src/routes/login/": 65,
     "src/services/sdk/namespaces/collections/write-pipeline.ts": 55
   }
 }
@@ -93,10 +95,10 @@ Rules the checker applies:
 ## How to run it
 
 ```sh
-# 1. Mutate the write-path + security surface (62 seams today). Writes .mutation/report.json.
+# 1. Mutate the write-path + security surface (72 seams today). Writes .mutation/report.json.
 bun run test:mutation
 
-# Security-only subset (55 seams), for a focused re-run.
+# Security-only subset (65 seams), for a focused re-run.
 bun run test:mutation:security
 
 # Explicit seam selection (same dirty-target guard and exit codes).

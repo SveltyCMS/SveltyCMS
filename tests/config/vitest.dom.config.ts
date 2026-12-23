@@ -6,6 +6,12 @@
  * because the unit suite imports server modules. Component tests need the opposite:
  * the browser build of Svelte plus a DOM environment, otherwise `mount()` resolves to
  * `svelte/index-server.js` and throws `lifecycle_function_unavailable`.
+ *
+ * Features:
+ * - Browser resolution + DOM environment for real Svelte 5 `mount()`
+ * - Scoped component/UI coverage (all Svelte + component/widget TS helpers) with
+ *   global and per-area thresholds from `scripts/test/lib/dom-coverage-scope.ts`
+ * - Separate JSON report unioned per file by `scripts/merge-coverage.ts`
  */
 
 import { defineConfig } from "vitest/config";
@@ -13,6 +19,12 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pathAliases } from "../../path-aliases.ts";
+import {
+  DOM_COVERAGE_AREA_THRESHOLDS,
+  DOM_COVERAGE_EXCLUDE,
+  DOM_COVERAGE_GLOBAL_THRESHOLDS,
+  DOM_COVERAGE_INCLUDE,
+} from "../../scripts/test/lib/dom-coverage-scope.ts";
 
 const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -85,8 +97,17 @@ export default defineConfig({
       provider: "v8",
       reportsDirectory: "./.vitest/coverage-dom",
       reporter: ["text-summary", "json"],
-      include: ["src/**/*.{ts,svelte}"],
-      exclude: ["src/paraglide/**", "src/**/*.d.ts", "src/**/*.test.ts", "src/**/tests/**"],
+      // UI-only scope: all Svelte components/pages plus the TS helpers that live
+      // beside components and widgets. Server TS is measured by the unit run.
+      include: [...DOM_COVERAGE_INCLUDE],
+      exclude: [...DOM_COVERAGE_EXCLUDE],
+      // Enforced on every `--coverage` run of the DOM suite. Global floors apply
+      // to the whole scoped UI set; the area globs ratchet components, widgets,
+      // route pages and plugin views separately so one area cannot hide another.
+      thresholds: {
+        ...DOM_COVERAGE_GLOBAL_THRESHOLDS,
+        ...DOM_COVERAGE_AREA_THRESHOLDS,
+      },
     },
   },
 });

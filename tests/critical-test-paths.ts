@@ -39,6 +39,12 @@ export interface CriticalTestEntry {
   testFiles: string[];
   /** Brief description of what this critical item covers */
   description: string;
+  /**
+   * Optional source-module references. At least one listed test file must import
+   * or reference one of these strings, so an entry cannot be satisfied by an
+   * unrelated test that merely exists on disk.
+   */
+  requiredReferences?: string[];
   /** Whether this is an API/integration domain (vs E2E journey) */
   isApiDomain: boolean;
   /** Whether this is an E2E journey */
@@ -51,7 +57,7 @@ export interface CriticalTestGap {
   /** The domain or journey name */
   domain: string;
   /** Type of gap detected */
-  type: "missing-file" | "low-test-count" | "empty-file";
+  type: "missing-file" | "low-test-count" | "empty-file" | "missing-source-reference";
   /** The file path that has the issue */
   filePath: string;
   /** Human-readable description of the gap */
@@ -101,6 +107,117 @@ export const CRITICAL_API_DOMAINS: CriticalTestEntry[] = [
     ],
     description:
       "Admin can login, get session cookie, reuse session on API and (app) __data page loads, wrong credentials rejected; loopback cookies never Secure/__Host-",
+    isApiDomain: true,
+    isE2EJourney: false,
+  },
+  {
+    key: "auth-mfa-login",
+    domain: "Auth MFA login boundary (password, token, magic link, passkey, API)",
+    testFiles: [
+      "tests/unit/auth/magic-link-mfa-bypass.test.ts",
+      "tests/unit/auth/mfa-login-paths.test.ts",
+      "tests/unit/auth/mfa-policy.test.ts",
+      "tests/unit/auth/mfa-policy-server.test.ts",
+      "tests/unit/auth/roles/mfa-rbac-enforcement.test.ts",
+      "tests/unit/auth/roles/role-mfa.test.ts",
+      "tests/unit/auth/sessions/trusted-device-stepup.test.ts",
+      "tests/unit/hooks/handle-authorization-deep.test.ts",
+      "tests/unit/api/auth-2fa.test.ts",
+    ],
+    description:
+      "Enrolled and role-mandated MFA users receive a pending-2FA challenge with no session cookie across password/token/magic-link/passkey/API login; only an interactive mfa/webauthn AMR satisfies the guard",
+    requiredReferences: [
+      "@src/databases/auth/mfa-policy",
+      "@src/hooks/handle-authorization",
+      "@src/routes/login/auth.remote",
+      "resolveLoginMfaPolicy",
+    ],
+    isApiDomain: true,
+    isE2EJourney: false,
+  },
+  {
+    key: "auth-session-minting",
+    domain: "Auth session-minting policy and token-type isolation",
+    testFiles: [
+      "tests/unit/scripts/check-auth-session-creation.test.ts",
+      "tests/unit/auth/auth-service-lifecycle.test.ts",
+      "tests/unit/auth/magic-link-mfa-bypass.test.ts",
+      "tests/unit/auth/auth-remote-commands.test.ts",
+      "tests/unit/auth/password-reset-ordering.test.ts",
+      "tests/unit/databases/consume-token-type.test.ts",
+    ],
+    description:
+      "Every session-minting call is listed in the static owner/AMR gate, token logins consume only their explicit token type (access/password_reset/magic_link/invite), and AMR defaults to pwd without fabricating MFA",
+    requiredReferences: [
+      "check-auth-session-creation",
+      "consumeToken",
+      "@src/databases/auth/auth-service",
+      "@src/routes/login/auth.remote",
+    ],
+    isApiDomain: true,
+    isE2EJourney: false,
+  },
+  {
+    key: "auth-sso-federation",
+    domain: "Auth SSO boundaries (OIDC, SAML, Google OAuth)",
+    testFiles: [
+      "tests/unit/auth/oidc-callback-security.test.ts",
+      "tests/unit/auth/oidc-login-redirect.test.ts",
+      "tests/unit/auth/google-auth.test.ts",
+      "tests/unit/auth/sso/oidc-jwt-verification.test.ts",
+      "tests/unit/auth/sso/saml.test.ts",
+      "tests/unit/auth/sso/saml-sso-federation.test.ts",
+      "tests/unit/auth/sso/sso-providers-handler.test.ts",
+      "tests/unit/auth/sso-session.test.ts",
+      "tests/unit/auth/saml-slo.test.ts",
+      "tests/unit/routes/oauth-page-server.test.ts",
+    ],
+    description:
+      "Federated callbacks verify state/claims and fail closed (403 MFA_REQUIRED) for role-mandated MFA users who cannot satisfy the local second factor",
+    requiredReferences: ["oidc", "saml", "oauth"],
+    isApiDomain: true,
+    isE2EJourney: false,
+  },
+  {
+    key: "auth-remote-boundary",
+    domain: "Auth remote commands and login page server boundary",
+    testFiles: [
+      "tests/unit/auth/auth-remote-commands.test.ts",
+      "tests/unit/auth/magic-link-mfa-bypass.test.ts",
+      "tests/unit/auth/mfa-login-paths.test.ts",
+      "tests/unit/auth/password-reset-ordering.test.ts",
+      "tests/unit/hooks/magic-links-authentication.test.ts",
+      "tests/unit/auth/webauthn/webauthn-full-coverage.test.ts",
+      "tests/unit/routes/login-page-load.test.ts",
+      "tests/unit/routes/login-forgot-pw-reset-link.test.ts",
+    ],
+    description:
+      "Auth remote commands (signIn/signUp/verify2FA/resetPW/magic link/passkey/checkAuthMethods/prefetch/resetSetup) enforce schema validation, rate limits, token types and MFA gating",
+    requiredReferences: [
+      "@src/routes/login/auth.remote",
+      "@src/databases/auth/magic-link",
+      "@src/routes/login/+page.server",
+    ],
+    isApiDomain: true,
+    isE2EJourney: false,
+  },
+  {
+    key: "remote-command-surface",
+    domain: "Admin remote-function command guards",
+    testFiles: [
+      "tests/unit/routes/collectionbuilder-remote.test.ts",
+      "tests/unit/routes/queue-remote-runtime.test.ts",
+      "tests/unit/routes/tenants-remote.test.ts",
+      "tests/unit/routes/remote-upload-command.test.ts",
+      "tests/unit/routes/user-remote-commands.test.ts",
+      "tests/unit/routes/redirects-remote-admin.test.ts",
+      "tests/unit/routes/setup-remote-command.test.ts",
+      "tests/unit/routes/system-settings-remote.test.ts",
+      "tests/unit/routes/audit-history-remote.test.ts",
+    ],
+    description:
+      "Remote function modules enforce admin/system-admin/media permission and session-ownership guards before delegating to server actions",
+    requiredReferences: [".remote", "user.remote"],
     isApiDomain: true,
     isE2EJourney: false,
   },
@@ -405,6 +522,7 @@ export function verifyCriticalTestCoverage(
   const existingFiles = new Set<string>();
 
   for (const entry of CRITICAL_TEST_MANIFEST) {
+    const entryContents: Array<{ path: string; content: string }> = [];
     for (const relativePath of entry.testFiles) {
       const absolutePath = resolve(root, relativePath);
       checkedFiles.add(relativePath);
@@ -434,6 +552,7 @@ export function verifyCriticalTestCoverage(
         });
         continue;
       }
+      entryContents.push({ path: relativePath, content: stats });
 
       // Check 3: File must have minimum test cases
       const testCount = countTestCases(absolutePath);
@@ -447,6 +566,25 @@ export function verifyCriticalTestCoverage(
         });
       }
     }
+
+    // Check 4: Optional source-reference mapping — the entry's tests must
+    // actually reference at least one of the declared source modules/symbols.
+    if (entry.requiredReferences && entry.requiredReferences.length > 0) {
+      const references = entry.requiredReferences;
+      const matched = entryReferencesAny(
+        entryContents.map(({ content }) => content),
+        references,
+      );
+      if (!matched) {
+        gaps.push({
+          key: entry.key,
+          domain: entry.domain,
+          type: "missing-source-reference",
+          filePath: entry.testFiles[0] ?? "",
+          message: `Critical test entry "${entry.domain}" does not reference any of: ${references.join(", ")}`,
+        });
+      }
+    }
   }
 
   return {
@@ -456,6 +594,18 @@ export function verifyCriticalTestCoverage(
     filesFound: existingFiles.size,
     passed: gaps.length === 0,
   };
+}
+
+/**
+ * True when at least one test file source contains one of the declared source
+ * references. Exported so the manifest verifier's source→test mapping rule can
+ * be tested without touching the real filesystem.
+ */
+export function entryReferencesAny(
+  contents: readonly string[],
+  references: readonly string[],
+): boolean {
+  return contents.some((content) => references.some((reference) => content.includes(reference)));
 }
 
 /**

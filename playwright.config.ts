@@ -8,16 +8,23 @@
  * - auth-setup: Seed users + login test + save auth state (serial)
  * - chromium:   All CMS routes — fully parallel, sharded in CI
  * - mobile:     Phone viewport (touch + mobile UA) for the admin shell/mobile specs
+ * - chromium-csp: CSP-enforced Chromium project (`bypassCSP: false`) — always configured,
+ *                 runs only `csp-enforcement.spec.ts` against the preview build. The
+ *                 e2e matrix runs it as its own row: `bun run test:e2e --
+ *                 --project=chromium-csp tests/e2e/csp-enforcement.spec.ts`.
  * - webkit:        Opt-in (`PW_WEBKIT=1`, after `bun x playwright install webkit`) —
  *                  runs the smoke contract on Safari's engine, where :has(), container
  *                  queries and touch-pointer synthesis diverge from Chromium
- * - firefox-smoke: Opt-in (`CROSS_BROWSER=true`, after `bun x playwright install firefox`) —
- *                  runs core smoke + login/dashboard accessibility contracts on Gecko
+ * - firefox-smoke: Always configured for the core smoke contract on Gecko (install with
+ *                  `bun x playwright install firefox`). CI runs it as the `firefox-smoke`
+ *                  matrix row. With `CROSS_BROWSER=true` it also runs the login/dashboard
+ *                  accessibility contracts.
  * - webkit-smoke:  Opt-in (`CROSS_BROWSER=true`, after `bun x playwright install webkit`) —
  *                  runs core smoke + login/dashboard accessibility contracts on WebKit
  *
  * Projects run in dependency order. In CI, e2e-prep runs wizard →
- * firstuser → auth-setup sequentially, then chromium is sharded N ways.
+ * firstuser → auth-setup sequentially, then the e2e matrix runs the chromium
+ * shards plus the dedicated `mobile`, `chromium-csp` and `firefox-smoke` rows.
  *
  * Local default (CI-parity): `bun run test:e2e` → scripts/runs/run-e2e.ts
  *   (preview server :4173, COMPILE_ALL_ADAPTERS build, wizard → auth-setup → chromium)
@@ -237,6 +244,28 @@ export default defineConfig({
       },
       dependencies: process.env.SKIP_E2E_DEPS === "true" ? [] : ["auth-setup"],
     },
+    {
+      // CSP enforcement contract. The global `bypassCSP: true` lets the browser
+      // ignore the page's Content-Security-Policy; this project flips it off (and
+      // the spec repeats `test.use({ bypassCSP: false })` for unfiltered runs) so
+      // it can prove the real nonce policy is enforced: header present, pages
+      // load with zero violations, injected inline scripts are refused.
+      //
+      // Runs against the preview build in CI and via run-e2e (`:4173`); the Vite
+      // dev server's HMR socket is handled in the spec as a dev-only allowance.
+      name: "chromium-csp",
+      testMatch: ["**/csp-enforcement.spec.ts"],
+      workers: 1,
+      use: {
+        ...devices["Desktop Chrome"],
+        headless: !!process.env.CI,
+        bypassCSP: false,
+        ...(existsSync(join(authDir, "admin.json"))
+          ? { storageState: join(authDir, "admin.json") }
+          : {}),
+      },
+      dependencies: process.env.SKIP_E2E_DEPS === "true" ? [] : ["auth-setup"],
+    },
     // Opt-in Safari/WebKit engine contract. Chromium stays the CI default; this
     // project exists so a component that depends on Chromium-only behaviour
     // (`:has()`, container queries, touch-pointer synthesis) has a reproducible
@@ -258,27 +287,33 @@ export default defineConfig({
           },
         ]
       : []),
-    // Opt-in cross-browser matrix (Firefox + WebKit) for core smoke and accessibility
-    // contracts. Gated behind CROSS_BROWSER=true so default Chromium runs stay fast
-    // and don't require Firefox/WebKit binaries locally.
+    // Always-on Gecko smoke project. CI runs it as the `firefox-smoke` matrix
+    // row (see .github/workflows/e2e-matrix.ts); the runner installs Firefox
+    // first with `bun x playwright install firefox`. `bun run test:e2e` still
+    // defaults to `--project=chromium`, so this does not make Firefox a local
+    // prerequisite unless the project is selected.
+    //
+    // `CROSS_BROWSER=true` widens the same project to the login/dashboard
+    // accessibility contracts and adds the opt-in WebKit smoke project.
+    {
+      name: "firefox-smoke",
+      testMatch: [
+        "smoke.spec.ts",
+        ...(process.env.CROSS_BROWSER === "true"
+          ? ["routes/login/accessibility.spec.ts", "routes/dashboard/accessibility.spec.ts"]
+          : []),
+      ],
+      use: {
+        ...devices["Desktop Firefox"],
+        headless: !!process.env.CI,
+        ...(existsSync(join(authDir, "admin.json"))
+          ? { storageState: join(authDir, "admin.json") }
+          : {}),
+      },
+      dependencies: process.env.SKIP_E2E_DEPS === "true" ? [] : ["auth-setup"],
+    },
     ...(process.env.CROSS_BROWSER === "true"
       ? [
-          {
-            name: "firefox-smoke",
-            testMatch: [
-              "smoke.spec.ts",
-              "routes/login/accessibility.spec.ts",
-              "routes/dashboard/accessibility.spec.ts",
-            ],
-            use: {
-              ...devices["Desktop Firefox"],
-              headless: !!process.env.CI,
-              ...(existsSync(join(authDir, "admin.json"))
-                ? { storageState: join(authDir, "admin.json") }
-                : {}),
-            },
-            dependencies: process.env.SKIP_E2E_DEPS === "true" ? [] : ["auth-setup"],
-          },
           {
             name: "webkit-smoke",
             testMatch: [

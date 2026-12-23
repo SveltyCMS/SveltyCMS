@@ -9,6 +9,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { logger } from "@utils/logger";
 import type { Schema } from "@src/content/types";
+import type { BaseQueryOptions, DatabaseId } from "@src/databases/db-interface";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { getSchemaPath } from "@src/content/first-collection";
 import type { MappingFieldInput } from "./schema-preview";
 import { buildProposedFieldsFromMappings } from "./schema-preview";
@@ -167,14 +169,18 @@ export async function provisionCollectionFromMappings(
 
   const adapter = dbAdapter as {
     collection?: {
-      createModel?: (s: Schema, force?: boolean, opts?: { tenantId?: string }) => Promise<void>;
+      createModel?: (s: Schema, force?: boolean, opts?: BaseQueryOptions) => Promise<void>;
     };
   };
   if (adapter?.collection?.createModel) {
     try {
-      await adapter.collection.createModel(schema, false, {
-        tenantId: tenantId ?? undefined,
-      });
+      // Keep the real tenant for tenant-scoped callers; boot/CLI/global paths
+      // without a tenant use the branded plugin system scope (creating the
+      // physical model is a system DDL operation, not a tenant data write).
+      const createOptions: BaseQueryOptions = tenantId
+        ? { tenantId: tenantId as DatabaseId }
+        : { ...withSystemScope("plugin") };
+      await adapter.collection.createModel(schema, false, createOptions);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (!msg.includes("already exists") && !msg.includes("duplicate")) {

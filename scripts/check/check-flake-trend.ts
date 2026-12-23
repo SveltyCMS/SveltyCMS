@@ -361,7 +361,7 @@ export function summariseWindow(entries: readonly HistoryEntry[]): WindowStats {
 export function evaluateTrend(
   window: WindowStats,
   budget: TrendBudget,
-  options: { requireRuns?: boolean; noDataReason?: string } = {},
+  options: { requireRuns?: boolean; noDataReason?: string; missingReport?: boolean } = {},
 ): TrendVerdict {
   const reasons: string[] = [];
   // A gate that saw nothing must not report green: that is the shape a moved or
@@ -370,6 +370,10 @@ export function evaluateTrend(
     reasons.push(
       options.noDataReason ?? "no runs inside the window — a gate without data is not a pass",
     );
+  } else if (options.requireRuns && options.missingReport) {
+    // Existing history must not mask a probe that produced no fresh report:
+    // `--allow-missing` may quiet an append, never the gate itself.
+    reasons.push("report missing for this run — a gate without a fresh report is not a pass");
   }
   if (window.flaky > budget.maxFlaky) {
     reasons.push(`flaky ${window.flaky} > budget ${budget.maxFlaky}`);
@@ -523,6 +527,10 @@ export function main(
 
       if (totals) {
         const executed = totals.passed + totals.failed + totals.flaky;
+        if (executed === 0) {
+          io.error(`[flake-trend] report has zero executed tests: ${reportPath}`);
+          return 1;
+        }
         const entry: HistoryEntry = {
           // Standalone script: `@utils/date` pulls `$app/state`, which does not
           // resolve under plain `bun` — keep the history self-contained.
@@ -564,6 +572,7 @@ export function main(
     { maxFlaky, maxRate },
     {
       requireRuns: gate,
+      missingReport: reportSkipped,
       ...(reportSkipped
         ? { noDataReason: "no report and no history — the probe produced no measurement" }
         : {}),

@@ -345,7 +345,7 @@ bun run marketplace:certify -- --path=../my-dashboard-widget --type=dashboard
 | **4. Static anti-code-hacking scanner**      | `scanExtensionFiles()` + `certify-extension.ts`                    | Single-pass pre-compiled scan blocking `eval`, `new Function`, `node:child_process`, `process.env` harvesting, direct `@databases/db` imports, and `globalThis` tampering.                                         |
 | **5. Runtime fail-closed DB & hook sandbox** | `src/plugins/sandbox.ts`                                           | Wraps DB access in a fail-closed Proxy exposing only scoped `db.crud` (denies `auth`, `system`, `raw`, `queryBuilder`, protected tables), enforces hook timeouts (`withHookTimeout`), and confines FS/network/env. |
 | **6. Boot & SSR crash quarantine**           | `src/plugins/init.server.ts`, `register-plugins.ts`, `registry.ts` | Isolates every plugin in per-plugin `try/catch` boundaries so a faulty extension can never crash CMS boot, activation, or SSR rendering.                                                                           |
-| **7. Mutation-verified security seams**      | `scripts/test/mutate-core.ts` (`59` seams, `52` security)          | Continuously mutates installer, sandbox, tenant-guard, preview, and header checks and requires `100%` of security mutations to be killed by tests in CI.                                                           |
+| **7. Mutation-verified security seams**      | `scripts/test/mutate-core.ts` (`72` seams, `65` security)          | Continuously mutates installer, sandbox, tenant-guard, preview, auth/MFA decisions and header checks and requires `100%` of security mutations to be killed by tests in CI.                                        |
 
 ## Related
 

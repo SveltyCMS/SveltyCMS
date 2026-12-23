@@ -6,11 +6,11 @@
  * Outputs a matrix with 4 database targets — sqlite, mongodb, mariadb,
  * and postgresql — each with the Docker image, port, and default credentials.
  *
- * `--bench` narrows the output to SQLite when the trigger cannot fail the run:
- * a push to `next` sets BENCHMARK_GATE_POLICY to `warn`, so the three networked
- * benchmarks would produce advisory noise only. They still run on `main`, the
- * merge queue and the nightly schedule, where the gate can fail. The decision
- * reads EVENT_NAME / REF so the generator stays a pure function of its input.
+ * `--bench` narrows the output to SQLite on development triggers (`pull_request`
+ * and pushes to `next`): those runs enforce the latency gate on SQLite without
+ * paying for the three networked engines. Merge queue, `main`, the nightly
+ * schedule and manual dispatch keep all four engines. The decision reads
+ * EVENT_NAME / REF so the generator stays a pure function of its input.
  *
  * Credentials match official Docker image defaults (see src/utils/test-db-credentials.ts).
  *
@@ -67,14 +67,16 @@ const dbMatrix: DbMatrix = {
   ],
 };
 
-/** Builds the matrix; `benchOnly` + a `next` push narrows it to SQLite. */
+/** Builds the matrix; `benchOnly` on PR/next development triggers narrows it to SQLite. */
 export function buildDbMatrix(
   options: { benchOnly?: boolean; eventName?: string; ref?: string } = {},
 ): DbMatrix {
-  const advisoryOnly =
-    options.benchOnly === true && options.eventName === "push" && options.ref === "refs/heads/next";
+  const developmentTrigger =
+    options.benchOnly === true &&
+    (options.eventName === "pull_request" ||
+      (options.eventName === "push" && options.ref === "refs/heads/next"));
 
-  return advisoryOnly
+  return developmentTrigger
     ? { db: ["sqlite"], include: dbMatrix.include.filter((entry) => entry.db === "sqlite") }
     : dbMatrix;
 }

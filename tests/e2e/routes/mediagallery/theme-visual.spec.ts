@@ -414,9 +414,16 @@ test.describe("Theme visual audit (light + dark)", () => {
       const preview = page.getByRole("dialog", { name: /aspect ratio preview/i });
       await expect(preview).toBeVisible({ timeout: ACTION_TIMEOUT });
       await expect(preview.getByText("21:9")).toBeVisible({ timeout: ACTION_TIMEOUT });
-      // Let the open/scale transition finish so colors are the final ones.
-      // wait-allow: open/scale transition must settle before the colour audit
-      await page.waitForTimeout(400);
+      // Let the open/scale transitions finish so the colour audit reads final colours
+      // instead of mid-transition values.
+      await preview.evaluate(async (node) => {
+        await Promise.all(
+          node
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation.playState === "running")
+            .map((animation) => animation.finished.catch(() => undefined)),
+        );
+      });
       const failures: string[] = [];
       for (const scheme of SCHEMES) {
         await applyScheme(page, scheme);

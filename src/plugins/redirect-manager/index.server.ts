@@ -15,6 +15,7 @@ import { invalidateSitemapCache } from "@src/services/content/seo/sitemap-cache"
 import type { PluginContext, PluginLifecycleHooks, PluginMigration } from "../types";
 import { logger } from "@utils/logger";
 import { getPrivateEnv } from "@src/databases/config-state";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { lazyModule } from "@utils/lazy-module";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
@@ -27,44 +28,48 @@ export const migrations: PluginMigration[] = [
     description: "Creates the redirects collection via abstract schema adapter",
     up: async (dbAdapter: IDBAdapter) => {
       try {
-        await dbAdapter.collection.createModel({
-          _id: "plugin_redirect-manager_redirects",
-          name: "plugin_redirect-manager_redirects",
-          fields: [
-            {
-              label: "Source Path",
-              name: "source",
-              type: "text",
-              required: true,
-            },
-            {
-              label: "Target URL",
-              name: "target",
-              type: "text",
-              required: true,
-            },
-            {
-              label: "Redirect Type",
-              name: "type",
-              type: "number",
-              defaultValue: 301,
-            },
-            {
-              label: "Active",
-              name: "active",
-              type: "boolean",
-              defaultValue: true,
-            },
-            {
-              label: "Is Regex",
-              name: "isRegex",
-              type: "boolean",
-              defaultValue: false,
-            },
-            { label: "Tenant ID", name: "tenantId", type: "text" },
-          ],
-          status: "publish",
-        } as any);
+        await dbAdapter.collection.createModel(
+          {
+            _id: "plugin_redirect-manager_redirects",
+            name: "plugin_redirect-manager_redirects",
+            fields: [
+              {
+                label: "Source Path",
+                name: "source",
+                type: "text",
+                required: true,
+              },
+              {
+                label: "Target URL",
+                name: "target",
+                type: "text",
+                required: true,
+              },
+              {
+                label: "Redirect Type",
+                name: "type",
+                type: "number",
+                defaultValue: 301,
+              },
+              {
+                label: "Active",
+                name: "active",
+                type: "boolean",
+                defaultValue: true,
+              },
+              {
+                label: "Is Regex",
+                name: "isRegex",
+                type: "boolean",
+                defaultValue: false,
+              },
+              { label: "Tenant ID", name: "tenantId", type: "text" },
+            ],
+            status: "publish",
+          } as any,
+          false,
+          withSystemScope("plugin"),
+        );
         logger.info("[RedirectManager] Provisioned redirects collection via ensureCollection.");
       } catch (err) {
         logger.error("[RedirectManager] Failed to provision redirects collection:", err);
@@ -78,17 +83,21 @@ export const migrations: PluginMigration[] = [
     description: "Creates the 404 logs collection via abstract schema adapter",
     up: async (dbAdapter: IDBAdapter) => {
       try {
-        await dbAdapter.collection.createModel({
-          _id: "plugin_redirect-manager_404_logs",
-          name: "plugin_redirect-manager_404_logs",
-          fields: [
-            { label: "Path", name: "path", type: "text", required: true },
-            { label: "Hits", name: "hits", type: "number", defaultValue: 1 },
-            { label: "Last Hit", name: "lastHit", type: "text" },
-            { label: "Tenant ID", name: "tenantId", type: "text" },
-          ],
-          status: "publish",
-        } as any);
+        await dbAdapter.collection.createModel(
+          {
+            _id: "plugin_redirect-manager_404_logs",
+            name: "plugin_redirect-manager_404_logs",
+            fields: [
+              { label: "Path", name: "path", type: "text", required: true },
+              { label: "Hits", name: "hits", type: "number", defaultValue: 1 },
+              { label: "Last Hit", name: "lastHit", type: "text" },
+              { label: "Tenant ID", name: "tenantId", type: "text" },
+            ],
+            status: "publish",
+          } as any,
+          false,
+          withSystemScope("plugin"),
+        );
         logger.info("[RedirectManager] Provisioned 404_logs collection via ensureCollection.");
       } catch (err) {
         logger.error("[RedirectManager] Failed to provision 404_logs collection:", err);

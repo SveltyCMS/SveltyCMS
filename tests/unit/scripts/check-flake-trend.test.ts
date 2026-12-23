@@ -325,4 +325,16 @@ describe("evaluateTrend", () => {
       "no report and no history — the probe produced no measurement",
     ]);
   });
+
+  it("fails a gated window when the fresh report is missing even with history", () => {
+    const verdict = evaluateTrend(windowStats({ runs: 1, executed: 270 }), budget, {
+      requireRuns: true,
+      missingReport: true,
+    });
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.reasons).toEqual([
+      "report missing for this run — a gate without a fresh report is not a pass",
+    ]);
+  });
 });

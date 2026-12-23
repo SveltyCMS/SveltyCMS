@@ -115,9 +115,12 @@ describe("2FA Authentication API - Verify Setup", () => {
       }),
     });
 
-    // Should return 400 or 500 for invalid body schema
-    expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(response.status).toBeLessThan(600);
+    // Missing TOTP secret is a client error; a 404 must not satisfy this check.
+    const body = await response.json();
+    expect(response.status).toBe(400);
+    expect(body.success).toBe(false);
+    expect(body.code).toBe("INTERNAL_ERROR");
+    expect(body.message).toBe("TOTP secret is required");
   });
 
   it("should reject setup verification without authentication", async () => {
@@ -171,8 +174,12 @@ describe("2FA Authentication API - Verify Code", () => {
       }),
     });
 
-    // Should return error for invalid body
-    expect(response.status).toBeGreaterThanOrEqual(400);
+    // Missing userId is a 400 validation error; a 404 must not satisfy this check.
+    const body = await response.json();
+    expect(response.status).toBe(400);
+    expect(body.success).toBe(false);
+    expect(body.code).toBe("INTERNAL_ERROR");
+    expect(body.message).toBe("User ID and code required");
   });
 
   it("should reject verification without a pending-2FA token (fail-closed)", async () => {
@@ -278,8 +285,11 @@ describe("2FA Authentication API - Disable", () => {
       }),
     });
 
-    // Should return 400 or 401 for wrong password or 2FA not enabled
-    expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(response.status).toBeLessThan(500);
+    // Wrong password is rejected with 401 before 2FA state is inspected.
+    const body = await response.json();
+    expect(response.status).toBe(401);
+    expect(body.success).toBe(false);
+    expect(body.code).toBe("INTERNAL_ERROR");
+    expect(body.message).toBe("Invalid password");
   });
 });

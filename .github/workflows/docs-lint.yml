@@ -13,8 +13,14 @@ on:
       # --- Trigger on any component/widget change that impacts docs ---
       - "src/widgets/**/*.svelte"
       - "src/widgets/**/*.ts"
+      - "src/components/**"
       # --- Trigger on any CI/Workflow config change ---
       - ".github/workflows/**/*.yml"
+      # --- Source roots checked by `bun run check` (fast checks + typecheck) ---
+      - "src/routes/**"
+      - "src/services/**"
+      - "src/hooks/**"
+      - "src/stores/**"
       - "src/utils/**/*.ts"
       - "src/databases/**.ts"
       - "scripts/**/*.ts"

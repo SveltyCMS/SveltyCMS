@@ -4,6 +4,11 @@
  * globs vitest instruments for the P0 profile, the test directories the full
  * P0 pass runs, and a matcher so push tooling can tell whether a changed
  * file is P0-covered (and therefore needs coverage measurement).
+ *
+ * The surface is the security/core set plus the auth entrypoints where the
+ * 2026 MFA bypass lived (login routes + remote functions, auth API handlers,
+ * the endpoint permission map). Keeping entrypoints in the gate means a login
+ * regression is measured by the same thresholds as the auth core it calls.
  */
 
 export const P0_COVERAGE_INCLUDE: readonly string[] = [
@@ -12,8 +17,12 @@ export const P0_COVERAGE_INCLUDE: readonly string[] = [
   "src/utils/test-bypass.server.ts",
   "src/utils/error-handling.ts",
   "src/utils/security/**/*.ts",
+  "src/routes/login/**/*.ts",
+  "src/routes/**/*.remote.ts",
   "src/routes/api/[...path]/+server.ts",
   "src/routes/api/[...path]/response-headers.ts",
+  "src/routes/api/[...path]/endpoint-permissions.ts",
+  "src/routes/api/[...path]/handlers/auth*.ts",
 ];
 
 /** Directories the full P0 coverage profile runs (mirrors `test:coverage:p0`). */

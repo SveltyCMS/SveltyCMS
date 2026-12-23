@@ -27,7 +27,7 @@ import { dismissCookieConsent, seedCookieConsent } from "./helpers/cookie-consen
 import {
   expectLayoutShiftBelow,
   installLayoutShiftObserver,
-  readLayoutShift,
+  measureLayoutShift,
   resetLayoutShift,
 } from "./helpers/layout-shift";
 
@@ -93,9 +93,8 @@ test.describe("Layout stability", () => {
     const inlineAside = page.locator("aside.max-h-dvh").first();
     await expect(page.getByRole("main")).toBeVisible();
 
-    // wait-allow: deliberate OBSERVE_MS layout-shift measurement window
-    await page.waitForTimeout(OBSERVE_MS);
-    const report = await readLayoutShift(page);
+    // Observation window (not a state wait): CLS is summed over a wall-clock range.
+    const report = await measureLayoutShift(page, OBSERVE_MS);
 
     expect(report.supported, "layout-shift observer unavailable in Chromium").toBe(true);
 

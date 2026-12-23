@@ -49,7 +49,9 @@ test.describe("User management - in-flight table requests", () => {
     for (let attempt = 0; !established && attempt < 5; attempt++) {
       await resetAndSeedDatabase(page);
       established = await hasAdminSession(page);
-      // wait-allow: bounded reset+seed retry window (5 attempts)
+      // Retry backoff between bounded reset+seed attempts: the session cannot
+      // become valid without another reset.
+      // wait-allow: bounded retry backoff between reset+seed attempts
       if (!established) await page.waitForTimeout(500);
     }
     if (!established) {
@@ -67,10 +69,6 @@ test.describe("User management - in-flight table requests", () => {
     const usersGate = new Promise<void>((resolve) => {
       releaseUsers = resolve;
     });
-    let usersRequested!: () => void;
-    const usersRequestStarted = new Promise<void>((resolve) => {
-      usersRequested = resolve;
-    });
     let usersSettled!: () => void;
     const usersSettlement = new Promise<void>((resolve) => {
       usersSettled = resolve;
@@ -86,7 +84,6 @@ test.describe("User management - in-flight table requests", () => {
           return;
         }
         heldOnce = true;
-        usersRequested();
         await usersGate;
         try {
           // Synthetic payload: a stale write is unambiguous and cannot be confused
@@ -124,19 +121,23 @@ test.describe("User management - in-flight table requests", () => {
     // under test is a *re-fetch* landing late, so force one by sorting a column — that is
     // the request the guard has to protect, and the route handler above holds it.
     const sortableHeader = page.getByTestId("user-admin-area").getByRole("columnheader").nth(1);
+    // Register the request waiter before the click so a fast refetch cannot be missed;
+    // this replaces the fixed timeout race with an explicit condition wait.
+    const usersRefetch = page.waitForRequest(
+      (req) => new URL(req.url()).pathname === "/api/user" && req.method() === "GET",
+      { timeout: 15_000 },
+    );
     await runAfterHydration(page, async () => {
       await sortableHeader.click();
     });
-
-    await Promise.race([
-      usersRequestStarted,
-      // wait-allow: 15s guard for the refetch race; resolves on the real request
-      page.waitForTimeout(15_000).then(() => {
-        throw new Error(
-          "sorting a column issued no GET /api/user — the table never refetched, so the stale-response guard cannot be exercised",
-        );
-      }),
-    ]);
+    try {
+      await usersRefetch;
+    } catch (err) {
+      throw new Error(
+        "sorting a column issued no GET /api/user — the table never refetched, so the stale-response guard cannot be exercised",
+        { cause: err },
+      );
+    }
 
     // Register before the click so a fast local response cannot be missed.
     const tokenResponse = page.waitForResponse(

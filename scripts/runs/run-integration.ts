@@ -272,6 +272,7 @@ const MEDIA_INTEGRATION_TESTS = [
 const AUTH_INTEGRATION_TESTS = [
   "tests/integration/api/auth-2fa.test.ts",
   "tests/integration/api/auth-lockout.test.ts",
+  "tests/integration/api/auth-mfa-login.test.ts",
   "tests/integration/api/user.test.ts",
   "tests/integration/api/user-extended.test.ts",
   "tests/integration/api/token.test.ts",
@@ -348,6 +349,8 @@ export function mapChangedFileToIntegrationPaths(file: string): string[] {
   }
   if (
     n === "src/routes/api/[...path]/handlers/auth.ts" ||
+    n.startsWith("src/routes/api/[...path]/handlers/auth") ||
+    n.startsWith("src/routes/login/") ||
     n.startsWith("src/databases/auth/") ||
     n === "src/services/sdk/namespaces/auth-namespace.ts"
   ) {

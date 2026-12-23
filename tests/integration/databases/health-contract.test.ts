@@ -13,6 +13,11 @@ let adapter: any = null;
 /** Tenant-policy methods only exist in multi-tenant installs. */
 const MULTI_TENANT = process.env.MULTI_TENANT === "true";
 
+/** RLS tenant-policy methods are PostgreSQL-only (optional on IDBAdapter). */
+function supportsRlsTenantPolicy(adapterType: unknown): boolean {
+  return String(adapterType ?? "").toLowerCase() === "postgresql";
+}
+
 beforeAll(async () => {
   const result = await ensureFullInitialization();
   db = getDb();
@@ -109,7 +114,14 @@ describe("Connection Health Contract — All Adapters", () => {
 });
 
 describe("Tenant Policy Contract", () => {
-  it.skipIf(!MULTI_TENANT)("enforceTenantPolicy exists (multi-tenant adapters)", async () => {
+  it.skipIf(!MULTI_TENANT)("enforceTenantPolicy exists (RLS-capable adapters)", async () => {
+    if (!supportsRlsTenantPolicy(adapter?.type ?? db?.type)) {
+      // IDBAdapter declares enforceTenantPolicy optional; only PostgreSQL
+      // implements row-level security. Non-RLS adapters must not advertise it.
+      expect(db.enforceTenantPolicy).toBeUndefined();
+      return;
+    }
+
     expect(typeof db.enforceTenantPolicy).toBe("function");
 
     // Test with a non-existent collection to avoid side effects
@@ -124,6 +136,11 @@ describe("Tenant Policy Contract", () => {
   });
 
   it.skipIf(!MULTI_TENANT)("getTenantContext returns tenant info", async () => {
+    if (!supportsRlsTenantPolicy(adapter?.type ?? db?.type)) {
+      expect(db.getTenantContext).toBeUndefined();
+      return;
+    }
+
     expect(typeof db.getTenantContext).toBe("function");
 
     const result = await db.getTenantContext();

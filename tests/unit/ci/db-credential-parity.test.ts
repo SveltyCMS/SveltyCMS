@@ -71,8 +71,8 @@ describe("Docker default DB credential parity", () => {
     expect(ci).toMatch(
       /db-tests:[\s\S]*matrix: \$\{\{ fromJson\(needs\.bootstrap\.outputs\.db-matrix\) \}\}/,
     );
-    // bench-core reads the narrowed matrix: a `next` push can only warn on
-    // benchmark drift, so it runs SQLite alone (see db-matrix.ts --bench).
+    // bench-core reads the narrowed matrix: PR / `next` development triggers run
+    // SQLite alone under the fail gate (see db-matrix.ts --bench).
     expect(ci).toMatch(
       /bench-core:[\s\S]*matrix: \$\{\{ fromJson\(needs\.bootstrap\.outputs\.bench-matrix\) \}\}/,
     );
@@ -81,18 +81,32 @@ describe("Docker default DB credential parity", () => {
     expect(ci).toMatch(/bench-summary:[\s\S]*needs: \[[^\]]*bench-core[^\]]*\]/);
   });
 
-  it("bench matrix narrows to SQLite only when the gate can only warn", () => {
+  it("bench matrix narrows to SQLite on PR/next development triggers only", () => {
     expect(
       buildDbMatrix({ benchOnly: true, eventName: "push", ref: "refs/heads/main" }).db,
     ).toEqual(["sqlite", "mongodb", "mariadb", "postgresql"]);
 
-    const advisory = buildDbMatrix({ benchOnly: true, eventName: "push", ref: "refs/heads/next" });
-    expect(advisory.db).toEqual(["sqlite"]);
-    expect(advisory.include).toHaveLength(1);
+    const nextPush = buildDbMatrix({ benchOnly: true, eventName: "push", ref: "refs/heads/next" });
+    expect(nextPush.db).toEqual(["sqlite"]);
+    expect(nextPush.include).toHaveLength(1);
 
-    // The merge queue and the nightly keep the full matrix even with --bench.
-    expect(
-      buildDbMatrix({ benchOnly: true, eventName: "merge_group", ref: "refs/heads/next" }).db,
-    ).toHaveLength(4);
+    const pr = buildDbMatrix({
+      benchOnly: true,
+      eventName: "pull_request",
+      ref: "refs/pull/42/merge",
+    });
+    expect(pr.db).toEqual(["sqlite"]);
+    expect(pr.include).toHaveLength(1);
+
+    // Merge queue, nightly and manual dispatch keep the full matrix even with --bench.
+    for (const eventName of ["merge_group", "schedule", "workflow_dispatch"]) {
+      expect(
+        buildDbMatrix({ benchOnly: true, eventName, ref: "refs/heads/next" }).db,
+        eventName,
+      ).toHaveLength(4);
+    }
+
+    // Non-bench matrices are always full.
+    expect(buildDbMatrix({ benchOnly: false, eventName: "pull_request" }).db).toHaveLength(4);
   });
 });

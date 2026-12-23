@@ -64,11 +64,12 @@ function buildTenantBoundAdapter(
   defaultTenantId: DatabaseId,
 ): TenantBoundAdapter {
   const injectTenant = (options?: BaseQueryOptions): BaseQueryOptions => {
-    // Never override explicit tenantId or intentional system/legacy bypass.
+    // Never override explicit tenantId (including the documented global
+    // `null` scope) or intentional system/legacy bypass.
     if (options && hasTenantBypass(options)) {
       return options;
     }
-    if (options && options.tenantId) {
+    if (options && options.tenantId !== undefined) {
       return options;
     }
     return {

@@ -225,7 +225,7 @@ export class UserAdapter {
     dbOptions: BaseQueryOptions = {},
   ): Promise<DatabaseResult<User[]>> {
     try {
-      const filter = safeQuery({}, dbOptions.tenantId as string, {
+      const filter = safeQuery(options.filter ?? {}, dbOptions.tenantId as string, {
         systemScope: dbOptions.systemScope,
         bypassSafeQuery: dbOptions.bypassSafeQuery,
         includeDeleted: true,

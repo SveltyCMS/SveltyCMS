@@ -44,17 +44,30 @@ tags:
 
 ### P0 — Core (must stay green on **all** DB adapters)
 
-| Domain                              | Unit                                               | Integration                                                             |
-| ----------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------- |
-| Auth login / session                | `tests/unit/auth/sessions/session-cookies.test.ts` | `session-page-load.test.ts`, `user.test.ts`, `auth-lockout`, `contract` |
-| User CRUD + batch                   | page-server / permission helpers                   | `user.test.ts`, `user-extended`                                         |
-| Collections content                 | content / dispatcher edges                         | `collections.test.ts`, contract                                         |
-| Media write/delete                  | media unit + permissions                           | `media.test.ts`                                                         |
-| Setup post-complete gate            | setup hooks                                        | `setup-actions.test.ts`                                                 |
-| Fail-closed unknown API             | namespace ownership + dispatcher matrix            | security negatives / contract                                           |
-| Multi-tenant isolation (when MT on) | tenant unit                                        | isolation + contract                                                    |
+| Domain                                       | Unit                                                                                                                                  | Integration                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Auth login / session                         | `tests/unit/auth/sessions/session-cookies.test.ts`                                                                                    | `session-page-load.test.ts`, `user.test.ts`, `auth-lockout`, `auth-mfa-login`, `contract` |
+| Auth MFA / magic link / passkey / token type | `magic-link-mfa-bypass`, `mfa-login-paths`, `mfa-policy`, `auth-remote-commands`, `consume-token-type`, `check-auth-session-creation` | `auth-mfa-login.test.ts` (HTTP 401 + no cookie)                                           |
+| User CRUD + batch                            | page-server / permission helpers                                                                                                      | `user.test.ts`, `user-extended`                                                           |
+| Collections content                          | content / dispatcher edges                                                                                                            | `collections.test.ts`, contract                                                           |
+| Media write/delete                           | media unit + permissions                                                                                                              | `media.test.ts`                                                                           |
+| Setup post-complete gate                     | setup hooks                                                                                                                           | `setup-actions.test.ts`                                                                   |
+| Fail-closed unknown API                      | namespace ownership + dispatcher matrix                                                                                               | security negatives / contract                                                             |
+| Multi-tenant isolation (when MT on)          | tenant unit                                                                                                                           | isolation + contract                                                                      |
 
-Critical test manifest: `tests/critical-test-paths.ts` (manifest + validation combined; `validate-p0-coverage.ts` is a ghost reference — the `critical-test-paths.ts` file is the single source of truth)
+Critical test manifest: `tests/critical-test-paths.ts` (manifest + validation combined; `validate-p0-coverage.ts` is a ghost reference — the `critical-test-paths.ts` file is the single source of truth). Auth entries (`auth-login`, `auth-mfa-login`, `auth-session-minting`, `auth-sso-federation`, `auth-remote-boundary`, `remote-command-surface`) also declare `requiredReferences`, so an entry fails verification when its test files do not reference the guarded source modules.
+
+### P0 coverage scope (security/core + auth boundary)
+
+The P0 profile (`scripts/test/lib/p0-coverage.ts`, thresholds in `vitest.config.ts`) instruments the security/core set **and** the auth entrypoints where login/MFA decisions live: `src/routes/login/**`, every `*.remote.ts` module, `src/routes/api/[...path]/handlers/auth*.ts` and `endpoint-permissions.ts`, alongside hooks, `databases/auth`, `utils/security`, and the dispatcher. Measured 2026-12-22: 117 files / 11,562 lines — lines 90.44, functions 90.25, branches 81.29, statements 88.31 against the 90/90/80/88 floors. The per-area statement ratchet in `scripts/test/coverage-budget.json` covers `databases/auth`, `hooks`, `routes/api`, `routes/login`, `routes/remotes`, `utils/core`, `utils/security`.
+
+### Component (DOM) coverage
+
+`tests/config/vitest.dom.config.ts` instruments the UI surface (`src/**/*.svelte` plus `src/components/**/*.ts` and `src/widgets/**/*.ts`) with global floors (lines 22 / functions 23 / branches 16 / statements 22 measured 2026-12-23 on 562 UI files, ~25.9% lines/statements) and per-area floors for components, widgets, route Svelte and plugin Svelte. CI `04-unit` runs `bun run test:unit:components:coverage` and uploads the DOM report with the `components` Codecov flag; `bun run coverage:merge` unions unit + DOM reports best-measurement-per-file. The route manifest in `tests/route-test-coverage.ts` covers every page route under `src/routes` (48 routes, including login/setup/public/site) and pins access contracts (`auth-guarded` / `public`) against covering-test assertions.
+
+### Integration specialist lanes
+
+CI `db-tests` (SQLite row) starts Redis (`tests/docker-compose.yml --profile redis`) and runs `tests/integration/rate-limit-redis.test.ts` with `USE_REDIS=true` (an unreachable Redis fails loudly); a `MULTI_TENANT=true` lane then runs `tests/integration/api/graphql.test.ts`, `tests/integration/databases/health-contract.test.ts` and `tests/integration/databases/content-nodes-contract.test.ts`. Default integration runs keep both flags false. E2E Chromium coverage (`E2E_COVERAGE=true`) is merged by the CI `e2e-coverage` job — see [E2E Coverage Matrix](./e2e-coverage-matrix.mdx).
 
 ### P1 — Admin goldens (unit gate + one E2E journey)
 

@@ -93,6 +93,7 @@ tests/benchmarks/results/*
 *e2e-output*.txt
 .vitest/
 coverage/
+coverage-e2e/
 /.mutation/
 # Playwright auth state & isolated test media roots (never dev mediaFolder)
 tests/e2e/.auth/

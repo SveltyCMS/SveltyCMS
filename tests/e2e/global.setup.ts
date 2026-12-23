@@ -20,6 +20,11 @@ import { mkdirSync, existsSync, writeFileSync, unlinkSync, rmSync, readdirSync }
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { E2E_MEDIA_FOLDER } from "./harness-paths";
+import {
+  E2E_COVERAGE_RAW_DIR,
+  isE2ECoverageEnabled,
+  prepareRawCoverageDirectory,
+} from "./helpers/coverage";
 
 /**
  * Directories the harness owns and that must exist before a server boots.
@@ -58,6 +63,19 @@ export function e2eCleanupTargets(): string[] {
 
 export default async function globalSetup() {
   console.log("[Global Setup] Starting...");
+
+  // E2E coverage is opt-in. Clear stale raw files once per Playwright invocation;
+  // run-e2e sets E2E_COVERAGE_KEEP_RAW=true so its wizard/firstuser/auth/chromium
+  // phases accumulate into one raw directory instead of wiping each other.
+  if (isE2ECoverageEnabled() && process.env.E2E_COVERAGE_KEEP_RAW !== "true") {
+    try {
+      prepareRawCoverageDirectory();
+      console.log(`[Global Setup] ✓ Prepared E2E coverage raw directory: ${E2E_COVERAGE_RAW_DIR}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[Global Setup] ⚠️ Failed to prepare E2E coverage directory: ${message}`);
+    }
+  }
 
   const authDir = join(process.cwd(), "tests/e2e/.auth");
   if (!existsSync(authDir)) {

@@ -198,8 +198,10 @@ export default defineConfig({
       reportsDirectory:
         patchCoverageFiles.length > 0 ? "./.vitest/patch-coverage" : "./.vitest/coverage",
       reporter: coverageReporters,
-      // P0 packages only — enterprise A++ gate focuses on security/core, not vanity % of all src.
-      // COVERAGE_ALL=1 widens the scope for the unit ∪ DOM union report.
+      // P0 security/core packages plus the auth entrypoints where login/MFA
+      // decisions live (login routes, remote functions, auth API handlers, the
+      // endpoint permission map). `COVERAGE_ALL=1` widens the scope for the
+      // unit ∪ DOM union report.
       include:
         patchCoverageFiles.length > 0
           ? process.env.PATCH_COVERAGE_INCLUDE_P0 === "1"
@@ -213,10 +215,11 @@ export default defineConfig({
       exclude: ["src/paraglide/**", "src/**/*.d.ts", "src/**/*.test.ts"],
       // Applied when running `bun run test:unit:coverage` — keeps P0 floors
       // honest without blocking full-suite unit runs that omit --coverage.
-      // Measured 2026-11-28 after the deep P0 auth/hooks/KMS/dispatcher suites
-      // (1,023 files / 9,773 passed): lines 94.32, functions 94.20, branches 84.90,
-      // statements 92.03. Floors sit ~4 points below so ordinary refactors do not
-      // red the gate while every P0 metric stays locked well above 80%–90%.
+      // Measured 2026-12-22 after adding the auth-boundary scope (login routes,
+      // 11 remote modules, auth API handlers, endpoint permissions; 117 files /
+      // 11,562 statements under the P0 profile): lines 90.44, functions 90.25,
+      // branches 81.29, statements 88.31. Floors sit ~2–4 points below so ordinary
+      // refactors do not red the gate while every P0 metric stays locked.
       thresholds:
         patchCoverageFiles.length > 0 || coverageAll
           ? {}

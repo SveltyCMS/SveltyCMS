@@ -244,12 +244,13 @@ Seed/reset under `/api/testing` exist **only** for CI/E2E.
 | Component interaction  | `vitest.dom.config.ts` + `tests/unit/components/dom/` (client Svelte, jsdom)                                                                                    |
 | Zero-mock OIDC peer    | `tests/integration/helpers/oidc-test-server.ts` — real HTTP provider on `127.0.0.1:0` (discovery, `/authorize`, `/token` + PKCE, `/jwks`, logout-token minting) |
 | Local DB parity        | `scripts/runs/run-local-db-matrix.ts` — `bun run test:parity` (`--docker`, `--only`, `--require-all`)                                                           |
-| Flake budget           | `scripts/check/check-flake-budget.ts` — `bun run flake:budget` (reads Playwright JSON)                                                                          |
+| Flake budget           | `scripts/check/check-flake-budget.ts` — `bun run flake:budget` (missing report / zero executed / skipped-over-budget fail; reads Playwright JSON)               |
 | Flake trend            | `scripts/check/check-flake-trend.ts` — rolling 7-day rate from `tests/e2e/.flake-history.jsonl` (`--append`, `--check`, `--baseline`, `--no-baseline`)          |
 | Nightly flake probe    | `scripts/runs/e2e-flake-nightly.ts` — `--repeat-each=3` over the 20 newest `tests/e2e` specs (`--list` to inspect)                                              |
 | **Canonical fixtures** | `tests/harness` — `ADMIN_CREDENTIALS` / `USERS` / `TEST_PASSWORD` (all layers)                                                                                  |
 | Integration harness    | `tests/integration/harness.ts` — singleton preview, private.test.ts, seed isolation                                                                             |
 | E2E CI-parity runner   | `bun run test:e2e` → `scripts/runs/run-e2e.ts` (preview :4173, harness pre-check) — `--dev` for Vite :5173, `--no-build` to reuse a build                       |
+| E2E coverage           | `tests/e2e/helpers/coverage.ts` + `scripts/test/e2e-coverage.ts` — `E2E_COVERAGE=true`, `bun run coverage:e2e`; CI `e2e-coverage` merges raw shard artifacts    |
 
 ---
 
@@ -257,15 +258,15 @@ Seed/reset under `/api/testing` exist **only** for CI/E2E.
 
 Enterprise stability rules that every layer must honor:
 
-| Rule                   | Unit                                                    | Integration                                                 | E2E                                     |
-| ---------------------- | ------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------- |
-| **One identity**       | `@tests/harness`                                        | seed uses harness emails                                    | `helpers/auth.ts` → harness             |
-| **Right altitude**     | pure logic / gates                                      | HTTP + multi-DB                                             | golden journeys only                    |
-| **No soft-skip empty** | n/a                                                     | n/a                                                         | seed or hard-fail                       |
-| **Crash isolation**    | n/a                                                     | detect socket death → restart                               | storageState fail-closed                |
-| **Local = CI binary**  | Vitest                                                  | preview `node build`                                        | `test:e2e` = preview :4173              |
-| **P0 floors**          | `bun run test:coverage` thresholds (`vitest.config.ts`) | multi-DB matrix in CI                                       | P0 journeys in `critical-test-paths.ts` |
-| **Push smoke**         | smart unit + security                                   | auto SQLite + **local parity when `src/databases` changes** | not on push (CI-only)                   |
+| Rule                   | Unit                                                                                                                                | Integration                                                 | E2E                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------- |
+| **One identity**       | `@tests/harness`                                                                                                                    | seed uses harness emails                                    | `helpers/auth.ts` → harness             |
+| **Right altitude**     | pure logic / gates                                                                                                                  | HTTP + multi-DB                                             | golden journeys only                    |
+| **No soft-skip empty** | n/a                                                                                                                                 | n/a                                                         | seed or hard-fail                       |
+| **Crash isolation**    | n/a                                                                                                                                 | detect socket death → restart                               | storageState fail-closed                |
+| **Local = CI binary**  | Vitest                                                                                                                              | preview `node build`                                        | `test:e2e` = preview :4173              |
+| **P0 floors**          | `bun run test:coverage` thresholds (`vitest.config.ts`; scope includes auth entrypoints — login routes, remotes, auth API handlers) | multi-DB matrix in CI                                       | P0 journeys in `critical-test-paths.ts` |
+| **Push smoke**         | smart unit + security                                                                                                               | auto SQLite + **local parity when `src/databases` changes** | not on push (CI-only)                   |
 
 **Commands (canonical):**
 
@@ -350,7 +351,9 @@ accept that contention.
 **Flake measurement rule** — local Playwright writes `tests/playwright-results.json`.
 Retries are off locally by default; run with `PLAYWRIGHT_RETRIES=1` when you want a
 recovered test to be recorded as `flaky`, then `bun run flake:budget` applies the same
-≤2 / ≤3 % budget CI uses.
+≤2 / ≤3 % budget CI uses. CI never passes `--allow-missing`: a missing report or a
+report with zero executed tests fails. Skipped tests are capped by `--max-skipped`
+(default 10; E2E shards pass `10` for env-gated suites, prep `0`, Demo/MT `5`).
 
 **Rolling flake rule** — the per-run budget stays as a shard-local early warning, but the
 **gate is the rolling window**: `check-flake-trend.ts --append=<json>` records
@@ -375,6 +378,15 @@ arrives at the trend gate as `flaky` rather than as a green run.
 **Parity rule** — an adapter change is not “done” on SQLite alone. Run
 `bun run test:parity` (or `test:parity:docker` to boot the missing engines);
 `--require-all` turns skipped engines into a failure.
+
+**Integration specialist lanes** — CI `db-tests` (SQLite row) starts Redis
+(`tests/docker-compose.yml --profile redis`) and runs
+`tests/integration/rate-limit-redis.test.ts` with `USE_REDIS=true` (an unreachable
+Redis fails loudly instead of using the in-memory fallback), then runs a
+`MULTI_TENANT=true` lane over `tests/integration/api/graphql.test.ts`,
+`tests/integration/databases/health-contract.test.ts` and
+`tests/integration/databases/content-nodes-contract.test.ts`. Default integration
+runs keep `USE_REDIS=false` and `MULTI_TENANT=false`.
 
 ---
 

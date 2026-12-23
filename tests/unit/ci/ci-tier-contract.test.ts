@@ -15,10 +15,32 @@
  * @see .github/workflows/ci.yml
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  classifyChangedPaths,
+  classifyCiTier,
+  isFullTierPath,
+} from "../../../scripts/ci/ci-tier-classifier.mjs";
 
+const ROOT = join(import.meta.dirname, "../../..");
 const CI_YML = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const SECURITY_YML = readFileSync(
+  new URL("../../../.github/workflows/security-assurance.yml", import.meta.url),
+  "utf8",
+);
+
+/** Real top-level entries in a directory, mapped to representative file paths. */
+function realTopLevelPaths(relativeDir: string): string[] {
+  const dir = join(ROOT, relativeDir);
+  return readdirSync(dir)
+    .sort()
+    .map((entry) => {
+      const isDirectory = statSync(join(dir, entry)).isDirectory();
+      return isDirectory ? `${relativeDir}/${entry}/index.ts` : `${relativeDir}/${entry}`;
+    });
+}
 
 /** Split the file into top-level two-space keys (`on:` children and jobs alike). */
 function blocks(text: string): Map<string, string> {
@@ -51,9 +73,9 @@ function needsOf(body: string): string[] {
       .map((value) => value.trim())
       .filter(Boolean);
   }
-  const block = /needs:\s*\n((?:\s*-\s*[a-z-]+\s*\n)+)/.exec(`${body}\n`);
+  const block = /needs:\s*\n((?:\s*-\s*[a-z0-9-]+\s*\n)+)/.exec(`${body}\n`);
   if (!block) return [];
-  return [...block[1]!.matchAll(/-\s*([a-z-]+)/g)].map((match) => match[1]!);
+  return [...block[1]!.matchAll(/-\s*([a-z0-9-]+)/g)].map((match) => match[1]!);
 }
 
 const jobs = blocks(CI_YML);
@@ -89,8 +111,10 @@ describe("ci.yml two-tier contract", () => {
       "db-tests",
       "bench-core",
       "bench-summary",
+      "e2e-build",
       "e2e-prep",
       "e2e",
+      "e2e-coverage",
     ]) {
       const body = jobs.get(job);
       expect(body, `missing job ${job}`).toBeDefined();
@@ -107,5 +131,255 @@ describe("ci.yml two-tier contract", () => {
     expect(gate!).toMatch(/contains\(needs\.\*\.result, 'failure'\)/);
     expect(gate!).toMatch(/contains\(needs\.\*\.result, 'cancelled'\)/);
     expect(gate!).not.toMatch(/contains\(needs\.\*\.result, 'skipped'\)/);
+  });
+
+  it("invokes the tested tier classifier instead of an inline path regex", () => {
+    expect(CI_YML).toContain("run: node scripts/ci/ci-tier-classifier.mjs");
+  });
+
+  it("runs the per-area budget and PR patch-coverage gates in the unit job", () => {
+    expect(CI_YML).toContain("bun run test:coverage:budget");
+    expect(CI_YML).toContain("bun run test:coverage:patch");
+    expect(CI_YML).toMatch(/fetch-depth: 0/);
+    expect(CI_YML).toContain("PR_BASE_SHA");
+    expect(CI_YML).toMatch(
+      /github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'/,
+    );
+  });
+
+  it("wires the contract, chaos-soak and upgrade-snapshot harnesses", () => {
+    expect(CI_YML).toContain("bun run test:contract");
+    expect(CI_YML).toContain("bun run test:chaos-soak");
+    expect(CI_YML).toContain("bun run test:upgrade-snapshot");
+  });
+
+  it("enforces the benchmark gate on PR/next and keeps the 4-DB matrix for merge events", () => {
+    expect(CI_YML).toContain("github.event_name == 'pull_request'");
+    expect(CI_YML).toMatch(/BENCHMARK_GATE_POLICY:.*'fail'.*'warn'/);
+  });
+
+  it("runs the full fast-check registry in the always-on policy job", () => {
+    const whitebox = jobs.get("whitebox");
+    expect(whitebox, "missing whitebox job").toBeDefined();
+    expect(whitebox!).toContain("task: 01-policy");
+    expect(whitebox!).toContain("bun run scripts/check/run-fast-checks.ts");
+    // Always-on: no tier gate, no job-level `if:`, and no extra dependency beyond
+    // bootstrap — adding a tier/path condition would silently skip the fast checks.
+    expect(whitebox!).toMatch(/^ {4}needs: bootstrap\s*$/m);
+    expect(whitebox!).not.toContain("needs.plan.outputs.tier");
+    expect(whitebox!).not.toMatch(/^ {4}if:/m);
+  });
+
+  it("wires E2E coverage collection and the merge job", () => {
+    // The deploy-strict build artifact must stay free of client sourcemaps.
+    const build = jobs.get("build");
+    expect(build).toBeDefined();
+    expect(build!).not.toContain('BUILD_SOURCEMAP: "true"');
+
+    const e2eBuild = jobs.get("e2e-build");
+    expect(e2eBuild, "missing e2e-build job").toBeDefined();
+    expect(e2eBuild!).toContain("needs.plan.outputs.tier == 'full'");
+    expect(e2eBuild!).toContain('BUILD_SOURCEMAP: "true"');
+    expect(e2eBuild!).toContain("build-e2e-coverage-output");
+
+    const e2e = jobs.get("e2e");
+    expect(e2e).toBeDefined();
+    expect(e2e!).toContain("E2E_COVERAGE");
+    expect(e2e!).toContain("firefox-smoke");
+    expect(e2e!).toContain("e2e-coverage-${{ matrix.shardId }}");
+
+    const e2ePrep = jobs.get("e2e-prep");
+    expect(e2ePrep).toBeDefined();
+    expect(e2ePrep!).toContain("build-e2e-coverage-output");
+    expect(needsOf(e2ePrep!)).toContain("e2e-build");
+
+    const coverage = jobs.get("e2e-coverage");
+    expect(coverage, "missing e2e-coverage job").toBeDefined();
+    expect(coverage!).toContain("needs.plan.outputs.tier == 'full'");
+    expect(coverage!).toContain("build-e2e-coverage-output");
+    expect(coverage!).toContain("pattern: e2e-coverage-*");
+    expect(coverage!).toContain("merge-multiple: true");
+    expect(coverage!).toContain("bun run scripts/test/e2e-coverage.ts --merge");
+    expect(coverage!).toContain("e2e-coverage-report");
+    expect(needsOf(coverage!)).toEqual([
+      "plan",
+      "bootstrap",
+      "e2e-build",
+      "e2e-prep",
+      "e2e",
+      "e2e-demo-mt",
+    ]);
+    const allGreenNeeds = needsOf(jobs.get("all-green")!);
+    expect(allGreenNeeds).toContain("e2e-coverage");
+    expect(allGreenNeeds).toContain("e2e-build");
+  });
+
+  it("runs the Redis and multi-tenant integration lanes without changing defaults", () => {
+    const dbTests = jobs.get("db-tests");
+    expect(dbTests, "missing db-tests job").toBeDefined();
+    expect(dbTests!).toContain(
+      "docker compose -f tests/docker-compose.yml --profile redis up -d --wait",
+    );
+    expect(dbTests!).toContain("tests/integration/rate-limit-redis.test.ts");
+    expect(dbTests!).toContain('USE_REDIS: "true"');
+    expect(dbTests!).toContain('MULTI_TENANT: "true"');
+    for (const path of [
+      "tests/integration/api/graphql.test.ts",
+      "tests/integration/databases/health-contract.test.ts",
+      "tests/integration/databases/content-nodes-contract.test.ts",
+    ]) {
+      expect(dbTests!).toContain(path);
+    }
+    // The default integration run still leaves Redis and multi-tenancy off.
+    const mainRun = dbTests!.slice(
+      dbTests!.indexOf("name: Run Integration Tests"),
+      dbTests!.indexOf("# Redis rate-limit store lane"),
+    );
+    expect(mainRun).not.toContain("USE_REDIS");
+    expect(mainRun).not.toContain("MULTI_TENANT");
+  });
+});
+
+describe("ci tier classifier", () => {
+  it("classifies event-driven full tiers, missing bases, and diff failures", () => {
+    const base = "a".repeat(40);
+    const table = [
+      { eventName: "merge_group", ref: "refs/heads/main", base, expected: "full" },
+      { eventName: "schedule", ref: "refs/heads/main", base, expected: "full" },
+      { eventName: "workflow_dispatch", ref: "refs/heads/next", base, expected: "full" },
+      { eventName: "push", ref: "refs/heads/main", base, expected: "full" },
+      {
+        eventName: "push",
+        ref: "refs/heads/next",
+        base,
+        changedPaths: ["docs/a.mdx"],
+        expected: "fast",
+      },
+      {
+        eventName: "pull_request",
+        ref: "refs/pull/1/merge",
+        base,
+        changedPaths: ["README.md"],
+        expected: "fast",
+      },
+      {
+        eventName: "pull_request",
+        ref: "refs/pull/1/merge",
+        base: "0".repeat(40),
+        expected: "full",
+      },
+      { eventName: "pull_request", ref: "refs/pull/1/merge", base: "", expected: "full" },
+      {
+        eventName: "pull_request",
+        ref: "refs/pull/1/merge",
+        base,
+        diffFailed: true,
+        expected: "full",
+      },
+      {
+        eventName: "pull_request",
+        ref: "refs/pull/1/merge",
+        base,
+        changedPaths: ["src/services/media/foo.ts"],
+        expected: "full",
+      },
+      {
+        eventName: "pull_request",
+        ref: "refs/pull/1/merge",
+        base,
+        changedPaths: ["scripts/security/scan-secret-misuse.ts"],
+        expected: "full",
+      },
+    ] as const;
+
+    for (const row of table) {
+      const decision = classifyCiTier({
+        eventName: row.eventName,
+        ref: row.ref,
+        base: row.base,
+        diffFailed: "diffFailed" in row ? row.diffFailed : false,
+        changedPaths: "changedPaths" in row ? row.changedPaths : [],
+      });
+      expect(decision.tier, `${row.eventName} ${row.ref}`).toBe(row.expected);
+    }
+  });
+
+  it("classifies every real src top-level entry as full-tier", () => {
+    const entries = realTopLevelPaths("src");
+    expect(entries.length).toBeGreaterThanOrEqual(15);
+    for (const path of entries) {
+      expect(isFullTierPath(path), path).toBe(true);
+      expect(classifyChangedPaths([path]).tier, path).toBe("full");
+    }
+    // Runtime dirs that the old inline regex missed.
+    for (const path of [
+      "src/services/media/foo.ts",
+      "src/services/sdk/client.ts",
+      "src/server/foo.ts",
+      "src/stores/foo.svelte.ts",
+      "src/params/foo.ts",
+      "src/types/foo.ts",
+    ]) {
+      expect(classifyChangedPaths([path]).tier, path).toBe("full");
+    }
+  });
+
+  it("classifies every real scripts top-level entry and gate tooling as full-tier", () => {
+    const entries = realTopLevelPaths("scripts");
+    expect(entries.length).toBeGreaterThanOrEqual(15);
+    for (const path of entries) {
+      expect(isFullTierPath(path), path).toBe(true);
+      expect(classifyChangedPaths([path]).tier, path).toBe("full");
+    }
+    for (const path of ["scripts/security", "scripts/check", "scripts/test"]) {
+      expect(classifyChangedPaths([`${path}/some-script.ts`]).tier, path).toBe("full");
+    }
+  });
+
+  it("classifies cross-layer, benchmark, workflow, and root-config paths as full-tier", () => {
+    const fullPaths = [
+      "tests/integration/foo.test.ts",
+      "tests/benchmarks/truth-latency.test.ts",
+      "tests/e2e/foo.spec.ts",
+      "tests/kernel/foo.test.ts",
+      "tests/config/vitest.dom.config.ts",
+      ".github/workflows/ci.yml",
+      ".githooks/pre-push",
+      "packages/sdk/src/index.ts",
+      "package.json",
+      "bun.lock",
+      "vitest.config.ts",
+      "playwright.config.ts",
+      "path-aliases.ts",
+      "tests/docker-compose.yml",
+    ];
+    for (const path of fullPaths) {
+      expect(isFullTierPath(path), path).toBe(true);
+      expect(classifyChangedPaths([path]).tier, path).toBe("full");
+    }
+  });
+
+  it("keeps docs and unit-only changes on the fast tier", () => {
+    for (const path of [
+      "docs/guides/getting-started.mdx",
+      "README.md",
+      "static/logo.png",
+      "tests/unit/ci/ci-tier-contract.test.ts",
+    ]) {
+      expect(classifyChangedPaths([path]).tier, path).toBe("fast");
+    }
+    expect(classifyChangedPaths(["docs/a.mdx", "src/utils/date.ts"]).tier).toBe("full");
+  });
+});
+
+describe("security-assurance workflow triggers", () => {
+  it("runs on pull_request, merge_group, push main, nightly and manual dispatch", () => {
+    expect(SECURITY_YML).toMatch(/^ {2}pull_request:\s*$/m);
+    expect(SECURITY_YML).toMatch(/^ {2}merge_group:\s*$/m);
+    expect(SECURITY_YML).toMatch(/^ {2}push:\s*$/m);
+    expect(SECURITY_YML).toMatch(/^ {2}schedule:\s*$/m);
+    expect(SECURITY_YML).toMatch(/^ {2}workflow_dispatch:\s*$/m);
+    expect(SECURITY_YML).toContain("run: bun run security:assurance");
+    expect(SECURITY_YML).not.toMatch(/paths-ignore|paths:/);
   });
 });

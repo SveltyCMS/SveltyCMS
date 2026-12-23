@@ -10,7 +10,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { waitForServer } from "../helpers/server";
 import { prepareAuthenticatedContext } from "../helpers/test-setup";
-import { authGet, expectDenied } from "../helpers/config-http";
+import { authGet } from "../helpers/config-http";
+import { expectErrorResult } from "../helpers/negative-assertions";
+
+const AUTH_REQUIRED = {
+  status: 401,
+  code: "UNAUTHORIZED",
+  message: "Authentication required",
+} as const;
 
 describe("Collection structure HTTP (builder dependency)", () => {
   let adminCookie: string;
@@ -20,10 +27,9 @@ describe("Collection structure HTTP (builder dependency)", () => {
     adminCookie = await prepareAuthenticatedContext();
   }, 120_000);
 
-  it("GET /api/collections without auth → 401", async () => {
-    const { status } = await authGet("/api/collections");
-    expectDenied(status, "unauth collections");
-    expect(status).toBe(401);
+  it("GET /api/collections without auth → 401 UNAUTHORIZED", async () => {
+    const result = await authGet("/api/collections");
+    expectErrorResult(result, AUTH_REQUIRED, "unauth GET /api/collections");
   });
 
   it("GET /api/collections as admin → 200 list envelope", async () => {
@@ -35,10 +41,9 @@ describe("Collection structure HTTP (builder dependency)", () => {
     expect(ok, `unexpected collections body: ${JSON.stringify(body).slice(0, 200)}`).toBe(true);
   });
 
-  it("GET /api/content without auth → 401 or fail-closed", async () => {
-    const { status } = await authGet("/api/content");
-    // content namespace may 401 or 403 depending on mapping
-    expect([401, 403, 404]).toContain(status);
-    expect(status).not.toBe(200);
+  it("GET /api/content without auth → 401 UNAUTHORIZED", async () => {
+    const result = await authGet("/api/content");
+    // A missing route (404) must not satisfy the unauth contract.
+    expectErrorResult(result, AUTH_REQUIRED, "unauth GET /api/content");
   });
 });

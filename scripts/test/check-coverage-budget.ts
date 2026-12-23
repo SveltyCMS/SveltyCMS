@@ -14,6 +14,8 @@
  * - `src/hooks/**`                  → `hooks`
  * - `src/databases/auth/**`         → `databases/auth`
  * - `src/utils/security/**`         → `utils/security`
+ * - `src/routes/login/**`           → `routes/login`
+ * - remote modules under `src/routes/` (`*.remote.ts`) → `routes/remotes`
  * - `src/routes/api/**`             → `routes/api`
  * - a file directly in `src/utils/` → `utils/core`
  * - anything else                   → `src/<first segment>` (e.g. `src/services`)
@@ -114,6 +116,7 @@ const NODE_FS: CoverageFs = {
 
 const GROUPED_AREAS: ReadonlyArray<{ prefix: string; area: string }> = [
   { prefix: "src/databases/auth/", area: "databases/auth" },
+  { prefix: "src/routes/login/", area: "routes/login" },
   { prefix: "src/routes/api/", area: "routes/api" },
   { prefix: "src/utils/security/", area: "utils/security" },
   { prefix: "src/hooks/", area: "hooks" },
@@ -136,6 +139,10 @@ export function toRepoRelative(filePath: string, root: string): string {
 /** Deterministic area name for a repo-relative path; see the file header. */
 export function classifyArea(repoRelativePath: string): string {
   const normalized = repoRelativePath.replace(/\\/g, "/").replace(/^\.\//, "");
+
+  if (normalized.startsWith("src/routes/") && normalized.endsWith(".remote.ts")) {
+    return "routes/remotes";
+  }
 
   for (const { prefix, area } of GROUPED_AREAS) {
     if (normalized.startsWith(prefix)) return area;

@@ -1063,7 +1063,15 @@ export default defineConfig(({ command }) => {
     build: {
       target: "esnext",
       minify: "esbuild" as const,
-      sourcemap: process.env.BUILD_SOURCEMAP === "false" ? false : !process.env.CI,
+      // BUILD_SOURCEMAP=true opts in even on CI (E2E coverage maps built chunks
+      // back to src/); BUILD_SOURCEMAP=false disables explicitly; otherwise
+      // local builds emit maps and CI builds skip them.
+      sourcemap:
+        process.env.BUILD_SOURCEMAP === "true"
+          ? true
+          : process.env.BUILD_SOURCEMAP === "false"
+            ? false
+            : !process.env.CI,
       chunkSizeWarningLimit: 1700,
       checks: { pluginTimings: false },
       rollupOptions: {

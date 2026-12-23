@@ -190,11 +190,16 @@ export function getPermissionBit(permissionId: string): bigint {
   const staticBit = getStaticPermissionBit(permissionId);
   if (staticBit !== 0n) return staticBit;
 
-  const dynamicBit = _dynamicPermBits.get(permissionId);
+  // Dynamic catalog ids have no fixed bitIndex, so aliases must resolve to the
+  // canonical id before the process-local allocator sees them. Keying the map
+  // by the raw alias would hand the same permission two different bits and make
+  // `hasPermissionWithRoles(aliasGrant, canonicalRequest)` fail closed.
+  const canonicalId = resolvePermissionId(permissionId);
+  const dynamicBit = _dynamicPermBits.get(canonicalId);
   if (dynamicBit !== undefined) return dynamicBit;
 
   // Dynamically allocate inside the 256-bit window.
-  if (isBitAllocatable(permissionId)) {
+  if (isBitAllocatable(canonicalId)) {
     while (_nextDynamicBit <= BigInt(MAX_PERMISSION_BIT_INDEX)) {
       const index = Number(_nextDynamicBit);
       _nextDynamicBit += 1n;
@@ -202,7 +207,7 @@ export function getPermissionBit(permissionId: string): bigint {
       const bit = permissionBit(index);
       // A bit already present in the static table would be a collision — skip it.
       if ((STATIC_PERM_BITS_MASK & bit) !== 0n) continue;
-      _dynamicPermBits.set(permissionId, bit);
+      _dynamicPermBits.set(canonicalId, bit);
       return bit;
     }
   }

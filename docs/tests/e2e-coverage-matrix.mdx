@@ -17,7 +17,7 @@ tags:
 # E2E Coverage Matrix — Route-Based Analysis
 
 > Generated: 2026-06-19 (spec count refreshed 2026-10-23)
-> Total routes: 10 (matrix scope below) | Total E2E specs: **66 on disk** | CI projects: **5** (wizard · firstuser · oauth · auth-setup · chromium)
+> Total routes: 10 (matrix scope below) | Total E2E specs: **66 on disk** | CI projects: wizard · firstuser · oauth · auth-setup · chromium (12 grep shards) · mobile · **chromium-csp** (CSP enforced, `bypassCSP: false`) · **firefox-smoke** (Gecko smoke; WebKit remains opt-in via `CROSS_BROWSER=true`)
 
 ## 1. `/setup` — Setup Wizard (24 components, 6 tested)
 
@@ -285,9 +285,9 @@ Source of truth: [`playwright.config.ts`](../../playwright.config.ts) — the de
 | `firefox-smoke` | smoke + login/dashboard accessibility (`CROSS_BROWSER=true`)                     | `auth-setup` |
 | `webkit-smoke`  | smoke + login/dashboard accessibility (`CROSS_BROWSER=true`)                     | `auth-setup` |
 
-CI (`e2e-prep`) runs `wizard` → `auth-setup` (which pulls in `firstuser`) sequentially; the `e2e` job then shards `chromium` into **11** disjoint groups via `.github/workflows/e2e-matrix.ts`: Config & System · Config — Ops & Extensions · Builder & Content · Users & Profile · User Accounts & Sessions · User Management · RBAC & Enforcement · User Journeys · Media & Dashboard · Auth & Branding · Admin & Catch-All.
+CI (`e2e-prep`) runs `wizard` → `auth-setup` (which pulls in `firstuser`) sequentially; the `e2e` job then shards `chromium` into **12** disjoint groups via `.github/workflows/e2e-matrix.ts`: Config & System · Config — Appearance & Design · Config — Ops & Extensions · Builder & Content · Users & Profile · User Accounts & Sessions · User Management · RBAC & Enforcement · User Journeys · Media & Dashboard · Auth & Branding · Admin & Catch-All.
 
-Every chromium spec must match **exactly one** `--grep` group — a spec that matches none never runs, and a spec that matches two runs twice. New journeys are registered in `tests/route-test-coverage.ts` and `tests/critical-test-paths.ts` at the same time.
+Every chromium spec must match **exactly one** `--grep` group — a spec that matches none never runs, and a spec that matches two runs twice. `tests/e2e/csp-enforcement.spec.ts` is owned by the dedicated `chromium-csp` matrix row (it also sets `test.use({ bypassCSP: false })` so an unfiltered chromium run still enforces CSP). New journeys are registered in `tests/route-test-coverage.ts` (all page routes, not only `(app)`) and `tests/critical-test-paths.ts` at the same time.
 
 ### Editorial & RBAC journeys (2026-10-23)
 
@@ -301,6 +301,21 @@ Every chromium spec must match **exactly one** `--grep` group — a spec that ma
 | Production delivery & migration | `routes/admin/production-delivery-migration.spec.ts`          | Pixel-verified Image Editor rotation (`sharp`), Smart Export/Import round-trip + idempotent skip, REST + GraphQL parity & draft isolation, Live Preview handshake (`Status: Synced`) |
 
 All four journeys attach `tests/e2e/helpers/zero-error-guard.ts`: an uncaught `pageerror`, a non-allowlisted `console.error`, or a failed same-origin request fails the test. The allowlist is limited to favicon/icon-CDN noise, aborted navigations, and expected `401/403/404` resource loads.
+
+## E2E coverage & merge (opt-in)
+
+E2E coverage is opt-in (`E2E_COVERAGE=true`) and collected through the guarded page fixture (`tests/e2e/fixtures/base.ts` → `tests/e2e/helpers/coverage.ts`): Chromium projects attach CDP `Profiler.startPreciseCoverage` per page and write raw V8 JSON to `coverage-e2e/raw/`; Firefox/WebKit projects no-op. `global.setup.ts` clears the raw directory once per run; `run-e2e.ts` keeps it across the wizard/firstuser/auth-setup/chromium phases.
+
+```bash
+BUILD_SOURCEMAP=true COMPILE_ALL_ADAPTERS=true bun run build   # or: bun run build:e2e:coverage
+E2E_COVERAGE=true BUILD_SOURCEMAP=true bun run test:e2e       # or: bun run test:e2e:coverage
+bun run coverage:e2e        # raw → coverage-e2e/coverage-final.json + coverage-summary.json
+bun run coverage:e2e:merge  # union with unit/DOM reports → coverage-merged.json + summary
+```
+
+`scripts/test/e2e-coverage.ts` maps built chunks back to `src/` through `build/client` sourcemaps. Malformed raw files, missing sourcemaps, and an empty raw directory (without `--allow-empty`) fail loudly. There is no invented minimum floor yet — pass `--min-lines=<n>` once a baseline exists.
+
+CI: the `build` job sets `BUILD_SOURCEMAP=true`, so sourcemaps ride the `build-output` artifact. `e2e-prep`, the `e2e` matrix (Chromium rows; `firefox-smoke` is `false`), and `e2e-demo-mt` set `E2E_COVERAGE=true` and upload `coverage-e2e/raw/` as `e2e-coverage-prep` / `e2e-coverage-<shardId>` / `e2e-coverage-demo-mt` (`if: always()`, ignored when absent). The `e2e-coverage` job downloads all raw artifacts (`merge-multiple: true`), runs `bun run scripts/test/e2e-coverage.ts --merge`, uploads the `e2e-coverage-report` artifact (final/merged JSON + summaries), and fails the full-tier gate if conversion fails.
 
 ## Next Steps
 

@@ -5,7 +5,7 @@
  * All helpers call /api/testing which delegates to the real server logic.
  * No duplicate seed logic — just thin HTTP wrappers.
  */
-import type { APIRequestContext, Cookie, Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Cookie, type Page } from "@playwright/test";
 import { CONSENT_VALUE } from "./cookie-consent";
 import { TEST_PASSWORD, USERS } from "../../harness/fixtures";
 
@@ -105,24 +105,36 @@ const ADMIN_CREDENTIALS = { email: "admin@example.com", password: "Password123!"
  * `x-refresh` bypasses the 10s health memo so we observe the CURRENT state.
  */
 async function waitForDatabaseReady(page: Page, timeoutMs = 20_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
   let lastError: unknown = null;
-  while (Date.now() < deadline) {
-    try {
-      const res = await page.request.get("/api/system/health?verbose=true", {
-        headers: { "x-refresh": "true" },
-      });
-      const body = await res.json().catch(() => null);
-      if (res.ok() && body?.database === "connected") return;
-      if (res.ok() && body?.data?.database === "connected") return;
-    } catch (err) {
-      lastError = err;
-    }
-    await page.waitForTimeout(250);
+  try {
+    await expect
+      .poll(
+        async () => {
+          try {
+            const res = await page.request.get("/api/system/health?verbose=true", {
+              headers: { "x-refresh": "true" },
+            });
+            const body = await res.json().catch(() => null);
+            if (res.ok() && body?.database === "connected") return true;
+            if (res.ok() && body?.data?.database === "connected") return true;
+          } catch (err) {
+            lastError = err;
+          }
+          return false;
+        },
+        {
+          timeout: timeoutMs,
+          intervals: [250],
+          message: "Database not ready after reset",
+        },
+      )
+      .toBe(true);
+  } catch (err) {
+    throw new Error(
+      `Database not ready after reset: ${lastError instanceof Error ? lastError.message : String(lastError ?? "timeout")}`,
+      { cause: err },
+    );
   }
-  throw new Error(
-    `Database not ready after reset: ${lastError instanceof Error ? lastError.message : String(lastError ?? "timeout")}`,
-  );
 }
 
 export async function resetAndSeedDatabase(page: Page) {

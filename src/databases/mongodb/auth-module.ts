@@ -96,8 +96,8 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
   ) {
     return this.userAdapter.getUserByEmail(criteria, options);
   }
-  getAllUsers(options?: BaseQueryOptions & PaginationOptions) {
-    return this.userAdapter.getAllUsers(options);
+  getAllUsers(options?: PaginationOptions, dbOptions?: BaseQueryOptions) {
+    return this.userAdapter.getAllUsers(options, dbOptions);
   }
   getUserCount(filter?: Record<string, unknown>, options?: BaseQueryOptions) {
     return this.userAdapter.getUserCount(filter, options);
@@ -266,8 +266,8 @@ export class MongoAuthModule extends DatabaseModule<MongoAdapterCore> implements
   }
   consumeToken(
     token: string,
-    userId?: DatabaseId,
-    type?: string,
+    userId: DatabaseId | undefined,
+    type: string,
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<{ status: boolean; message: string; code?: string }>> {
     return this.tokenAdapter.consumeToken(token, userId, type, options) as unknown as Promise<

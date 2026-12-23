@@ -561,21 +561,51 @@ export class CacheService {
         disableOfflineQueue: true,
       };
 
-      if (this.l2) await this.l2.destroy().catch(() => {});
-      this.l2 = createClient(redisOptions);
-      this.l2.on("error", (err: any) => logger.error("Redis L2 Error:", err.message));
-      await this.l2
-        .connect()
-        .catch((err: any) => logger.error("❌ L2 Cache Connection Failed", err.message));
+      // Tear down any previous clients first and clear the fields so concurrent
+      // boot consumers (theme sync, behavioral cache, locks, batcher) never see
+      // a non-null client whose `connect()` is still in flight.
+      if (this.subscriber) {
+        const previousSubscriber = this.subscriber;
+        this.subscriber = null;
+        await previousSubscriber.destroy().catch(() => {});
+      }
+      if (this.l2) {
+        const previousL2 = this.l2;
+        this.l2 = null;
+        await previousL2.destroy().catch(() => {});
+      }
 
-      if (this.subscriber) await this.subscriber.destroy().catch(() => {});
-      this.subscriber = createClient(redisOptions);
-      this.subscriber.on("error", (err: any) =>
-        logger.error("Redis Subscriber Error:", err.message),
-      );
-      await this.subscriber
-        .connect()
-        .catch((err: any) => logger.error("❌ Redis Subscriber Failed", err.message));
+      const client = createClient(redisOptions);
+      client.on("error", (err: any) => logger.error("Redis L2 Error:", err.message));
+      try {
+        await client.connect();
+      } catch (err: any) {
+        logger.error("❌ L2 Cache Connection Failed", err?.message ?? String(err));
+        try {
+          client.destroy();
+        } catch (destroyErr) {
+          logger.debug("Redis L2 destroy after failed connect", destroyErr);
+        }
+        return;
+      }
+      // Publish only after a successful connect — `isL2Ready()` / getRedisClient()
+      // must never observe an offline client.
+      this.l2 = client;
+
+      const subscriber = createClient(redisOptions);
+      subscriber.on("error", (err: any) => logger.error("Redis Subscriber Error:", err.message));
+      try {
+        await subscriber.connect();
+      } catch (err: any) {
+        logger.error("❌ Redis Subscriber Failed", err?.message ?? String(err));
+        try {
+          subscriber.destroy();
+        } catch (destroyErr) {
+          logger.debug("Redis subscriber destroy after failed connect", destroyErr);
+        }
+        return;
+      }
+      this.subscriber = subscriber;
 
       await this.subscribeToInvalidations();
       logger.info("📡 L2 Cache (Redis) & Edge-Sync subscriber initialized");

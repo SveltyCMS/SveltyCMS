@@ -185,6 +185,61 @@ describe("check-flake-trend CLI", () => {
     expect(output(io)).toContain("no report and no history");
   });
 
+  it("fails a missing append report by default", () => {
+    const dir = workdir();
+    const history = writeHistory(dir, []);
+    const io = capture();
+
+    const code = main(
+      [`--append=${join(dir, "no-report.json")}`, ...BUDGET, `--history=${history}`],
+      io,
+      {},
+    );
+
+    expect(code).toBe(1);
+    expect(output(io)).toContain("report not found");
+  });
+
+  it("fails an append report with zero executed tests", () => {
+    const dir = workdir();
+    const history = writeHistory(dir, []);
+    const report = join(dir, "playwright-results.json");
+    writeFileSync(
+      report,
+      JSON.stringify({ stats: { expected: 0, unexpected: 0, flaky: 0, skipped: 12 } }),
+      "utf8",
+    );
+    const io = capture();
+
+    const code = main([`--append=${report}`, ...BUDGET, `--history=${history}`], io, {});
+
+    expect(code).toBe(1);
+    expect(output(io)).toContain("zero executed tests");
+  });
+
+  it("fails a gated run when --allow-missing hides a missing report despite history", () => {
+    const dir = workdir();
+    const history = writeHistory(dir, [
+      { at: daysAgo(1), label: "nightly probe", executed: 270, flaky: 0, failed: 0 },
+    ]);
+    const io = capture();
+
+    const code = main(
+      [
+        "--check",
+        "--allow-missing",
+        `--append=${join(dir, "no-report.json")}`,
+        ...BUDGET,
+        `--history=${history}`,
+      ],
+      io,
+      {},
+    );
+
+    expect(code).toBe(1);
+    expect(output(io)).toContain("report missing for this run");
+  });
+
   it("falls back to the full history when the baseline is corrupt", () => {
     const dir = workdir();
     const history = writeHistory(dir, flakyHistory());

@@ -6,6 +6,8 @@
  * Architecture:
  *   wizard + firstuser + auth-setup → sequential in e2e-prep
  *   chromium → parallel named groups partitioned by --grep only
+ *   mobile, chromium-csp, firefox-smoke → dedicated projects with their own
+ *   `testMatch` (not part of the chromium grep partition)
  *
  * IMPORTANT: Each group uses shard=1/1. Grep already partitions the suite.
  * Combining --grep with --shard=N/M drops ~(M-1)/M of each group's tests
@@ -152,7 +154,7 @@ for (let i = 0; i < SHARD_GROUPS.length; i++) {
  * groups partition the `chromium` suite by `--grep`, while this project is
  * already restricted by its own `testMatch` (`tests/e2e/routes/mobile/**`).
  * One shard, one worker — the whole mobile suite is a handful of specs sharing
- * a single server boot, and the documented chromium shard count stays 11.
+ * a single server boot, and the documented chromium shard count stays 12.
  */
 const MOBILE_GROUP: E2eMatrixInclude = {
   project: "mobile",
@@ -165,8 +167,42 @@ const MOBILE_GROUP: E2eMatrixInclude = {
 };
 include.push(MOBILE_GROUP);
 
+/**
+ * CSP-enforced Chromium project. The chromium shard greps never match
+ * `csp-enforcement.spec.ts` (the spec self-enforces `bypassCSP: false` for
+ * unfiltered runs); this row selects `chromium-csp` (`bypassCSP: false`) so CI
+ * explicitly runs the browser-enforced nonce-policy contract. One spec, so one
+ * worker and a full `1/1` shard.
+ */
+const CSP_GROUP: E2eMatrixInclude = {
+  project: "chromium-csp",
+  shard: "1/1",
+  shardId: `${SHARD_GROUPS.length + 2}-${SHARD_GROUPS.length + 2}`,
+  "total-shards": 1,
+  workers: 1,
+  name: "CSP enforcement",
+  grep: `${TOP}csp-enforcement\\.spec\\.ts`,
+};
+include.push(CSP_GROUP);
+
+/**
+ * Gecko smoke project. Always configured in playwright.config.ts; the CI job
+ * must install Firefox on this runner before the test step runs (see the e2e
+ * job's conditional install step). One smoke spec, one worker.
+ */
+const FIREFOX_GROUP: E2eMatrixInclude = {
+  project: "firefox-smoke",
+  shard: "1/1",
+  shardId: `${SHARD_GROUPS.length + 3}-${SHARD_GROUPS.length + 3}`,
+  "total-shards": 1,
+  workers: 1,
+  name: "Firefox smoke",
+  grep: `${TOP}smoke\\.spec\\.ts`,
+};
+include.push(FIREFOX_GROUP);
+
 const e2eMatrix: E2eMatrix = {
-  name: [...SHARD_GROUPS.map((g) => g.name), MOBILE_GROUP.name],
+  name: [...SHARD_GROUPS.map((g) => g.name), MOBILE_GROUP.name, CSP_GROUP.name, FIREFOX_GROUP.name],
   include,
 };
 

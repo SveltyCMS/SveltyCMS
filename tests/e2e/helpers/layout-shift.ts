@@ -144,6 +144,7 @@ export async function readLayoutShift(page: Page): Promise<LayoutShiftReport> {
  * unless the caller resets earlier.
  */
 export async function measureLayoutShift(page: Page, windowMs = 750): Promise<LayoutShiftReport> {
+  // wait-allow: CLS is summed over a time range — the fixed window is the measurement primitive.
   await page.waitForTimeout(windowMs);
   return readLayoutShift(page);
 }

@@ -953,6 +953,133 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     replace: "  return false;",
     tests: ["tests/unit/security/red-team-corpus.test.ts"],
   },
+  // ── Authorization guard decisions ────────────────────────────────────
+  {
+    id: "authz-role-mfa-lookup-disabled",
+    file: "src/hooks/handle-authorization.ts",
+    description: "checkMfaRequirement: ignore the role's mfaRequired flag",
+    find: "  const userRole = roles.find((role) => role?.mfaRequired);",
+    replace: "  const userRole = roles.find(() => false);",
+    tests: [
+      "tests/unit/auth/roles/role-mfa.test.ts",
+      "tests/unit/hooks/handle-authorization-deep.test.ts",
+    ],
+  },
+  {
+    id: "authz-mfa-amr-enforcement",
+    file: "src/hooks/handle-authorization.ts",
+    description: "checkMfaRequirement: accept enrollment without an interactive AMR proof",
+    find: "  if (!hasInteractiveMfaAmr(sessionAmr)) {",
+    replace: "  if (false) {",
+    tests: [
+      "tests/unit/auth/roles/mfa-rbac-enforcement.test.ts",
+      "tests/unit/auth/roles/role-mfa.test.ts",
+      "tests/unit/auth/sessions/trusted-device-stepup.test.ts",
+    ],
+  },
+  {
+    id: "authz-endpoint-fail-closed",
+    file: "src/databases/auth/endpoint-authorization.ts",
+    description: "checkEndpointPermission: allow an unmapped API namespace",
+    find: [
+      "  const mapping = ENDPOINT_PERMISSIONS[namespace];",
+      "  if (!mapping) {",
+      "    // Fail-closed: unmapped namespace",
+      "    return false;",
+      "  }",
+    ].join("\n"),
+    replace: [
+      "  const mapping = ENDPOINT_PERMISSIONS[namespace];",
+      "  if (!mapping) {",
+      "    // Fail-closed: unmapped namespace",
+      "    return true;",
+      "  }",
+    ].join("\n"),
+    tests: ["tests/unit/api/ai-builder.test.ts"],
+  },
+  // ── Login / token decision seams ─────────────────────────────────────
+  {
+    id: "auth-magic-link-mfa-challenge",
+    file: "src/databases/auth/magic-link.ts",
+    description: "verifyMagicLink: skip the MFA challenge for enrolled or role-mandated users",
+    find: [
+      "    const policy = await resolveLoginMfaPolicy(user as User);",
+      "    if (policy.requires2FA) {",
+    ].join("\n"),
+    replace: [
+      "    const policy = await resolveLoginMfaPolicy(user as User);",
+      "    if (false) {",
+    ].join("\n"),
+    tests: ["tests/unit/hooks/magic-links-authentication.test.ts"],
+  },
+  {
+    id: "auth-magic-link-token-type",
+    file: "src/databases/auth/magic-link.ts",
+    description: "verifyMagicLink: consume an arbitrary token type instead of magic_link",
+    find: '    const consumeResult = await auth.consumeToken(token, user._id, "magic_link");',
+    replace: '    const consumeResult = await auth.consumeToken(token, user._id, "access");',
+    tests: ["tests/unit/hooks/magic-links-authentication.test.ts"],
+  },
+  {
+    id: "auth-service-amr-default",
+    file: "src/databases/auth/auth-service.ts",
+    description: "createSession: stamp mfa AMR from enrollment instead of requiring proof",
+    find: [
+      "    const sessionAmr =",
+      '      Array.isArray(sessionData.amr) && sessionData.amr.length > 0 ? [...sessionData.amr] : ["pwd"];',
+    ].join("\n"),
+    replace: [
+      "    const sessionAmr =",
+      '      Array.isArray(sessionData.amr) && sessionData.amr.length > 0 ? [...sessionData.amr] : ["pwd", "mfa"];',
+    ].join("\n"),
+    tests: ["tests/unit/auth/auth-service-lifecycle.test.ts"],
+  },
+  {
+    id: "auth-service-lockout-threshold",
+    file: "src/databases/auth/auth-service.ts",
+    description: "authenticate: never lock the account after repeated failures",
+    find: "        if (failedAttempts >= 5) {",
+    replace: "        if (false) {",
+    tests: ["tests/unit/auth/auth-lockout.test.ts"],
+  },
+  {
+    id: "auth-remote-token-type",
+    file: "src/routes/login/auth.remote.ts",
+    description: "signIn isToken: consume the token without the access type filter",
+    find: '    const tr = await auth.consumeToken(p, tu._id, "access");',
+    replace: "    const tr = await auth.consumeToken(p, tu._id);",
+    tests: [
+      "tests/unit/auth/magic-link-mfa-bypass.test.ts",
+      "tests/unit/auth/auth-remote-commands.test.ts",
+    ],
+  },
+  {
+    id: "auth-remote-token-mfa-challenge",
+    file: "src/routes/login/auth.remote.ts",
+    description: "signIn isToken: skip the MFA challenge after a valid token",
+    find: [
+      "    const policy = await resolveLoginMfaPolicy(user);",
+      "    if (policy.requires2FA) {",
+    ].join("\n"),
+    replace: ["    const policy = await resolveLoginMfaPolicy(user);", "    if (false) {"].join(
+      "\n",
+    ),
+    tests: ["tests/unit/auth/magic-link-mfa-bypass.test.ts"],
+  },
+  {
+    id: "auth-api-login-mfa-challenge",
+    file: "src/routes/api/[...path]/handlers/auth-session.ts",
+    description: "handleLogin: mint a session for an MFA-required user instead of challenging",
+    find: [
+      "    const mfaPolicy = await resolveLoginMfaPolicy(result.user, { tenantId });",
+      "    if (mfaPolicy.requires2FA) {",
+    ].join("\n"),
+    replace: [
+      "    const mfaPolicy = await resolveLoginMfaPolicy(result.user, { tenantId });",
+      "    if (false) {",
+    ].join("\n"),
+    tests: ["tests/unit/auth/mfa-login-paths.test.ts"],
+  },
 ];
 
 /** Originals captured before the first write, keyed by project-relative path. */

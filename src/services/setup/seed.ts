@@ -709,6 +709,12 @@ export async function seedRoles(
   }
 
   try {
+    // System scope when roles are global (tenantId absent/null); a real tenant
+    // keeps the tenant-scoped path. Preserve transaction/extra options fields.
+    const scopedOptions: BaseQueryOptions = tenantId
+      ? { ...options, tenantId: tenantId as DatabaseId }
+      : { ...options, ...withSystemScope("seed") };
+
     // Get all available permissions for admin role
     const allPermissions = getAllPermissions();
     const adminPermissions = allPermissions.map((p) => p._id);
@@ -726,7 +732,7 @@ export async function seedRoles(
         // Name matching is required because older seeds/adapters stored roles under
         // generated ids (createRole historically ignored the passed _id), so an
         // id-only check silently duplicated the default set on every seed call.
-        const existingRoles = await dbAdapter.auth.getAllRoles(options);
+        const existingRoles = await dbAdapter.auth.getAllRoles(scopedOptions);
         const exists = existingRoles.some(
           (r: { _id?: unknown; name?: unknown }) =>
             r._id === roleId ||
@@ -744,7 +750,7 @@ export async function seedRoles(
           ...(tenantId && { tenantId: tenantId as DatabaseId }),
         };
 
-        const result = await dbAdapter.auth.createRole(roleToCreate, options); // createRole returns DatabaseResult — check success instead of relying on exceptions
+        const result = await dbAdapter.auth.createRole(roleToCreate, scopedOptions); // createRole returns DatabaseResult — check success instead of relying on exceptions
         if (result && "success" in result && !result.success) {
           logger.warn(
             `Role "${role.name}" creation returned failure${tenantId ? ` for tenant ${tenantId}` : ""}: ${result.error?.message || "unknown"}`,

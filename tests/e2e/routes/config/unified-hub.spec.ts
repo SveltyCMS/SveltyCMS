@@ -156,10 +156,9 @@ test.describe("Unified Data Hub — Postgres fixture", () => {
       /* */
     }
 
-    // Brief pause to allow the plugin state cache (30s TTL in the plugin API
-    // dispatcher) to pick up the freshly toggled state before the page loads.
-    // wait-allow: plugin-state cache (30s TTL) must pick up the toggle before page load
-    await page.waitForTimeout(1_000);
+    // `requireHubSeed` and the awaited `enablePlugin` call have already applied the
+    // plugin state and invalidated its caches — the page's visibility assertions
+    // below wait for the workspace to render, so no fixed pause is needed here.
 
     // First load — networkidle waits for the Svelte component to hydrate and
     // its fetch() calls (listConnectors, listVirtualCollections) to settle.

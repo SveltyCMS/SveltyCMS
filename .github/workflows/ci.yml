@@ -4,10 +4,11 @@ name: CI
 #
 # Two tiers, selected by the `plan` job:
 #
-#   FAST  (required, ~6 min) — pull requests and pushes to `next`
+#   FAST  (required, ~6 min) — docs/unit-only pull requests and pushes to `next`
 #         bootstrap · Static/Policy/Quality · Unit + components + mutation · Build
 #
-#   FULL  (merge queue, nightly, manual, every push to `main`)
+#   FULL  (merge queue, nightly, manual, every push to `main`, and any
+#         runtime/security/gate path change on PR/next)
 #         everything in FAST + Docker images · DB ×4 · Bench ×4 · E2E ×11 shards
 #
 # Branch protection requires **✅ All Green** only. The gate treats a skipped job
@@ -88,52 +89,11 @@ jobs:
           BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           AFTER: ${{ github.sha }}
-        run: |
-          # FULL: merge queue, nightly schedule, manual dispatch, every push to `main`.
-          # FAST: everything else — UNLESS the change touches a path whose failure
-          # the fast tier cannot see (DB adapters, hooks, API, SDK, integration
-          # tests, deps, the workflow itself). Those run the full matrix even on a
-          # `next` push or a PR, so "green" never means "the DB matrix was skipped".
-          TIER=fast
-          REASON="default fast tier"
-          case "$EVENT" in
-            merge_group) TIER=full; REASON="merge queue" ;;
-            schedule) TIER=full; REASON="nightly" ;;
-            workflow_dispatch) TIER=full; REASON="manual dispatch" ;;
-            push) if [ "$REF" = "refs/heads/main" ]; then TIER=full; REASON="push to main"; fi ;;
-          esac
-
-          if [ "$TIER" = "fast" ]; then
-            BASE="$BEFORE"
-            if [ "$EVENT" = "pull_request" ]; then BASE="$PR_BASE"; fi
-            # All-zero/absent SHA = new branch or force push: cannot diff, so fail
-            # SAFE (run everything) rather than silently skipping the matrix.
-            if [ -z "$BASE" ] || ! printf '%s' "$BASE" | grep -qE '^[0-9a-f]{40}$' || printf '%s' "$BASE" | grep -qE '^0+$'; then
-              TIER=full; REASON="no diff base ($EVENT) — fail-safe"
-            else
-              CHANGED="$(git diff --name-only "$BASE" "$AFTER" 2>/dev/null)" || CHANGED="__DIFF_FAILED__"
-              if printf '%s' "$CHANGED" | grep -q '__DIFF_FAILED__'; then
-                TIER=full; REASON="diff failed — fail-safe"
-              elif printf '%s\n' "$CHANGED" | grep -qE '^(src/databases/|src/hooks/|src/routes/|src/services/sdk/|src/utils/|src/components/|src/widgets/|src/content/|src/plugins/|playwright\.config\.ts|tests/integration/|tests/e2e/|tests/extensions/|tests/kernel/|tests/browser/)'; then
-                TIER=full; REASON="backend/adapter or E2E contract paths changed"
-              elif printf '%s\n' "$CHANGED" | grep -qE '^(package\.json|bun\.lock|vite\.config\.ts|svelte\.config\.js|vitest\.browser\.config\.ts|\.github/workflows/|scripts/ci/|scripts/runs/|src/utils/optimistic-lock\.ts)'; then
-                TIER=full; REASON="dependencies or CI wiring changed"
-              fi
-            fi
-          fi
-
-          echo "tier=$TIER" >> "$GITHUB_OUTPUT"
-          {
-            echo "### 🧭 CI tier: **$TIER**"
-            echo ""
-            echo "Reason: $REASON."
-            echo ""
-            if [ "$TIER" = "full" ]; then
-              echo "DB ×4, Bench ×4 and E2E ×9 are enabled."
-            else
-              echo "Fast checks only — no DB/adapter/API path changed. The merge queue and nightly still run the full matrix."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        # Plain Node (installed on the runner, no Bun needed yet) runs the same
+        # pure classifier the unit tests exercise: FULL on merge queue/nightly/
+        # manual/main pushes, any runtime/security/gate path, a missing base, or
+        # a failed diff; FAST only for docs/unit-only changes.
+        run: node scripts/ci/ci-tier-classifier.mjs
 
   # ------------------------------------------------
   # 1. Bootstrap — single source of truth for deps + codegen
@@ -242,7 +202,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: bootstrap
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     env:
       # Authoritative in the unit job: a Redis that fails to come up must fail the
       # suite loudly, not be swallowed as another silent skip. Empty elsewhere.
@@ -267,25 +227,22 @@ jobs:
               echo "::group::oxlint"
               bun run lint:ci
               echo "::endgroup::"
-              echo "::group::quality & policy gates (check)"
-              bun run scripts/lint/lint-design.ts
-              bun run scripts/lint/lint-duplicate-testids.ts
-              bun run scripts/lint/scan-anonymous-leaks.ts
-              bun run scripts/lint/consolidate-shades.ts --check
-              bun run scripts/lint/lint-widgets.ts
-              bun run lint:e2e-hydration
-              bun run lint:trivial-assertions
-              bun run check:routes
-              bun run test:isolation
-              bun run scripts/check/check-lockfile-sync.ts
-              bun run check:seams
-              bun run version:verify
+              # The full FAST_CHECKS registry: every always-on policy/AST/i18n/
+              # docs/CI-workflow gate, including the ones that previously had no
+              # workflow step (lint:e2e-actionability, check:route-manifest,
+              # check:ast, check-route-efficiency, check-translations,
+              # check:hardcoded-copy, check-pinned-actions, check-workflow-yaml,
+              # check:api-breaking, check-source-lints, docs:source-map,
+              # docs-references) plus design, duplicate-testids, anonymous-leaks,
+              # marketplace, version, security-assurance and the lockfile check.
+              echo "::group::fast checks (full rule-registry suite)"
+              bun run scripts/check/run-fast-checks.ts
               echo "::endgroup::"
-              echo "::group::marketplace catalog, conformance & safety"
-              bun run lint:marketplace
+              echo "::group::test quality contract (route + P0 + seam assertions)"
+              bun run test:contract
               echo "::endgroup::"
-              echo "::group::security assurance (ledger, threat model, test strength, external validation)"
-              bun run security:assurance
+              echo "::group::API payload fuzzer (WAF must-block contract)"
+              bun run security:fuzz
               echo "::endgroup::"
               echo "::group::typecheck (tsc + svelte-check)"
               bun run typecheck
@@ -319,11 +276,17 @@ jobs:
             # instrumentation) and runs right after in the same job. The component
             # interaction suite (real client build, jsdom) runs last so a DOM regression
             # fails this job instead of only the E2E shards.
-            # The three commands are separate steps (below) so the failing step names the
-            # command; each tee's its output for the failure annotation.
+            # The commands are separate steps (below) so the failing step names the
+            # command; each tees its output for the failure annotation. The per-area
+            # coverage budget runs on every coverage run; patch coverage (80% of
+            # added statements) runs on PRs / merge queue against the event base SHA.
             # (tenant + deploy backdoor moved into 01-policy)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Patch coverage diffs the change against its base; the default shallow
+          # clone cannot resolve `github.event.pull_request.base.sha`.
+          fetch-depth: 0
       - uses: ./.github/actions/setup-sveltycms
         with:
           node-version: "24.22.3"
@@ -359,9 +322,25 @@ jobs:
       - name: Unit + coverage
         if: matrix.task == '04-unit'
         run: set -o pipefail; bun run test:unit:coverage 2>&1 | tee /tmp/unit-coverage.log
-      - name: Component interactions
+      - name: Coverage budget (per-area ratchet)
         if: matrix.task == '04-unit'
-        run: set -o pipefail; bun run test:unit:components 2>&1 | tee /tmp/unit-components.log
+        run: set -o pipefail; bun run test:coverage:budget 2>&1 | tee /tmp/unit-coverage-budget.log
+      - name: Patch coverage (80% added statements)
+        if: matrix.task == '04-unit' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "${PR_BASE_SHA}" ]; then
+            export DIFF_BASE="${PR_BASE_SHA}"
+          elif [ -n "${MERGE_GROUP_BASE_SHA}" ]; then
+            export DIFF_BASE="${MERGE_GROUP_BASE_SHA}"
+          fi
+          set -o pipefail
+          bun run test:coverage:patch 2>&1 | tee /tmp/unit-patch-coverage.log
+      - name: Component interactions + coverage
+        if: matrix.task == '04-unit'
+        run: set -o pipefail; bun run test:unit:components:coverage 2>&1 | tee /tmp/unit-components.log
       - name: Extension certification & sandbox tests
         if: matrix.task == '04-unit'
         run: set -o pipefail; bun run test:extensions 2>&1 | tee /tmp/unit-extensions.log
@@ -383,7 +362,7 @@ jobs:
       - name: Annotate unit failure
         if: failure() && matrix.task == '04-unit'
         run: |
-          for f in /tmp/unit-coverage.log /tmp/unit-components.log /tmp/unit-extensions.log /tmp/unit-kernel.log /tmp/unit-mutation.log; do
+          for f in /tmp/unit-coverage.log /tmp/unit-coverage-budget.log /tmp/unit-patch-coverage.log /tmp/unit-components.log /tmp/unit-extensions.log /tmp/unit-kernel.log /tmp/unit-mutation.log; do
             [ -f "$f" ] || continue
             # Prefer the failing-test block: it names the file, the test and the
             # assertion. The tail alone reported only counts ("1 failed"), which
@@ -421,6 +400,13 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: unit
+      - name: Upload component coverage
+        if: matrix.task == '04-unit' && success()
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./.vitest/coverage-dom/coverage-final.json
+          flags: components
 
   # ------------------------------------------------
   # 3. Build — single artifact for all downstream jobs
@@ -457,6 +443,40 @@ jobs:
             build/
             .svelte-kit/output/
             build-checksum.txt
+          retention-days: 1
+
+  # ---------------------------------------------
+  # 3b. E2E coverage build (sourcemaps) — full tier only
+  # ------------------------------------------------
+  # The main build artifact is deploy-strict (`verify-prod-build-backdoor`
+  # rejects client `.map` files when CI=true), while E2E V8 coverage maps chunks
+  # through `build/client` sourcemaps. Build the sourcemapped harness separately
+  # so neither gate is weakened: e2e-prep and e2e-coverage consume this artifact.
+  e2e-build:
+    name: 🏗️ Build (E2E coverage)
+    needs: [plan, bootstrap]
+    if: needs.plan.outputs.tier == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup-sveltycms
+        with:
+          node-version: "24.22.3"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: workspace-meta }
+      - name: Build harness with sourcemaps
+        run: bun run build
+        env:
+          COMPILE_ALL_ADAPTERS: "true"
+          BUILD_SOURCEMAP: "true"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: build-e2e-coverage-output
+          include-hidden-files: true
+          path: |
+            build/
+            .svelte-kit/output/
           retention-days: 1
 
   # ---------------------------------------------
@@ -542,6 +562,74 @@ jobs:
           bun run scripts/runs/run-integration.ts --strict-no-build --summary
           echo "::endgroup::"
 
+      # Redis rate-limit store lane (SQLite row): starts the compose Redis profile
+      # and runs the live node-redis token-bucket contract. Default integration runs
+      # keep USE_REDIS=false; when USE_REDIS=true the test fails loudly if Redis is
+      # unreachable instead of passing via the in-memory fallback.
+      - name: Start Redis (rate-limit store lane)
+        if: matrix.db == 'sqlite'
+        run: docker compose -f tests/docker-compose.yml --profile redis up -d --wait
+
+      - name: Run Integration — Redis rate-limit store
+        if: matrix.db == 'sqlite'
+        env:
+          DB_TYPE: ${{ matrix.db }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ matrix.port || '' }}
+          DB_NAME: sveltycms_test
+          DB_USER: ${{ matrix.db_user }}
+          DB_PASSWORD: ${{ matrix.db_password }}
+          JWT_SECRET_KEY: Integration-Test-JWT-Secret-Key-2026
+          ENCRYPTION_KEY: Integration-Encryption-Key-2026-32ch
+          TEST_API_SECRET: ${{ needs.bootstrap.outputs.test-secret }}
+          ADMIN_PASSWORD: Password123!
+          TEST_MODE: true
+          PASSWORD_MIN_LENGTH: 8
+          PORT: "4173"
+          CI_QUIET: "1"
+          USE_REDIS: "true"
+          REDIS_URL: redis://127.0.0.1:6379/15
+          TEST_REDIS_URL: redis://127.0.0.1:6379/15
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: "6379"
+        run: |
+          echo "::group::integration redis rate-limit (sqlite)"
+          bun run scripts/runs/run-integration.ts --strict-no-build --summary tests/integration/rate-limit-redis.test.ts
+          echo "::endgroup::"
+
+      # Multi-tenant contract lane (SQLite row). The harness regenerates
+      # config/private.test.ts when MULTI_TENANT/USE_REDIS differ from the cached
+      # config, so this run boots the preview with tenant isolation enabled.
+      - name: Run Integration — Multi-tenant contract
+        if: matrix.db == 'sqlite'
+        env:
+          DB_TYPE: ${{ matrix.db }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ matrix.port || '' }}
+          DB_NAME: sveltycms_test
+          DB_USER: ${{ matrix.db_user }}
+          DB_PASSWORD: ${{ matrix.db_password }}
+          JWT_SECRET_KEY: Integration-Test-JWT-Secret-Key-2026
+          ENCRYPTION_KEY: Integration-Encryption-Key-2026-32ch
+          TEST_API_SECRET: ${{ needs.bootstrap.outputs.test-secret }}
+          ADMIN_PASSWORD: Password123!
+          TEST_MODE: true
+          PASSWORD_MIN_LENGTH: 8
+          PORT: "4173"
+          CI_QUIET: "1"
+          MULTI_TENANT: "true"
+        run: |
+          echo "::group::integration multi-tenant (sqlite)"
+          bun run scripts/runs/run-integration.ts --strict-no-build --summary \
+            tests/integration/api/graphql.test.ts \
+            tests/integration/databases/health-contract.test.ts \
+            tests/integration/databases/content-nodes-contract.test.ts
+          echo "::endgroup::"
+
+      - name: Teardown Redis
+        if: always() && matrix.db == 'sqlite'
+        run: docker compose -f tests/docker-compose.yml --profile redis down -v 2>/dev/null || true
+
       - name: Dump Docker Logs on Failure
         if: failure() && matrix.db != 'sqlite'
         run: docker compose -f tests/docker-compose.yml --profile ${{ matrix.db }} logs
@@ -569,9 +657,9 @@ jobs:
       pull-requests: read
     strategy:
       fail-fast: false
-      # Narrowed to SQLite by `db-matrix.ts --bench` when the trigger cannot fail
-      # the run (a `next` push treats benchmark drift as a warning). The other
-      # three engines run on `main`, the merge queue and the nightly schedule.
+      # PR and `next` pushes narrow to SQLite so development runs get the
+      # latency contract without the 4-DB matrix; the merge queue, `main`, the
+      # nightly schedule and manual dispatch still run all four engines.
       matrix: ${{ fromJson(needs.bootstrap.outputs.bench-matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -646,10 +734,10 @@ jobs:
           BENCHMARK_PROFILE: "ci-fresh"
           BENCHMARK_NO_REDIS: "1"
           BENCHMARK_RECORD: "1"
-          # Fail the run on main / merge_group confirmed relative drift; pushes to
-          # next and PRs warn so shared-runner jitter cannot block integration.
-          # Absolute SLA budgets always fail on every branch and event.
-          BENCHMARK_GATE_POLICY: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'fail' || 'warn' }}
+          # Every bench-core trigger enforces the gate: PRs and `next` push run
+          # SQLite-only, while merge queue / main / nightly run all four engines.
+          # Baseline-building grace and two-run severe confirmation still apply.
+          BENCHMARK_GATE_POLICY: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') && 'fail' || 'warn' }}
           TEST_API_SECRET: ${{ needs.bootstrap.outputs.test-secret }}
           UDH_PG_DATABASE: ${{ matrix.db == 'postgresql' && 'sveltycms_udh_fixture' || 'sveltycms_test' }}
           GH_TOKEN: ${{ github.token }}
@@ -663,9 +751,9 @@ jobs:
           fi
           export TEST_API_SECRET
           set -o pipefail
-          # A severe p95 regression on a hot path this PR touched fails even under
-          # the warn-only policy (ci-regression-gate). The first baseline-building
-          # run stays warn-only: a first observation cannot be a regression.
+          # A severe p95 regression on a hot path this PR touched fails regardless
+          # of policy (ci-regression-gate). The first baseline-building run stays
+          # non-failing: a first observation cannot be a regression.
           if [ -n "${PR_NUMBER}" ]; then
             BENCHMARK_CHANGED_FILES=$(gh api --paginate \
               "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" \
@@ -764,7 +852,7 @@ jobs:
   # ------------------------------------------------
   e2e-prep:
     name: 🧪 E2E Prep
-    needs: [plan, bootstrap, build]
+    needs: [plan, bootstrap, e2e-build]
     if: needs.plan.outputs.tier == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -795,13 +883,26 @@ jobs:
       # this process never runs as production (no NODE_ENV here).
       ALLOW_PASSWORD_RESET_LINK_IN_RESPONSE: "true"
       NODE_OPTIONS: "--max-old-space-size=4096"
+      # Collect Chromium V8 coverage for the setup projects too; KEEP_RAW lets
+      # wizard/firstuser/auth-setup append to one raw directory instead of each
+      # Playwright invocation clearing it in global.setup.
+      E2E_COVERAGE: "true"
+      E2E_COVERAGE_KEEP_RAW: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
         with:
           node-version: "24.22.3"
-          restore-build: "true"
-      # workspace-meta arrives via `restore-build` in the setup action.
+      - name: Download workspace metadata
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: workspace-meta
+          path: .
+      - name: Download E2E coverage build (sourcemaps)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-e2e-coverage-output
+          path: .
 
       - name: Restore Playwright Browsers cache
         id: cache-playwright
@@ -944,7 +1045,7 @@ jobs:
 
       - name: Flake budget (wizard + auth-setup)
         if: always()
-        run: bun run scripts/check/check-flake-budget.ts --json=tests/playwright-results.json --max-flaky=0 --allow-missing
+        run: bun run scripts/check/check-flake-budget.ts --json=tests/playwright-results.json --max-flaky=0 --max-skipped=0
 
       - name: Shutdown Preview Server
         if: always()
@@ -975,6 +1076,16 @@ jobs:
             tests/playwright-results.json
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Upload raw E2E coverage (prep)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-coverage-prep
+          path: coverage-e2e/raw/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -1040,6 +1151,13 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: sh scripts/ci/ensure-playwright.sh
 
+      - name: Ensure Playwright Firefox (cross-browser smoke)
+        if: matrix.project == 'firefox-smoke'
+        timeout-minutes: 5
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: bun x playwright install --with-deps firefox
+
       - name: Run E2E Tests
         env:
           DB_TYPE: sqlite
@@ -1067,6 +1185,9 @@ jobs:
           RATE_LIMIT_MAX_REQUESTS: "1000000"
           RATE_LIMIT_COMMERCE_MAX_REQUESTS: "1000000"
           NODE_OPTIONS: "--max-old-space-size=4096"
+          # Chromium projects collect V8 coverage for src/**; Firefox has no CDP
+          # and the coverage helper returns a no-op handle there.
+          E2E_COVERAGE: ${{ matrix.project != 'firefox-smoke' && 'true' || 'false' }}
         run: |
           if [ -z "${TEST_API_SECRET}" ]; then
             TEST_API_SECRET=$(cat tests/e2e/.auth/test-secret.txt)
@@ -1099,11 +1220,12 @@ jobs:
 
       # Explicit flake budget: retries keep a shard green, so a retried-pass
       # ("flaky") hides instability. Budget: ≤2 per shard, ≤3% of executed
-      # tests. Missing reports (server crash) are allowed — the test step owns
-      # that failure.
+      # tests, ≤10 skipped (covers the environment-gated visual-regression and
+      # multi-tenancy-off specs). A missing report or zero executed tests fails;
+      # no missing-report skip flag is passed in CI.
       - name: Flake budget
         if: always()
-        run: bun run scripts/check/check-flake-budget.ts --json=tests/playwright-results.json --max-flaky=2 --max-flake-rate=3 --allow-missing
+        run: bun run scripts/check/check-flake-budget.ts --json=tests/playwright-results.json --max-flaky=2 --max-flake-rate=3 --max-skipped=10
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -1120,6 +1242,16 @@ jobs:
         with:
           name: preview-log-${{ matrix.name }}
           path: preview.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload raw E2E coverage
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-coverage-${{ matrix.shardId }}
+          path: coverage-e2e/raw/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -1209,6 +1341,7 @@ jobs:
           RATE_LIMIT_MAX_REQUESTS: "1000000"
           RATE_LIMIT_COMMERCE_MAX_REQUESTS: "1000000"
           NODE_OPTIONS: "--max-old-space-size=4096"
+          E2E_COVERAGE: "true"
         run: |
           if [ -z "${TEST_API_SECRET}" ]; then
             TEST_API_SECRET=$(cat tests/e2e/.auth/test-secret.txt)
@@ -1241,7 +1374,7 @@ jobs:
 
       - name: Flake budget (Demo/MT)
         if: always()
-        run: bun run scripts/check/check-flake-budget.ts --json=tests/playwright-results.json --max-flaky=1 --allow-missing
+        run: bun run scripts/check/check-flake-budget.ts --json=tests/playwright-results.json --max-flaky=1 --max-skipped=5
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -1260,6 +1393,65 @@ jobs:
           path: preview.log
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Upload raw E2E coverage (Demo/MT)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-coverage-demo-mt
+          path: coverage-e2e/raw/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ------------------------------------------------
+  # 7a-bis. E2E coverage aggregation
+  # ------------------------------------------------
+  # Chromium shards (plus prep and Demo/MT) upload raw V8 coverage. This job
+  # downloads them all, converts/maps through the build's sourcemaps, and uploads
+  # the final + merged reports. Conversion is intentionally un-floored (no
+  # invented baseline) but fails loudly when raw data exists without sourcemaps
+  # or when no raw coverage arrived at all.
+  e2e-coverage:
+    name: 📊 E2E Coverage
+    needs: [plan, bootstrap, e2e-build, e2e-prep, e2e, e2e-demo-mt]
+    if: always() && needs.plan.outputs.tier == 'full' && needs.e2e-build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup-sveltycms
+        with:
+          node-version: "24.22.3"
+      - name: Download E2E coverage build (sourcemaps)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-e2e-coverage-output
+          path: .
+      - name: Download raw E2E coverage
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: e2e-coverage-*
+          path: coverage-e2e/raw
+          merge-multiple: true
+      - name: Convert and merge E2E coverage
+        run: |
+          set -o pipefail
+          bun run scripts/test/e2e-coverage.ts --merge 2>&1 | tee e2e-coverage.log
+      - name: Upload E2E coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-coverage-report
+          path: |
+            coverage-e2e/coverage-final.json
+            coverage-e2e/coverage-summary.json
+            coverage-e2e/coverage-merged.json
+            coverage-e2e/coverage-merged-summary.json
+            e2e-coverage.log
+          if-no-files-found: ignore
+          retention-days: 14
 
   # ------------------------------------------------
   # 7b. Flake probe — newest specs × 3 (nightly / manual only)
@@ -1385,7 +1577,7 @@ jobs:
 
       - name: Record run
         if: always()
-        run: bun run scripts/check/check-flake-trend.ts --append=tests/playwright-results.json --label="nightly probe" --sha=${{ github.sha }} --allow-missing
+        run: bun run scripts/check/check-flake-trend.ts --append=tests/playwright-results.json --label="nightly probe" --sha=${{ github.sha }}
 
       - name: Save flake history
         if: always()
@@ -1398,7 +1590,7 @@ jobs:
       # fail a shard. 1 % over 7 days is the property we actually care about.
       - name: 7-day flake trend
         if: always()
-        run: bun run scripts/check/check-flake-trend.ts --check --window-days=7 --max-rate=1 --max-flaky=2 --allow-missing
+        run: bun run scripts/check/check-flake-trend.ts --check --window-days=7 --max-rate=1 --max-flaky=2
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -1428,6 +1620,33 @@ jobs:
         with:
           node-version: "24.22.3"
           restore-build: "true"
+
+      # Previously unwired harnesses: both are bounded and hermetic (the chaos
+      # soak uses an in-process HTTP server; the snapshot fixture boots `:memory:`
+      # SQLite and writes to /tmp), so the nightly/full trigger runs them.
+      - name: Rolling-restart chaos soak (bounded)
+        timeout-minutes: 5
+        run: set -o pipefail; bun run test:chaos-soak -- --cycles=3 --max-rss-delta-mb=64 2>&1 | tee chaos-soak.log
+
+      - name: Upgrade snapshot fixture smoke
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          set +e
+          timeout 120 bun run test:upgrade-snapshot -- --out /tmp/sveltycms-upgrade-snapshot.json 2>&1 | tee upgrade-snapshot.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+          # The fixture writer completes and writes the snapshot, but an imported
+          # runtime handle can keep the Bun process alive; accept the bounded
+          # timeout only when the snapshot was actually written.
+          if [ "$status" -eq 124 ] && grep -q "Wrote frozen upgrade snapshot" upgrade-snapshot.log && [ -s /tmp/sveltycms-upgrade-snapshot.json ]; then
+            echo "Snapshot written; bounded timeout tolerated (harness left an idle handle open)."
+            exit 0
+          fi
+          exit "$status"
 
       - name: Run Longevity Soak
         env:
@@ -1482,11 +1701,13 @@ jobs:
       - plan
       - bootstrap
       - build
+      - e2e-build
       - docker-cache
       - whitebox
       - e2e-prep
       - e2e
       - e2e-demo-mt
+      - e2e-coverage
       - db-tests
       - bench-core
       - flake-probe

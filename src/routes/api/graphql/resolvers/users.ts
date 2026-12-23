@@ -4,7 +4,12 @@
  */
 
 import type { Role, User } from "@src/databases/auth/types";
-import type { DatabaseAdapter, ISODateString, DatabaseId } from "@src/databases/db-interface";
+import type {
+  BaseQueryOptions,
+  DatabaseAdapter,
+  ISODateString,
+  DatabaseId,
+} from "@src/databases/db-interface";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { logger } from "@utils/logger";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
@@ -107,19 +112,42 @@ export function userResolvers(dbAdapter: DatabaseAdapter) {
       const { page = 1, limit = 10 } = args.pagination || {};
 
       try {
-        // Build filter for multi-tenant support
+        // Build filter + options bag for multi-tenant support. The tenant-bound
+        // request proxy injects tenantId into the LAST argument, so the adapter
+        // must also receive it explicitly as `dbOptions`; otherwise
+        // `applyTenantFilter` / `safeQuery` fail closed under MULTI_TENANT.
+        // The session user owns the tenant decision: a global admin (tenantId
+        // null) queries the explicit global layer, while a tenant-bound user is
+        // scoped to its own tenant. Fall back to the request context only when
+        // the user carries no tenant field at all.
+        const multiTenant = isMultiTenantEnabled();
         const filter: Record<string, unknown> = {};
-        if (isMultiTenantEnabled() && context.tenantId) {
-          filter.tenantId = context.tenantId;
+        let effectiveTenantId: DatabaseId | null | undefined;
+        if (multiTenant) {
+          if (context.user.tenantId !== undefined) {
+            effectiveTenantId = context.user.tenantId;
+          } else if (context.tenantId !== undefined) {
+            effectiveTenantId = (context.tenantId ?? null) as DatabaseId | null;
+          }
         }
+        if (multiTenant && effectiveTenantId) {
+          filter.tenantId = effectiveTenantId;
+        }
+        const dbOptions: BaseQueryOptions | undefined =
+          multiTenant && effectiveTenantId !== undefined
+            ? { tenantId: effectiveTenantId }
+            : undefined;
 
         // Use auth.getAllUsers instead of queryBuilder for proper model access
-        const result = await dbAdapter.auth.getAllUsers({
-          filter,
-          sort: { updatedAt: "desc" },
-          offset: (page - 1) * limit,
-          limit,
-        });
+        const result = await dbAdapter.auth.getAllUsers(
+          {
+            filter,
+            sort: { updatedAt: "desc" },
+            offset: (page - 1) * limit,
+            limit,
+          },
+          dbOptions,
+        );
 
         if (!result.success) {
           throw new Error(result.error?.message || "Query failed");

@@ -15,6 +15,13 @@
  *   bun run test:e2e --no-build                   # reuse existing build
  *   bun run test:e2e --grep="webhooks"            # filter tests
  *   bun run test:e2e --dev --grep="login"         # dev mode + filter
+ *   bun run test:e2e -- --project=chromium-csp    # CSP-enforced Chromium smoke
+ *   bun run test:e2e -- --project=firefox-smoke   # Gecko smoke (install Firefox first)
+ *   E2E_COVERAGE=true bun run test:e2e            # collect Chromium V8 coverage (needs BUILD_SOURCEMAP maps)
+ *
+ * Naming a project keeps control: run-e2e only appends `--project=chromium`
+ * when the caller did not choose one, so dedicated projects (`chromium-csp`,
+ * `firefox-smoke`, `webkit-smoke`, `mobile`) run without dragging in the suite.
  */
 
 import { spawn, spawnSync, execSync, type ChildProcess } from "node:child_process";
@@ -35,6 +42,10 @@ import {
   isIntegrationBuildStale,
 } from "./integration-harness.ts";
 import { E2E_MEDIA_FOLDER } from "../../tests/e2e/harness-paths.ts";
+import {
+  isE2ECoverageEnabled,
+  prepareRawCoverageDirectory,
+} from "../../tests/e2e/helpers/coverage.ts";
 
 // import.meta.dirname needs Node ≥20.11/Bun — fall back for older runtimes.
 const __dirname =
@@ -501,6 +512,20 @@ function saveAuthSnapshot(): void {
 
 async function main() {
   console.log(`🧪 E2E — ${DEV_MODE ? "Dev mode (Vite :5173)" : "CI mode (preview :4173)"}\n`);
+
+  if (isE2ECoverageEnabled()) {
+    process.env.BUILD_SOURCEMAP ??= "true";
+    process.env.E2E_COVERAGE_KEEP_RAW = "true";
+    try {
+      prepareRawCoverageDirectory();
+      console.log(
+        "📊 E2E coverage enabled — cleared coverage-e2e/raw (phases append to this run).",
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`⚠️  Failed to prepare coverage-e2e/raw: ${message}`);
+    }
+  }
 
   await buildIfNeeded();
 

@@ -30,6 +30,11 @@ const NOT_IN_SHARDS = [
   "/routes/login/login.spec.ts",
   "/routes/login/signup.spec.ts",
   "/routes/login/oauth.spec.ts",
+  // CSP enforcement runs in the dedicated `chromium-csp` project (its own
+  // `CSP enforcement` matrix row). The spec self-enforces `bypassCSP: false`, so
+  // unfiltered chromium runs (and the nightly flake-probe) still exercise CSP,
+  // but the chromium shard grep partition must not also claim it.
+  "/csp-enforcement.spec.ts",
   // Phone/tablet-viewport specs: they belong to the `mobile`/`tablet` projects, which have
   // their own matrix entries, so the chromium grep partition must not also claim them.
   "/routes/mobile/shell.spec.ts",

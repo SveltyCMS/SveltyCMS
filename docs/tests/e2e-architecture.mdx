@@ -17,7 +17,7 @@ icon: "mdi:test-tube"
 
 # Black-box E2E – Simplified 4-Project Architecture
 
-SveltyCMS uses a streamlined **4-project pipeline** to achieve high-concurrency E2E testing with minimal CI overhead. Each project handles a distinct phase of the test lifecycle.
+SveltyCMS uses a streamlined **multi-project pipeline** to achieve high-concurrency E2E testing with minimal CI overhead. Each project handles a distinct phase of the test lifecycle. Alongside the Chromium shards, the CI matrix now also runs a **CSP-enforced Chromium** row (`chromium-csp`, `bypassCSP: false`) and an always-on **Firefox smoke** row (`firefox-smoke`); WebKit remains opt-in via `CROSS_BROWSER=true`.
 
 > [!IMPORTANT]
 > **Local default = CI parity:** `bun run test:e2e` runs `scripts/runs/run-e2e.ts` (preview `node build/index.js` on **:4173**).

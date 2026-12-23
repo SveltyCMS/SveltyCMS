@@ -31,8 +31,8 @@ is caught.
 
 | Command                          | Harness                       | Scope                                      |
 | :------------------------------- | :---------------------------- | :----------------------------------------- |
-| `bun run test:mutation`          | `scripts/test/mutate-core.ts` | 31 seams across 15 files (all targets)     |
-| `bun run test:mutation:security` | same, `--security-only`       | 24 seams across 13 files (security subset) |
+| `bun run test:mutation`          | `scripts/test/mutate-core.ts` | 72 seams across 31 files (all targets)     |
+| `bun run test:mutation:security` | same, `--security-only`       | 65 seams across 29 files (security subset) |
 
 It runs **last** in `.githooks/pre-push` (`Mutation (changed seams)`) and in CI `04-unit`, after the
 browser gate. `scripts/security/check-test-strength.ts` reads the resulting
@@ -40,12 +40,13 @@ browser gate. `scripts/security/check-test-strength.ts` reads the resulting
 
 ### Inventory
 
-| Area               | Files | Seams | Examples                                                                                                                      |
-| :----------------- | ----: | ----: | :---------------------------------------------------------------------------------------------------------------------------- |
-| Auth / session     |     6 |     9 | `revocation-epoch` (global/tenant/user), `totp`, `totp-replay-registry`, `permissions`, `api-permissions`, `dashboard-access` |
-| Security utilities |     6 |    11 | `input-sanitizer`, `safe-redirect`, `mongo-sanitize`, `egress-guard`, `session-cookie`, `user-attribute-policy`               |
-| Write pipeline     |     1 |     2 | `collections/write-pipeline.ts` (updatedBy stamp, createdBy system)                                                           |
-| Data integrity     |     2 |     7 | `optimistic-lock` (4), `drizzle-sql-helpers` rowsAffected (3)                                                                 |
+| Area               | Files | Seams | Examples                                                                                                                                                                                                                                                            |
+| :----------------- | ----: | ----: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Auth / session     |     6 |    10 | `revocation-epoch` (global/tenant/user), `totp`, `totp-replay-registry`, `permissions`, `api-permissions`, `dashboard-access`                                                                                                                                       |
+| Auth decisions     |     7 |    13 | `mfa-policy` (3), `handle-authorization` (role lookup + interactive AMR), `magic-link` (MFA challenge + token type), `auth-service` (AMR default + lockout), `auth.remote` (isToken type + MFA), `endpoint-authorization` fail-closed, `auth-session` API login MFA |
+| Security utilities |     7 |    15 | `input-sanitizer`, `safe-redirect`, `mongo-sanitize`, `egress-guard`, `session-cookie`, `user-attribute-policy`, `test-mode`                                                                                                                                        |
+| Plugins & services |     9 |    27 | `sandbox`, `marketplace-*`, `handle-security-headers`, `crud-tenant-guard`, `preview-service`, `content-package-service`, `write-pipeline`, files `+server`                                                                                                         |
+| Write path & data  |     2 |     7 | `optimistic-lock` (4), `drizzle-sql-helpers` rowsAffected (3)                                                                                                                                                                                                       |
 
 ### How it works
 

@@ -50,4 +50,15 @@ describe("forTenant adapter binding", () => {
 
     expect(findMany).toHaveBeenCalledWith("posts", {}, alreadySet);
   });
+
+  it("R2: preserves an explicit global scope (tenantId: null) without injecting the bound tenant", async () => {
+    const findMany = vi.fn().mockResolvedValue({ success: true, data: [] });
+    const adapter = makeAdapter({ findMany });
+    const bound = forTenant(adapter, "tenant-a" as DatabaseId);
+
+    const globalScope = { tenantId: null };
+    await bound.crud.findMany("posts", {}, globalScope);
+
+    expect(findMany).toHaveBeenCalledWith("posts", {}, globalScope);
+  });
 });

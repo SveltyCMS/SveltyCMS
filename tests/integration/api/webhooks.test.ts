@@ -13,6 +13,19 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
 import { prepareAuthenticatedContext, testFixtures } from "../helpers/test-setup";
+import { expectErrorEnvelope } from "../helpers/negative-assertions";
+
+const AUTH_REQUIRED = {
+  status: 401,
+  code: "UNAUTHORIZED",
+  message: "Authentication required",
+} as const;
+
+const EDITOR_FORBIDDEN = {
+  status: 403,
+  code: "FORBIDDEN",
+  message: /^Forbidden: Role editor denied for /,
+} as const;
 
 const API_BASE_URL = getApiBaseUrl();
 
@@ -75,16 +88,15 @@ describe("Webhooks API (Testing 2026 reference — headless HTTP)", () => {
   }, 120_000);
 
   describe("deny paths", () => {
-    it("GET /api/webhooks without auth → denied", async () => {
+    it("GET /api/webhooks without auth → 401 UNAUTHORIZED", async () => {
       const res = await safeFetch(`${API_BASE_URL}/api/webhooks`, {
         headers: { Accept: "application/json", Origin: API_BASE_URL },
         skipTestSecret: true,
       });
-      // Fail-closed: middleware may return 401 (no user) or 403 (no permission)
-      expect([401, 403], `GET /api/webhooks unauth status=${res.status}`).toContain(res.status);
+      await expectErrorEnvelope(res, AUTH_REQUIRED, "unauth GET /api/webhooks");
     });
 
-    it("POST /api/webhooks without auth → denied", async () => {
+    it("POST /api/webhooks without auth → 401 UNAUTHORIZED", async () => {
       const res = await safeFetch(`${API_BASE_URL}/api/webhooks`, {
         method: "POST",
         headers: {
@@ -100,7 +112,7 @@ describe("Webhooks API (Testing 2026 reference — headless HTTP)", () => {
         }),
         skipTestSecret: true,
       });
-      expect([401, 403], `POST /api/webhooks unauth status=${res.status}`).toContain(res.status);
+      await expectErrorEnvelope(res, AUTH_REQUIRED, "unauth POST /api/webhooks");
     });
 
     it("editor without config:webhooks → 403 on GET /api/webhooks", async () => {
@@ -119,9 +131,8 @@ describe("Webhooks API (Testing 2026 reference — headless HTTP)", () => {
           Origin: API_BASE_URL,
         },
       });
-      // Editors typically lack config:webhooks — fail-closed 403
-      expect([403, 401]).toContain(res.status);
-      expect(res.status).not.toBe(200);
+      // Editors lack config:webhooks — the dispatcher answers 403 FORBIDDEN.
+      await expectErrorEnvelope(res, EDITOR_FORBIDDEN, "editor GET /api/webhooks");
     });
   });
 
@@ -164,9 +175,7 @@ describe("Webhooks API (Testing 2026 reference — headless HTTP)", () => {
         }),
       });
 
-      expect([200, 201], `POST /api/webhooks status=${createRes.status}`).toContain(
-        createRes.status,
-      );
+      expect(createRes.status, `POST /api/webhooks status=${createRes.status}`).toBe(201);
       const createdBody = await createRes.json();
       const created =
         createdBody?.data?.data ?? createdBody?.data ?? createdBody?.webhook ?? createdBody;
@@ -199,7 +208,7 @@ describe("Webhooks API (Testing 2026 reference — headless HTTP)", () => {
           Origin: API_BASE_URL,
         },
       });
-      expect([200, 204]).toContain(delRes.status);
+      expect(delRes.status, `DELETE /api/webhooks/${id}`).toBe(200);
 
       const listAfter = unwrapList(
         await (

@@ -112,7 +112,9 @@ vi.mock("@src/hooks/handle-rate-limit", () => ({
   },
 }));
 
-import { load } from "@src/routes/login/+page.server";
+import { load, actions } from "@src/routes/login/+page.server";
+import { signIn, signUp, forgotPW, resetPW, prefetch } from "@src/routes/login/auth.remote";
+import { generateGithubAuthUrl, generateGoogleAuthUrl } from "@src/databases/auth/google-auth";
 
 function makeCookies() {
   return {
@@ -130,7 +132,14 @@ function makeEvent(url: string, fetchImpl?: ReturnType<typeof vi.fn>) {
     request: new Request("http://localhost/login"),
     locals: { tenantId: null },
     getClientAddress: () => "127.0.0.1",
+    setHeaders: vi.fn(),
   } as never;
+}
+
+function makeActionRequest(fields: Record<string, string>) {
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(fields)) formData.set(key, value);
+  return new Request("http://localhost/login", { method: "POST", body: formData });
 }
 
 beforeEach(() => {
@@ -219,5 +228,113 @@ describe("login page Google OAuth callback", () => {
     });
     expect(mocks.googleAuth).not.toHaveBeenCalled();
     expect(mocks.auth.createSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("login page form actions", () => {
+  it("redirects with 303 on a successful signIn result", async () => {
+    vi.mocked(signIn).mockResolvedValueOnce({ success: true, redirectPath: "/dashboard" });
+
+    let thrown: unknown;
+    try {
+      await actions.signIn?.({
+        request: makeActionRequest({ email: "a@test.com", password: "pw" }),
+      } as never);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(signIn).toHaveBeenCalledWith({ email: "a@test.com", password: "pw" });
+    expect(thrown).toMatchObject({ status: 303, location: "/dashboard" });
+  });
+
+  it("returns a 401 failure on a rejected signIn result", async () => {
+    vi.mocked(signIn).mockResolvedValueOnce({ success: false, message: "Invalid credentials." });
+
+    const result = (await actions.signIn?.({
+      request: makeActionRequest({ email: "a@test.com", password: "wrong" }),
+    } as never)) as { status: number; data: Record<string, unknown> };
+
+    expect(result.status).toBe(401);
+    expect(result.data).toMatchObject({ success: false, message: "Invalid credentials." });
+  });
+
+  it("delegates signUp, forgotPW and resetPW actions and returns their results", async () => {
+    vi.mocked(signUp).mockResolvedValueOnce({ success: true, message: "Account created." });
+    vi.mocked(forgotPW).mockResolvedValueOnce({ success: true, message: "Reset link sent." });
+    vi.mocked(resetPW).mockResolvedValueOnce({ success: true, message: "Password reset." });
+
+    await expect(
+      actions.signUp?.({
+        request: makeActionRequest({ email: "new@test.com", username: "newuser" }),
+      } as never),
+    ).resolves.toEqual({ success: true, message: "Account created." });
+    await expect(
+      actions.forgotPW?.({
+        request: makeActionRequest({ email: "a@test.com" }),
+      } as never),
+    ).resolves.toEqual({ success: true, message: "Reset link sent." });
+    await expect(
+      actions.resetPW?.({
+        request: makeActionRequest({ email: "a@test.com", token: "tok" }),
+      } as never),
+    ).resolves.toEqual({ success: true, message: "Password reset." });
+
+    expect(signUp).toHaveBeenCalledWith({
+      email: "new@test.com",
+      username: "newuser",
+    });
+    expect(forgotPW).toHaveBeenCalledWith({ email: "a@test.com" });
+    expect(resetPW).toHaveBeenCalledWith({ email: "a@test.com", token: "tok" });
+  });
+
+  it("returns a 400 failure envelope when an auth action returns no success flag", async () => {
+    vi.mocked(signUp).mockResolvedValueOnce(undefined as never);
+
+    const result = (await actions.signUp?.({
+      request: makeActionRequest({ email: "new@test.com" }),
+    } as never)) as { status: number; data: Record<string, unknown> };
+
+    expect(result.status).toBe(400);
+    expect(result.data).toMatchObject({ success: false, message: "Sign up failed" });
+  });
+
+  it("delegates the prefetch action and redirects OAuth actions externally", async () => {
+    vi.mocked(prefetch).mockResolvedValueOnce({
+      success: true,
+      collection: { collectionId: "", name: "", path: "/dashboard" },
+    } as never);
+    vi.mocked(generateGoogleAuthUrl).mockResolvedValueOnce(
+      "https://accounts.google.com/o/oauth2/auth",
+    );
+    vi.mocked(generateGithubAuthUrl).mockResolvedValueOnce(
+      "https://github.com/login/oauth/authorize",
+    );
+
+    await expect(actions.prefetch?.({} as never)).resolves.toMatchObject({ success: true });
+
+    let googleThrown: unknown;
+    try {
+      await actions.signInOAuth?.(makeEvent("http://localhost/login?invite_token=inv"));
+    } catch (error) {
+      googleThrown = error;
+    }
+    expect(generateGoogleAuthUrl).toHaveBeenCalledWith("inv", undefined);
+    expect(googleThrown).toMatchObject({
+      status: 303,
+      location: "https://accounts.google.com/o/oauth2/auth",
+    });
+
+    let githubThrown: unknown;
+    try {
+      await actions.signInOAuthGithub?.(makeEvent("http://localhost/login?invite_token=inv"));
+    } catch (error) {
+      githubThrown = error;
+    }
+    expect(generateGithubAuthUrl).toHaveBeenCalledWith("inv", undefined);
+    expect(githubThrown).toMatchObject({
+      status: 303,
+      location: "https://github.com/login/oauth/authorize",
+    });
   });
 });
