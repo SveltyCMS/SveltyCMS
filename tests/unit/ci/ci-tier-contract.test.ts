@@ -2,9 +2,10 @@
  * @file tests/unit/ci/ci-tier-contract.test.ts
  * @description Structural contract for the two-tier `ci.yml` split.
  *
- * The workflow runs a FAST tier (docs/unit-only pull requests) and a FULL tier
- * (merge queue, nightly, manual dispatch, every push to `next` or `main`). Two
- * mistakes are silent and expensive, so they are pinned here:
+ * The workflow runs a FAST tier (docs/unit-only pull requests, plus same-repo
+ * promotion PRs whose head SHA already ran FULL on the push to `next`) and a FULL
+ * tier (merge queue, nightly, manual dispatch, every push to `next` or `main`).
+ * Two mistakes are silent and expensive, so they are pinned here:
  *
  * 1. A gated job that references `needs.plan.outputs.tier` **without** `plan` in
  *    its `needs` list. The expression evaluates to an empty string, the job is
@@ -136,6 +137,20 @@ describe("ci.yml two-tier contract", () => {
 
   it("invokes the tested tier classifier instead of an inline path regex", () => {
     expect(CI_YML).toContain("run: node scripts/ci/ci-tier-classifier.mjs");
+  });
+
+  it("passes promotion-PR metadata to the tier classifier", () => {
+    const plan = jobs.get("plan") ?? "";
+    expect(plan).toContain("PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}");
+    expect(plan).toContain("PR_BASE_REF: ${{ github.event.pull_request.base.ref }}");
+    expect(plan).toContain("PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}");
+    expect(plan).toContain("REPO: ${{ github.repository }}");
+  });
+
+  it("gives E2E shards retry headroom and caps the summary/gate jobs", () => {
+    expect(jobs.get("e2e")!).toContain("timeout-minutes: 8");
+    expect(jobs.get("bench-summary")!).toContain("timeout-minutes: 5");
+    expect(jobs.get("all-green")!).toContain("timeout-minutes: 5");
   });
 
   it("runs the per-area budget and PR patch-coverage gates in the unit job", () => {
@@ -277,6 +292,41 @@ describe("ci tier classifier", () => {
         expected: "fast",
       },
       {
+        // Same-repo promotion PR (next → main): the head SHA already ran the
+        // full matrix on the push to `next`, so the PR must not repeat it even
+        // though its diff against main touches runtime paths.
+        eventName: "pull_request",
+        ref: "refs/pull/621/merge",
+        base,
+        headRef: "next",
+        baseRef: "main",
+        sameRepoHead: true,
+        changedPaths: ["src/services/media/foo.ts"],
+        expected: "fast",
+        reasonIncludes: "promotion PR",
+      },
+      {
+        // A fork PR with a branch named `next` must not take the shortcut.
+        eventName: "pull_request",
+        ref: "refs/pull/2/merge",
+        base,
+        headRef: "next",
+        baseRef: "main",
+        sameRepoHead: false,
+        changedPaths: ["src/services/media/foo.ts"],
+        expected: "full",
+      },
+      {
+        eventName: "pull_request",
+        ref: "refs/pull/3/merge",
+        base,
+        headRef: "next",
+        baseRef: "deploy",
+        sameRepoHead: true,
+        changedPaths: ["src/services/media/foo.ts"],
+        expected: "full",
+      },
+      {
         eventName: "pull_request",
         ref: "refs/pull/1/merge",
         base: "0".repeat(40),
@@ -311,10 +361,16 @@ describe("ci tier classifier", () => {
         eventName: row.eventName,
         ref: row.ref,
         base: row.base,
+        headRef: "headRef" in row ? row.headRef : undefined,
+        baseRef: "baseRef" in row ? row.baseRef : undefined,
+        sameRepoHead: "sameRepoHead" in row ? row.sameRepoHead : false,
         diffFailed: "diffFailed" in row ? row.diffFailed : false,
         changedPaths: "changedPaths" in row ? row.changedPaths : [],
       });
       expect(decision.tier, `${row.eventName} ${row.ref}`).toBe(row.expected);
+      if ("reasonIncludes" in row) {
+        expect(decision.reason).toContain(row.reasonIncludes);
+      }
     }
   });
 

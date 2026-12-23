@@ -4,7 +4,9 @@ name: CI
 #
 # Two tiers, selected by the `plan` job:
 #
-#   FAST  (required, ~6 min) — docs/unit-only pull requests
+#   FAST  (required, ~6 min) — docs/unit-only pull requests, plus same-repo
+#         promotion PRs (`next` → `main`) whose head SHA already ran the full
+#         matrix on the push to `next`
 #         bootstrap · Static/Policy/Quality · Unit + components + mutation · Build
 #
 #   FULL  (merge queue, nightly, manual, every push to `main` or `next`, and any
@@ -88,11 +90,17 @@ jobs:
           REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
           AFTER: ${{ github.sha }}
         # Plain Node (installed on the runner, no Bun needed yet) runs the same
         # pure classifier the unit tests exercise: FULL on merge queue/nightly/
         # manual, every push to main or next, any runtime/security/gate path, a
-        # missing base, or a failed diff; FAST only for docs/unit-only PRs.
+        # missing base, or a failed diff; FAST for docs/unit-only PRs and for a
+        # same-repo promotion PR (next → main) whose head SHA already ran the
+        # full matrix on the push to next.
         run: node scripts/ci/ci-tier-classifier.mjs
 
   # ------------------------------------------------
@@ -852,6 +860,7 @@ jobs:
     # verdict is visible next to the failure. Skipped entirely in the fast tier.
     if: always() && needs.plan.outputs.tier == 'full'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Setup Node.js
@@ -1141,10 +1150,11 @@ jobs:
     needs: [plan, bootstrap, e2e-prep]
     if: needs.plan.outputs.tier == 'full'
     runs-on: ubuntu-latest
-    # Shard budget is 3 minutes (setup ~45 s + boot ~3 s + tests). The extra
-    # minutes only cover retries after a real failure — a healthy shard never
-    # gets close. Was 15, which hid a 10-minute apt stall behind a green job.
-    timeout-minutes: 6
+    # Shard budget is ~3 minutes (setup ~45 s + boot ~3 s + tests). 8 minutes
+    # cover the retry after a real failure (e.g. the serial media-widget flow
+    # and the 150 s media-table timeout); a hang still fails well before the
+    # 15-minute ceiling that previously hid a 10-minute apt stall behind green.
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.bootstrap.outputs.e2e-matrix) }}
@@ -1732,6 +1742,7 @@ jobs:
     name: ✅ All Green
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs:
       - plan
       - bootstrap
@@ -1773,13 +1784,18 @@ jobs:
           CI_TIER: ${{ needs.plan.outputs.tier }}
           RESULT_BOOTSTRAP: ${{ needs.bootstrap.result }}
           RESULT_BUILD: ${{ needs.build.result }}
+          RESULT_DOCKER_CACHE: ${{ needs.docker-cache.result }}
+          RESULT_PRODUCTION_CONTRACT: ${{ needs.production-contract.result }}
+          RESULT_E2E_BUILD: ${{ needs.e2e-build.result }}
           RESULT_WHITEBOX: ${{ needs.whitebox.result }}
           RESULT_E2E_PREP: ${{ needs.e2e-prep.result }}
           RESULT_E2E: ${{ needs.e2e.result }}
           RESULT_E2E_DEMO_MT: ${{ needs.e2e-demo-mt.result }}
+          RESULT_E2E_COVERAGE: ${{ needs.e2e-coverage.result }}
           RESULT_DB_TESTS: ${{ needs.db-tests.result }}
           RESULT_BENCH_CORE: ${{ needs.bench-core.result }}
           RESULT_FLAKE_PROBE: ${{ needs.flake-probe.result }}
+          RESULT_LONGEVITY_SOAK: ${{ needs.longevity-soak.result }}
         run: node scripts/ci/ci-report-all-green.ts
       - if: ${{ always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
         run: |

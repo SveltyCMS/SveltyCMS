@@ -116,9 +116,15 @@ export const SHARD_GROUPS: Array<{ name: string; grep: string }> = [
     grep: `routes${S}user${S}(coverage-100|p0-journeys|complete-coverage)\\.spec`,
   },
   {
-    name: "Media & Dashboard",
+    // Split from the former "Media & Dashboard" shard: the 20 media specs
+    // (including the serial media-widget flow) alone fill the shard budget.
+    name: "Media",
+    grep: `routes${S}mediagallery${S}`,
+  },
+  {
     // The dashboard axe audit belongs to Auth & Branding (the a11y shard).
-    grep: `routes${S}(mediagallery${S}|dashboard${S}(?!accessibility\\.spec))`,
+    name: "Dashboard",
+    grep: `routes${S}dashboard${S}(?!accessibility\\.spec)`,
   },
   {
     name: "Auth & Branding",
@@ -154,7 +160,7 @@ for (let i = 0; i < SHARD_GROUPS.length; i++) {
  * groups partition the `chromium` suite by `--grep`, while this project is
  * already restricted by its own `testMatch` (`tests/e2e/routes/mobile/**`).
  * One shard, one worker — the whole mobile suite is a handful of specs sharing
- * a single server boot, and the documented chromium shard count stays 12.
+ * a single server boot, and the documented chromium shard count stays 13.
  */
 const MOBILE_GROUP: E2eMatrixInclude = {
   project: "mobile",

@@ -11,8 +11,8 @@
  * - Setup wizard uses zero raw Tailwind hex color classes (`bg-[#...]`, `text-[#...]`, `border-[#...]`)
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseThemeFileContent } from "@src/services/core/theme-file-sync";
 import { BUILTIN_THEME_PRESETS } from "@src/themes/preset-catalog";
@@ -23,17 +23,41 @@ const THEMES_DIR = resolve(SRC_DIR, "themes");
 const SETUP_DIR = resolve(SRC_DIR, "routes/setup");
 
 function walkSourceFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    if (entry === "paraglide" || entry === "messages" || entry === "node_modules") continue;
-    const full = join(dir, entry);
-    const st = statSync(full);
-    if (st.isDirectory()) walkSourceFiles(full, out);
-    else if (/\.(svelte|ts|css)$/.test(entry)) out.push(full);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "paraglide" || entry.name === "messages" || entry.name === "node_modules") {
+      continue;
+    }
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkSourceFiles(full, out);
+    else if (entry.isFile() && /\.(svelte|ts|css)$/.test(entry.name)) out.push(full);
   }
   return out;
 }
 
 const SOURCE_FILES = walkSourceFiles(SRC_DIR);
+const SETUP_FILES = SOURCE_FILES.filter((file) => file.startsWith(`${SETUP_DIR}${sep}`));
+
+// Each contract below inspects the same ~5.5k files; read each file once per
+// worker instead of re-reading the tree for every assertion.
+const sourceTextCache = new Map<string, string>();
+function sourceText(file: string): string {
+  let text = sourceTextCache.get(file);
+  if (text === undefined) {
+    text = readFileSync(file, "utf8");
+    sourceTextCache.set(file, text);
+  }
+  return text;
+}
+
+const sourceLinesCache = new Map<string, string[]>();
+function sourceLines(file: string): string[] {
+  let lines = sourceLinesCache.get(file);
+  if (lines === undefined) {
+    lines = sourceText(file).split("\n");
+    sourceLinesCache.set(file, lines);
+  }
+  return lines;
+}
 
 const ROUNDED_FORBIDDEN_RE =
   /\brounded(-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?-(?:xl|2xl|3xl|lg|md)(!?)(?=$|[\s"'`};,):\]])|\brounded(?:-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?-\[(?:\d+(?:\.\d+)?(?:px|rem|em)|--[^\]]+)\]/;
@@ -64,7 +88,7 @@ function collectDefinedAdminVars(): Set<string> {
     resolve(SRC_DIR, "routes/(app)/+layout.svelte"),
   ];
   for (const file of defFiles) {
-    const text = readFileSync(file, "utf8");
+    const text = sourceText(file);
     for (const m of text.matchAll(/(--admin-[a-z0-9-]+)\s*:/g)) {
       defined.add(m[1]);
     }
@@ -76,9 +100,9 @@ describe("Theme consistency contract", () => {
   it("contains zero legacy rounded-xl/2xl/3xl/lg/md or pixel-radius utilities in src/", () => {
     const violations: string[] = [];
     for (const file of SOURCE_FILES) {
-      const lines = readFileSync(file, "utf8").split("\n");
-      lines.forEach((line, idx) => {
-        if (ROUNDED_FORBIDDEN_RE.test(line)) {
+      if (!sourceText(file).includes("rounded")) continue;
+      sourceLines(file).forEach((line, idx) => {
+        if (line.includes("rounded") && ROUNDED_FORBIDDEN_RE.test(line)) {
           violations.push(`${file.slice(ROOT.length + 1)}:${idx + 1}`);
         }
       });
@@ -92,8 +116,9 @@ describe("Theme consistency contract", () => {
 
     const violations: string[] = [];
     for (const file of SOURCE_FILES) {
-      const lines = readFileSync(file, "utf8").split("\n");
-      lines.forEach((line, idx) => {
+      if (!sourceText(file).includes("--admin-")) continue;
+      sourceLines(file).forEach((line, idx) => {
+        if (!line.includes("--admin-")) return;
         for (const m of line.matchAll(/(--admin-[a-z0-9-]+)(?![a-z0-9-])/g)) {
           const token = m[1];
           // Skip doc/prefix fragments ending in "-" (e.g. `--admin-bg-${...}`)
@@ -132,27 +157,39 @@ describe("Theme consistency contract", () => {
 
     for (const file of SOURCE_FILES) {
       if (!file.endsWith(".svelte")) continue;
-      const text = readFileSync(file, "utf8");
+      const text = sourceText(file);
+      if (!text.includes("class")) continue;
+      // Matches arrive in source order: advance the line counter incrementally so
+      // the scan stays O(text) instead of slicing from 0 for every match.
+      let line = 1;
+      let cursor = 0;
+      const lineAt = (index: number): number => {
+        for (let i = cursor; i < index; i += 1) {
+          if (text.charCodeAt(i) === 10) line += 1;
+        }
+        cursor = index;
+        return line;
+      };
       for (const m of text.matchAll(classBlockRe)) {
-        const line = text.slice(0, m.index ?? 0).split("\n").length;
+        const entryLine = lineAt(m.index ?? 0);
         if (m[1] !== undefined || m[2] !== undefined) {
           const seg = (m[1] ?? m[2] ?? "").replace(/\s+/g, " ");
           if (isBrightFillWhiteInk(seg)) {
-            violations.push(`${file.slice(ROOT.length + 1)}:${line}`);
+            violations.push(`${file.slice(ROOT.length + 1)}:${entryLine}`);
           }
         } else {
           const expr = m[3] ?? "";
           for (const sm of expr.matchAll(stringLitRe)) {
             const seg = (sm[1] ?? sm[2] ?? sm[3] ?? "").replace(/\s+/g, " ");
             if (isBrightFillWhiteInk(seg)) {
-              violations.push(`${file.slice(ROOT.length + 1)}:${line}`);
+              violations.push(`${file.slice(ROOT.length + 1)}:${entryLine}`);
             }
           }
         }
       }
     }
 
-    const appCss = readFileSync(resolve(SRC_DIR, "app.css"), "utf8");
+    const appCss = sourceText(resolve(SRC_DIR, "app.css"));
     for (const presetMatch of appCss.matchAll(
       /@utility\s+(preset-filled-(?:primary|info|success|warning)-(?:500|600))\s*\{([^}]*)\}/g,
     )) {
@@ -171,7 +208,7 @@ describe("Theme consistency contract", () => {
     for (const meta of BUILTIN_THEME_PRESETS) {
       const presetPath = join(THEMES_DIR, meta.file);
       expect(existsSync(presetPath), `missing ${meta.file}`).toBe(true);
-      const rawJson = JSON.parse(readFileSync(presetPath, "utf8")) as {
+      const rawJson = JSON.parse(sourceText(presetPath)) as {
         properties?: Record<string, string>;
       };
       if (rawJson.properties) {
@@ -186,7 +223,7 @@ describe("Theme consistency contract", () => {
         }
       } else {
         // Default preset derives its palette from `src/app.css` `@theme` tokens.
-        const appCss = readFileSync(resolve(SRC_DIR, "app.css"), "utf8");
+        const appCss = sourceText(resolve(SRC_DIR, "app.css"));
         expect(appCss).toContain("--color-primary-500:");
         expect(appCss).toContain("--color-tertiary-500:");
         expect(appCss).toContain("--color-surface-950:");
@@ -198,7 +235,7 @@ describe("Theme consistency contract", () => {
     const sources = new Set<string>();
 
     for (const file of files) {
-      const raw = readFileSync(join(THEMES_DIR, file), "utf8");
+      const raw = sourceText(join(THEMES_DIR, file));
       const parsed = parseThemeFileContent(raw, file);
       expect(parsed.name.length, `${file} missing name`).toBeGreaterThan(0);
       expect(names.has(parsed.name), `duplicate theme name "${parsed.name}" in ${file}`).toBe(
@@ -243,9 +280,8 @@ describe("Theme consistency contract", () => {
     const violations: string[] = [];
     const hexClassRe =
       /\b(?:bg|text|border|from|via|to|ring|fill|stroke|shadow)-\[#[0-9a-fA-F]{3,8}\]/;
-    for (const file of walkSourceFiles(SETUP_DIR)) {
-      const lines = readFileSync(file, "utf8").split("\n");
-      lines.forEach((line, idx) => {
+    for (const file of SETUP_FILES) {
+      sourceLines(file).forEach((line, idx) => {
         if (hexClassRe.test(line)) {
           violations.push(`${file.slice(ROOT.length + 1)}:${idx + 1}`);
         }
@@ -259,22 +295,26 @@ describe("Theme consistency contract", () => {
     const truncatedRe = /(?:^|[\s"'`])(?:min-h-|min-w-|max-h-|max-w-)(?=[\s"'`])/;
     for (const file of SOURCE_FILES) {
       if (!file.endsWith(".svelte")) continue;
-      readFileSync(file, "utf8")
-        .split("\n")
-        .forEach((line, idx) => {
-          if (truncatedRe.test(line)) {
-            truncated.push(`${file.slice(ROOT.length + 1)}:${idx + 1}`);
-          }
-        });
+      sourceLines(file).forEach((line, idx) => {
+        if (
+          (line.includes("min-h-") ||
+            line.includes("min-w-") ||
+            line.includes("max-h-") ||
+            line.includes("max-w-")) &&
+          truncatedRe.test(line)
+        ) {
+          truncated.push(`${file.slice(ROOT.length + 1)}:${idx + 1}`);
+        }
+      });
     }
     expect(truncated).toEqual([]);
 
-    const modalSrc = readFileSync(resolve(SRC_DIR, "components/ui/modal.svelte"), "utf8");
+    const modalSrc = sourceText(resolve(SRC_DIR, "components/ui/modal.svelte"));
     if (/animation:\s*zoom-in\b/.test(modalSrc)) {
       expect(modalSrc).toContain("@keyframes zoom-in");
     }
 
-    const utilitiesCss = readFileSync(resolve(SRC_DIR, "utilities.css"), "utf8");
+    const utilitiesCss = sourceText(resolve(SRC_DIR, "utilities.css"));
     expect(utilitiesCss).toContain("@media (prefers-contrast: more)");
     expect(utilitiesCss).toContain("@media (forced-colors: active)");
   });
@@ -287,7 +327,7 @@ describe("Theme consistency contract", () => {
       "src/widgets/core/rich-text/richtext.css",
     ];
     for (const rel of styleHexFiles) {
-      const text = readFileSync(resolve(ROOT, rel), "utf8");
+      const text = sourceText(resolve(ROOT, rel));
       const target = rel.endsWith(".css")
         ? text
         : [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
@@ -297,7 +337,7 @@ describe("Theme consistency contract", () => {
     }
     expect(hexInStyle).toEqual([]);
 
-    const ciYml = readFileSync(resolve(ROOT, ".github/workflows/ci.yml"), "utf8");
+    const ciYml = sourceText(resolve(ROOT, ".github/workflows/ci.yml"));
     if (ciYml.includes("gh api")) {
       expect(ciYml).toContain("pull-requests: read");
       expect(ciYml).toContain("GH_TOKEN:");

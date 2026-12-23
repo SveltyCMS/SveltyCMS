@@ -3,7 +3,9 @@
  * @description Dependency-free FAST/FULL tier classifier for `.github/workflows/ci.yml`.
  *
  * Features:
- * - Pure `classifyCiTier` / `classifyChangedPaths` core, importable by unit tests
+ * - Pure `classifyCiTier` / `classifyCiEvent` / `classifyChangedPaths` core, importable by unit tests
+ * - Same-repo promotion PRs (`next` → `main`) run FAST: the head SHA already ran
+ *   the full matrix on the push to `next`, so the PR does not duplicate it
  * - Fails safe to FULL when the diff base is missing, the diff fails, or a
  *   runtime/security/gate path changed
  * - Runs under plain `node` in the plan job (before Bun or svelte-kit setup)
@@ -28,6 +30,9 @@ import { fileURLToPath } from "node:url";
  *   base?: string,
  *   diffFailed?: boolean,
  *   changedPaths?: readonly string[],
+ *   headRef?: string,
+ *   baseRef?: string,
+ *   sameRepoHead?: boolean,
  * }} ClassifyInput
  */
 
@@ -128,12 +133,12 @@ export function isValidDiffBase(base) {
 }
 
 /**
- * Pure tier decision. Event-driven FULL triggers short-circuit before diffing;
- * an absent/invalid base or a failed `git diff` fails safe to FULL.
+ * Event-driven tier decision that short-circuits before diffing. Returns null
+ * when the diff must be inspected.
  * @param {ClassifyInput} input
- * @returns {TierDecision}
+ * @returns {TierDecision | null}
  */
-export function classifyCiTier(input) {
+export function classifyCiEvent(input) {
   const eventName = input.eventName ?? "";
   const ref = input.ref ?? "";
 
@@ -149,11 +154,40 @@ export function classifyCiTier(input) {
   if (eventName === "push" && ref === "refs/heads/next") {
     return { tier: "full", reason: "push to next" };
   }
+  // Promotion PR (`next` → `main`, same repository): the head SHA was already
+  // pushed to `next`, where the push event ran the full matrix. Re-running the
+  // identical job matrix on the PR would double CI cost for no new evidence.
+  // Fork PRs never qualify (`head.repo` differs from the target repo), and
+  // merge-queue/main runs cover the merged tree.
+  if (
+    eventName === "pull_request" &&
+    input.sameRepoHead === true &&
+    input.headRef === "next" &&
+    input.baseRef === "main"
+  ) {
+    return {
+      tier: "fast",
+      reason:
+        "promotion PR (next → main) — the head SHA already ran the full matrix on push to next",
+    };
+  }
+  return null;
+}
+
+/**
+ * Pure tier decision. Event-driven triggers short-circuit before diffing; an
+ * absent/invalid base or a failed `git diff` fails safe to FULL.
+ * @param {ClassifyInput} input
+ * @returns {TierDecision}
+ */
+export function classifyCiTier(input) {
+  const eventDecision = classifyCiEvent(input);
+  if (eventDecision) return eventDecision;
 
   if (!isValidDiffBase(input.base)) {
     return {
       tier: "full",
-      reason: `no diff base (${eventName || "unknown"}) — fail-safe`,
+      reason: `no diff base (${input.eventName || "unknown"}) — fail-safe`,
     };
   }
   if (input.diffFailed) {
@@ -193,14 +227,15 @@ function announce(decision) {
   }
 
   if (process.env.GITHUB_STEP_SUMMARY) {
+    const fastDetail = decision.reason.startsWith("promotion PR")
+      ? "Fast checks only — the head SHA already ran the full matrix on the push to `next`; merge queue and main pushes still run the full matrix."
+      : "Fast checks only — no runtime, security, or gate path changed. The merge queue and nightly still run the full matrix.";
     const lines = [
       `### 🧭 CI tier: **${decision.tier}**`,
       "",
       `Reason: ${decision.reason}.`,
       "",
-      decision.tier === "full"
-        ? "DB ×4, Bench and E2E matrix are enabled."
-        : "Fast checks only — no runtime, security, or gate path changed. The merge queue and nightly still run the full matrix.",
+      decision.tier === "full" ? "DB ×4, Bench and E2E matrix are enabled." : fastDetail,
     ];
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
   }
@@ -212,18 +247,23 @@ function main() {
   const base =
     eventName === "pull_request" ? (process.env.PR_BASE ?? "") : (process.env.BEFORE ?? "");
   const after = process.env.AFTER || "HEAD";
+  const headRef = process.env.PR_HEAD_REF ?? "";
+  const baseRef = process.env.PR_BASE_REF ?? "";
+  const sameRepoHead =
+    eventName === "pull_request" &&
+    Boolean(process.env.PR_HEAD_REPO) &&
+    process.env.PR_HEAD_REPO === process.env.REPO;
 
-  const pre = classifyCiTier({ eventName, ref, base, diffFailed: false, changedPaths: [] });
-  let decision = pre;
-  if (pre.tier !== "full") {
-    const diff = readChangedPaths(base, after);
-    decision = classifyCiTier({
-      eventName,
-      ref,
-      base,
-      diffFailed: diff.failed,
-      changedPaths: diff.paths,
-    });
+  let decision = classifyCiEvent({ eventName, ref, headRef, baseRef, sameRepoHead });
+  if (!decision) {
+    if (!isValidDiffBase(base)) {
+      decision = { tier: "full", reason: `no diff base (${eventName || "unknown"}) — fail-safe` };
+    } else {
+      const diff = readChangedPaths(base, after);
+      decision = diff.failed
+        ? { tier: "full", reason: "diff failed — fail-safe" }
+        : classifyChangedPaths(diff.paths);
+    }
   }
   announce(decision);
 }

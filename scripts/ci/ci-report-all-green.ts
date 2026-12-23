@@ -49,6 +49,21 @@ const JOBS: Array<{ key: string; label: string; fix: string }> = [
     fix: "Production build failed — check TypeScript/Vite logs; COMPILE_ALL_ADAPTERS=true",
   },
   {
+    key: "RESULT_DOCKER_CACHE",
+    label: "docker-cache (DB fixture images)",
+    fix: "Docker image pull/save failed — check the pinned image tags and the actions/cache step",
+  },
+  {
+    key: "RESULT_PRODUCTION_CONTRACT",
+    label: "production-contract probe",
+    fix: "Run `bun run probe:production-contract` locally against the harness build; check build checksum + deploy-backdoor refusal",
+  },
+  {
+    key: "RESULT_E2E_BUILD",
+    label: "e2e-build (sourcemap harness)",
+    fix: "The E2E coverage build failed — reproduce with `bun run build:e2e:coverage`",
+  },
+  {
     key: "RESULT_WHITEBOX",
     label: "whitebox (format/lint/check/unit/…)",
     fix: "Run `bun run format --check`, `bun run lint`, `bun run check`, `bun run test:unit` locally",
@@ -69,6 +84,11 @@ const JOBS: Array<{ key: string; label: string; fix: string }> = [
     fix: "Open playwright-report-Demo-MT + preview-log-demo-mt; reproduce locally with MULTI_TENANT=true DEMO=true bun run test:e2e",
   },
   {
+    key: "RESULT_E2E_COVERAGE",
+    label: "e2e-coverage (merged V8 coverage)",
+    fix: "A shard likely failed before uploading raw coverage — fix that shard first, then re-run; verify build-e2e-coverage-output contains sourcemaps",
+  },
+  {
     key: "RESULT_DB_TESTS",
     label: "db-tests (4 adapters)",
     fix: "Open 📋 DB Summary + db-results-*; fix adapter-specific contract/API failures",
@@ -82,6 +102,11 @@ const JOBS: Array<{ key: string; label: string; fix: string }> = [
     key: "RESULT_FLAKE_PROBE",
     label: "flake-probe (newest specs × 3)",
     fix: "Open the probe's playwright-report; fix the spec or let the 7-day window age out if it is load-only",
+  },
+  {
+    key: "RESULT_LONGEVITY_SOAK",
+    label: "longevity-soak (SQLite)",
+    fix: "Nightly/manual only — open the soak job log; a failure means a leak, unbounded growth or a degraded steady-state latency",
   },
 ];
 
@@ -179,7 +204,7 @@ function main(): number {
   if (tier) {
     md +=
       tier === "fast"
-        ? `> **Tier:** \`fast\` — DB ×4, Bench ×4 and E2E ×8 run on the merge queue and nightly.\n\n`
+        ? `> **Tier:** \`fast\` — DB ×4, Bench and the E2E matrix run on the merge queue, main pushes and the nightly schedule.\n\n`
         : `> **Tier:** \`full\` — complete matrix.\n\n`;
   }
   md += `| Job | Result |\n|-----|--------|\n`;

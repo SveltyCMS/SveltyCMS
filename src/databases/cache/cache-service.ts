@@ -18,7 +18,7 @@ import { isTransientPlatformError } from "@utils/transient-error";
 import { FastLRU, generateUUID, getGlobal, setGlobal } from "@utils/native-utils";
 import { getHardwareProfile } from "@utils/hardware-profile";
 import { CacheCategory, type CacheStats } from "./types";
-import { buildCollectionCacheTags } from "../core/collection-name";
+import { buildCollectionCacheTags, expandCdnPurgeTags } from "../core/collection-name";
 import { cacheMetrics } from "./cache-metrics";
 import { CacheLockManager, LOCK_ERROR } from "./cache-locks";
 import { NegativeCacheManager } from "./negative-cache";
@@ -787,15 +787,7 @@ export class CacheService {
       const { CdnService } = await import("@src/services/cdn/cdn-service");
       const cdn = await CdnService.getInstance();
       if (tags && tags.length > 0) {
-        const expanded = new Set<string>(tags);
-        for (const tag of tags) {
-          if (tag.startsWith("collection:")) expanded.add(`c:${tag.slice("collection:".length)}`);
-          else if (tag.startsWith("doc:")) {
-            const lastColon = tag.lastIndexOf(":");
-            if (lastColon > 4) expanded.add(`e:${tag.slice(lastColon + 1)}`);
-          }
-        }
-        await cdn.purge({ tags: Array.from(expanded) });
+        await cdn.purge({ tags: expandCdnPurgeTags(tags) });
       } else if (pattern) await cdn.purge({ everything: true });
     } catch (err) {
       this._cdnResolved = true;

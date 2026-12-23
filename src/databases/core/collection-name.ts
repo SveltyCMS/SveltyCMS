@@ -10,6 +10,7 @@
  * - deterministic, engine-agnostic table name derivation
  * - prefix-aware normalization (idempotent on already-prefixed names)
  * - superset cache tag derivation (as-passed + physical + bare spellings)
+ * - shared CDN purge tag expansion (`collection:` → `c:`, `doc:` → `e:`)
  * - single source of truth shared by SDK write paths, API handlers, and all
  *   four DB adapters (SQL identifier safety remains in the adapter layer)
  */
@@ -90,6 +91,29 @@ export function buildCollectionCacheTags(collection: string): string[] {
     _tagsCache.set(collection, Object.freeze([...tags]));
   }
   return tags;
+}
+
+/**
+ * Expand cache invalidation tags into the CDN purge tags (`Surrogate-Key` /
+ * `Cache-Tag`) sent by `triggerCdnPurge`:
+ * - `collection:<name>` → `c:<name>`
+ * - `doc:<collection>:<id>` → `e:<id>`
+ *
+ * Returns the input tags plus the expanded spellings, deduped in input order.
+ * Shared by cache invalidation and the page-cache policy tests so the two can
+ * never drift into different vocabularies.
+ */
+export function expandCdnPurgeTags(tags: readonly string[]): string[] {
+  const expanded = new Set<string>(tags);
+  for (const tag of tags) {
+    if (tag.startsWith("collection:")) {
+      expanded.add(`c:${tag.slice("collection:".length)}`);
+    } else if (tag.startsWith("doc:")) {
+      const lastColon = tag.lastIndexOf(":");
+      if (lastColon > 4) expanded.add(`e:${tag.slice(lastColon + 1)}`);
+    }
+  }
+  return Array.from(expanded);
 }
 
 /**

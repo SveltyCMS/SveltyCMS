@@ -33,7 +33,7 @@ vi.mock("@src/routes/(app)/config/collectionbuilder/collectionbuilder-local.serv
 import { rewriteCollectionIdentity } from "@src/routes/(app)/config/collectionbuilder/collectionbuilder.server";
 
 describe("rewriteCollectionIdentity", () => {
-  it("rewrites preset-style `export default` identity fields, leaving nested field labels intact", () => {
+  it("rewrites preset-style `export default` identity fields, leaving nested field labels intact", async () => {
     const source = `export default {
   _id: "posts",
   name: "posts",
@@ -45,7 +45,7 @@ describe("rewriteCollectionIdentity", () => {
   ],
 };`;
 
-    const out = rewriteCollectionIdentity(source, "posts_copy");
+    const out = await rewriteCollectionIdentity(source, "posts_copy");
 
     expect(out).toMatch(/_id:\s*"posts_copy"/);
     expect(out).toMatch(/name:\s*"posts_copy"/);
@@ -54,7 +54,7 @@ describe("rewriteCollectionIdentity", () => {
     expect(out).toContain('"Title"');
   });
 
-  it("rewrites editor-style `export const schema` identity fields and slug", () => {
+  it("rewrites editor-style `export const schema` identity fields and slug", async () => {
     const source = `export const schema: Schema = {
   _id: "posts",
   name: "posts",
@@ -65,7 +65,7 @@ describe("rewriteCollectionIdentity", () => {
   fields: [{ label: "Title", db_fieldName: "title", widget: { Name: "Input" } }],
 };`;
 
-    const out = rewriteCollectionIdentity(source, "posts_copy");
+    const out = await rewriteCollectionIdentity(source, "posts_copy");
 
     expect(out).toMatch(/_id:\s*"posts_copy"/);
     expect(out).toMatch(/name:\s*"posts_copy"/);
@@ -74,7 +74,9 @@ describe("rewriteCollectionIdentity", () => {
     expect(out).toContain('"Title"');
   });
 
-  it("throws when no root schema object can be located", () => {
-    expect(() => rewriteCollectionIdentity("const x = 1;", "nope")).toThrow(/schema object/i);
+  it("throws when no root schema object can be located", async () => {
+    await expect(rewriteCollectionIdentity("const x = 1;", "nope")).rejects.toThrow(
+      /schema object/i,
+    );
   });
 });

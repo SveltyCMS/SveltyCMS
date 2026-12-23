@@ -177,6 +177,6 @@ Route scopes are inferred from imports of `src/routes/**`, route URL literals, a
 - **P1 — Reduce workflow lazy-import graph** in role-matrix/completion/transition tests (~2.4 s) via shared workflow fake adapter + targeted mocks.
 - **P1 — Smart-importer imports/fixtures**: hoist heavy dynamic imports and extract shared WXR fixtures (~0.7–1.5 s).
 - **P1 — Media slow files**: test-only scrypt cost knob / consolidate hash-format cases, deferred gates for `upload-dedupe-order` (~0.6–1.0 s).
-- **P1 — Merge residual overlaps**: `postgresql-adapter-param` → PG binding/hardening, hoist SQLiteAdapter in `resolve-sqlite-path`, merge `collection-save-sync` into `sync-content-state` with fake timers, `content-write-prep-zero-alloc` into validation.
+- **P1 — Merge residual overlaps**: `postgresql-adapter-param` → PG binding/hardening, hoist SQLiteAdapter in `resolve-sqlite-path`. (Done: `collection-save-sync`/security/gui-save/refresh-sidebar merged into `sync-content-state`; schema contract/hooks/model merged into `schema`; `content-write-prep-zero-alloc`/sanitization/increment merged into `content-write-path`.)
 - **P2 — Policy/guard ownership**: keep `ci/` + `test-harness` self-checks lean; move remaining full-file/source scans behind shared `check:ast` helpers where they duplicate gate work.
 - **P2 — Widget-local hygiene**: share paraglide mocked harness across `src/widgets/custom/**/tests`, move `remote-video` utility-route tests to routes, fix stale widget-store mock paths.

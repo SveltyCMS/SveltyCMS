@@ -1,10 +1,10 @@
 ---
 path: docs/tests/e2e-architecture.mdx
 title: E2E Architecture & Flow
-description: Technical deep-dive into the simplified 4-project Playwright E2E testing architecture.
+description: Technical deep-dive into the multi-project Playwright E2E testing architecture.
 author: SveltyCMS Team
 created: 2026-03-21
-updated: 2026-11-13
+updated: 2026-12-23
 tags:
   - testing
   - e2e
@@ -15,9 +15,9 @@ order: 90
 icon: "mdi:test-tube"
 ---
 
-# Black-box E2E – Simplified 4-Project Architecture
+# Black-box E2E – Multi-Project Architecture
 
-SveltyCMS uses a streamlined **multi-project pipeline** to achieve high-concurrency E2E testing with minimal CI overhead. Each project handles a distinct phase of the test lifecycle. Alongside the Chromium shards, the CI matrix now also runs a **CSP-enforced Chromium** row (`chromium-csp`, `bypassCSP: false`) and an always-on **Firefox smoke** row (`firefox-smoke`); WebKit remains opt-in via `CROSS_BROWSER=true`.
+SveltyCMS uses a streamlined **multi-project pipeline** to achieve high-concurrency E2E testing with minimal CI overhead. Each project handles a distinct phase of the test lifecycle. Alongside the Chromium shards, the CI matrix also runs a **CSP-enforced Chromium** row (`chromium-csp`, `bypassCSP: false`), an always-on **Firefox smoke** row (`firefox-smoke`) and a **mobile** viewport row; WebKit remains opt-in via `CROSS_BROWSER=true`.
 
 > [!IMPORTANT]
 > **Local default = CI parity:** `bun run test:e2e` runs `scripts/runs/run-e2e.ts` (preview `node build/index.js` on **:4173**).
@@ -28,15 +28,15 @@ SveltyCMS uses a streamlined **multi-project pipeline** to achieve high-concurre
 ## Pipeline Overview
 
 ```
-wizard → firstuser → auth-setup → chromium (12 shards)
+wizard → firstuser → auth-setup → chromium (13 shards) · mobile · chromium-csp · firefox-smoke
 ```
 
-| Phase | Project      | Purpose                                                                         | Runs                                           |
-| ----- | ------------ | ------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 1     | `wizard`     | Installs the CMS via the setup wizard UI                                        | Once per CI run (serial)                       |
-| 2     | `firstuser`  | Creates the initial admin account                                               | Once per CI run (serial, depends on wizard)    |
-| 3     | `auth-setup` | Generates `storageState` files (admin, editor, author) for all subsequent tests | Once per CI run (serial, depends on firstuser) |
-| 4     | `chromium`   | All functional, security, accessibility, and regression specs                   | 6 parallel shards (depends on auth-setup)      |
+| Phase | Project                         | Purpose                                                                         | Runs                                                       |
+| ----- | ------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1     | `wizard`                        | Installs the CMS via the setup wizard UI                                        | Once per CI run (serial)                                   |
+| 2     | `firstuser`                     | Creates the initial admin account                                               | Once per CI run (serial, depends on wizard)                |
+| 3     | `auth-setup`                    | Generates `storageState` files (admin, editor, author) for all subsequent tests | Once per CI run (serial, depends on firstuser)             |
+| 4     | `chromium` + dedicated projects | Functional, security, accessibility, responsive and cross-engine specs          | Parallel: 13 Chromium shards + mobile + CSP + Firefox rows |
 
 ## Phase Diagram
 
@@ -51,53 +51,50 @@ flowchart TD
         W --> F --> A
     end
 
-    A --> SERVER[Start Preview Server<br/>Single instance]
+    A --> ARTIFACT[e2e-env artifact<br/>auth + private config]
 
-    subgraph SHARDS[6 Chromium Shards - Parallel]
-        C1[Shard 1/6<br/>Dashboard & Navigation]
-        C2[Shard 2/6<br/>Collections & Content]
-        C3[Shard 3/6<br/>Media & Assets]
-        C4[Shard 4/6<br/>RBAC & Permissions]
-        C5[Shard 5/6<br/>Security & Auth]
-        C6[Shard 6/6<br/>Accessibility & Visual]
+    subgraph SHARDS[13 Chromium shards + dedicated projects - Parallel]
+        C1[Chromium shard 1..13<br/>named grep groups]
+        C2[Mobile viewport]
+        C3[chromium-csp<br/>bypassCSP false]
+        C4[firefox-smoke<br/>Gecko smoke]
     end
 
-    SERVER --> C1
-    SERVER --> C2
-    SERVER --> C3
-    SERVER --> C4
-    SERVER --> C5
-    SERVER --> C6
+    ARTIFACT --> C1
+    ARTIFACT --> C2
+    ARTIFACT --> C3
+    ARTIFACT --> C4
 
-    C1 --> REPORT([Aggregate Results])
+    C1 --> REPORT([Aggregate results + raw V8 coverage])
     C2 --> REPORT
     C3 --> REPORT
     C4 --> REPORT
-    C5 --> REPORT
-    C6 --> REPORT
+    REPORT --> MERGE[e2e-coverage merge]
 ```
 
 ## CI Job Structure
 
-The previous architecture used **19 CI jobs** (one per Playwright project). The simplified architecture uses only **3 CI job definitions**:
+The `e2e` job is a matrix generated by `.github/workflows/e2e-matrix.ts`:
 
-| CI Job              | Playwright Projects                 | Concurrency                                    | Purpose                                              |
-| ------------------- | ----------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
-| `e2e-prep`          | `wizard`, `firstuser`, `auth-setup` | Serial                                         | Bootstrap the CMS and generate shared auth state     |
-| `e2e-chromium` (×6) | `chromium`                          | Parallel (6 **grep groups**, each `shard=1/1`) | Named suites via `--grep` (not N/6 of the full list) |
-| `e2e-report`        | —                                   | Serial (merge)                                 | Aggregate shard reports into a single HTML report    |
+| CI Job         | Playwright Projects                                               | Concurrency                                                   | Purpose                                               |
+| -------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
+| `e2e-prep`     | `wizard`, `firstuser`, `auth-setup`                               | Serial                                                        | Bootstrap the CMS and generate shared auth state      |
+| `e2e`          | `chromium` (13 shards), `mobile`, `chromium-csp`, `firefox-smoke` | Parallel (13 **grep groups** + 3 dedicated rows, `shard=1/1`) | Named suites via `--grep` (not N/13 of the full list) |
+| `e2e-demo-mt`  | `chromium` (multi-tenant + demo project)                          | Serial                                                        | `MULTI_TENANT=true` / `DEMO=true` isolation smoke     |
+| `e2e-coverage` | —                                                                 | Serial (merge)                                                | Merge per-shard raw V8 coverage through sourcemaps    |
 
-Each named E2E matrix job boots **its own** preview server from the e2e-env artifact (grep partitions the suite; `shard=1/1`). Prep runs once on a shared artifact; product groups do not share a single long-lived process across jobs.
+Each named E2E matrix job boots **its own** preview server from the `e2e-env` artifact (grep partitions the suite; `shard=1/1`). Prep runs once on a shared artifact; product groups do not share a single long-lived process across jobs.
 
-## Benefits
+## Design Properties
 
-| Metric                | Before (19 Projects) | After (4 Projects)   | Improvement              |
-| --------------------- | -------------------- | -------------------- | ------------------------ |
-| CI job count          | 19                   | 3 (12 sharded)       | **68% reduction**        |
-| Server startups       | 19 (one per project) | 1 (shared)           | **95% reduction**        |
-| Total CI runtime      | ~70–110 min          | ~12–15 min           | **~85% faster**          |
-| Auth state generation | Repeated per-project | Once in `auth-setup` | Eliminates N× redundancy |
-| Report fragmentation  | 19 separate reports  | 1 merged report      | Unified debugging        |
+| Property           | How it works                                                             | Benefit                                                |
+| ------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Auth state         | Generated once in `e2e-prep` and unpacked from the artifact              | No repeated wizard/login per shard                     |
+| Shard isolation    | One job per grep group (`fail-fast: false`)                              | A hanging shard fails alone; the other 12 still report |
+| Database isolation | Header-based routing (`x-test-worker-index`) to a per-worker SQLite file | Parallel workers do not contend on one database        |
+| Server startup     | Each shard boots its own preview server once from the artifact           | No shared-process coupling; ~3 s boot per shard        |
+| Coverage           | Per-shard raw V8 upload + `e2e-coverage` merge through sourcemaps        | E2E coverage feeds the same report as unit/DOM         |
+| Report aggregation | `scripts/ci/ci-report-playwright.ts` + merged summary                    | Unified failure triage across shards                   |
 
 ## Database Isolation
 
@@ -128,14 +125,14 @@ Each worker within a chromium shard uses **header-based database routing** for f
 - Logs in as admin and saves `admin.json` storage state
 - Invites an editor and author, then completes signup via the real UI flow
 - Saves `editor.json` storage state (consumed by `routes/admin/editor-role-session.spec.ts` to exercise the editor role boundary)
-- These files are shared across **all 6 chromium shards**
+- These files are shared across **all 13 chromium shards** (and the mobile/CSP/Firefox rows)
 - **Single worker, serial execution** – depends on firstuser completion
 
 ### 4. `chromium` – All Functional Tests
 
-- Runs **all** spec files: dashboard, collections, media, RBAC, security, accessibility, visual regression
-- Split into 6 parallel jobs by **named `--grep` groups** (Config, Builder, Users, Media, Auth, Admin)
-- Each group runs **all** matching tests (`--shard=1/1`) — do **not** combine grep with `--shard=N/6` (that dropped ~5/6 of each suite)
+- Runs the remaining spec files: dashboard, collections, media, RBAC, security, accessibility, visual regression
+- Split into 13 parallel jobs by **named `--grep` groups**: Config & System · Config — Appearance & Design · Config — Ops & Extensions · Builder & Content · Users & Profile · User Accounts & Sessions · User Management · RBAC & Enforcement · User Journeys · Media · Dashboard · Auth & Branding · Admin & Catch-All
+- Each group runs **all** matching tests (`--shard=1/1`) — do **not** combine grep with `--shard=N/13` (that drops ~12/13 of each suite)
 - Each job reuses the `storageState` files from `auth-setup`
 - Each job starts its own preview server from the e2e-prep artifact
 
@@ -152,9 +149,7 @@ It runs the auth → CRUD → persistence smoke contract on Safari's engine, whe
 
 ## Why This Works
 
-The key insight driving the simplification: **auth state is shared, not per-project**. Previously, each of the 19 projects repeated the login/setup flow independently, wasting ~3–5 minutes per project on redundant bootstrapping. By extracting setup into dedicated serial projects and sharing the resulting `storageState` files, the chromium tests start instantly with pre-authenticated sessions.
-
-The single-server model eliminates the dominant cost of the old architecture: **19 cold starts** of the SvelteKit preview server (~30s–2min each depending on adapter). One warm server serves all 12 shards concurrently.
+The key insight: **auth state is shared, not generated per shard**. The wizard, first user and role invites run once in `e2e-prep`; shards start with pre-authenticated sessions unpacked from the artifact. Splitting the suite into narrow `--grep` groups keeps each shard inside a ~3-minute test budget (8-minute job ceiling with retry headroom), and a spec may match exactly one group — `tests/unit/ci/e2e-matrix-partition.test.ts` fails when a spec matches zero groups or two.
 
 ## Related
 

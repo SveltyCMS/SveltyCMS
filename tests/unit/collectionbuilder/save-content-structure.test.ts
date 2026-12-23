@@ -6,7 +6,7 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const executeGuiStructureSave = vi.fn();
+const { executeGuiStructureSave } = vi.hoisted(() => ({ executeGuiStructureSave: vi.fn() }));
 
 vi.mock("@sveltejs/kit", () => ({
   error: vi.fn((status: number, message: string) => {
@@ -34,6 +34,8 @@ vi.mock("@src/routes/(app)/config/collectionbuilder/collectionbuilder-local.serv
   getCollectionBuilderCms: vi.fn(),
   serializeStructureNodes: vi.fn((nodes: unknown[]) => nodes),
 }));
+
+import { saveContentStructure } from "@src/routes/(app)/config/collectionbuilder/collectionbuilder.server";
 
 function makeEvent(tenantId: string | null = "global"): RequestEvent {
   return {
@@ -70,9 +72,6 @@ describe("saveContentStructure", () => {
   });
 
   it("delegates to executeGuiStructureSave (LocalCMS gui-save path)", async () => {
-    const { saveContentStructure } =
-      await import("@src/routes/(app)/config/collectionbuilder/collectionbuilder.server");
-
     const result = await saveContentStructure(makeEvent(), [
       {
         type: "create",
@@ -96,9 +95,6 @@ describe("saveContentStructure", () => {
   });
 
   it("returns fail when operations payload is invalid", async () => {
-    const { saveContentStructure } =
-      await import("@src/routes/(app)/config/collectionbuilder/collectionbuilder.server");
-
     const result = await saveContentStructure(makeEvent(), null as never);
 
     expect(result).toMatchObject({ success: false, status: 400, message: "Invalid operations" });
@@ -106,9 +102,6 @@ describe("saveContentStructure", () => {
   });
 
   it("rejects a create op with an empty node name (minimum-viable guard)", async () => {
-    const { saveContentStructure } =
-      await import("@src/routes/(app)/config/collectionbuilder/collectionbuilder.server");
-
     const result = await saveContentStructure(makeEvent(), [
       {
         type: "create",
@@ -125,9 +118,6 @@ describe("saveContentStructure", () => {
   });
 
   it("rejects an op with an empty path", async () => {
-    const { saveContentStructure } =
-      await import("@src/routes/(app)/config/collectionbuilder/collectionbuilder.server");
-
     const result = await saveContentStructure(makeEvent(), [
       {
         type: "create",
@@ -149,18 +139,12 @@ describe("saveContentStructure", () => {
       contentStructure: [],
     });
 
-    const { saveContentStructure } =
-      await import("@src/routes/(app)/config/collectionbuilder/collectionbuilder.server");
-
     const result = await saveContentStructure(makeEvent(), []);
     expect(executeGuiStructureSave).toHaveBeenCalled();
     expect((result as { contentStructure?: unknown[] }).contentStructure).toHaveLength(0);
   });
 
   it("passes tenantId from event to executeGuiStructureSave", async () => {
-    const { saveContentStructure } =
-      await import("@src/routes/(app)/config/collectionbuilder/collectionbuilder.server");
-
     await saveContentStructure(makeEvent("tenant-xyz"), [
       {
         type: "create",
@@ -176,9 +160,6 @@ describe("saveContentStructure", () => {
       success: false,
       message: "Structure conflict detected",
     });
-
-    const { saveContentStructure } =
-      await import("@src/routes/(app)/config/collectionbuilder/collectionbuilder.server");
 
     const result = await saveContentStructure(makeEvent(), [
       {

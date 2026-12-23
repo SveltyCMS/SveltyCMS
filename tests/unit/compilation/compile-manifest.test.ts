@@ -1,12 +1,21 @@
 /**
  * @file tests/unit/compilation/compile-manifest.test.ts
- * @description Regression tests for compilation manifest path normalization and metadata preservation.
+ * @description Regression tests for compilation manifest integrity and the real
+ * widget-collection transformer pipeline.
+ *
+ * Features:
+ * - atomic `.js` output, `changedJsPaths` / `noOp`, literal preservation through the emit
+ * - manifest path normalization, missing-output recompile, `collectionOrder` / `structureNodes` preservation
+ * - folder discovery under the collection root
+ * - widget factory rewrite (`widgets.*` → `globalThis.widgets.*`) and deterministic uuid injection
+ * - byte-identical output across fresh compiles and loader-parity module execution
  */
 
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { pathToFileURL } from "node:url";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { compile } from "@src/utils/compilation/compile";
 
 /** Suppress [Compile] progress noise in this suite (still surfaces errors). */
@@ -18,6 +27,7 @@ const quietLogger = {
 };
 
 const tempRoots: string[] = [];
+const sharedRoots: string[] = [];
 
 async function createTempCompileFixture() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "svelty-compile-"));
@@ -46,6 +56,12 @@ async function cleanupTempRoots() {
     tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
   );
 }
+
+afterAll(async () => {
+  await Promise.all(
+    sharedRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
+  );
+});
 
 describe("compile() manifest integrity", () => {
   beforeEach(() => {
@@ -261,5 +277,105 @@ describe("compile() manifest integrity", () => {
       logger: quietLogger,
     });
     expect(second.structureChanged).toBe(false);
+  });
+});
+
+/** Read-only fixture source — compiled once per suite into a shared temp dir. */
+const FIXTURES_DIR = path.resolve(__dirname, "fixtures", "collections");
+/** The unit setup installs a widgets mock on globalThis — restore it, don't delete it. */
+const preExistingWidgets = (globalThis as Record<string, unknown>).widgets;
+
+async function compileWidgetFixture(compiledDir: string) {
+  return compile({
+    userCollections: FIXTURES_DIR,
+    compiledCollections: compiledDir,
+    concurrency: 2,
+    logger: quietLogger,
+  });
+}
+
+describe("widget collection compile regression (transformer v6)", () => {
+  let compiledDir = "";
+  let result: Awaited<ReturnType<typeof compileWidgetFixture>>;
+  let output = "";
+
+  beforeAll(async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "widget-regression-"));
+    sharedRoots.push(root);
+    compiledDir = path.join(root, ".compiledCollections");
+    await fs.mkdir(compiledDir, { recursive: true });
+    result = await compileWidgetFixture(compiledDir);
+    output = await fs.readFile(path.join(compiledDir, "posts.js"), "utf8");
+  });
+
+  afterAll(() => {
+    if (preExistingWidgets === undefined) {
+      delete (globalThis as Record<string, unknown>).widgets;
+    } else {
+      (globalThis as Record<string, unknown>).widgets = preExistingWidgets;
+    }
+  });
+
+  it("rewrites widgets.* to globalThis.widgets.* under the exported schema", () => {
+    expect(result.errors).toHaveLength(0);
+
+    // Pass 4 must reach widget calls nested in schema.fields (v6 descend fix).
+    expect(output).toContain("globalThis.widgets.text({");
+    expect(output).toContain("globalThis.widgets.group({");
+    expect(output).toContain("globalThis.widgets.textarea({");
+    // No bare `widgets.` member access may remain (dot-prefixed
+    // globalThis.widgets.* is the rewritten form and must not match).
+    expect(output).not.toMatch(/(^|[^\w$.])widgets\.\w/);
+    // Widget proxy import removed, helper import got its .js suffix.
+    expect(output).not.toContain("widget-manager");
+    expect(output).toContain("./helpers.js");
+    // Schema injection still applies.
+    expect(output).toContain('_id: "posts"');
+  });
+
+  it("injects a deterministic uuid into every widget call argument (nested included)", () => {
+    expect(result.errors).toHaveLength(0);
+
+    // text + group + textarea = 3 factory calls, each gets exactly one uuid.
+    const uuidMatches = output.match(
+      /uuid: "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}"/g,
+    );
+    expect(uuidMatches).toHaveLength(3);
+    // uuid is the first property of each options object.
+    expect(output.indexOf("uuid:")).toBeLessThan(output.indexOf("db_fieldName"));
+  });
+
+  it("is byte-identical across fresh compiles (deterministic)", async () => {
+    const freshRoot = await fs.mkdtemp(path.join(os.tmpdir(), "widget-regression-"));
+    sharedRoots.push(freshRoot);
+    const freshCompiledDir = path.join(freshRoot, ".compiledCollections");
+    await fs.mkdir(freshCompiledDir, { recursive: true });
+    await compileWidgetFixture(freshCompiledDir);
+
+    const fresh = await fs.readFile(path.join(freshCompiledDir, "posts.js"), "utf8");
+    expect(fresh).toBe(output);
+  });
+
+  it("compiled module executes and field configs carry the injected uuid (loader parity)", async () => {
+    expect(result.errors).toHaveLength(0);
+
+    // Loader parity (loader.server.ts sets globalThis.widgets before import()).
+    (globalThis as Record<string, unknown>).widgets = new Proxy(
+      {},
+      { get: () => (opts: Record<string, unknown>) => ({ ...opts }) },
+    );
+    const url = pathToFileURL(path.join(compiledDir, "posts.js"));
+    url.search = `?v=${Date.now()}`;
+    const module = await import(/* @vite-ignore */ url.href);
+
+    const fields = (module as { schema?: { fields?: Array<Record<string, unknown>> } }).schema
+      ?.fields;
+    expect(fields).toHaveLength(2);
+    expect(fields?.[0]?.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/);
+    const groupChildren = (fields?.[1]?.fields as Array<Record<string, unknown>>) ?? [];
+    expect(groupChildren[0]?.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/);
+    // Module-level helper export still wired to the .js dependency.
+    const makeSlug = (module as { makeSlug?: (s: string) => string }).makeSlug;
+    expect(makeSlug?.("Hello World")).toBe("hello-world");
   });
 });

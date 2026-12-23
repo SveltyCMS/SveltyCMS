@@ -15,8 +15,8 @@
  * - p95/p99 cache read latency budget under concurrent load
  */
 
-import { vi } from "vitest";
-import { describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { compressSync, hasNativeCompression } from "@src/hooks/handle-compression";
 
 // Same settings mock as tests/unit/databases/cache-service.test.ts — keeps the
 // CacheService from dialing a real Redis / leaking settings factories into other suites.
@@ -45,13 +45,23 @@ process.env.ENABLE_HOOK_TIMING = "1";
 
 const SYNC_MAX_SIZE = 64 * 1024;
 
+type CacheServiceModule = typeof import("@src/databases/cache/cache-service");
+type CacheServiceInstance = InstanceType<CacheServiceModule["CacheService"]>;
+
 describe("Cache stability / concurrency (FIX 10)", () => {
-  let service: any;
-  let CacheServiceClass: any;
+  let service: CacheServiceInstance;
+  let CacheServiceClass: CacheServiceModule["CacheService"];
+
+  beforeAll(async () => {
+    // Cache-busted specifier bypasses Bun's module mock; load once per file,
+    // then create a fresh instance per test in beforeEach.
+    const module = (await import(
+      "@src/databases/cache/cache-service?bun-unmock=" + Date.now()
+    )) as CacheServiceModule;
+    CacheServiceClass = module.CacheService;
+  });
 
   beforeEach(async () => {
-    const module = await import("@src/databases/cache/cache-service?bun-unmock=" + Date.now());
-    CacheServiceClass = module.CacheService;
     service = new CacheServiceClass();
     await service.initialize(true);
   });
@@ -95,8 +105,6 @@ describe("Cache stability / concurrency (FIX 10)", () => {
 
   describe("FIX 7/8: sync-compression size guard", () => {
     it("returns null (serves raw) for bodies above SYNC_MAX_SIZE", async () => {
-      const compression = await import("@src/hooks/handle-compression");
-      const { compressSync, hasNativeCompression } = compression;
       // lazy-initNativeModules() is fire-and-forget; wait until node:zlib is ready
       // so the small-body branch below is deterministic (not the `!zlib` early-out).
       const deadline = Date.now() + 3000;

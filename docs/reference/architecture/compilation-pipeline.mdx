@@ -267,11 +267,10 @@ Sidebar + Collection Builder (via contentStructure store)
 
 ### Tests
 
-| Layer       | Path                                                  | Covers                                        |
-| :---------- | :---------------------------------------------------- | :-------------------------------------------- |
-| Unit        | `tests/unit/compilation/compile-manifest.test.ts`     | Atomic output, `changedJsPaths`, `noOp`       |
-| Unit        | `tests/unit/content/sync-content-state.test.ts`       | Drift hash, GUI lock, boot/gui-save/watcher   |
-| Unit        | `tests/unit/content/schema-contract.test.ts`          | Post-load contract                            |
-| Unit        | `tests/unit/content/collection-save-sync.test.ts`     | collection-save compile, no-op, lock cooldown |
-| Integration | `tests/integration/collectionbuilder/`                | gui-save structure + parity                   |
-| E2E         | `tests/e2e/routes/collection-builder/builder.spec.ts` | Shell + soft-refresh + golden lifecycle       |
+| Layer       | Path                                                  | Covers                                                                              |
+| :---------- | :---------------------------------------------------- | :---------------------------------------------------------------------------------- |
+| Unit        | `tests/unit/compilation/compile-manifest.test.ts`     | Atomic output, `changedJsPaths`, `noOp`                                             |
+| Unit        | `tests/unit/content/sync-content-state.test.ts`       | Drift hash, GUI lock, boot/gui-save/watcher, collection-save compile/no-op/cooldown |
+| Unit        | `tests/unit/content/schema.test.ts`                   | Post-load contract, hooks, schema model                                             |
+| Integration | `tests/integration/collectionbuilder/`                | gui-save structure + parity                                                         |
+| E2E         | `tests/e2e/routes/collection-builder/builder.spec.ts` | Shell + soft-refresh + golden lifecycle                                             |

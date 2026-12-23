@@ -96,7 +96,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 
 **Control**: Collection fields flagged `encrypt: true` are stored as AES-256-GCM envelopes (`v1:iv:tag:ciphertext`) using `ENCRYPTION_KEY`. Writes fail closed without the key. Tamper / AAD mismatch decrypts that field to `null`. Filter/sort on encrypted fields returns `400 ENCRYPTED_FIELD_NOT_QUERYABLE`.
 
-**Tests**: `tests/unit/utils/field-encryption.test.ts`, `tests/unit/services/field-encryption-pipeline.test.ts`, `tests/unit/content/schema-contract.test.ts` (encrypt+unique warning).
+**Tests**: `tests/unit/utils/field-encryption.test.ts`, `tests/unit/services/field-encryption-pipeline.test.ts`, `tests/unit/content/schema.test.ts` (encrypt+unique warning).
 
 ### 6. Collection Weak ETags & DB-free 304 (September 2026)
 

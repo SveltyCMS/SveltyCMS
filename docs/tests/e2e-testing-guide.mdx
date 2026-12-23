@@ -121,7 +121,7 @@ Avoid using:
 GitHub Actions runs Playwright in staged projects:
 
 - **`wizard`** → **`firstuser`** → **`auth-setup`**: validates fresh setup, signup, then provisions and uploads `tests/e2e/.auth/`.
-- **`chromium`**: fans the remaining specs out across 8 disjoint `--grep` groups (Config & System, Builder & Content, Users & Profile, RBAC & Enforcement, User Journeys, Media & Dashboard, Auth & Branding, Admin & Catch-All).
+- **`chromium`**: fans the remaining specs out across 13 disjoint `--grep` groups (Config & System, Config — Appearance & Design, Config — Ops & Extensions, Builder & Content, Users & Profile, User Accounts & Sessions, User Management, RBAC & Enforcement, User Journeys, Media, Dashboard, Auth & Branding, Admin & Catch-All).
 
 The partition is total: every spec must match **exactly one** group. A spec matching none silently never runs; a spec matching two runs twice. Verify with `node .github/workflows/e2e-matrix.ts` when adding a spec, and keep route-based names (avoid a second group keyword in the filename or `test.describe` title).
 

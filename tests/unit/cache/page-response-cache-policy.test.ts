@@ -19,7 +19,7 @@ import {
   type PublicPagePolicyInput,
 } from "@src/hooks/page-response-cache-policy";
 import { PUBLIC_READ_CACHE_CONTROL } from "@src/hooks/collection-read-cache-policy";
-import { buildCollectionCacheTags } from "@src/databases/core/collection-name";
+import { buildCollectionCacheTags, expandCdnPurgeTags } from "@src/databases/core/collection-name";
 
 /** Capture what a loader would pass to SvelteKit's `setHeaders`. */
 function captureHeaders() {
@@ -61,6 +61,12 @@ describe("page response cache policy", () => {
     expect(headers["Cache-Tag"]).toBe("t:t1,c:pages");
   });
 
+  it("treats an empty entry id string like an absent entry id", () => {
+    const headers = buildPublicPageHeaders({ ...published, entryId: "" });
+    expect(headers["Surrogate-Key"]).toBe("t:t1 c:pages");
+    expect(headers["Cache-Tag"]).toBe("t:t1,c:pages");
+  });
+
   it("uses the global tenant tag when tenantId is null", () => {
     const headers = buildPublicPageHeaders({ ...published, tenantId: null });
     expect(headers["Surrogate-Key"]).toBe("t:global c:pages e:page-42");
@@ -70,6 +76,7 @@ describe("page response cache policy", () => {
     ["draft", { isDraft: true }],
     ["signed-in", { signedIn: true }],
     ["A/B variant", { hasAbVariant: true }],
+    ["draft + signed-in + A/B variant", { isDraft: true, signedIn: true, hasAbVariant: true }],
   ])("refuses to make a %s page publicly cacheable", (_label, override) => {
     const input = { ...published, ...override };
     expect(isPubliclyCacheablePage(input)).toBe(false);
@@ -78,6 +85,7 @@ describe("page response cache policy", () => {
     applyPublicPageHeaders(setHeaders, input);
     expect(calls).toHaveLength(1);
     expect(calls[0]["Cache-Control"]).toBe(PRIVATE_PAGE_CACHE_CONTROL);
+    expect(calls[0].Vary).toBe("Cookie");
     expect(calls[0]["Surrogate-Key"]).toBeUndefined();
     expect(calls[0]["Cache-Tag"]).toBeUndefined();
   });
@@ -91,29 +99,21 @@ describe("page response cache policy", () => {
 
   it("emits tags the publish-path invalidation vocabulary already targets", () => {
     // The publish path clears `collection:<name>` tags and CDN-purges
-    // `c:<name>`/`e:<id>` (cache-service triggerCdnPurge expansion). A cached
-    // HTML page must carry both so an invalidate-after-publish reaches it.
+    // `c:<name>`/`e:<id>` (shared `expandCdnPurgeTags`). A cached HTML page
+    // must carry both so an invalidate-after-publish reaches it.
     const headers = buildPublicPageHeaders(published);
     const cdnTags = headers["Surrogate-Key"].split(" ");
     const collectionTags = buildCollectionCacheTags("pages");
+    const purgeTargets = expandCdnPurgeTags(collectionTags);
 
     expect(cdnTags).toContain("c:pages");
     expect(cdnTags).toContain("e:page-42");
     expect(collectionTags).toContain("collection:pages");
-    // The purge expansion turns `collection:pages` into `c:pages`.
-    expect(cdnTags).toContain(`c:${collectionTags[0].slice("collection:".length)}`);
+    expect(purgeTargets).toContain("c:pages");
   });
 
   it("expands the collection tag to the CDN tag the purge targets", () => {
-    // Mirror triggerCdnPurge's expansion so the two cannot silently drift.
-    const expand = (tags: string[]) => {
-      const out = new Set(tags);
-      for (const tag of tags) {
-        if (tag.startsWith("collection:")) out.add(`c:${tag.slice("collection:".length)}`);
-      }
-      return out;
-    };
-    const purgeTargets = expand(buildCollectionCacheTags("pages"));
+    const purgeTargets = new Set(expandCdnPurgeTags(buildCollectionCacheTags("pages")));
     const pageTags = buildPublicPageHeaders(published)["Cache-Tag"].split(",");
 
     expect(pageTags.filter((t) => purgeTargets.has(t)).length).toBeGreaterThan(0);

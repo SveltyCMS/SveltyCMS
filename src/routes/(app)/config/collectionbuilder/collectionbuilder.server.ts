@@ -23,28 +23,17 @@ import {
 } from "./collectionbuilder-local.server";
 import { parseSchemaInput, type SchemaIngestionInput } from "./schema-ingestion";
 import { parseOperations, validateStructureOperation } from "./collectionbuilder-utils";
-import {
-  createPrinter,
-  createSourceFile,
-  factory,
-  forEachChild,
-  isExportAssignment,
-  isIdentifier,
-  isObjectLiteralExpression,
-  isPropertyAssignment,
-  isStringLiteral,
-  isVariableStatement,
-  NewLineKind,
-  ScriptKind,
-  ScriptTarget,
-  transform,
-  visitEachChild,
-  visitNode,
-  type Node,
-  type ObjectLiteralExpression,
-  type PropertyAssignment,
-  type SourceFile,
-} from "typescript";
+import type { Node, ObjectLiteralExpression, PropertyAssignment, SourceFile } from "typescript";
+
+// Lazy TypeScript toolchain handle — the compiler (~10 MB) is only needed by
+// `rewriteCollectionIdentity` (collection duplication). Loading it on demand
+// keeps every other Collection Builder operation, and the route module's
+// import graph, free of the compiler parse.
+type TypeScriptModule = typeof import("typescript");
+let typeScriptModulePromise: Promise<TypeScriptModule> | undefined;
+function loadTypeScript(): Promise<TypeScriptModule> {
+  return (typeScriptModulePromise ??= import("typescript"));
+}
 
 /** Helper for POJO error return from SvelteKit remote commands (not form actions). */
 function failure(status: number, message: string) {
@@ -173,9 +162,9 @@ export async function parseSchemaIngestion(
 }
 
 /** Resolve the key of a schema property assignment (identifier or string literal). */
-function propertyKey(prop: PropertyAssignment): string {
-  if (isIdentifier(prop.name)) return prop.name.text;
-  if (isStringLiteral(prop.name)) return prop.name.text;
+function propertyKey(ts: TypeScriptModule, prop: PropertyAssignment): string {
+  if (ts.isIdentifier(prop.name)) return prop.name.text;
+  if (ts.isStringLiteral(prop.name)) return prop.name.text;
   return "";
 }
 
@@ -184,7 +173,26 @@ function propertyKey(prop: PropertyAssignment): string {
  * `slug`) for a duplicated collection. Uses the TypeScript AST so the rewrite
  * only touches the root schema object — never a nested widget field's `label`.
  */
-export function rewriteCollectionIdentity(source: string, newName: string): string {
+export async function rewriteCollectionIdentity(source: string, newName: string): Promise<string> {
+  const ts = await loadTypeScript();
+  const {
+    createPrinter,
+    createSourceFile,
+    factory,
+    forEachChild,
+    isExportAssignment,
+    isIdentifier,
+    isObjectLiteralExpression,
+    isPropertyAssignment,
+    isStringLiteral,
+    isVariableStatement,
+    NewLineKind,
+    ScriptKind,
+    ScriptTarget,
+    transform,
+    visitEachChild,
+    visitNode,
+  } = ts;
   const slug = newName.replace(/_/g, "-");
   const identity: Record<string, string> = { _id: newName, name: newName, label: newName, slug };
 
@@ -227,7 +235,7 @@ export function rewriteCollectionIdentity(source: string, newName: string): stri
 
   const nextProperties = schemaObject.properties.map((prop) => {
     if (!isPropertyAssignment(prop) || !isStringLiteral(prop.initializer)) return prop;
-    const key = propertyKey(prop);
+    const key = propertyKey(ts, prop);
     if (key && key in identity) {
       return factory.updatePropertyAssignment(
         prop,
@@ -315,7 +323,7 @@ export async function duplicateCollectionSource(
   }
 
   try {
-    const content = rewriteCollectionIdentity(source, next);
+    const content = await rewriteCollectionIdentity(source, next);
     await fs.mkdir(path.dirname(targetPath), { recursive: true });
     await fs.writeFile(targetPath, content, "utf-8");
 

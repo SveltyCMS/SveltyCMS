@@ -327,7 +327,7 @@ export const CRITICAL_API_DOMAINS: CriticalTestEntry[] = [
   {
     key: "schema-hooks",
     domain: "Schema lifecycle hooks (beforeValidate/afterValidate)",
-    testFiles: ["tests/unit/content/schema-hooks.test.ts"],
+    testFiles: ["tests/unit/content/schema.test.ts"],
     description:
       "beforeValidate runs before field validation for normalization; afterValidate runs after for computed transforms; pipeline runs in correct order; errors in validate block pipeline",
     isApiDomain: true,

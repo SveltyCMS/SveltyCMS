@@ -17,7 +17,7 @@ tags:
 # E2E Coverage Matrix — Route-Based Analysis
 
 > Generated: 2026-06-19 (spec count refreshed 2026-10-23)
-> Total routes: 10 (matrix scope below) | Total E2E specs: **66 on disk** | CI projects: wizard · firstuser · oauth · auth-setup · chromium (12 grep shards) · mobile · **chromium-csp** (CSP enforced, `bypassCSP: false`) · **firefox-smoke** (Gecko smoke; WebKit remains opt-in via `CROSS_BROWSER=true`)
+> Total routes: 10 (matrix scope below) | Total E2E specs: **66 on disk** | CI projects: wizard · firstuser · oauth · auth-setup · chromium (13 grep shards) · mobile · **chromium-csp** (CSP enforced, `bypassCSP: false`) · **firefox-smoke** (Gecko smoke; WebKit remains opt-in via `CROSS_BROWSER=true`)
 
 ## 1. `/setup` — Setup Wizard (24 components, 6 tested)
 
@@ -285,7 +285,7 @@ Source of truth: [`playwright.config.ts`](../../playwright.config.ts) — the de
 | `firefox-smoke` | smoke + login/dashboard accessibility (`CROSS_BROWSER=true`)                     | `auth-setup` |
 | `webkit-smoke`  | smoke + login/dashboard accessibility (`CROSS_BROWSER=true`)                     | `auth-setup` |
 
-CI (`e2e-prep`) runs `wizard` → `auth-setup` (which pulls in `firstuser`) sequentially; the `e2e` job then shards `chromium` into **12** disjoint groups via `.github/workflows/e2e-matrix.ts`: Config & System · Config — Appearance & Design · Config — Ops & Extensions · Builder & Content · Users & Profile · User Accounts & Sessions · User Management · RBAC & Enforcement · User Journeys · Media & Dashboard · Auth & Branding · Admin & Catch-All.
+CI (`e2e-prep`) runs `wizard` → `auth-setup` (which pulls in `firstuser`) sequentially; the `e2e` job then shards `chromium` into **13** disjoint groups via `.github/workflows/e2e-matrix.ts`: Config & System · Config — Appearance & Design · Config — Ops & Extensions · Builder & Content · Users & Profile · User Accounts & Sessions · User Management · RBAC & Enforcement · User Journeys · Media · Dashboard · Auth & Branding · Admin & Catch-All.
 
 Every chromium spec must match **exactly one** `--grep` group — a spec that matches none never runs, and a spec that matches two runs twice. `tests/e2e/csp-enforcement.spec.ts` is owned by the dedicated `chromium-csp` matrix row (it also sets `test.use({ bypassCSP: false })` so an unfiltered chromium run still enforces CSP). New journeys are registered in `tests/route-test-coverage.ts` (all page routes, not only `(app)`) and `tests/critical-test-paths.ts` at the same time.
 

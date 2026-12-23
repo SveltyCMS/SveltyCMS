@@ -25,6 +25,13 @@ pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
 
+> **Review 2026-12-23 (lazy TypeScript compiler)** — the Collection Builder route
+> module now loads the `typescript` compiler on demand inside
+> `rewriteCollectionIdentity` (the only consumer, called by the async collection
+> duplication path) instead of at module import. Every other Collection Builder
+> operation no longer parses the ~10 MB compiler on startup. The root-schema
+> identity rewrite, its permission gate and the save path are unchanged.
+
 > **Review 2026-12-22 (server-resolved content capabilities)** — the admin layout
 > now returns `canPublish` and `canDeleteContent`, computed with the existing
 > `hasPagePermission()` helper (`content:publish` / `content:delete`), so the entry
