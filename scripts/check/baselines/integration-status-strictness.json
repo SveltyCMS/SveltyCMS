@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "description": "Per-file loose status assertions in tests/integration/api (expect([..]).toContain(*.status)). Ratchet: counts may drop, never rise.",
+  "total": 90,
+  "files": {
+    "tests/integration/api/collections-keyset-cursor.test.ts": 1,
+    "tests/integration/api/collections-mutations.test.ts": 6,
+    "tests/integration/api/collections.test.ts": 2,
+    "tests/integration/api/config-sync.test.ts": 1,
+    "tests/integration/api/dashboard.test.ts": 4,
+    "tests/integration/api/lane-transport-identity.test.ts": 2,
+    "tests/integration/api/media-folder-rbac.test.ts": 2,
+    "tests/integration/api/metrics.test.ts": 4,
+    "tests/integration/api/optimistic-lock.test.ts": 1,
+    "tests/integration/api/outbox-plugin-storage.test.ts": 1,
+    "tests/integration/api/request-lane-headers.test.ts": 4,
+    "tests/integration/api/security.test.ts": 1,
+    "tests/integration/api/session-page-load.test.ts": 1,
+    "tests/integration/api/settings.test.ts": 24,
+    "tests/integration/api/telemetry.test.ts": 4,
+    "tests/integration/api/theme.test.ts": 1,
+    "tests/integration/api/user-extended.test.ts": 25,
+    "tests/integration/api/website-tokens.test.ts": 1,
+    "tests/integration/api/widgets.test.ts": 2,
+    "tests/integration/api/workflow-enterprise-parity.test.ts": 3
+  }
+}

@@ -5,7 +5,7 @@
  * ### Features:
  * - Single source for "does this login require an interactive second factor?"
  * - AMR predicate for interactive MFA (`mfa` / `webauthn`)
- * - Tenant-aware role catalog lookup with a defensive, logged fallback
+ * - Tenant-aware role catalog lookup that fails closed when the catalog is unavailable
  */
 import type { BaseQueryOptions } from "@src/databases/db-interface";
 import type { Role, User } from "@src/databases/auth/types";
@@ -15,6 +15,7 @@ import { isMfaRequiredForUser } from "@src/databases/auth/permissions";
 import { hasInteractiveMfaAmr, requiresSecondFactorForLogin } from "@src/databases/auth/mfa-policy";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { logger } from "@utils/logger";
+import { AppError } from "@utils/error-handling";
 
 export { hasInteractiveMfaAmr };
 
@@ -28,6 +29,10 @@ export interface LoginMfaPolicy extends RoleMfaRequirement {
   requires2FA: boolean;
   /** True when the requirement comes from the user's assigned role. */
   roleMfaRequired: boolean;
+}
+
+function failClosedMfaPolicy(message: string, cause?: unknown): never {
+  throw new AppError(message, 503, "MFA_POLICY_UNAVAILABLE", cause);
 }
 
 function roleSource(): {
@@ -45,9 +50,9 @@ function roleSource(): {
  *
  * When `roles` is supplied it is used directly (callers that already loaded the
  * tenant catalog). Otherwise the role catalog is read through the tenant-scoped
- * auth source. A failed read is logged and treated as "no role requirement" so
- * the caller's existing enrollment/guard checks remain authoritative — it never
- * fabricates a requirement that could lock a legitimate user out.
+ * auth source. A missing role source, a rejected lookup, or a malformed
+ * (non-array) catalog throws a 503 `AppError` so login and session paths fail
+ * closed instead of silently downgrading a role-mandated MFA requirement.
  */
 export async function resolveRoleMfaRequirement(
   user: User | null | undefined,
@@ -62,7 +67,15 @@ export async function resolveRoleMfaRequirement(
   }
 
   const source = roleSource();
-  if (!source?.getAllRoles) return { mfaRequired: false, roles: [] };
+  if (!source?.getAllRoles) {
+    logger.error(
+      "[MFA] Role catalog source unavailable while resolving login MFA policy — failing closed",
+      { userId: user._id },
+    );
+    return failClosedMfaPolicy(
+      "Multi-factor authentication policy unavailable: role catalog is not initialized",
+    );
+  }
 
   const tenantId =
     options.tenantId !== undefined
@@ -71,17 +84,32 @@ export async function resolveRoleMfaRequirement(
   const queryOptions: BaseQueryOptions =
     tenantId && tenantId !== "global" ? { tenantId } : withSystemScope("auth-bootstrap");
 
+  let rawRoles: unknown;
   try {
-    const roles = await source.getAllRoles(queryOptions);
-    const list = Array.isArray(roles) ? roles : [];
-    return { mfaRequired: isMfaRequiredForUser(user, list), roles: list };
+    rawRoles = await source.getAllRoles(queryOptions);
   } catch (err) {
-    logger.warn("[MFA] Role lookup failed while resolving login MFA policy", {
+    logger.error("[MFA] Role lookup failed while resolving login MFA policy — failing closed", {
       userId: user._id,
       error: err instanceof Error ? err.message : String(err),
     });
-    return { mfaRequired: false, roles: [] };
+    return failClosedMfaPolicy(
+      "Multi-factor authentication policy unavailable: role catalog lookup failed",
+      err,
+    );
   }
+
+  if (!Array.isArray(rawRoles)) {
+    logger.error(
+      "[MFA] Role catalog returned a malformed result while resolving login MFA policy — failing closed",
+      { userId: user._id, receivedType: typeof rawRoles },
+    );
+    return failClosedMfaPolicy(
+      "Multi-factor authentication policy unavailable: malformed role catalog response",
+    );
+  }
+
+  const roles = rawRoles as Role[];
+  return { mfaRequired: isMfaRequiredForUser(user, roles), roles };
 }
 
 /**

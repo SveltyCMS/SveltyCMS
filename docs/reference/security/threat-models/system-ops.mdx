@@ -6,7 +6,7 @@ order: 75
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags:
   - "security"
   - "threat-model"
@@ -27,6 +27,15 @@ setup/test-isolation gates. **Related surfaces:** api-dispatch, auth-session,
 content-write. **Critical paths:** `hooks.server.ts`, the fast lane and state
 gate, security headers, test isolation, the setup handler and the test bypass —
 a change there fails the gate even when a supporting endpoint changes.
+
+> **Review 2026-12-23 (WebSocket session MFA enforcement)** — `hooks.ws.ts`
+> now carries the session AMR/mfaVerifiedAt returned by
+> `resolveSessionForWebSocket`, and cookie-authenticated upgrades enforce the
+> same role-mandated MFA policy as HTTP requests: a role-required session
+> without an interactive factor (`mfa`/`webauthn`) is rejected at the upgrade,
+> and role-catalog lookup failures reject fail-closed. Origin, cookie and bearer
+> authentication rules are unchanged; machine bearer/API-key upgrades are not
+> subject to the interactive-session check.
 
 > **Review 2026-12-22 (test-only secret seam)** — `handle-test-isolation.ts` resolves
 > the E2E master-secret fallback through `resolveMasterSecretFile()`. `TEST_API_SECRET_FILE`

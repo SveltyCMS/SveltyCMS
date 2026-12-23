@@ -1251,7 +1251,7 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
       resolveRpId,
     } = await import("@src/databases/auth/webauthn/webauthn-service");
 
-    const challengePayload = await consumeWebAuthnChallenge(clientData.challenge);
+    const challengePayload = await consumeWebAuthnChallenge(clientData.challenge, "authentication");
     if (!challengePayload || challengePayload.userId !== String(user._id)) {
       return {
         success: false,

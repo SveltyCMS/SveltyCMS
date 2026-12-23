@@ -549,10 +549,57 @@ describe("verifyPasskeyAuth session AMR", () => {
     })) as any;
 
     expect(result.success).toBe(true);
+    expect(consumeWebAuthnChallenge).toHaveBeenCalledWith("challenge-abc", "authentication");
     expect(auth.createSession).toHaveBeenCalledTimes(1);
     const sessionArgs = (auth.createSession as any).mock.calls[0][0];
     expect(sessionArgs.amr).toEqual(["webauthn"]);
     expect(typeof sessionArgs.mfaVerifiedAt).toBe("string");
+  });
+
+  it("does not mint a session when the challenge is rejected (wrong type or expired)", async () => {
+    (auth.checkUser as any).mockResolvedValue({
+      _id: "user-passkey-wrong-type",
+      email: "wrong-type@test.com",
+      role: "user",
+      permissions: [],
+      blocked: false,
+      authenticators: [
+        {
+          credentialID: "cred-3",
+          credentialPublicKey: "key",
+          counter: 1,
+          credentialDeviceType: "singleDevice",
+          credentialBackedUp: false,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+    (consumeWebAuthnChallenge as any).mockResolvedValue(null);
+    const clientDataJSON = Buffer.from(
+      JSON.stringify({ challenge: "challenge-wrong-type", type: "webauthn.get" }),
+    ).toString("base64url");
+
+    const result = (await verifyPasskeyAuth({
+      email: "wrong-type@test.com",
+      assertion: {
+        id: "cred-3",
+        rawId: "cred-3",
+        type: "public-key",
+        response: {
+          authenticatorData: "AAAA",
+          clientDataJSON,
+          signature: "sig",
+        },
+      },
+    })) as any;
+
+    expect(result).toEqual({
+      success: false,
+      message: "Passkey challenge expired or invalid.",
+    });
+    expect(consumeWebAuthnChallenge).toHaveBeenCalledWith("challenge-wrong-type", "authentication");
+    expect(verifyAuthenticationResponse).not.toHaveBeenCalled();
+    expect(auth.createSession).not.toHaveBeenCalled();
   });
 
   it("still succeeds when priming the session memory cache throws", async () => {

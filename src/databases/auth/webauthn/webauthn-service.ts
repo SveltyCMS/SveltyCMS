@@ -21,9 +21,11 @@ import { CacheCategory } from "@src/databases/cache/types";
 export const WEBAUTHN_CHALLENGE_TTL_S = 300;
 export const WEBAUTHN_CHALLENGE_PREFIX = "webauthn:challenge:";
 
+export type WebAuthnChallengeType = "registration" | "authentication";
+
 export async function storeWebAuthnChallenge(
   challenge: string,
-  payload: { userId: string; type: "registration" | "authentication" },
+  payload: { userId: string; type: WebAuthnChallengeType },
 ): Promise<void> {
   await cacheService.set(
     `${WEBAUTHN_CHALLENGE_PREFIX}${challenge}`,
@@ -34,16 +36,24 @@ export async function storeWebAuthnChallenge(
   );
 }
 
+/**
+ * Consumes a one-time WebAuthn challenge. The entry is always deleted so a
+ * failed ceremony cannot replay it. When `expectedType` is provided, a
+ * challenge minted for the other ceremony type is rejected (returns null).
+ */
 export async function consumeWebAuthnChallenge(
   challenge: string,
-): Promise<{ userId: string; type: "registration" | "authentication" } | null> {
+  expectedType?: WebAuthnChallengeType,
+): Promise<{ userId: string; type: WebAuthnChallengeType } | null> {
   const key = `${WEBAUTHN_CHALLENGE_PREFIX}${challenge}`;
   const stored = await cacheService.get<{
     userId: string;
-    type: "registration" | "authentication";
+    type: WebAuthnChallengeType;
   }>(key, null);
   await cacheService.delete(key, null);
-  return stored ?? null;
+  if (!stored) return null;
+  if (expectedType && stored.type !== expectedType) return null;
+  return stored;
 }
 
 export interface WebAuthnChallengePayload {
@@ -120,7 +130,9 @@ export function buildRegistrationOptions(user: User, rpId: string, challenge: st
     timeout: 60_000,
     attestation: "none" as const,
     authenticatorSelection: {
-      userVerification: "preferred" as const,
+      // Passkeys are an MFA-grade second factor: require user verification
+      // (biometric/PIN) so the authenticator sets the UV flag we enforce below.
+      userVerification: "required" as const,
       residentKey: "preferred" as const,
     },
     // Exclude credentials the user already registered, so the same authenticator
@@ -149,7 +161,7 @@ export function buildAuthenticationOptions(
       id: base64UrlToBuffer(cred.id),
       transports: cred.transports,
     })),
-    userVerification: "preferred" as const,
+    userVerification: "required" as const,
   };
 }
 
@@ -167,6 +179,9 @@ function parseClientData(clientDataJSON: string): {
 
 /** Bit 0 of authenticator flags: the user was present for this ceremony. */
 const USER_PRESENT_FLAG = 0x01;
+
+/** Bit 2 of authenticator flags: the authenticator verified the user (biometric/PIN). */
+const USER_VERIFIED_FLAG = 0x04;
 
 function assertWebAuthnClient(
   clientDataJSON: string,
@@ -197,6 +212,12 @@ function assertWebAuthnClient(
 function assertUserPresent(flags: number): void {
   if ((flags & USER_PRESENT_FLAG) === 0) {
     throw new Error("WebAuthn user presence flag missing");
+  }
+}
+
+function assertUserVerified(flags: number): void {
+  if ((flags & USER_VERIFIED_FLAG) === 0) {
+    throw new Error("WebAuthn user verification flag missing");
   }
 }
 
@@ -234,6 +255,7 @@ export function verifyRegistrationResponse(
 
   const parsed = parseAuthData(authDataBuf);
   assertUserPresent(parsed.flags);
+  assertUserVerified(parsed.flags);
   if (!parsed.credentialID || !parsed.credentialPublicKeyJWK) {
     throw new Error("Registration missing credential data");
   }
@@ -290,6 +312,7 @@ export function verifyAuthenticationResponse(
   }
 
   assertUserPresent(parsed.flags);
+  assertUserVerified(parsed.flags);
 
   if (parsed.signCount > 0 && parsed.signCount <= stored.counter) {
     throw new Error("Authenticator sign counter did not increase");

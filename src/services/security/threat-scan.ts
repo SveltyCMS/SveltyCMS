@@ -10,6 +10,7 @@
  * - SQLi / XSS / path-traversal / prototype-pollution / command-injection
  * - scanner-bot UA tokens and honeypot path prefixes
  * - raw URL split (no `new URL()` allocation on the allow path)
+ * - recursive JSON payload scan (`scanJsonPayload`) for full-pipeline and warm-lane mutations
  */
 
 export type ThreatLevel = "none" | "low" | "medium" | "high" | "critical";
@@ -650,6 +651,44 @@ export function scanPayload(value: string, checkLdap = false): ThreatLevel {
   const decoded = decodeIfEncoded(value);
   if (decoded === value) return primary;
   return maxThreat(primary, scanHaystack(decoded, checkLdap));
+}
+
+const MAX_JSON_SCAN_DEPTH = 10;
+
+/**
+ * Recursively scans a parsed JSON value for OWASP-class threats, matching the
+ * full-pipeline `SecurityResponseService.scanRecursive` semantics: strings go
+ * through `scanPayload`, arrays/objects are walked up to `maxDepth` (default
+ * 10), and non-string primitives are ignored. The recursion is bounded by
+ * `maxDepth`, so cyclic objects terminate without unbounded stack growth, and
+ * the walk stops as soon as a `critical` verdict is found.
+ */
+export function scanJsonPayload(
+  value: unknown,
+  depth = 0,
+  maxDepth = MAX_JSON_SCAN_DEPTH,
+): ThreatLevel {
+  if (depth > maxDepth || !value) return "none";
+  if (typeof value === "string") return scanPayload(value);
+
+  let threat: ThreatLevel = "none";
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      threat = maxThreat(threat, scanJsonPayload(value[i], depth + 1, maxDepth));
+      if (threat === "critical") break;
+    }
+    return threat;
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    for (const key in record) {
+      if (Object.hasOwn(record, key)) {
+        threat = maxThreat(threat, scanJsonPayload(record[key], depth + 1, maxDepth));
+        if (threat === "critical") break;
+      }
+    }
+  }
+  return threat;
 }
 
 const MOZILLA_AUTOMATION_TOKENS = [

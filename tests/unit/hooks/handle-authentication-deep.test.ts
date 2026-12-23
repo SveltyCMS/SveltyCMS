@@ -831,7 +831,14 @@ describe("handleAuthentication — deep behavioral coverage", () => {
         role: "editor",
         tenantId: "t-ws",
       } as User;
-      primeSessionMemoryCache("sess-ws-ok", user, "t-ws" as DatabaseId);
+      const mfaVerifiedAt = "2026-12-01T10:00:00.000Z";
+      primeSessionMemoryCache(
+        "sess-ws-ok",
+        user,
+        "t-ws" as DatabaseId,
+        ["pwd", "mfa"],
+        mfaVerifiedAt,
+      );
 
       const okRes = await resolveSessionForWebSocket("sess-ws-ok", {
         tenantId: "t-ws" as DatabaseId,
@@ -840,6 +847,8 @@ describe("handleAuthentication — deep behavioral coverage", () => {
         ok: true,
         user: expect.objectContaining({ _id: "u-ws-1" }),
         tenantId: "t-ws",
+        amr: ["pwd", "mfa"],
+        mfaVerifiedAt,
       });
 
       const badRes = await resolveSessionForWebSocket("sess-ws-missing");

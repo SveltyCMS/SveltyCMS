@@ -318,7 +318,7 @@ export const verifyPasskeyRegister = command(verifyPasskeyRegisterSchema, async 
     const { consumeWebAuthnChallenge, verifyRegistrationResponse, resolveRpId } =
       await import("@src/databases/auth/webauthn/webauthn-service");
 
-    const challengePayload = await consumeWebAuthnChallenge(clientData.challenge);
+    const challengePayload = await consumeWebAuthnChallenge(clientData.challenge, "registration");
     if (!challengePayload || challengePayload.userId !== String(user._id)) {
       return {
         success: false,

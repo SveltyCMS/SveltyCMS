@@ -28,6 +28,10 @@ vi.mock("@src/hooks/handle-authentication", () => ({
   resolveBearerTokenForWebSocket: vi.fn().mockResolvedValue({ ok: false }),
 }));
 
+vi.mock("@utils/server/mfa-policy.server", () => ({
+  resolveRoleMfaRequirement: vi.fn().mockResolvedValue({ mfaRequired: false, roles: [] }),
+}));
+
 // Single-tenant by default: the hostname cannot select a tenant, so any tenant
 // chosen by an upgrade must come from the resolved session or the test bypass.
 vi.mock("@utils/tenant-isolation.server", () => ({

@@ -37,6 +37,21 @@ when the rest of the surface is unchanged.
 > the global slot only when it still owns it); session storage semantics are
 > unchanged.
 
+> **Review 2026-12-23 (WS AMR, passkey UV/type binding, fail-closed MFA policy)** —
+> `resolveSessionForWebSocket` now returns the session `amr`/`mfaVerifiedAt`
+> from the shared session pipeline, and WebSocket cookie upgrades resolve the
+> role MFA policy and reject (fail closed) when the role requires MFA and the
+> session lacks an interactive factor (`mfa`/`webauthn`); bearer/API-key upgrades
+> keep their machine-credential semantics. WebAuthn authentication and
+> registration now require the User Verified flag, request
+> `userVerification: "required"`, and bind challenge consumption to the ceremony
+> type (`authentication` vs `registration`) so a wrong-type challenge cannot
+> mint a session. `resolveRoleMfaRequirement` fails closed with 503
+> `MFA_POLICY_UNAVAILABLE` when the role source is missing, the catalog lookup
+> rejects, or the result is malformed, instead of downgrading role-mandated MFA
+> to false. Session AMR/MFA decision semantics are otherwise unchanged; the
+> login-method × role-MFA matrix is pinned by unit tests.
+
 > **Review 2026-12-23 (permission alias canonicalization + tenant-scoped user reads)** —
 > `getPermissionBit()` in `src/databases/auth/permission-bitmask.ts` now resolves
 > catalog aliases to their canonical id before dynamic bit allocation, so an alias

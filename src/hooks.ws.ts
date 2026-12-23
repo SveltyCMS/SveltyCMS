@@ -31,6 +31,8 @@ import {
   resolveBearerTokenForWebSocket,
   resolveSessionForWebSocket,
 } from "@src/hooks/handle-authentication";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
+import { resolveRoleMfaRequirement } from "@utils/server/mfa-policy.server";
 import type { User } from "@src/databases/auth/types";
 import type { DatabaseId } from "@src/content/types";
 
@@ -311,6 +313,35 @@ export async function upgrade(ctx: WsUpgradeContext): Promise<WsAuthResult | fal
       if (resolved.ok) {
         profile = resolved.user;
         tenantId = resolved.tenantId ?? tenantId;
+        // Session-cookie upgrades are user sessions: a role that mandates MFA
+        // requires an interactive second factor in this session's AMR. The role
+        // catalog lookup fails closed (throws) when unavailable, so this never
+        // downgrades a role-mandated MFA requirement to "not required".
+        try {
+          const roleRequirement = await resolveRoleMfaRequirement(resolved.user, {
+            tenantId: (tenantId ?? null) as DatabaseId | null,
+          });
+          if (roleRequirement.mfaRequired && !hasInteractiveMfaAmr(resolved.amr)) {
+            logger.warn(
+              "[WS Upgrade] Rejected - role mandates MFA but session AMR lacks an interactive factor",
+              {
+                userId: resolved.user._id,
+                amr: resolved.amr ?? null,
+                mfaVerifiedAt: resolved.mfaVerifiedAt ?? null,
+              },
+            );
+            return false;
+          }
+        } catch (err) {
+          logger.warn(
+            "[WS Upgrade] Rejected - failed to resolve role MFA policy for session upgrade",
+            {
+              userId: resolved.user._id,
+              error: err instanceof Error ? err.message : String(err),
+            },
+          );
+          return false;
+        }
       }
     } else if (bearerToken) {
       const resolved = await resolveBearerTokenForWebSocket(bearerToken, {

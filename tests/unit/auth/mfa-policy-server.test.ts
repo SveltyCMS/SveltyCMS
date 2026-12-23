@@ -1,10 +1,13 @@
 /**
  * @file tests/unit/auth/mfa-policy-server.test.ts
- * @description Role-mandated MFA policy resolver: null user, missing role
- * source, adapter fallback, lookup failure, and role-mandated success.
+ * @description Role-mandated MFA policy resolver: null user, supplied-roles fast
+ * path, adapter fallback, fail-closed missing source / lookup failure /
+ * malformed response, and role-mandated success.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Role } from "@src/databases/auth/types";
 
 const state = vi.hoisted(() => ({
   auth: null as { getAllRoles?: (options?: unknown) => Promise<unknown[]> } | null,
@@ -46,10 +49,21 @@ describe("resolveRoleMfaRequirement", () => {
     });
   });
 
-  it("returns no requirement when no role source is available", async () => {
-    await expect(resolveRoleMfaRequirement(USER)).resolves.toEqual({
-      mfaRequired: false,
-      roles: [],
+  it("uses supplied roles directly without touching the DB", async () => {
+    const roles = [
+      { _id: "editor", name: "Editor", permissions: [], mfaRequired: true },
+    ] as unknown as Role[];
+
+    await expect(resolveRoleMfaRequirement(USER, { roles })).resolves.toEqual({
+      mfaRequired: true,
+      roles,
+    });
+  });
+
+  it("fails closed when no role source is available", async () => {
+    await expect(resolveRoleMfaRequirement(USER)).rejects.toMatchObject({
+      status: 503,
+      code: "MFA_POLICY_UNAVAILABLE",
     });
   });
 
@@ -63,14 +77,25 @@ describe("resolveRoleMfaRequirement", () => {
     expect(result.mfaRequired).toBe(false);
   });
 
-  it("logs and degrades when the role lookup throws", async () => {
+  it("fails closed when the role lookup throws", async () => {
     state.auth = { getAllRoles: vi.fn().mockRejectedValue(new Error("db unavailable")) };
 
-    await expect(resolveLoginMfaPolicy(USER)).resolves.toEqual({
-      roleMfaRequired: false,
-      requires2FA: false,
-      mfaRequired: false,
-      roles: [],
+    await expect(resolveLoginMfaPolicy(USER)).rejects.toMatchObject({
+      status: 503,
+      code: "MFA_POLICY_UNAVAILABLE",
+      message: expect.stringContaining("role catalog lookup failed"),
+    });
+  });
+
+  it("fails closed when the role catalog returns a malformed non-array result", async () => {
+    state.auth = {
+      getAllRoles: vi.fn().mockResolvedValue({ roles: [] } as unknown as unknown[]),
+    };
+
+    await expect(resolveRoleMfaRequirement(USER)).rejects.toMatchObject({
+      status: 503,
+      code: "MFA_POLICY_UNAVAILABLE",
+      message: expect.stringContaining("malformed role catalog"),
     });
   });
 

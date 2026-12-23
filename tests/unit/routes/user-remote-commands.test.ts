@@ -480,6 +480,10 @@ describe("user remote commands", () => {
       });
 
       expect(result).toEqual({ success: true, message: "Passkey registered successfully." });
+      expect(webauthnMocks.consumeWebAuthnChallenge).toHaveBeenCalledWith(
+        "register-challenge",
+        "registration",
+      );
       expect(
         (state.cms as { auth: { updateUserAttributes: ReturnType<typeof vi.fn> } }).auth
           .updateUserAttributes,
@@ -514,6 +518,11 @@ describe("user remote commands", () => {
         success: false,
         message: "Passkey registration challenge expired.",
       });
+      expect(webauthnMocks.consumeWebAuthnChallenge).toHaveBeenCalledWith(
+        "expired",
+        "registration",
+      );
+      expect(webauthnMocks.verifyRegistrationResponse).not.toHaveBeenCalled();
     });
 
     it("maps a registration failure to the error envelope", async () => {

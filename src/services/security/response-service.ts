@@ -26,7 +26,7 @@ import type {
   AnomalyResult,
 } from "./types";
 import { safeFetch } from "../../utils/egress-guard";
-import { isCleanRequestSurface, splitRequestUrl } from "./threat-scan";
+import { isCleanRequestSurface, scanJsonPayload, splitRequestUrl } from "./threat-scan";
 import { scanReadSurface } from "@utils/security/read-surface";
 import { nowISODateString } from "@utils/date";
 import { resolveActiveDatabaseDir } from "@utils/benchmark-db-purge";
@@ -412,7 +412,7 @@ export class SecurityResponseService {
                   .clone()
                   .json()
                   .catch(() => ({}));
-          maxThreat = this.upgradeThreat(maxThreat, this.scanRecursive(json));
+          maxThreat = this.upgradeThreat(maxThreat, scanJsonPayload(json));
         } else if (contentType.includes("application/x-www-form-urlencoded")) {
           const text =
             payloadSnapshot && "text" in payloadSnapshot
@@ -444,27 +444,6 @@ export class SecurityResponseService {
 
     const fullUrl = parsed.pathname + parsed.search;
     return this.upgradeThreat(maxThreat, AuthGuardService.scanUrl(fullUrl));
-  }
-
-  private scanRecursive(obj: any, depth = 0): ThreatLevel {
-    if (depth > 10 || !obj) return "none";
-    let maxThreat: ThreatLevel = "none";
-
-    if (typeof obj === "string") return this.checkValue(obj);
-    if (Array.isArray(obj)) {
-      for (const item of obj) {
-        maxThreat = this.upgradeThreat(maxThreat, this.scanRecursive(item, depth + 1));
-        if (maxThreat === "critical") break;
-      }
-    } else if (typeof obj === "object") {
-      for (const k in obj) {
-        if (Object.hasOwn(obj, k)) {
-          maxThreat = this.upgradeThreat(maxThreat, this.scanRecursive(obj[k], depth + 1));
-          if (maxThreat === "critical") break;
-        }
-      }
-    }
-    return maxThreat;
   }
 
   private checkValue(value: string, checkLdap = false): ThreatLevel {

@@ -46,10 +46,14 @@ const XSS_TITLE_MARKER = "stored-title";
 const XSS_CONTENT_MARKER = "stored-content";
 const XSS_TITLE_PAYLOAD = `<script>alert(1)</script>${XSS_TITLE_MARKER}`;
 const XSS_CONTENT_PAYLOAD = `<script>alert(2)</script>${XSS_CONTENT_MARKER}`;
-/** String fields drop script tags + content via sanitize-html. */
-const EXPECTED_SANITIZED_TITLE = XSS_TITLE_MARKER;
-/** Text fields strip tags first (keeping inert inner text) via prepareCollectionFields. */
-const EXPECTED_SANITIZED_CONTENT = `alert(2)${XSS_CONTENT_MARKER}`;
+/** Safe rich-text positive control — proves the create endpoint works when the body is clean. */
+const SAFE_TITLE = "Security Safe Rich Text";
+const SAFE_RICH_CONTENT = "# Heading\n\n**Bold** rich text, a list:\n- item one\n- item two";
+const XSS_BLOCK = {
+  status: 403,
+  code: "INTERNAL_ERROR",
+  message: "Suspicious payload detected",
+} as const;
 
 const EDITOR_EMAIL = "security-negative-editor@example.com";
 const EDITOR_PASSWORD = "EditorPass456!";
@@ -382,8 +386,35 @@ describe("Security Negative Scenarios (Black-Box)", () => {
     expect(afterRows.some((row) => row._id === controlEntryId)).toBe(true);
   });
 
-  it("sanitizes stored XSS payloads on collection create and persists inert text", async () => {
-    // Positive control: the collection is readable before the mutation.
+  it("blocks stored XSS payloads on collection create with 403 and persists no row", async () => {
+    // Positive control: safe rich-text content creates 201 and persists unchanged,
+    // proving the collection endpoint exists before the negative assertion runs.
+    const safeRes = await safeFetch(`${BASE_URL}/api/collections/${POSTS_COLLECTION}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: adminCookie,
+        "X-Test-Security": "true",
+      },
+      body: JSON.stringify({
+        title: SAFE_TITLE,
+        content: SAFE_RICH_CONTENT,
+        status: "draft",
+      }),
+    });
+    const safeBody = await expectExactStatus(safeRes, 201, "safe rich-text create");
+    expect(safeBody.success).toBe(true);
+    const safeId = entryIdFromCreate(safeBody, "safe rich-text create");
+    createdEntryIds.push(safeId);
+    const safePersisted = await fetchEntry(safeId, "safe rich-text persisted entry");
+    expect(expectStringField(safePersisted, "title", "safe rich-text persisted entry")).toBe(
+      SAFE_TITLE,
+    );
+    expect(expectStringField(safePersisted, "content", "safe rich-text persisted entry")).toBe(
+      SAFE_RICH_CONTENT,
+    );
+
+    // Snapshot rows before the blocked mutation so persistence is proven unchanged.
     const beforeRes = await safeFetch(
       `${BASE_URL}/api/collections/${POSTS_COLLECTION}?refresh=true`,
       { headers: { Cookie: adminCookie } },
@@ -391,47 +422,46 @@ describe("Security Negative Scenarios (Black-Box)", () => {
     const beforeBody = await expectExactStatus(beforeRes, 200, "pre-XSS list");
     const beforeRows = expectRecordArrayField(beforeBody, "data", "pre-XSS list");
     expect(beforeRows.some((row) => row._id === controlEntryId)).toBe(true);
+    expect(beforeRows.some((row) => row._id === safeId)).toBe(true);
 
     const xssRes = await safeFetch(`${BASE_URL}/api/collections/${POSTS_COLLECTION}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: adminCookie },
+      // X-Test-Security forces the security layer in TEST_MODE (loopback requests
+      // otherwise take the harness bypass); the warm lane must still scan the body.
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: adminCookie,
+        "X-Test-Security": "true",
+      },
       body: JSON.stringify({
         title: XSS_TITLE_PAYLOAD,
         content: XSS_CONTENT_PAYLOAD,
         status: "draft",
       }),
     });
-    const xssBody = await expectExactStatus(xssRes, 201, "XSS payload create");
-    expect(xssBody.success).toBe(true);
-    const xssId = entryIdFromCreate(xssBody, "XSS payload create");
-    createdEntryIds.push(xssId);
+    await expectErrorEnvelope(xssRes, XSS_BLOCK, "XSS payload create");
 
-    const persisted = await fetchEntry(xssId, "XSS persisted entry");
-    const persistedTitle = expectStringField(persisted, "title", "XSS persisted entry");
-    const persistedContent = expectStringField(persisted, "content", "XSS persisted entry");
-    expect(persistedTitle).toBe(EXPECTED_SANITIZED_TITLE);
-    expect(persistedContent).toBe(EXPECTED_SANITIZED_CONTENT);
-    expect(persistedTitle.toLowerCase()).not.toContain("<script");
-    expect(persistedContent.toLowerCase()).not.toContain("<script");
-
-    // List view never exposes raw script markup either.
-    const listRes = await safeFetch(
+    // No row was persisted for the blocked payload.
+    const afterRes = await safeFetch(
       `${BASE_URL}/api/collections/${POSTS_COLLECTION}?refresh=true`,
       { headers: { Cookie: adminCookie } },
     );
-    const listBody = await expectExactStatus(listRes, 200, "post-XSS list");
-    const listRows = expectRecordArrayField(listBody, "data", "post-XSS list");
-    expect(listRows.some((row) => row._id === xssId)).toBe(true);
-    expect(JSON.stringify(listRows).toLowerCase()).not.toContain("<script");
+    const afterBody = await expectExactStatus(afterRes, 200, "post-XSS list");
+    const afterRows = expectRecordArrayField(afterBody, "data", "post-XSS list");
+    expect(afterRows.length, "blocked XSS mutation must not persist a row").toBe(beforeRows.length);
+    const serializedRows = JSON.stringify(afterRows);
+    expect(serializedRows).not.toContain(XSS_TITLE_MARKER);
+    expect(serializedRows).not.toContain(XSS_CONTENT_MARKER);
+    expect(serializedRows.toLowerCase()).not.toContain("<script");
 
-    // Clean up the created entry through the API.
-    const deleteRes = await safeFetch(`${BASE_URL}/api/collections/${POSTS_COLLECTION}/${xssId}`, {
+    // Clean up the safe control entry through the API.
+    const deleteRes = await safeFetch(`${BASE_URL}/api/collections/${POSTS_COLLECTION}/${safeId}`, {
       method: "DELETE",
       headers: { Cookie: adminCookie },
     });
-    const deleteBody = await expectExactStatus(deleteRes, 200, "XSS entry cleanup");
+    const deleteBody = await expectExactStatus(deleteRes, 200, "safe rich-text entry cleanup");
     expect(deleteBody.success).toBe(true);
-    const trackedIndex = createdEntryIds.indexOf(xssId);
+    const trackedIndex = createdEntryIds.indexOf(safeId);
     if (trackedIndex >= 0) createdEntryIds.splice(trackedIndex, 1);
   });
 

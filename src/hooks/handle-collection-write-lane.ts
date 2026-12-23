@@ -61,6 +61,7 @@ import {
 import { API_MAX_BODY_SIZE_BYTES, bodyTooLargeMessage } from "@utils/api-body-limits";
 import { isSurfaceStepUp } from "@src/databases/auth/session-user";
 import { securityStore } from "@src/services/security/state-store";
+import { scanJsonPayload, type ThreatLevel } from "@src/services/security/threat-scan";
 import { getClientIp } from "@utils/hook-utils";
 import { recordAuditEntry } from "./handle-audit-logging";
 
@@ -448,6 +449,29 @@ export function resolveWarmWriteSession(
   return sessionId ? getTurboAuthContext(sessionId) : null;
 }
 
+type JsonPayloadThreatCache = { __jsonPayloadThreat?: ThreatLevel };
+
+/**
+ * Warm-lane equivalent of `SecurityResponseService.scanMutationBody`'s JSON
+ * scan: the lane skips `handleSecurity`, so the parsed mutation body must be
+ * threat-scanned here before persistence. The verdict is memoized on `locals`
+ * so a body is scanned at most once per request, and `X-Test-Security` is
+ * deliberately not consulted — the scan is unconditional.
+ */
+function assertWarmJsonPayloadSafe(locals: JsonPayloadThreatCache | undefined, raw: unknown): void {
+  let threat = locals?.__jsonPayloadThreat;
+  if (threat === undefined) {
+    threat = scanJsonPayload(raw);
+    if (locals) locals.__jsonPayloadThreat = threat;
+  }
+  if (threat === "critical") {
+    raise(403, "Malicious payload detected");
+  }
+  if (threat === "high") {
+    raise(403, "Suspicious payload detected");
+  }
+}
+
 /**
  * Admission rule for SIMPLE collection writes (create/update) on the warm
  * lane — mirrors the read lane's rule: an admin or a fresh `collections:write`
@@ -534,6 +558,7 @@ async function executeWarmCollectionWrite(
     }
     throw err;
   }
+  assertWarmJsonPayloadSafe(locals as unknown as JsonPayloadThreatCache, raw);
   const data = unwrapWritePayload(raw);
   // Publishing needs `content:publish`, not just `collections:write`: this lane
   // answers warm sessions ahead of handlers/collections.ts, so the gate has to

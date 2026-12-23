@@ -6,7 +6,7 @@ order: 72
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags:
   - "security"
   - "threat-model"
@@ -26,6 +26,17 @@ preview API entries, the collection/content handlers in
 grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
+
+> **Review 2026-12-23 (warm write lane payload WAF parity)** — the warm
+> collection write lane now scans parsed JSON bodies through the shared
+> `scanJsonPayload` threat scanner (same semantics as `handleSecurity`'s
+> `scanMutationBody`) immediately after safe-JSON validation and before
+> unwrapping/persistence. High/critical payloads return 403 with the full
+> pipeline's envelope; clean writes are unchanged, the verdict is memoized per
+> request, and `X-Test-Security` does not bypass the scan. `SecurityResponseService`
+> reuses the same pure scanner. Publication/permission/tenant guards are
+> unchanged. GraphQL warm writes and extended bulk/batch handlers still rely on
+> their handler-layer validation and are documented as residual coverage.
 
 > **Review 2026-12-22 (HEAD read parity)** — `handlers/collections.ts` routes
 > `HEAD` requests through the `GET` read branches (search, revisions, list and

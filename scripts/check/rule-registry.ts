@@ -57,6 +57,13 @@ export const FAST_CHECKS: readonly CheckSpec[] = [
     owner: "tests",
   },
   {
+    id: "check-integration-status-strictness",
+    script: "scripts/check/check-integration-status-strictness.ts",
+    args: ["--check"],
+    kind: "policy",
+    owner: "tests",
+  },
+  {
     id: "lint-e2e-actionability",
     script: "scripts/lint/lint-e2e-actionability.ts",
     kind: "static",

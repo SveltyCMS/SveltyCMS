@@ -958,11 +958,17 @@ async function getUserFromSession(
  * pipeline as HTTP sessions (mem LRU → session store → Redis → DB with
  * negative cache, idle window, blocked-user cutoff and single-flight
  * coalescing) so WS upgrades no longer need their own parallel 30s LRU.
+ *
+ * The session AMR and `mfaVerifiedAt` are returned so the WS upgrade path can
+ * enforce role-mandated MFA with the same policy predicates as HTTP requests.
  */
 export async function resolveSessionForWebSocket(
   sessionId: string,
   opts: { tenantId?: DatabaseId | null; clientIp?: string | null; userAgent?: string | null } = {},
-): Promise<{ ok: true; user: User; tenantId: string | null } | { ok: false }> {
+): Promise<
+  | { ok: true; user: User; tenantId: string | null; amr?: string[]; mfaVerifiedAt?: string }
+  | { ok: false }
+> {
   const res = await getUserFromSession(
     sessionId,
     opts.tenantId ?? null,
@@ -975,6 +981,8 @@ export async function resolveSessionForWebSocket(
     ok: true,
     user: res.user,
     tenantId: userTenant ?? opts.tenantId ?? null,
+    amr: res.amr,
+    mfaVerifiedAt: res.mfaVerifiedAt,
   };
 }
 
