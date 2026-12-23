@@ -31,6 +31,8 @@ const EXISTING_INCLUDED = [
   "src/routes/api/[...path]/+server.ts",
   "src/routes/api/[...path]/endpoint-permissions.ts",
   "src/routes/api/[...path]/handlers/auth-session.ts",
+  "src/routes/api/[...path]/handlers/auth-2fa.ts",
+  "src/routes/api/[...path]/handlers/auth-oidc.ts",
   "src/routes/login/+page.server.ts",
   "src/routes/login/auth.remote.ts",
   "src/routes/(app)/user/user.remote.ts",
@@ -67,6 +69,16 @@ describe("P0 coverage scope", () => {
 
   it("lists every include glob exactly once", () => {
     expect(new Set(P0_COVERAGE_INCLUDE).size).toBe(P0_COVERAGE_INCLUDE.length);
+  });
+
+  it("never mixes a bracket path segment with a wildcard", () => {
+    // picomatch parses `[...path]` as a character class once the pattern also
+    // has `*`, so a glob like `[...path]/handlers/auth*.ts` silently matched
+    // nothing and excluded the auth handlers from the measured P0 surface.
+    const broken = P0_COVERAGE_INCLUDE.filter(
+      (glob) => glob.includes("*") && /\[[^\]]+\]/.test(glob),
+    );
+    expect(broken).toEqual([]);
   });
 
   it("includes the rate-limit and multi-tenancy test directories in the P0 pass", () => {

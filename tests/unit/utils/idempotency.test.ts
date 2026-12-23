@@ -74,6 +74,19 @@ describe("readAndCacheSafeIdempotentBody", () => {
       code: "BAD_REQUEST",
     });
   });
+
+  it("maps a rejected request stream to the shared 400 BAD_REQUEST error", async () => {
+    const event = {
+      url: new URL("http://localhost/api/collections/posts"),
+      request: { text: vi.fn().mockRejectedValue(new Error("stream closed")) },
+      locals: {},
+    } as unknown as RequestEvent;
+
+    await expect(readAndCacheSafeIdempotentBody(event)).rejects.toMatchObject({
+      status: 400,
+      code: "BAD_REQUEST",
+    });
+  });
 });
 
 describe("Idempotency-Key POST deduplication", () => {

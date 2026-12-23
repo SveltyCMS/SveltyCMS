@@ -5,27 +5,27 @@
   "areas": {
     "databases/auth": {
       "statements": 3875,
-      "coveredStatements": 3542,
+      "coveredStatements": 3545,
       "lines": 3499,
       "coveredLines": 3282,
-      "percent": 91.41,
+      "percent": 91.48,
       "linePercent": 93.8
     },
     "hooks": {
-      "statements": 5057,
-      "coveredStatements": 4680,
-      "lines": 4584,
-      "coveredLines": 4342,
-      "percent": 92.54,
-      "linePercent": 94.72
+      "statements": 5062,
+      "coveredStatements": 4689,
+      "lines": 4589,
+      "coveredLines": 4348,
+      "percent": 92.63,
+      "linePercent": 94.75
     },
     "routes/api": {
-      "statements": 298,
-      "coveredStatements": 289,
-      "lines": 270,
-      "coveredLines": 262,
-      "percent": 96.98,
-      "linePercent": 97.04
+      "statements": 1145,
+      "coveredStatements": 869,
+      "lines": 1046,
+      "coveredLines": 813,
+      "percent": 75.9,
+      "linePercent": 77.72
     },
     "routes/login": {
       "statements": 454,
@@ -52,28 +52,28 @@
       "linePercent": 90.45
     },
     "utils/rate-limit": {
-      "statements": 514,
-      "coveredStatements": 509,
-      "lines": 445,
-      "coveredLines": 443,
+      "statements": 515,
+      "coveredStatements": 510,
+      "lines": 446,
+      "coveredLines": 444,
       "percent": 99.03,
       "linePercent": 99.55
     },
     "utils/security": {
       "statements": 2044,
-      "coveredStatements": 1871,
+      "coveredStatements": 1885,
       "lines": 1782,
-      "coveredLines": 1701,
-      "percent": 91.54,
-      "linePercent": 95.45
+      "coveredLines": 1710,
+      "percent": 92.22,
+      "linePercent": 95.96
     }
   },
   "total": {
-    "statements": 13533,
-    "coveredStatements": 12069,
-    "lines": 12233,
-    "coveredLines": 11160,
-    "percent": 89.18,
-    "linePercent": 91.23
+    "statements": 14386,
+    "coveredStatements": 12676,
+    "lines": 13015,
+    "coveredLines": 11727,
+    "percent": 88.11,
+    "linePercent": 90.1
   }
 }

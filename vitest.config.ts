@@ -217,10 +217,12 @@ export default defineConfig({
       // Applied when running `bun run test:unit:coverage` — keeps P0 floors
       // honest without blocking full-suite unit runs that omit --coverage.
       // Measured 2026-12-23 after adding the called-engine scope (rate-limit
-      // engine 11 files, tenant helpers, route table, field-redaction gate; 133
-      // files / 13,539 statements under the P0 profile): lines 91.31, functions
-      // 91.46, branches 82.10, statements 89.33. Floors sit ~1–2 points below so
-      // ordinary refactors do not red the gate while every P0 metric stays locked.
+      // engine 11 files, tenant helpers, route table, field-redaction gate) and
+      // fixing the `[...path]`+wildcard glob so all 6 auth API handlers are
+      // instrumented (139 files / 14,386 statements under the P0 profile):
+      // lines 90.10, functions 90.14, branches 80.63, statements 88.11. Floors
+      // stay at 90/90/80/88 — the expanded auth boundary leaves thin headroom,
+      // so add tests rather than lowering them.
       thresholds:
         patchCoverageFiles.length > 0 || coverageAll
           ? {}

@@ -105,6 +105,10 @@ describe("findRelatedTests", () => {
       "tests/unit/plugins/smart-importer-permissions.test.ts",
     );
   });
+
+  it("maps top-level source files to tests that import them", () => {
+    expect(findRelatedTests("src/hooks.ws.ts")).toContain("tests/unit/auth/ws-mfa-amr.test.ts");
+  });
 });
 
 describe("parseArgs", () => {

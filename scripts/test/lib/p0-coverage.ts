@@ -32,7 +32,11 @@ export const P0_COVERAGE_INCLUDE: readonly string[] = [
   "src/routes/api/[...path]/endpoint-permissions.ts",
   "src/routes/api/[...path]/route-table.ts",
   "src/routes/api/[...path]/field-redaction-gate.ts",
-  "src/routes/api/[...path]/handlers/auth*.ts",
+  // Use `**` rather than a literal `[...path]` segment: picomatch parses
+  // `[...]` as a character class once the pattern also has a wildcard, so
+  // `[...path]/handlers/auth*.ts` silently matched nothing and the auth API
+  // handlers were excluded from the P0 report.
+  "src/routes/api/**/handlers/auth*.ts",
 ];
 
 /** Directories the full P0 coverage profile runs (mirrors `test:coverage:p0`). */

@@ -231,7 +231,9 @@ function mirrorCandidates(file: string): string[] {
 function importSuffixes(file: string): string[] {
   const rest = file.replace(/^src\//, "").replace(/\.[cm]?[jt]s$/, "");
   const suffixes = new Set<string>();
-  if (rest.length >= 4 && rest.includes("/")) suffixes.add(rest);
+  // Top-level files (`src/hooks.ws.ts`) have no directory component but are
+  // still importable — keep their stem so importing tests map to them.
+  if (rest.length >= 4) suffixes.add(rest);
   const parts = rest.split("/");
   const stem = parts[parts.length - 1];
   const dir = parts.slice(0, -1).join("/");

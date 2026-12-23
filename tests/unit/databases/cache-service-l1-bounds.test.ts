@@ -215,6 +215,30 @@ describe("CacheService L1 size estimator, trim, and cleanup", () => {
     expect(view.l1.size).toBeGreaterThan(0);
   });
 
+  it("counts body buffers and compressed variants in the entry size estimate", () => {
+    process.env.CACHE_L1_MAX_BYTES = "1000000000";
+    process.env.CACHE_L1_MAX_ENTRY_BYTES = "1000000000";
+    const service = createService();
+    const view = internals(service);
+
+    service.setSync("plain", { body: "payload" }, 60, "t");
+    const plainSize = view.l1.calculatedSize;
+
+    service.setSync(
+      "buffered",
+      {
+        body: "payload",
+        buffer: new Uint8Array(64),
+        compressed: { br: new Uint8Array(32), gzip: new Uint8Array(16), skip: "not-bytes" },
+      },
+      60,
+      "t",
+    );
+
+    // Body string (~615 B) + buffer (64) + compressed variants (32 + 16) + key delta.
+    expect(view.l1.calculatedSize - plainSize).toBeGreaterThan(64 + 32 + 16);
+  });
+
   it("rejects an entry whose walk exceeds the node budget", () => {
     process.env.CACHE_L1_MAX_BYTES = "1000000000";
     process.env.CACHE_L1_MAX_ENTRY_BYTES = "1000000000";
