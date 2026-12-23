@@ -4,6 +4,9 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 
 vi.mock("@sveltejs/kit", () => ({
   error: vi.fn(),
@@ -26,11 +29,21 @@ vi.mock("@utils/page-guards.server", () => ({
 
 vi.mock("@src/routes/(app)/config/collectionbuilder/collectionbuilder-local.server", () => ({
   executeGuiStructureSave: vi.fn(),
-  getCollectionBuilderCms: vi.fn(),
+  getCollectionBuilderCms: vi.fn(async () => ({
+    contentStructure: { getFlatStructure: vi.fn(async () => []) },
+  })),
   serializeStructureNodes: vi.fn((nodes: unknown[]) => nodes),
 }));
 
-import { rewriteCollectionIdentity } from "@src/routes/(app)/config/collectionbuilder/collectionbuilder.server";
+vi.mock("@src/content/sync-content-state.server", () => ({
+  syncContentState: vi.fn(async () => undefined),
+}));
+
+import {
+  duplicateCollectionSource,
+  rewriteCollectionIdentity,
+} from "@src/routes/(app)/config/collectionbuilder/collectionbuilder.server";
+import { syncContentState } from "@src/content/sync-content-state.server";
 
 describe("rewriteCollectionIdentity", () => {
   it("rewrites preset-style `export default` identity fields, leaving nested field labels intact", async () => {
@@ -74,9 +87,54 @@ describe("rewriteCollectionIdentity", () => {
     expect(out).toContain('"Title"');
   });
 
+  it("rewrites identity fields written as string-literal keys", async () => {
+    const source = `export default {
+  "_id": "posts",
+  "name": "posts",
+  "label": "Posts",
+  "description": "Blog posts",
+};`;
+
+    const out = await rewriteCollectionIdentity(source, "posts_copy");
+
+    expect(out).toMatch(/"_id":\s*"posts_copy"/);
+    expect(out).toMatch(/"name":\s*"posts_copy"/);
+    expect(out).toMatch(/"label":\s*"posts_copy"/);
+    expect(out).toContain('"Blog posts"');
+  });
+
   it("throws when no root schema object can be located", async () => {
     await expect(rewriteCollectionIdentity("const x = 1;", "nope")).rejects.toThrow(
       /schema object/i,
     );
+  });
+});
+
+describe("duplicateCollectionSource", () => {
+  it("materializes a rewritten copy and triggers the collection-save refresh", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "svelty-collection-duplicate-"));
+    const previousCollectionsDir = process.env.COLLECTIONS_DIR;
+    process.env.COLLECTIONS_DIR = dir;
+    try {
+      await fs.writeFile(
+        path.join(dir, "posts.ts"),
+        `export default { _id: "posts", name: "posts", label: "Posts", fields: [] };`,
+        "utf8",
+      );
+
+      const result = await duplicateCollectionSource(null, "posts", "posts_copy");
+
+      expect(result).toMatchObject({ success: true });
+      const written = await fs.readFile(path.join(dir, "posts_copy.ts"), "utf8");
+      expect(written).toMatch(/_id:\s*"posts_copy"/);
+      expect(written).toMatch(/name:\s*"posts_copy"/);
+      expect(syncContentState).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "collection-save", targetFile: "posts_copy.ts" }),
+      );
+    } finally {
+      if (previousCollectionsDir === undefined) delete process.env.COLLECTIONS_DIR;
+      else process.env.COLLECTIONS_DIR = previousCollectionsDir;
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });
