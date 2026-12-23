@@ -1,6 +1,11 @@
 /**
  * @file tests/unit/test-harness/negative-mock-guard.test.ts
  * @description Spawns an isolated subprocess so REAL_DB markers in the same CLI cannot disable mocks.
+ *
+ * Features:
+ * - Runs the isolated target via `bun test` with `BUN_TEST_MOCKS=true`
+ * - Asserts the subprocess exits cleanly AND actually ran the mock-detection test
+ *   (so an unexpected skip or silent exit cannot masquerade as a pass)
  */
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -36,5 +41,14 @@ describe("Negative mock guard", () => {
       result.exitCode,
       `Isolated mock guard subprocess failed.\nstdout: ${stdout}\nstderr: ${stderr}`,
     ).toBe(0);
+
+    // Prove the isolated test actually ran and passed: the reporter must name the
+    // mock-detection test and report a passing result. An unexpected skip or a
+    // silent zero-test exit must not satisfy this guard.
+    const output = `${stdout}\n${stderr}`;
+    expect(output, "isolated subprocess must report the mock-detection test name").toContain(
+      "rejects mockDbAdapter",
+    );
+    expect(output, "isolated subprocess must report a passing test").toMatch(/pass/i);
   });
 });

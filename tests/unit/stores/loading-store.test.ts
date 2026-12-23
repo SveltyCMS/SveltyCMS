@@ -13,6 +13,7 @@
  */
 
 import { LoadingStore, loadingOperations } from "@src/stores/loading-store.svelte";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 
 describe("Loading Store - Basic Operations", () => {
   let store: LoadingStore;
@@ -120,8 +121,11 @@ describe("Loading Store - Context Tracking", () => {
     store.startLoading(loadingOperations.dataFetch, "Loading users");
     store.startLoading(loadingOperations.dataFetch, "Loading posts");
 
-    // Same operation type, different contexts - should be treated as separate
+    // The second call is a no-op: the reason is already on the loading stack, so
+    // a different context for the same operation does not stack a second entry.
     expect(store.isLoading).toBe(true);
+    expect(store.loadingStack.size).toBe(1);
+    expect(store.loadingReason).toBe("data-fetch");
   });
 });
 
@@ -148,6 +152,26 @@ describe("Loading Store - Timeout Protection", () => {
     store.startLoading(loadingOperations.dataFetch, undefined, 0);
 
     expect(store.isLoading).toBe(true);
+  });
+
+  it("does not arm the auto-cleanup timer under TEST_MODE", () => {
+    vi.useFakeTimers();
+    try {
+      store.startLoading(loadingOperations.dataFetch, undefined, 1000);
+      vi.advanceTimersByTime(10_000);
+
+      // `startLoading`/`startLoadingWith` guard the timer with `if (!isTest)`, so
+      // the harness never schedules an auto-clean timer — advancing past the
+      // timeout must therefore leave the operation loading, and `stopLoading`
+      // remains the only cleanup path in tests.
+      expect(store.isLoading).toBe(true);
+      expect(store.loadingStack.size).toBe(1);
+
+      store.stopLoading(loadingOperations.dataFetch);
+      expect(store.isLoading).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

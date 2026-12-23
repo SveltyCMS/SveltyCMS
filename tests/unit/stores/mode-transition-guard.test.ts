@@ -4,6 +4,9 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// Mode union is not exported from the module; mirror it for the table below.
+type TestMode = "view" | "edit" | "create" | "modify" | "media";
+
 // Mock the underlying collection-store mode
 const mockMode = { value: "view" as string };
 const mockSetMode = vi.fn();
@@ -50,75 +53,52 @@ describe("ModeTransitionGuard", () => {
   });
 
   describe("transitionTo (validated)", () => {
-    it("should allow view → edit transition", async () => {
-      const ok = await modeTransitionGuard.transitionTo("edit");
-      expect(ok).toBe(true);
-      expect(mockSetMode).toHaveBeenCalledWith("edit");
-    });
+    // [from, to, hasChanges, expectedOk, expectSetModeTo]
+    // `setMode` is only expected when a real (non-no-op) transition is applied.
+    it.each<[TestMode, TestMode, boolean, boolean, boolean]>([
+      ["view", "edit", false, true, true],
+      ["view", "create", false, true, true],
+      ["view", "media", false, true, true],
+      ["media", "view", false, true, true],
+      ["edit", "view", false, true, true],
+      ["create", "view", false, true, true],
+      ["create", "edit", false, true, true],
+      ["edit", "create", false, true, true],
+      // Idempotent: same state short-circuits before writing the mode.
+      ["view", "view", false, true, false],
+      // Unsaved changes block the edit/create → view leave transition.
+      ["edit", "view", true, false, false],
+      ["create", "view", true, false, false],
+      // Invalid (not in the allowlist) transition is rejected.
+      ["view", "modify", false, false, false],
+      // Forced reset from an unexpected state to 'view' is still allowed.
+      ["modify", "view", false, true, true],
+    ])(
+      "transition %s → %s (hasChanges=%s)",
+      async (from, to, hasChanges, expectedOk, expectSetModeTo) => {
+        mockMode.value = from;
+        mockDataChangeStore.hasChanges = hasChanges;
 
-    it("should allow view → create transition", async () => {
-      const ok = await modeTransitionGuard.transitionTo("create");
-      expect(ok).toBe(true);
-    });
+        const ok = await modeTransitionGuard.transitionTo(to);
 
-    it("should allow view → media transition", async () => {
-      const ok = await modeTransitionGuard.transitionTo("media");
-      expect(ok).toBe(true);
-    });
-
-    it("should allow media → view transition", async () => {
-      mockMode.value = "media";
-      const ok = await modeTransitionGuard.transitionTo("view");
-      expect(ok).toBe(true);
-    });
-
-    it("should block edit → view with unsaved changes", async () => {
-      mockMode.value = "edit";
-      mockDataChangeStore.hasChanges = true;
-      const ok = await modeTransitionGuard.transitionTo("view");
-      expect(ok).toBe(false);
-      expect(mockSetMode).not.toHaveBeenCalled();
-    });
-
-    it("should allow edit → view without unsaved changes", async () => {
-      mockMode.value = "edit";
-      mockDataChangeStore.hasChanges = false;
-      const ok = await modeTransitionGuard.transitionTo("view");
-      expect(ok).toBe(true);
-    });
-
-    it("should block create → view with unsaved changes", async () => {
-      mockMode.value = "create";
-      mockDataChangeStore.hasChanges = true;
-      const ok = await modeTransitionGuard.transitionTo("view");
-      expect(ok).toBe(false);
-    });
-
-    it("should be idempotent", async () => {
-      const ok = await modeTransitionGuard.transitionTo("view");
-      expect(ok).toBe(true);
-      expect(mockSetMode).not.toHaveBeenCalled(); // same state
-    });
-
-    it("should force-reset to view from unexpected state", async () => {
-      mockMode.value = "modify";
-      const ok = await modeTransitionGuard.transitionTo("view");
-      expect(ok).toBe(true);
-      expect(mockSetMode).toHaveBeenCalledWith("view");
-    });
-
-    it("should reject invalid transition (not in allowed list)", async () => {
-      mockMode.value = "view";
-      const ok = await modeTransitionGuard.transitionTo("modify");
-      expect(ok).toBe(false);
-    });
+        expect(ok).toBe(expectedOk);
+        if (expectSetModeTo) {
+          expect(mockSetMode).toHaveBeenCalledWith(to);
+        } else {
+          expect(mockSetMode).not.toHaveBeenCalled();
+        }
+      },
+    );
   });
 
   /**
-   * Sidebar/tree/floating-nav links reset the mode in the click handler, which
-   * runs before SvelteKit's `beforeNavigate`. Pre-setting `view` on a dirty form
-   * made the editor's leave guard early-return and the edits were dropped without
-   * a draft or a prompt.
+   * Leave-guard contract: `transitionTo` VALIDATES the edit/create → view leave
+   * (it returns false and does NOT write the mode when there are unsaved
+   * changes). `resetForNavigation` is the ONLY path that preserves a dirty mode:
+   * sidebar/tree/floating-nav click handlers run before SvelteKit's
+   * `beforeNavigate`, so pre-setting `view` on a dirty form made the editor's
+   * leave guard early-return and drop edits without a draft or a prompt. It must
+   * keep the dirty mode so the editor's own leave guard still fires.
    */
   describe("resetForNavigation (leave guard hand-off)", () => {
     it("resets to view when the form is clean", () => {

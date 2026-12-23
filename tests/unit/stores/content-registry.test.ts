@@ -3,16 +3,13 @@
  * @description Tests for the content registry — $state reactivity and event-driven reload.
  */
 import { describe, it, expect, beforeEach } from "vitest";
+import { contentStore } from "@src/stores/content-registry.svelte";
+import { resetContentStore } from "../../helpers/store-resets";
 
 // Use the real contentStore singleton (globalThis-pinned)
 describe("ContentRegistry", () => {
-  let contentStore: typeof import("@src/stores/content-registry.svelte").contentStore;
-
-  beforeEach(async () => {
-    const mod = await import("@src/stores/content-registry.svelte");
-    contentStore = mod.contentStore;
-    // Reset to initial state
-    contentStore.initState = "uninitialized";
+  beforeEach(() => {
+    resetContentStore();
   });
 
   describe("$state reactivity", () => {
@@ -59,10 +56,8 @@ describe("ContentRegistry", () => {
       contentStore.initState = "initializing";
       const promise = contentStore.waitForReload();
 
-      // Resolve after a tick by changing state
-      setTimeout(() => {
-        contentStore.initState = "initialized";
-      }, 1);
+      // Deterministic: the initState setter synchronously notifies waiters.
+      contentStore.initState = "initialized";
       await promise;
 
       expect(contentStore.isInitialized).toBe(true);
@@ -72,12 +67,22 @@ describe("ContentRegistry", () => {
       contentStore.initState = "initializing";
       const promise = contentStore.waitForReload();
 
-      setTimeout(() => {
-        contentStore.initState = "error";
-      }, 1);
+      contentStore.initState = "error";
       await promise;
 
       expect(contentStore.initState).toBe("error");
+    });
+
+    it("resolves every concurrent waitForReload caller", async () => {
+      contentStore.initState = "initializing";
+      const first = contentStore.waitForReload();
+      const second = contentStore.waitForReload();
+      const third = contentStore.waitForReload();
+
+      contentStore.initState = "initialized";
+      await Promise.all([first, second, third]);
+
+      expect(contentStore.isInitialized).toBe(true);
     });
   });
 
@@ -102,6 +107,17 @@ describe("ContentRegistry", () => {
   describe("getCollection with case-insensitive fallback", () => {
     it("should return undefined for non-existent collection", () => {
       expect(contentStore.getCollection("nonexistent")).toBeUndefined();
+    });
+
+    it("resolves a seeded collection case-insensitively by id and name", () => {
+      contentStore.setCollections("global", [{ _id: "posts", name: "Blog Posts", fields: [] }]);
+      try {
+        expect(contentStore.getCollection("POSTS")?._id).toBe("posts");
+        expect(contentStore.getCollection("Blog Posts")?._id).toBe("posts");
+        expect(contentStore.getCollection("blog posts")?._id).toBe("posts");
+      } finally {
+        contentStore.clear();
+      }
     });
   });
 });

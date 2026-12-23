@@ -21,6 +21,18 @@ import {
   updateServiceHealth,
 } from "@src/stores/system/state.svelte.ts";
 
+/** Every configured service — shared by the "all services" test tables. */
+const ALL_SERVICES: ServiceName[] = [
+  "database",
+  "auth",
+  "cache",
+  "media",
+  "contentSystem",
+  "themeManager",
+  "widgets",
+  "search",
+];
+
 describe("System Store - Service Health Management", () => {
   beforeEach(() => {
     resetSystemState();
@@ -102,18 +114,7 @@ describe("System Store - Overall State Management", () => {
   });
 
   it("should transition to WARMED when all services are healthy", () => {
-    const services: ServiceName[] = [
-      "database",
-      "auth",
-      "cache",
-      "media",
-      "contentSystem",
-      "themeManager",
-      "widgets",
-      "search",
-    ];
-
-    services.forEach((service) => {
+    ALL_SERVICES.forEach((service) => {
       updateServiceHealth(service, "healthy", "OK");
     });
 
@@ -141,6 +142,20 @@ describe("System Store - Overall State Management", () => {
     const state = getSystemState();
     expect(state.overallState).toBe("FAILED");
     expect(isSystemReady()).toBe(false);
+  });
+
+  it("readiness trusts the overall-state mirror, not live per-service health", () => {
+    // Mark a critical service unhealthy (mirror → FAILED), then force WARMED.
+    updateServiceHealth("database", "unhealthy", "down");
+    setSystemState("WARMED");
+
+    expect(getSystemState().overallState).toBe("WARMED");
+    expect(getSystemState().services.database.status).toBe("unhealthy");
+
+    // Documented contract: `isSystemReady()` is a zero-overhead mirror read and
+    // does NOT recompute from `services`. A caller that forces WARMED is asserting
+    // readiness itself; keeping the mirror honest is the caller's responsibility.
+    expect(isSystemReady()).toBe(true);
   });
 
   it("should track state transitions", () => {
@@ -183,18 +198,8 @@ describe("System Store - Performance Metrics", () => {
   it("should track initialization attempts", () => {
     setSystemState("IDLE");
     setSystemState("INITIALIZING");
-    const services: ServiceName[] = [
-      "database",
-      "auth",
-      "cache",
-      "media",
-      "contentSystem",
-      "themeManager",
-      "widgets",
-      "search",
-    ];
 
-    services.forEach((service) => {
+    ALL_SERVICES.forEach((service) => {
       startServiceInitialization(service);
       updateServiceHealth(service, "healthy", "OK");
     });
@@ -218,18 +223,7 @@ describe("System Store - Service Health Checks", () => {
   });
 
   it("should handle all services", () => {
-    const services: ServiceName[] = [
-      "database",
-      "auth",
-      "cache",
-      "media",
-      "contentSystem",
-      "themeManager",
-      "widgets",
-      "search",
-    ];
-
-    services.forEach((service) => {
+    ALL_SERVICES.forEach((service) => {
       updateServiceHealth(service, "healthy", `${service} OK`);
       expect(isServiceHealthy(service)).toBe(true);
     });

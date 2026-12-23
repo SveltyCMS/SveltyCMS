@@ -75,6 +75,21 @@ describe("ToastStore", () => {
     expect(toast.isPaused(id)).toBe(false);
   });
 
+  it("does not inherit paused state when the same message is reopened after a close", () => {
+    const id = toast.info("Same message");
+    toast.pause(id);
+    expect(toast.isPaused(id)).toBe(true);
+
+    toast.close(id);
+    expect(toast.isPaused(id)).toBe(false);
+
+    // Reopening the same message gets a fresh id; paused state is keyed by id
+    // and close() already removed the old id from the paused set.
+    const reopened = toast.info("Same message");
+    expect(toast.isPaused(reopened)).toBe(false);
+    expect(toast.pausedIds.size).toBe(0);
+  });
+
   it("should store and read flash messages across sessions", () => {
     if (typeof window === "undefined") return;
 

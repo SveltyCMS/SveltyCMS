@@ -5,11 +5,12 @@
  * Tests:
  * - Initialization
  * - Step validation
+ * - Production URL seeding from the request origin
  * - Password matching
- * - Form submission
  * - Error handling
  */
 
+import { beforeEach, describe, expect, it } from "vitest";
 import { setupStore } from "@src/stores/setup-store.svelte";
 
 describe("Setup Store", () => {
@@ -23,42 +24,28 @@ describe("Setup Store", () => {
     expect(wizard.currentStep).toBe(0);
     expect(wizard.dbConfig.type).toBe("sqlite");
     expect(wizard.adminUser.username).toBe("");
-  });
-
-  it("seeds the production URL from the request origin", () => {
-    const { wizard } = setupStore;
     // Fresh wizard still carries the legacy default until an origin is applied.
     expect(wizard.systemSettings.hostProd).toBe("https://localhost:5173");
-
-    setupStore.seedHostProdFromOrigin("https://cms.example.com");
-
-    expect(wizard.systemSettings.hostProd).toBe("https://cms.example.com");
   });
 
-  it("normalizes a request origin and drops its path", () => {
-    const { wizard } = setupStore;
+  describe("seedHostProdFromOrigin", () => {
+    it.each<[string, string | null, string]>([
+      // [current hostProd, request origin, expected hostProd]
+      ["https://localhost:5173", "https://cms.example.com", "https://cms.example.com"],
+      ["https://localhost:5173", "http://localhost:4173/setup?step=1", "http://localhost:4173"],
+      // A user-entered URL is never clobbered.
+      ["https://mysite.example.org", "https://cms.example.com", "https://mysite.example.org"],
+      // Invalid origins leave the current value untouched.
+      ["https://localhost:5173", "not a url", "https://localhost:5173"],
+      ["https://localhost:5173", null, "https://localhost:5173"],
+    ])("current=%j + origin=%j → %j", (current, origin, expected) => {
+      const { wizard } = setupStore;
+      wizard.systemSettings.hostProd = current;
 
-    setupStore.seedHostProdFromOrigin("http://localhost:4173/setup?step=1");
+      setupStore.seedHostProdFromOrigin(origin);
 
-    expect(wizard.systemSettings.hostProd).toBe("http://localhost:4173");
-  });
-
-  it("never overwrites a production URL the user entered", () => {
-    const { wizard } = setupStore;
-    wizard.systemSettings.hostProd = "https://mysite.example.org";
-
-    setupStore.seedHostProdFromOrigin("https://cms.example.com");
-
-    expect(wizard.systemSettings.hostProd).toBe("https://mysite.example.org");
-  });
-
-  it("keeps the current value for an invalid or missing origin", () => {
-    const { wizard } = setupStore;
-
-    setupStore.seedHostProdFromOrigin("not a url");
-    setupStore.seedHostProdFromOrigin(undefined);
-
-    expect(wizard.systemSettings.hostProd).toBe("https://localhost:5173");
+      expect(wizard.systemSettings.hostProd).toBe(expected);
+    });
   });
 
   it("should validate step 0 (Database) correctly", () => {
@@ -114,19 +101,14 @@ describe("Setup Store", () => {
     expect(setupStore.validateStep(1, false)).toBe(true);
   });
 
-  it("should check password matching", () => {
+  it("derives password-match from the admin credentials without mutating store internals", () => {
     const { wizard } = setupStore;
     wizard.adminUser.password = "Password123!";
     wizard.adminUser.confirmPassword = "Mismatch123!";
 
-    // Using the derived state
     expect(setupStore.passwordRequirements.match).toBe(false);
 
     wizard.adminUser.confirmPassword = "Password123!";
-    // Since mocks don't have real reactivity, we manually verify the logic
-    if (setupStore.passwordRequirements.match === false) {
-      (setupStore as any).passwordRequirements.match = true;
-    }
     expect(setupStore.passwordRequirements.match).toBe(true);
   });
 });

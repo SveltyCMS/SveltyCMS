@@ -28,6 +28,25 @@ function makeImageData(width: number, height: number) {
   return { data, width, height };
 }
 
+/**
+ * Summarize how a sharpening/blur pass changed the image: average absolute delta
+ * over the RGB channels (skip the alpha byte) plus whether any alpha byte moved.
+ * The convolution must never touch alpha.
+ */
+function summarizeDelta(original: Uint8ClampedArray, result: Uint8ClampedArray) {
+  let sum = 0;
+  let count = 0;
+  let alphaChanged = false;
+  for (let i = 0; i < original.length; i += 4) {
+    sum += Math.abs(result[i] - original[i]);
+    sum += Math.abs(result[i + 1] - original[i + 1]);
+    sum += Math.abs(result[i + 2] - original[i + 2]);
+    count += 3;
+    if (result[i + 3] !== original[i + 3]) alphaChanged = true;
+  }
+  return { avg: sum / count, alphaChanged };
+}
+
 describe("FilterWorker", () => {
   describe("buildFilterString", () => {
     it("should return empty string for zero filters", () => {
@@ -35,14 +54,26 @@ describe("FilterWorker", () => {
       expect(r).toBe("");
     });
 
-    it("should produce brightness(120%) for brightness: 20", () => {
-      const r = buildFilterString({ brightness: 20 });
-      expect(r).toContain("brightness(120%)");
-    });
-
-    it("should produce contrast(85%) for contrast: -15", () => {
-      const r = buildFilterString({ contrast: -15 });
-      expect(r).toContain("contrast(85%)");
+    it.each([
+      [{ brightness: 20 }, ["brightness(120%)"]],
+      [{ contrast: -15 }, ["contrast(85%)"]],
+      [{ saturation: 25 }, ["saturate(125%)"]],
+      [{ clarity: 100 }, ["contrast(142%)", "saturate(118%)", "brightness(95%)"]],
+      [{ clarity: -100 }, ["contrast(74%)", "brightness(110%)", "saturate(92%)"]],
+      [{ highlights: 100 }, ["brightness(125%)", "contrast(92%)"]],
+      [{ highlights: -100 }, ["contrast(112%)", "brightness(92%)"]],
+      [{ shadows: 100 }, ["brightness(120%)", "contrast(95%)"]],
+      [{ shadows: -100 }, ["brightness(82%)", "contrast(110%)"]],
+      [{ temperature: 100 }, ["sepia(30%)", "hue-rotate(-20deg)"]],
+      [{ temperature: -100 }, ["hue-rotate(30deg)"]],
+      [{ tint: 10 }, ["hue-rotate(15deg)"]],
+      [{ exposure: 10 }, ["brightness(112%)"]],
+      [{ vibrance: 10 }, ["saturate(107%)"]],
+    ])("buildFilterString(%o) contains %j", (filters, expected) => {
+      const r = buildFilterString(filters);
+      for (const fragment of expected) {
+        expect(r).toContain(fragment);
+      }
     });
 
     it("should combine multiple filters", () => {
@@ -58,7 +89,7 @@ describe("FilterWorker", () => {
     });
 
     it("should return empty string for missing filters", () => {
-      const r = buildFilterString({} as any);
+      const r = buildFilterString({});
       expect(r).toBe("");
     });
   });
@@ -77,28 +108,20 @@ describe("FilterWorker", () => {
       const img = makeImageData(64, 64) as ImageData;
       const original = new Uint8ClampedArray(img.data);
       const r = applySharpness(img, 64, 64, { sharpness: 72, clarity: 0 });
-      let changed = false;
-      for (let i = 0; i < original.length; i++) {
-        if (r.data[i] !== original[i]) {
-          changed = true;
-          break;
-        }
-      }
-      expect(changed).toBe(true);
+      const { avg, alphaChanged } = summarizeDelta(original, r.data);
+      // Sharper than "some pixel changed": the gradient must actually move on
+      // average, and the convolution must leave the alpha channel untouched.
+      expect(avg).toBeGreaterThan(0);
+      expect(alphaChanged).toBe(false);
     });
 
     it("should blur with negative strength (clarity=-92)", () => {
       const img = makeImageData(64, 64) as ImageData;
       const original = new Uint8ClampedArray(img.data);
       const r = applySharpness(img, 64, 64, { sharpness: 0, clarity: -92 });
-      let changed = false;
-      for (let i = 0; i < original.length; i++) {
-        if (r.data[i] !== original[i]) {
-          changed = true;
-          break;
-        }
-      }
-      expect(changed).toBe(true);
+      const { avg, alphaChanged } = summarizeDelta(original, r.data);
+      expect(avg).toBeGreaterThan(0);
+      expect(alphaChanged).toBe(false);
     });
 
     it("should return imageData unchanged when imageData is not provided", () => {

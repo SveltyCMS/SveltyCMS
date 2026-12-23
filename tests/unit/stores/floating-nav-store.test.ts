@@ -24,15 +24,17 @@ import {
 
 describe("floating-nav-store helpers", () => {
   describe("normalizeNavPath", () => {
-    it("normalizes trailing slashes and empty", () => {
-      expect(normalizeNavPath("/")).toBe("/");
-      expect(normalizeNavPath("")).toBe("/");
-      expect(normalizeNavPath("/user/")).toBe("/user");
-      expect(normalizeNavPath("/config/system-settings/")).toBe("/config/system-settings");
-    });
-
-    it("leaves external URLs intact", () => {
-      expect(normalizeNavPath("https://www.sveltycms.com")).toBe("https://www.sveltycms.com");
+    it.each([
+      ["/", "/"],
+      ["", "/"],
+      ["///", "/"],
+      ["/user/", "/user"],
+      ["/config/system-settings/", "/config/system-settings"],
+      ["/collections/articles/", "/collections/articles"],
+      ["https://www.sveltycms.com", "https://www.sveltycms.com"],
+      ["http://localhost:4173/setup/", "http://localhost:4173/setup/"],
+    ])("normalizeNavPath(%j) → %j", (input, expected) => {
+      expect(normalizeNavPath(input)).toBe(expected);
     });
   });
 
@@ -163,6 +165,36 @@ describe("floating-nav-store helpers", () => {
       expect(items.length).toBeGreaterThan(0);
       expect(items[0].id).toBe("home");
     });
+
+    it("produces unique endpoint paths for well-formed prefs", () => {
+      // The store relies on its sanctioned mutation path (togglePathInPrefs) to
+      // keep favorites unique by path, and drops any favorite that mirrors a
+      // system route — so resolved endpoints never carry a duplicate path.
+      let prefs = togglePathInPrefs(createDefaultPrefs(), "/collections/posts", { name: "Posts" });
+      prefs = togglePathInPrefs(prefs, "/collections/articles", { name: "Articles" });
+      const items = resolveFloatingNavEndpoints(prefs, { role: "admin", isAdmin: true });
+      const paths = items.map((i) => normalizeNavPath(i.path));
+      expect(new Set(paths).size).toBe(paths.length);
+    });
+
+    it("keeps admin-only system paths out for non-admins even when enabled or favorited", () => {
+      const prefs: FloatingNavPrefs = {
+        version: 1,
+        enabledSystemIds: ["home", "collectionbuilder", "settings"],
+        favorites: [
+          { id: "f1", path: "/config/collectionbuilder", tooltip: "CB", icon: "x" },
+          { id: "f2", path: "/collections/posts", tooltip: "Posts", icon: "x" },
+        ],
+      };
+      const items = resolveFloatingNavEndpoints(prefs, { role: "editor" });
+      // Admin-only endpoint excluded for editors, and its system path favorite is
+      // dropped as a system route — never re-listed as a custom favorite.
+      expect(items.some((i) => i.id === "collectionbuilder")).toBe(false);
+      expect(items.some((i) => normalizeNavPath(i.path) === "/config/collectionbuilder")).toBe(
+        false,
+      );
+      expect(items.some((i) => normalizeNavPath(i.path) === "/collections/posts")).toBe(true);
+    });
   });
 
   describe("togglePathInPrefs", () => {
@@ -183,6 +215,19 @@ describe("floating-nav-store helpers", () => {
       prefs = togglePathInPrefs(prefs, "/user", { name: "User" });
       expect(prefs.enabledSystemIds).toContain("user");
     });
+
+    it.each(["/user", "/config", "/mediagallery", "/dashboard"])(
+      "togglePathInPrefs round-trips %s back to its original prefs",
+      (path) => {
+        const original = createDefaultPrefs();
+        const once = togglePathInPrefs(original, path, { name: "X" });
+        const twice = togglePathInPrefs(once, path, { name: "X" });
+        // Toggling off then on restores the same SET; the implementation may
+        // reorder enabledSystemIds (fixed ids get re-appended), so compare as sets.
+        expect([...twice.enabledSystemIds].sort()).toEqual([...original.enabledSystemIds].sort());
+        expect(twice.favorites).toEqual(original.favorites);
+      },
+    );
 
     it("does not disable fixed Home / Settings", () => {
       const prefs = createDefaultPrefs();

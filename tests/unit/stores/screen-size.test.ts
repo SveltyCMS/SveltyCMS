@@ -3,84 +3,47 @@
  * @description Tests for screen size detection and responsive state management
  *
  * Tests:
- * - Screen size detection
- * - Breakpoint boundaries and common device widths
- * - Edge cases
- * - Enum values
+ * - Screen size detection across every breakpoint boundary and common device widths
+ * - Edge cases (zero and negative widths)
+ * - Enum values and uniqueness
  */
 
 import { getScreenSize, ScreenSize } from "@src/stores/screen-size-store.svelte";
 
 describe("Screen Size Store - Size Detection", () => {
-  it("should detect extra small screens (XS)", () => {
-    expect(getScreenSize(0)).toBe(ScreenSize.XS);
-    expect(getScreenSize(360)).toBe(ScreenSize.XS);
-    expect(getScreenSize(639)).toBe(ScreenSize.XS);
-  });
-
-  it("should detect small screens (SM)", () => {
-    expect(getScreenSize(640)).toBe(ScreenSize.SM);
-    expect(getScreenSize(767)).toBe(ScreenSize.SM);
-    expect(getScreenSize(700)).toBe(ScreenSize.SM);
-  });
-
-  it("should detect medium screens (MD)", () => {
-    expect(getScreenSize(768)).toBe(ScreenSize.MD);
-    expect(getScreenSize(900)).toBe(ScreenSize.MD);
-    expect(getScreenSize(1023)).toBe(ScreenSize.MD);
-  });
-
-  it("should detect large screens (LG)", () => {
-    expect(getScreenSize(1024)).toBe(ScreenSize.LG);
-    expect(getScreenSize(1100)).toBe(ScreenSize.LG);
-    expect(getScreenSize(1279)).toBe(ScreenSize.LG);
-  });
-
-  it("should detect extra large screens (XL)", () => {
-    expect(getScreenSize(1280)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1400)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1535)).toBe(ScreenSize.XL);
-  });
-
-  it("should detect extra extra large screens (XXL)", () => {
-    expect(getScreenSize(1536)).toBe(ScreenSize.XXL);
-    expect(getScreenSize(1920)).toBe(ScreenSize.XXL);
-    expect(getScreenSize(2560)).toBe(ScreenSize.XXL);
-  });
-});
-
-describe("Screen Size Store - Breakpoint Boundaries", () => {
-  it("should correctly handle breakpoint boundaries and common device widths", () => {
-    // Mobile widths
-    expect(getScreenSize(320)).toBe(ScreenSize.XS);
-    expect(getScreenSize(375)).toBe(ScreenSize.XS);
-    expect(getScreenSize(414)).toBe(ScreenSize.XS);
-    expect(getScreenSize(639)).toBe(ScreenSize.XS);
-    // Tailwind sm: 640px
-    expect(getScreenSize(640)).toBe(ScreenSize.SM);
-    expect(getScreenSize(767)).toBe(ScreenSize.SM);
-    // Tailwind md: 768px
-    expect(getScreenSize(768)).toBe(ScreenSize.MD);
-    expect(getScreenSize(1023)).toBe(ScreenSize.MD);
-    // Tailwind lg: 1024px
-    expect(getScreenSize(1024)).toBe(ScreenSize.LG);
-    expect(getScreenSize(1279)).toBe(ScreenSize.LG);
-    // Tailwind xl: 1280px
-    expect(getScreenSize(1280)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1366)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1440)).toBe(ScreenSize.XL);
-    expect(getScreenSize(1535)).toBe(ScreenSize.XL);
-    // Tailwind 2xl: 1536px
-    expect(getScreenSize(1536)).toBe(ScreenSize.XXL);
-    expect(getScreenSize(1920)).toBe(ScreenSize.XXL);
-  });
-
-  it("should handle zero width", () => {
-    expect(getScreenSize(0)).toBe(ScreenSize.XS);
-  });
-
-  it("should handle negative width as XS", () => {
-    expect(getScreenSize(-1)).toBe(ScreenSize.XS);
+  it.each([
+    // Extra small (<640)
+    [0, ScreenSize.XS],
+    [320, ScreenSize.XS],
+    [360, ScreenSize.XS],
+    [375, ScreenSize.XS],
+    [414, ScreenSize.XS],
+    [639, ScreenSize.XS],
+    [-1, ScreenSize.XS],
+    // Small (640–767)
+    [640, ScreenSize.SM],
+    [700, ScreenSize.SM],
+    [767, ScreenSize.SM],
+    // Medium (768–1023)
+    [768, ScreenSize.MD],
+    [900, ScreenSize.MD],
+    [1023, ScreenSize.MD],
+    // Large (1024–1279)
+    [1024, ScreenSize.LG],
+    [1100, ScreenSize.LG],
+    [1279, ScreenSize.LG],
+    // Extra large (1280–1535)
+    [1280, ScreenSize.XL],
+    [1366, ScreenSize.XL],
+    [1400, ScreenSize.XL],
+    [1440, ScreenSize.XL],
+    [1535, ScreenSize.XL],
+    // Extra extra large (≥1536)
+    [1536, ScreenSize.XXL],
+    [1920, ScreenSize.XXL],
+    [2560, ScreenSize.XXL],
+  ])("detects width %d as %s", (width, expected) => {
+    expect(getScreenSize(width)).toBe(expected);
   });
 });
 
