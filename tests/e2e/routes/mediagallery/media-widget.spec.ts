@@ -24,6 +24,7 @@ import { loginAsAdmin, waitForHydration } from "../../helpers/auth";
 import { dismissCookieConsent, seedCookieConsent } from "../../helpers/cookie-consent";
 import {
   deleteMediaRow,
+  dismissPendingWidgetsNotice,
   openMediaGallery,
   uniquePng,
   uploadUniqueImage,
@@ -114,6 +115,10 @@ async function openCreateForm(
     waitUntil: "domcontentloaded",
   });
   await waitForHydration(page);
+  // The layout's persistent "Available Widgets" toast overlaps the Library modal
+  // footer at z-9999; dismiss it once so modal actions stay clickable.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  await dismissPendingWidgetsNotice(page);
 
   const fieldBox = page.getByRole("textbox", { name: label }).first();
   await expect(fieldBox).toBeVisible({ timeout: 25_000 });

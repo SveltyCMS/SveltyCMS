@@ -165,4 +165,10 @@ export async function openMediaGallery(page: Page): Promise<void> {
   await expect(shell.first()).toBeVisible({ timeout: 30_000 });
   // The shell renders in SSR HTML; search/filters/upload need the hydrated tree.
   await waitForHydration(page);
+  // The (app) layout mounts the persistent "Available Widgets" toast in the next
+  // frame; it sits at z-9999 bottom-right and otherwise intercepts modal/table
+  // controls in this route. Dismiss it once so sessionStorage suppresses it for
+  // the rest of the page's navigations.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  await dismissPendingWidgetsNotice(page);
 }

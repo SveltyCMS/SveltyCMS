@@ -116,6 +116,17 @@
 		}
 	}
 
+	/**
+	 * Write the current selection back to the bound form value. Called only from
+	 * user actions (picker confirm, remove, reorder) — never from the hydrate
+	 * effect, which mirrors `value` into `selectedFiles` and would otherwise fight
+	 * it during initial edit-mode loading.
+	 */
+	function commitSelection() {
+		const ids = selectedFiles.map((file) => file._id).filter(Boolean);
+		syncCollectionValue(field.multiupload ? ids : ids[0] || null);
+	}
+
 	/** Normalize path to ensure consistent `/files/` prefix without duplicates. */
 	function normalizePath(p: string | undefined | null): string {
 		if (!p) return '';
@@ -270,25 +281,6 @@
 		});
 	});
 
-	$effect(() => {
-		const newIds = selectedFiles.map((file) => file._id).filter(Boolean);
-		const currentIds = Array.isArray(value) ? value : value ? [value] : [];
-
-		// Idempotence guard: `syncCollectionValue` writes the reactive store, which
-		// feeds `value` back into this effect. Without the equality check the
-		// create form hits `effect_update_depth_exceeded`.
-		const sameValue = field.multiupload
-			? currentIds.length === newIds.length && currentIds.every((id, index) => id === newIds[index])
-			: (currentIds[0] ?? null) === (newIds[0] ?? null);
-		if (sameValue) return;
-
-		if (field.multiupload) {
-			syncCollectionValue(newIds);
-		} else {
-			syncCollectionValue(newIds[0] || null);
-		}
-	});
-
 	function openMediaLibrary() {
 		showMediaLibrary = true;
 	}
@@ -338,12 +330,14 @@
 
 		if (field.multiupload) {
 			const existingIds = new Set(selectedFiles.map((file) => file._id));
-			selectedFiles = [
-				...selectedFiles,
-				...validFiles.filter((file) => !existingIds.has(file._id))
-			];
+			const additions = validFiles.filter((file) => !existingIds.has(file._id));
+			if (additions.length > 0) {
+				selectedFiles = [...selectedFiles, ...additions];
+				commitSelection();
+			}
 		} else if (validFiles.length > 0) {
 			selectedFiles = [validFiles[0]];
+			commitSelection();
 		}
 
 		showMediaLibrary = false;
@@ -433,6 +427,7 @@
 
 	function removeFile(fileId: string) {
 		selectedFiles = selectedFiles.filter((file) => file._id !== fileId);
+		commitSelection();
 	}
 
 	function handleMediaDrop(state: DragDropState<MediaFile>) {
@@ -471,6 +466,7 @@
 			newFiles.splice(adjusted, 0, movedItem);
 			return newFiles;
 		});
+		commitSelection();
 	}
 </script>
 
