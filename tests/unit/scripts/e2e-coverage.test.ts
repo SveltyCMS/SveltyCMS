@@ -687,6 +687,97 @@ describe("CLI behavior", () => {
     expect(stderr).toContain("BUILD_SOURCEMAP=true");
   });
 
+  it("tolerates map-less runtime-stub chunks and reports them as skipped", async () => {
+    const root = makeTempDir();
+    const chunkDir = join(root, "build", "client", "_app", "immutable", "chunks");
+    mkdirSync(chunkDir, { recursive: true });
+    writeFileSync(join(chunkDir, "app.js"), CODE);
+    writeFileSync(join(chunkDir, "app.js.map"), JSON.stringify(syntheticSourceMap()));
+    writeFileSync(join(chunkDir, "stub.js"), "export{load_css,start};");
+    const rawDir = join(root, "coverage-e2e", "raw");
+    mkdirSync(rawDir, { recursive: true });
+    writeFileSync(
+      join(rawDir, "test.json"),
+      JSON.stringify(
+        makeRawFile([
+          {
+            url: "http://127.0.0.1:4173/_app/immutable/chunks/app.js",
+            functions: syntheticFunctions(),
+          },
+          { url: "http://127.0.0.1:4173/_app/immutable/chunks/stub.js", functions: [] },
+        ]),
+      ),
+    );
+    const captured = makeIo();
+    expect(await runCli(["--root", root], captured.io)).toBe(0);
+    expect(captured.stdout.join("\n")).toContain("Skipped 1 map-less runtime-stub app chunk(s)");
+    const summary = JSON.parse(
+      readFileSync(join(root, "coverage-e2e", "coverage-summary.json"), "utf8"),
+    ) as { scriptsSkipped: number; files: number };
+    expect(summary.scriptsSkipped).toBe(1);
+    expect(summary.files).toBe(1);
+  });
+
+  it("still fails when a chunk declares a sourceMappingURL but the map is missing", async () => {
+    const root = makeTempDir();
+    const chunkDir = join(root, "build", "client", "_app", "immutable", "chunks");
+    mkdirSync(chunkDir, { recursive: true });
+    writeFileSync(join(chunkDir, "app.js"), `${CODE}\n//# sourceMappingURL=app.js.map\n`);
+    const rawDir = join(root, "coverage-e2e", "raw");
+    mkdirSync(rawDir, { recursive: true });
+    writeFileSync(
+      join(rawDir, "test.json"),
+      JSON.stringify(
+        makeRawFile([
+          {
+            url: "http://127.0.0.1:4173/_app/immutable/chunks/app.js",
+            functions: syntheticFunctions(),
+          },
+        ]),
+      ),
+    );
+    const captured = makeIo();
+    expect(await runCli(["--root", root], captured.io)).toBe(1);
+    const stderr = captured.stderr.join("\n");
+    expect(stderr).toContain("Missing source maps for 1 built app chunk(s)");
+    expect(stderr).toContain("_app/immutable/chunks/app.js");
+  });
+
+  it("fails when map-less stubs exceed the app-chunk ratio (build lost its maps)", async () => {
+    const root = makeTempDir();
+    const chunkDir = join(root, "build", "client", "_app", "immutable", "chunks");
+    mkdirSync(chunkDir, { recursive: true });
+    for (let index = 0; index < 6; index += 1) {
+      writeFileSync(join(chunkDir, `app${index}.js`), CODE);
+      writeFileSync(join(chunkDir, `app${index}.js.map`), JSON.stringify(syntheticSourceMap()));
+    }
+    writeFileSync(join(chunkDir, "stub1.js"), "export{load_css,start};");
+    writeFileSync(
+      join(chunkDir, "stub2.js"),
+      "var s=class{constructor(){this.window={}}};export{s as JSDOM,s as default};",
+    );
+    const rawDir = join(root, "coverage-e2e", "raw");
+    mkdirSync(rawDir, { recursive: true });
+    writeFileSync(
+      join(rawDir, "test.json"),
+      JSON.stringify(
+        makeRawFile([
+          ...Array.from({ length: 6 }, (_, index) => ({
+            url: `http://127.0.0.1:4173/_app/immutable/chunks/app${index}.js`,
+            functions: syntheticFunctions(),
+          })),
+          { url: "http://127.0.0.1:4173/_app/immutable/chunks/stub1.js", functions: [] },
+          { url: "http://127.0.0.1:4173/_app/immutable/chunks/stub2.js", functions: [] },
+        ]),
+      ),
+    );
+    const captured = makeIo();
+    expect(await runCli(["--root", root], captured.io)).toBe(1);
+    const stderr = captured.stderr.join("\n");
+    expect(stderr).toContain("of the _app/ chunks have no source map");
+    expect(stderr).toContain("Missing source maps for 2 built app chunk(s)");
+  });
+
   it("converts synthetic raw coverage end-to-end and enforces --min-lines", async () => {
     const root = makeTempDir();
     const chunkDir = join(root, "build", "client", "_app", "immutable", "chunks");

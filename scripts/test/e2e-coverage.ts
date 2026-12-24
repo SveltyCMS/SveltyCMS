@@ -153,6 +153,10 @@ export interface ConversionResult {
   scriptsConverted: number;
   scriptsSkipped: number;
   missingSourceMaps: string[];
+  /** Map-less `_app/` runtime-stub chunks tolerated instead of failing the gate. */
+  skippedStubChunks: string[];
+  /** True when the tolerated stub share exceeded STUB_RATIO_MAX (build lost its maps). */
+  stubRatioExceeded: boolean;
   errors: string[];
 }
 
@@ -476,6 +480,26 @@ export function resolveScriptLocalPath(
 export function isAppChunkPath(localPath: string, buildClientDir: string): boolean {
   const relativePath = normalizeSlashes(relative(resolve(buildClientDir), resolve(localPath)));
   return relativePath.startsWith("_app/");
+}
+
+/** Largest chunk still tolerated as a SvelteKit/Vite runtime stub (bytes). */
+export const RUNTIME_STUB_MAX_BYTES = 2048;
+/** Map-less stubs above this share of all `_app/` chunks mean the build lost its maps. */
+export const STUB_RATIO_MAX = 0.2;
+/** Below this many `_app/` chunks the ratio is not meaningful (small test sets stay tolerant). */
+export const STUB_RATIO_MIN_APP_CHUNKS = 8;
+
+/**
+ * A map-less `_app/` chunk is a runtime stub when it carries no app code: a tiny
+ * SvelteKit/Vite helper (modulepreload, esm-interop, `load_css` re-export, JSDOM
+ * shim) or an empty chunk. A chunk that declares its own `//# sourceMappingURL=`
+ * is never a stub — the map is declared but missing, which is a broken build.
+ */
+export function isRuntimeStubChunk(code: string): boolean {
+  if (code.includes("sourceMappingURL=")) return false;
+  if (Buffer.byteLength(code, "utf8") > RUNTIME_STUB_MAX_BYTES) return false;
+  if (code.trim().length === 0) return true;
+  return /\b(modulepreload|load_css|JSDOM)\b|Symbol\.toStringTag/.test(code);
 }
 
 export interface AggregateScriptOptions {
@@ -813,12 +837,16 @@ export async function convertRawCoverageToIstanbul(
   const aggregated = aggregateScriptCoverage(options.rawFiles, options.buildClientDir);
   const report: IstanbulCoverageReport = {};
   const missingSourceMaps: string[] = [];
+  const skippedStubChunks: string[] = [];
   const errors: string[] = [];
   let scriptsConverted = 0;
   let scriptsSkipped = aggregated.skippedNonCollectable + aggregated.skippedMissingLocal;
+  let appChunkCount = 0;
 
   for (const script of aggregated.scripts) {
     const relScript = normalizeSlashes(relative(options.buildClientDir, script.localPath));
+    const isAppChunk = isAppChunkPath(script.localPath, options.buildClientDir);
+    if (isAppChunk) appChunkCount += 1;
     let code: string;
     try {
       code = readFileSync(script.localPath, "utf8");
@@ -835,10 +863,12 @@ export async function convertRawCoverageToIstanbul(
       continue;
     }
     if (!sourceMap) {
-      if (isAppChunkPath(script.localPath, options.buildClientDir)) {
-        missingSourceMaps.push(relScript);
-      } else {
+      if (!isAppChunk) {
         scriptsSkipped += 1;
+      } else if (isRuntimeStubChunk(code)) {
+        skippedStubChunks.push(relScript);
+      } else {
+        missingSourceMaps.push(relScript);
       }
       continue;
     }
@@ -869,12 +899,25 @@ export async function convertRawCoverageToIstanbul(
     if (entry) sortedReport[key] = entry;
   }
 
+  // Tolerance for individual stubs must not hide a build that lost its maps:
+  // once the map-less stubs exceed STUB_RATIO_MAX of the app chunks they count
+  // as missing source maps again.
+  const stubRatioExceeded =
+    appChunkCount >= STUB_RATIO_MIN_APP_CHUNKS &&
+    skippedStubChunks.length / appChunkCount > STUB_RATIO_MAX;
+  if (stubRatioExceeded) {
+    missingSourceMaps.push(...skippedStubChunks);
+    skippedStubChunks.length = 0;
+  }
+
   return {
     report: sortedReport,
     scriptsTotal: aggregated.scripts.length,
     scriptsConverted,
     scriptsSkipped,
     missingSourceMaps: missingSourceMaps.sort(byName),
+    skippedStubChunks: skippedStubChunks.sort(byName),
+    stubRatioExceeded,
     errors,
   };
 }
@@ -1275,6 +1318,12 @@ export async function runCli(argv: readonly string[], io: CliIo = DEFAULT_IO): P
       for (const error of conversion.errors) io.stderr(`   - ${error}`);
       return 1;
     }
+    if (conversion.stubRatioExceeded) {
+      io.stderr(
+        `❌ More than ${Math.round(STUB_RATIO_MAX * 100)} % of the _app/ chunks have no source map — ` +
+          "the build lost its maps (BUILD_SOURCEMAP=true missing?).",
+      );
+    }
     if (conversion.missingSourceMaps.length > 0) {
       io.stderr(
         `❌ Missing source maps for ${conversion.missingSourceMaps.length} built app chunk(s):`,
@@ -1292,7 +1341,17 @@ export async function runCli(argv: readonly string[], io: CliIo = DEFAULT_IO): P
 
     report = conversion.report;
     scriptsConverted = conversion.scriptsConverted;
-    scriptsSkipped = conversion.scriptsSkipped;
+    scriptsSkipped = conversion.scriptsSkipped + conversion.skippedStubChunks.length;
+
+    if (conversion.skippedStubChunks.length > 0) {
+      const listed = conversion.skippedStubChunks.slice(0, 5).join(", ");
+      const rest = conversion.skippedStubChunks.length - 5;
+      io.stdout(
+        `⚠️  Skipped ${conversion.skippedStubChunks.length} map-less runtime-stub app chunk(s) ` +
+          `(no sourceMappingURL, <= ${RUNTIME_STUB_MAX_BYTES} bytes): ${listed}` +
+          (rest > 0 ? `, +${rest} more` : ""),
+      );
+    }
 
     if (Object.keys(report).length === 0) {
       if (!args.allowEmpty) {
