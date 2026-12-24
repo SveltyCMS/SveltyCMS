@@ -337,4 +337,50 @@ describe("checkGenerated", () => {
     writeFileSync(join(root, extraPath), "extra", "utf8");
     expect(checkGenerated(root).extra).toContain(extraPath);
   });
+
+  it("ignores frontmatter updated-date churn but still flags content drift", () => {
+    const root = createTempDir();
+    const sourcePath = "src/utils/example.ts";
+    writeFixture(root, sourcePath);
+    writeFileSync(
+      join(root, sourcePath),
+      `/**\n * @file src/utils/example.ts\n * @description Example helper.\n */\nexport const value = 1;\n`,
+      "utf8",
+    );
+    const dispatcherPath = "src/routes/api/[...path]/+server.ts";
+    const dispatcherAbsolutePath = join(root, dispatcherPath);
+    mkdirSync(dirname(dispatcherAbsolutePath), { recursive: true });
+    writeFileSync(
+      dispatcherAbsolutePath,
+      `const NAMESPACE_CONFIG = {
+  media: { handler: "media", fn: "handleMediaRoutes" },
+};
+`,
+      "utf8",
+    );
+
+    const expected = generateAll(root);
+    for (const file of expected) {
+      const absolutePath = join(root, file.path);
+      mkdirSync(dirname(absolutePath), { recursive: true });
+      writeFileSync(absolutePath, file.content, "utf8");
+    }
+    expect(checkGenerated(root)).toEqual({ stale: [], missing: [], extra: [] });
+
+    const target = expected.find(
+      (file) => file.path === "docs/reference/generated/source-map/index.mdx",
+    );
+    expect(target).toBeDefined();
+    if (!target) return;
+
+    const targetAbsolutePath = join(root, target.path);
+    const shiftedDate = target.content.replace(/^updated: "[^"]*"$/m, 'updated: "1999-01-01"');
+    expect(shiftedDate).not.toBe(target.content);
+    writeFileSync(targetAbsolutePath, shiftedDate, "utf8");
+    expect(checkGenerated(root).stale).toEqual([]);
+
+    const driftedBody = shiftedDate.replace("Source Map", "Tampered Source Map");
+    writeFileSync(targetAbsolutePath, driftedBody, "utf8");
+    expect(checkGenerated(root).stale).toEqual([target.path]);
+  });
 });

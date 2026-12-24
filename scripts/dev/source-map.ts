@@ -1002,6 +1002,25 @@ export function generateAll(root: string): GeneratedFile[] {
   return files.sort((a, b) => compareStrings(a.path, b.path));
 }
 
+/**
+ * Masks the frontmatter `updated` date so drift checks ignore commit-date churn.
+ *
+ * `updated` is derived from `git log -1 --format=%cs` of the source paths. A regen
+ * run before a commit therefore writes yesterday's date, and the commit itself
+ * makes the committed docs stale on CI even though the content is identical.
+ * Only the date line inside the leading frontmatter block is masked; every other
+ * byte still participates in the comparison.
+ */
+function maskUpdatedDate(content: string): string {
+  if (!content.startsWith("---\n")) return content;
+  const frontmatterEnd = content.indexOf("\n---\n", 4);
+  if (frontmatterEnd === -1) return content;
+  const frontmatter = content
+    .slice(0, frontmatterEnd)
+    .replace(/^updated: "[^"]*"$/m, 'updated: "<ignored>"');
+  return frontmatter + content.slice(frontmatterEnd);
+}
+
 /** Compares generated content with disk and reports stale/missing/extra pages. */
 export function checkGenerated(root: string): GeneratedCheck {
   const expected = generateAll(root);
@@ -1015,7 +1034,9 @@ export function checkGenerated(root: string): GeneratedCheck {
       missing.push(file.path);
       continue;
     }
-    if (readFileSync(absolutePath, "utf8") !== file.content) stale.push(file.path);
+    if (maskUpdatedDate(readFileSync(absolutePath, "utf8")) !== maskUpdatedDate(file.content)) {
+      stale.push(file.path);
+    }
   }
 
   const extra: string[] = [];
