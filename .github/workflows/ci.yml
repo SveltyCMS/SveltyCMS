@@ -223,12 +223,17 @@ jobs:
           # seconds-to-minutes of work and previously paid a full checkout + Bun
           # install on four separate VMs. Unit stays separate because coverage +
           # mutation is the long pole. `run-policy-gates.ts` streams format/lint/
-          # fast-checks first (fail fast), then runs the independent verification
-          # lanes concurrently, then the deploy backdoor probe alone (its build
-          # rewrites `build/` and `.svelte-kit`, so it must not overlap typecheck).
+          # fast-checks first (fail fast) then runs the independent verification
+          # lanes concurrently. The deploy backdoor probe builds a deploy-safe
+          # artifact (plain `bun run build`) and rewrites `build/` + `.svelte-kit`,
+          # so it gets its own runner instead of serializing after the lanes —
+          # it must never share a runner with typecheck or a build reader.
           - task: 01-policy
             name: 🖌️ Static, Policy & Quality
             run: bun run scripts/runs/run-policy-gates.ts
+          - task: 01-deploy
+            name: 🚪 Deploy Backdoor Probe
+            run: bun run scripts/probe/probe-deploy-testing-api.ts
           - task: 04-unit
             name: ⚡ Unit Tests
             # --coverage runs the exact suite `bun run test:unit` (the pre-commit hook) runs

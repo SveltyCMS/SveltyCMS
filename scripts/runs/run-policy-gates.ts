@@ -2,8 +2,7 @@
 /**
  * @file scripts/runs/run-policy-gates.ts
  * @description Runs the always-on 01-policy CI gates: fast-fail static phase,
- * then independent verification lanes concurrently, then the exclusive deploy
- * backdoor probe.
+ * then independent verification lanes concurrently.
  *
  * Previously every gate ran serially inside one `bash -e` step (~137s of wall
  * clock on CI). The independent gates (typecheck, contract + fuzz, dependency
@@ -11,10 +10,10 @@
  * mutable state, so they run as parallel lanes; format/lint/fast-checks stay
  * sequential first so a trivial failure fails in seconds.
  *
- * The deploy backdoor probe rebuilds `build/` without the testing harness and
- * rewrites `.svelte-kit` + compiled collections. It therefore runs alone after
- * every lane has settled — never beside typecheck (`svelte-kit sync`) or a
- * build reader.
+ * The deploy backdoor probe is NOT part of this plan: it rebuilds `build/`
+ * without the testing harness and rewrites `.svelte-kit` + compiled
+ * collections, so CI runs it as its own `whitebox` matrix entry (`01-deploy`)
+ * in parallel on a separate runner — never beside typecheck or a build reader.
  *
  * Features:
  * - Declarative, exported `POLICY_PLAN` (pinned by CI contract tests)
@@ -51,8 +50,6 @@ export interface PolicyPlan {
   fast: readonly PolicyGate[];
   /** Independent lanes executed concurrently. */
   parallel: readonly PolicyLane[];
-  /** Exclusive lanes that must not overlap anything else (they rebuild artifacts). */
-  final: readonly PolicyLane[];
 }
 
 export const POLICY_PLAN: PolicyPlan = {
@@ -149,18 +146,6 @@ export const POLICY_PLAN: PolicyPlan = {
           id: "tenant-unit",
           label: "tenant unit",
           command: "bun run test:tenant",
-        },
-      ],
-    },
-  ],
-  final: [
-    {
-      id: "deploy-backdoor",
-      gates: [
-        {
-          id: "deploy-probe",
-          label: "deploy backdoor probe (A01)",
-          command: "bun run scripts/probe/probe-deploy-testing-api.ts",
         },
       ],
     },
@@ -310,10 +295,8 @@ async function main(): Promise<number> {
 }
 
 /**
- * Executes a plan: fast gates streamed and fail-fast, then parallel lanes,
- * then the exclusive final lanes (skipped when a parallel lane already failed,
- * because the job is red either way). Exported so tests can drive synthetic
- * plans without spawning the real gates.
+ * Executes a plan: fast gates streamed and fail-fast, then parallel lanes.
+ * Exported so tests can drive synthetic plans without spawning the real gates.
  */
 export async function runPolicyPlan(plan: PolicyPlan = POLICY_PLAN): Promise<number> {
   const startedAt = Date.now();
@@ -335,19 +318,8 @@ export async function runPolicyPlan(plan: PolicyPlan = POLICY_PLAN): Promise<num
     }),
   );
 
-  if (parallel.some((outcome) => outcome.exitCode !== 0)) {
-    return summarize(parallel, Date.now() - startedAt);
-  }
-
-  const final: LaneOutcome[] = [];
-  for (const lane of plan.final) {
-    const outcome = await runLane(lane);
-    printLane(outcome);
-    final.push(outcome);
-  }
-
   console.log(`\nfast gates: ${fastElapsed}ms`);
-  return summarize([...parallel, ...final], Date.now() - startedAt);
+  return summarize(parallel, Date.now() - startedAt);
 }
 
 if (import.meta.main) process.exit(await main());

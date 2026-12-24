@@ -486,13 +486,15 @@ Runs `prod-backdoor`, `secret-misuse`, `hardware-tiers` and `tenant-isolation` c
 
 ### `scripts/runs/run-policy-gates.ts` — Parallel CI policy lanes
 
-Runs the always-on `01-policy` CI gates in three phases. The fail-fast static gates (`check-node-runtime`, `oxfmt --check`, `oxlint`, the full `FAST_CHECKS` registry) stream first; the independent verification lanes (typecheck, contract + fuzz, dependency audit, security scanners, hardware tiers, tenant lint + unit) then run concurrently with buffered output grouped per lane; the deploy backdoor probe runs alone at the end because its build rewrites `build/` and `.svelte-kit`. The dependency-audit lane also writes `bun-audit.log` for the CVE summary step.
+Runs the always-on `01-policy` CI gates in two phases. The fail-fast static gates (`check-node-runtime`, `oxfmt --check`, `oxlint`, the full `FAST_CHECKS` registry) stream first; the independent verification lanes (typecheck, contract + fuzz, dependency audit, security scanners, hardware tiers, tenant lint + unit) then run concurrently with buffered output grouped per lane. The dependency-audit lane also writes `bun-audit.log` for the CVE summary step.
+
+The deploy backdoor probe is a separate `whitebox` matrix entry (`01-deploy`) on its own runner, because its deploy-safe build rewrites `build/` and `.svelte-kit` and must not overlap typecheck or a build reader.
 
 ```bash
 bun run scripts/runs/run-policy-gates.ts
 ```
 
-**Used by**: CI `whitebox` job (`01-policy`).
+**Used by**: CI `whitebox` jobs `01-policy` and `01-deploy` (the latter runs `scripts/probe/probe-deploy-testing-api.ts`).
 
 ### `scripts/check/check-flake-budget.ts` — Flake Budget Enforcement
 

@@ -5,7 +5,7 @@
  * Features:
  * - Fast-fail phase keeps runtime floor + format + lint + FAST_CHECKS first
  * - Independent gates run in separate parallel lanes
- * - Deploy backdoor probe stays in the exclusive final phase (build race)
+ * - Deploy backdoor probe stays out of the policy plan (separate CI job: build race)
  * - `toArgv` resolves `bun` to the running binary and preserves `--` arguments
  */
 
@@ -29,8 +29,7 @@ vi.mock("node:child_process", async () => {
 });
 
 const parallelGates = POLICY_PLAN.parallel.flatMap((lane) => lane.gates);
-const finalGates = POLICY_PLAN.final.flatMap((lane) => lane.gates);
-const allGates = [...POLICY_PLAN.fast, ...parallelGates, ...finalGates];
+const allGates = [...POLICY_PLAN.fast, ...parallelGates];
 
 describe("POLICY_PLAN", () => {
   it("keeps runtime floor, format, lint and fast-checks as the sequential fast phase", () => {
@@ -56,13 +55,11 @@ describe("POLICY_PLAN", () => {
     }
   });
 
-  it("keeps the deploy backdoor probe alone in the final phase", () => {
-    expect(POLICY_PLAN.final.map((lane) => lane.id)).toEqual(["deploy-backdoor"]);
-    // The deploy probe rebuilds `build/` and rewrites `.svelte-kit`; overlapping
-    // typecheck (`svelte-kit sync`) or a build reader would race it.
-    expect(parallelGates.some((gate) => gate.command.includes("probe-deploy-testing-api"))).toBe(
-      false,
-    );
+  it("keeps the deploy backdoor probe out of the policy plan", () => {
+    // The deploy probe rebuilds `build/` and rewrites `.svelte-kit`; CI runs it
+    // as its own `whitebox` matrix entry (`01-deploy`) on a separate runner, so
+    // it must never be added to a policy lane beside typecheck/build readers.
+    expect(allGates.some((gate) => gate.command.includes("probe-deploy-testing-api"))).toBe(false);
   });
 
   it("keeps every gate id and command unique", () => {
@@ -114,11 +111,9 @@ describe("runPolicyPlan", () => {
     const dir = mkdtempSync(join(tmpdir(), "policy-plan-"));
     const marker = join(dir, "lane-ran");
     try {
-      const writeMarker = `node -e require('fs').writeFileSync('${marker.replaceAll("\\", "/")}','1')`;
       const exitCode = await runPolicyPlan({
         fast: [gate("fast", "node -e process.exit(3)")],
-        parallel: [lane("later", writeMarker)],
-        final: [],
+        parallel: [lane("later", markerGate(marker))],
       });
       expect(exitCode).toBe(3);
       expect(existsSync(marker)).toBe(false);
@@ -127,32 +122,21 @@ describe("runPolicyPlan", () => {
     }
   });
 
-  it("fails the plan when a parallel lane fails and skips the final lanes", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "policy-plan-"));
-    const marker = join(dir, "final-ran");
-    try {
-      const writeMarker = `node -e require('fs').writeFileSync('${marker.replaceAll("\\", "/")}','1')`;
-      const exitCode = await runPolicyPlan({
-        fast: [],
-        parallel: [lane("ok", "node -e process.exit(0)"), lane("bad", "node -e process.exit(4)")],
-        final: [lane("final", writeMarker)],
-      });
-      expect(exitCode).toBe(1);
-      expect(existsSync(marker)).toBe(false);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  it("fails the plan when any parallel lane fails", async () => {
+    const exitCode = await runPolicyPlan({
+      fast: [],
+      parallel: [lane("ok", "node -e process.exit(0)"), lane("bad", "node -e process.exit(4)")],
+    });
+    expect(exitCode).toBe(1);
   });
 
-  it("runs the exclusive final lanes only after every parallel lane passes", async () => {
+  it("passes when the fast gate and every parallel lane succeed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "policy-plan-"));
-    const marker = join(dir, "final-ran");
+    const marker = join(dir, "lane-ran");
     try {
-      const writeMarker = `node -e require('fs').writeFileSync('${marker.replaceAll("\\", "/")}','1')`;
       const exitCode = await runPolicyPlan({
         fast: [gate("fast", "node -e process.exit(0)")],
-        parallel: [lane("ok", "node -e process.exit(0)")],
-        final: [lane("final", writeMarker)],
+        parallel: [lane("ok", markerGate(marker))],
       });
       expect(exitCode).toBe(0);
       expect(existsSync(marker)).toBe(true);
@@ -161,3 +145,9 @@ describe("runPolicyPlan", () => {
     }
   });
 });
+
+/** A `node -e` command that writes a marker file (no spaces, so `toArgv` keeps it intact). */
+function markerGate(marker: string): string {
+  const target = marker.replaceAll("\\", "/");
+  return `node -e require('fs').writeFileSync('${target}','1')`;
+}

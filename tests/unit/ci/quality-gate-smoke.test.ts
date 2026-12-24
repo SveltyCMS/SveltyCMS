@@ -314,10 +314,13 @@ describe("CI wiring", () => {
       "bun run scripts/probe/probe-hardware-tiers.ts",
       "bun run lint:tenant -- --full",
       "bun run test:tenant",
-      "bun run scripts/probe/probe-deploy-testing-api.ts",
     ]) {
       expect(policyRunner, `run-policy-gates.ts 01-policy is missing: ${gate}`).toContain(gate);
     }
+    // The deploy backdoor probe rebuilds `build/` + `.svelte-kit` without the
+    // testing harness; it stays a separate whitebox matrix entry on its own runner.
+    expect(ci).toContain("bun run scripts/probe/probe-deploy-testing-api.ts");
+    expect(ci).toContain("task: 01-deploy");
     expect(ci).not.toContain("matrix.task == '01-static'");
   });
 

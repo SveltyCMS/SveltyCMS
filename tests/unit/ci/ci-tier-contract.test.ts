@@ -183,6 +183,11 @@ describe("ci.yml two-tier contract", () => {
     expect(whitebox, "missing whitebox job").toBeDefined();
     expect(whitebox!).toContain("task: 01-policy");
     expect(whitebox!).toContain("bun run scripts/runs/run-policy-gates.ts");
+    // The deploy backdoor probe builds without the harness and rewrites
+    // `build/` + `.svelte-kit`; it runs as its own parallel matrix entry so it
+    // never serializes after the policy lanes or overlaps typecheck.
+    expect(whitebox!).toContain("task: 01-deploy");
+    expect(whitebox!).toContain("bun run scripts/probe/probe-deploy-testing-api.ts");
     expect(POLICY_RUNNER).toContain("bun run scripts/check/run-fast-checks.ts");
     // Always-on: no tier gate, no job-level `if:`, and no extra dependency beyond
     // bootstrap — adding a tier/path condition would silently skip the fast checks.
