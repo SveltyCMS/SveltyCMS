@@ -29,6 +29,8 @@ interface E2eMatrixInclude {
   workers: number;
   name: string;
   grep: string;
+  /** True on the shard that starts the UDH Postgres fixture (hard-fails optional infra). */
+  optionalInfra?: boolean;
 }
 
 interface E2eMatrix {
@@ -69,7 +71,7 @@ const CONFIG_OPS = "extensions|operations|redirects|route-breadth|unified-hub|we
 const CONFIG_DESIGN =
   "appearance|appearance-golden|design-system|design-system-discard|email-previews-audit|surface-consistency";
 
-export const SHARD_GROUPS: Array<{ name: string; grep: string }> = [
+export const SHARD_GROUPS: Array<{ name: string; grep: string; optionalInfra?: boolean }> = [
   {
     name: "Config & System",
     grep: `routes${S}config${S}(?!${SEG}(${CONFIG_OPS}|${CONFIG_DESIGN})\\.spec)`,
@@ -79,8 +81,12 @@ export const SHARD_GROUPS: Array<{ name: string; grep: string }> = [
     grep: `routes${S}config${S}${SEG}(${CONFIG_DESIGN})\\.spec`,
   },
   {
+    // Owns unified-hub.spec.ts, whose Postgres-backed suite needs the UDH
+    // external Postgres fixture on 5432 and `REQUIRE_OPTIONAL_INFRA=true` so it
+    // hard-fails instead of soft-skipping in CI.
     name: "Config — Ops & Extensions",
     grep: `routes${S}config${S}${SEG}(${CONFIG_OPS})\\.spec`,
+    optionalInfra: true,
   },
   {
     name: "Builder & Content",
@@ -152,6 +158,7 @@ for (let i = 0; i < SHARD_GROUPS.length; i++) {
     workers: 1,
     name: group.name,
     grep: group.grep,
+    ...(group.optionalInfra ? { optionalInfra: true } : {}),
   });
 }
 

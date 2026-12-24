@@ -95,6 +95,19 @@ describe("CI E2E matrix partition", () => {
     }
   });
 
+  it("marks only the UDH Postgres shard as optional-infra", () => {
+    const ops = SHARD_GROUPS.find((group) => group.name === "Config — Ops & Extensions");
+    expect(ops, "Ops & Extensions shard missing").toBeDefined();
+    expect(ops?.optionalInfra).toBe(true);
+    // unified-hub.spec.ts is the Postgres-backed optional-infra suite.
+    expect(
+      ops ? new RegExp(ops.grep).test("chromium routes/config/unified-hub.spec.ts") : false,
+    ).toBe(true);
+    expect(
+      SHARD_GROUPS.filter((group) => group !== ops).every((group) => group.optionalInfra !== true),
+    ).toBe(true);
+  });
+
   it("matches every chromium spec exactly once", () => {
     expect(specs.length).toBeGreaterThan(40);
 

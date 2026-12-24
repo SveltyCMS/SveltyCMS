@@ -254,9 +254,33 @@ describe("hook parity with CI gates", () => {
 });
 
 describe("CI wiring", () => {
-  it("runs the DOM interaction suite in the unit job", () => {
+  it("runs the DOM interaction suite on its own component runner", () => {
     const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-    expect(ci).toContain("bun run test:unit:components");
+    expect(ci).toContain("task: 04-components");
+    expect(ci).toContain("bun run test:unit:components:coverage");
+    // The DOM coverage step and its Codecov upload belong to 04-components, not
+    // 04-unit — otherwise the DOM wall clock serializes after the coverage run.
+    const componentStep = ci.slice(ci.indexOf("- name: Component interactions + coverage"));
+    expect(componentStep.slice(0, 200)).toContain("if: matrix.task == '04-components'");
+    const uploadStep = ci.slice(ci.indexOf("- name: Upload component coverage"));
+    expect(uploadStep.slice(0, 200)).toContain("if: matrix.task == '04-components' && success()");
+  });
+
+  it("runs the E2E coverage ratchet and hard-fails the UDH Postgres shard", () => {
+    const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(ci).toContain("bun run scripts/test/check-e2e-coverage-budget.ts");
+    expect(ci).toContain("e2e-coverage-baseline-");
+    // Only the optionalInfra shard starts the fixture; REQUIRE_OPTIONAL_INFRA
+    // turns the [optional-infra:POSTGRES] soft-skip into a hard failure there.
+    expect(ci).toContain("matrix.optionalInfra == true");
+    expect(ci).toContain("REQUIRE_OPTIONAL_INFRA:");
+    expect(ci).toContain("Start UDH External Postgres Fixture");
+  });
+
+  it("wires the skip ledger into the test quality contract", () => {
+    const contract = readFileSync(join(ROOT, "scripts/test/test-contract.ts"), "utf8");
+    expect(contract).toContain("auditTestSkips");
+    expect(contract).toContain("Skip ledger");
   });
 
   it("runs the full fast-check registry in the always-on policy job", () => {

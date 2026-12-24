@@ -162,6 +162,7 @@
     "coverage:merge": "bun run scripts/merge-coverage.ts",
     "coverage:e2e": "bun run scripts/test/e2e-coverage.ts",
     "coverage:e2e:merge": "bun run scripts/test/e2e-coverage.ts --merge",
+    "coverage:e2e:budget": "bun run scripts/test/check-e2e-coverage-budget.ts",
     "test:coverage:all": "COVERAGE_ALL=1 VITEST_MAX_WORKERS=4 bun run test:unit:coverage && bun run test:unit:components:coverage && bun run coverage:merge",
     "test:unit:core": "node ./node_modules/vitest/vitest.mjs run tests/unit/auth tests/unit/hooks tests/unit/security tests/unit/databases",
     "test:unit:components": "bun run scripts/test/run-unit-suite.ts --config=tests/config/vitest.dom.config.ts --layer=components",

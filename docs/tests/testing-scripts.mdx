@@ -496,6 +496,27 @@ bun run scripts/runs/run-policy-gates.ts
 
 **Used by**: CI `whitebox` jobs `01-policy` and `01-deploy` (the latter runs `scripts/probe/probe-deploy-testing-api.ts`).
 
+### `scripts/check/check-skip-inventory.ts` — Skipped/focused test ledger
+
+Scans `tests/**/*.ts` and co-located `src/**/*.{test,spec}.ts` for `skip`/`todo`/`fixme`/`skipIf`/`ctx.skip` declarations and focused `.only` declarations. Skips are ratcheted per file against `scripts/check/baselines/test-skip-baseline.json` (growth fails, removals pass); `.only` fails unconditionally. Called by the `test:contract` scorecard as gate 4.
+
+```bash
+bun run scripts/check/check-skip-inventory.ts
+bun run scripts/check/check-skip-inventory.ts --update
+```
+
+**Used by**: `scripts/test/test-contract.ts` (`bun run test:contract`, `01-policy` lane).
+
+### `scripts/test/check-e2e-coverage-budget.ts` — E2E coverage ratchet
+
+Compares `coverage-e2e/coverage-summary.json` (the E2E-only `src/**` summary written by `e2e-coverage.ts`) with a cached baseline. The first full run seeds the baseline; later runs fail when any metric (lines/statements/functions/branches) drops more than 0.5 pp, and on pass the baseline ratchets upward only.
+
+```bash
+bun run coverage:e2e:budget
+```
+
+**Used by**: CI `e2e-coverage` job (baseline stored in the Actions cache).
+
 ### `scripts/check/check-flake-budget.ts` — Flake Budget Enforcement
 
 Enforces retried-test limits per E2E shard. `--max-flaky` governs a single retried pass; the percentage check only applies when more than one test retried and at least 20 tests executed, so one retry in a 25-test shard does not contradict `--max-flaky=2`.

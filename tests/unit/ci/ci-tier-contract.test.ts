@@ -167,6 +167,14 @@ describe("ci.yml two-tier contract", () => {
     );
   });
 
+  it("splits the DOM component suite onto its own parallel whitebox runner", () => {
+    const whitebox = jobs.get("whitebox");
+    expect(whitebox!).toContain("task: 04-components");
+    expect(whitebox!).toContain("if: matrix.task == '04-components'");
+    expect(whitebox!).toContain("bun run test:unit:components:coverage");
+    expect(whitebox!).toContain("if: matrix.task == '01-policy' || matrix.task == '01-deploy'");
+  });
+
   it("wires the contract, chaos-soak and upgrade-snapshot harnesses", () => {
     expect(CI_YML + POLICY_RUNNER).toContain("bun run test:contract");
     expect(CI_YML).toContain("bun run test:chaos-soak");

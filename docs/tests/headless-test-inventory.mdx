@@ -63,7 +63,7 @@ The P0 profile (`scripts/test/lib/p0-coverage.ts`, thresholds in `vitest.config.
 
 ### Component (DOM) coverage
 
-`tests/config/vitest.dom.config.ts` instruments the UI surface (`src/**/*.svelte` plus `src/components/**/*.ts` and `src/widgets/**/*.ts`) with global floors (lines 22 / functions 23 / branches 16 / statements 22 measured 2026-12-23 on 562 UI files, ~25.9% lines/statements) and per-area floors for components, widgets, route Svelte and plugin Svelte. CI `04-unit` runs `bun run test:unit:components:coverage` and uploads the DOM report with the `components` Codecov flag; `bun run coverage:merge` unions unit + DOM reports best-measurement-per-file. The route manifest in `tests/route-test-coverage.ts` covers every page route under `src/routes` (48 routes, including login/setup/public/site) and pins access contracts (`auth-guarded` / `public`) against covering-test assertions.
+`tests/config/vitest.dom.config.ts` instruments the UI surface (`src/**/*.svelte` plus `src/components/**/*.ts` and `src/widgets/**/*.ts`) with global floors (lines 22 / functions 23 / branches 16 / statements 22 measured 2026-12-23 on 562 UI files, ~25.9% lines/statements) and per-area floors for components, widgets, route Svelte and plugin Svelte. CI `04-components` runs `bun run test:unit:components:coverage` and uploads the DOM report with the `components` Codecov flag; `bun run coverage:merge` unions unit + DOM reports best-measurement-per-file. The route manifest in `tests/route-test-coverage.ts` covers every page route under `src/routes` (48 routes, including login/setup/public/site) and pins access contracts (`auth-guarded` / `public`) against covering-test assertions.
 
 ### Integration specialist lanes
 

@@ -221,8 +221,7 @@ jobs:
         include:
           # Static + policy + type/tenant/backdoor checks share one runner. Each is
           # seconds-to-minutes of work and previously paid a full checkout + Bun
-          # install on four separate VMs. Unit stays separate because coverage +
-          # mutation is the long pole. `run-policy-gates.ts` streams format/lint/
+          # install on four separate VMs. `run-policy-gates.ts` streams format/lint/
           # fast-checks first (fail fast) then runs the independent verification
           # lanes concurrently. The deploy backdoor probe builds a deploy-safe
           # artifact (plain `bun run build`) and rewrites `build/` + `.svelte-kit`,
@@ -241,14 +240,18 @@ jobs:
             # branches 60 / statements 70), producing the json report Codecov uploads — so
             # the suite runs once, not twice. The mutation harness is excluded from the
             # coverage run (its temp-file dynamic import is incompatible with v8
-            # instrumentation) and runs right after in the same job. The component
-            # interaction suite (real client build, jsdom) runs last so a DOM regression
-            # fails this job instead of only the E2E shards.
+            # instrumentation) and runs right after in the same job.
             # The commands are separate steps (below) so the failing step names the
             # command; each tees its output for the failure annotation. The per-area
             # coverage budget runs on every coverage run; patch coverage (80% of
             # added statements) runs on PRs / merge queue against the event base SHA.
-            # (tenant + deploy backdoor moved into 01-policy)
+            # (component DOM suite, tenant + deploy backdoor moved to own runners)
+          - task: 04-components
+            name: 🧩 Component Tests
+            # Real client build + jsdom interaction suite owns its own DOM coverage
+            # report and budget gate, so it runs in parallel with 04-unit instead of
+            # serializing after the full coverage run (~9m25s → ~5m whitebox critical
+            # path). Chromium browser-mode tests stay in e2e-prep.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -307,7 +310,7 @@ jobs:
           set -o pipefail
           bun run test:coverage:patch 2>&1 | tee /tmp/unit-patch-coverage.log
       - name: Component interactions + coverage
-        if: matrix.task == '04-unit'
+        if: matrix.task == '04-components'
         run: set -o pipefail; bun run test:unit:components:coverage 2>&1 | tee /tmp/unit-components.log
       - name: Extension certification & sandbox tests
         if: matrix.task == '04-unit'
@@ -325,10 +328,10 @@ jobs:
         if: matrix.task == '04-unit'
         run: bun run security:assurance --only=test-strength --require-mutation
       - name: Run Task
-        if: matrix.task != '04-unit'
+        if: matrix.task == '01-policy' || matrix.task == '01-deploy'
         run: ${{ matrix.run }}
       - name: Annotate unit failure
-        if: failure() && matrix.task == '04-unit'
+        if: failure() && (matrix.task == '04-unit' || matrix.task == '04-components')
         run: |
           for f in /tmp/unit-coverage.log /tmp/unit-coverage-budget.log /tmp/unit-patch-coverage.log /tmp/unit-components.log /tmp/unit-extensions.log /tmp/unit-kernel.log /tmp/unit-mutation.log; do
             [ -f "$f" ] || continue
@@ -369,7 +372,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: unit
       - name: Upload component coverage
-        if: matrix.task == '04-unit' && success()
+        if: matrix.task == '04-components' && success()
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1163,6 +1166,34 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: bun x playwright install --with-deps firefox
 
+      # Only the "Config — Ops & Extensions" shard carries unified-hub.spec.ts,
+      # whose Postgres-backed suite soft-skips unless REQUIRE_OPTIONAL_INFRA=true
+      # and an external Postgres fixture answers on 5432. Start it here so the
+      # optional suite executes and hard-fails instead of disappearing into skips.
+      - name: Restore cached Postgres image (UDH fixture)
+        if: matrix.optionalInfra == true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/docker-images
+          key: docker-db-images-${{ runner.os }}-mongo9-mariadb12-pg19-redis-v1
+          restore-keys: |
+            docker-db-images-${{ runner.os }}-
+      - name: Load cached Postgres image (UDH fixture)
+        if: matrix.optionalInfra == true
+        run: |
+          shopt -s nullglob
+          tars=(/tmp/docker-images/*postgres*.tar)
+          if [ ${#tars[@]} -gt 0 ]; then
+            for f in "${tars[@]}"; do docker load -i "$f" >/dev/null; done
+          else
+            echo "::warning::Postgres image cache miss — docker compose will pull from the network"
+          fi
+      - name: Start UDH External Postgres Fixture
+        if: matrix.optionalInfra == true
+        run: |
+          docker compose -f tests/docker-compose.yml --profile postgresql up -d --wait
+          bun run scripts/probe/wait-for-ready.ts tcp:127.0.0.1:5432 --timeout=90000 --interval=2000
+
       - name: Run E2E Tests
         env:
           DB_TYPE: sqlite
@@ -1173,6 +1204,9 @@ jobs:
           MEDIA_FOLDER: tests/e2e/.media
           PASSWORD_MIN_LENGTH: 8
           TEST_MODE: "true"
+          # Only the optionalInfra shard starts the UDH Postgres fixture; every
+          # other shard must keep the documented [optional-infra] soft-skip.
+          REQUIRE_OPTIONAL_INFRA: ${{ matrix.optionalInfra == true && 'true' || 'false' }}
           SKIP_TEST_CLEANUP: "true"
           ADMIN_PASSWORD: Password123!
           JWT_SECRET_KEY: Integration-Test-JWT-Secret-Key-2026
@@ -1414,9 +1448,10 @@ jobs:
   # ------------------------------------------------
   # Chromium shards (plus prep and Demo/MT) upload raw V8 coverage. This job
   # downloads them all, converts/maps through the build's sourcemaps, and uploads
-  # the final + merged reports. Conversion is intentionally un-floored (no
-  # invented baseline) but fails loudly when raw data exists without sourcemaps
-  # or when no raw coverage arrived at all.
+  # the final + merged reports. Conversion fails loudly when raw data exists
+  # without sourcemaps or when no raw coverage arrived at all. The ratchet
+  # baseline lives in the Actions cache (first run seeds it; later runs fail on a
+  # >0.5 pp drop and ratchet upward only on pass).
   e2e-coverage:
     name: 📊 E2E Coverage
     needs: [plan, bootstrap, e2e-build, e2e-prep, e2e, e2e-demo-mt]
@@ -1428,6 +1463,16 @@ jobs:
       - uses: ./.github/actions/setup-sveltycms
         with:
           node-version: "24.22.3"
+      - name: Restore E2E coverage baseline
+        id: cache-e2e-baseline
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: coverage-e2e/coverage-baseline.json
+          key: e2e-coverage-baseline-${{ runner.os }}-${{ github.base_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            e2e-coverage-baseline-${{ runner.os }}-${{ github.base_ref || github.ref_name }}-
+            e2e-coverage-baseline-${{ runner.os }}-
+          fail-on-cache-miss: false
       - name: Download E2E coverage build (sourcemaps)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -1444,6 +1489,15 @@ jobs:
         run: |
           set -o pipefail
           bun run scripts/test/e2e-coverage.ts --merge 2>&1 | tee e2e-coverage.log
+      - name: E2E coverage ratchet (cached baseline)
+        run: bun run scripts/test/check-e2e-coverage-budget.ts --current=coverage-e2e/coverage-summary.json --baseline=coverage-e2e/coverage-baseline.json
+      - name: Save E2E coverage baseline
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: coverage-e2e/coverage-baseline.json
+          key: ${{ steps.cache-e2e-baseline.outputs.cache-primary-key }}
       - name: Upload E2E coverage report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -1454,6 +1508,7 @@ jobs:
             coverage-e2e/coverage-summary.json
             coverage-e2e/coverage-merged.json
             coverage-e2e/coverage-merged-summary.json
+            coverage-e2e/coverage-baseline.json
             e2e-coverage.log
           if-no-files-found: ignore
           retention-days: 14
