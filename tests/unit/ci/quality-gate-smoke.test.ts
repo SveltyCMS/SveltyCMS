@@ -261,7 +261,8 @@ describe("CI wiring", () => {
 
   it("runs the full fast-check registry in the always-on policy job", () => {
     const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-    expect(ci).toContain("bun run scripts/check/run-fast-checks.ts");
+    const policyRunner = readFileSync(join(ROOT, "scripts/runs/run-policy-gates.ts"), "utf8");
+    expect(ci).toContain("bun run scripts/runs/run-policy-gates.ts");
     // Every gate that used to be an individual 01-policy command — plus the 12
     // rule ids that previously had no workflow step — must live in FAST_CHECKS.
     const ids = new Set(FAST_CHECKS.map((check) => check.id));
@@ -297,6 +298,8 @@ describe("CI wiring", () => {
     }
     const runner = readFileSync(join(ROOT, "scripts/check/run-fast-checks.ts"), "utf8");
     expect(runner).toContain("FAST_CHECKS");
+    // The gate commands live in the policy runner plan (sequential fast phase +
+    // parallel lanes); assert the full list there so dropping one fails this test.
     for (const gate of [
       "node scripts/security/check-node-runtime.ts",
       "bun run format --check",
@@ -313,7 +316,7 @@ describe("CI wiring", () => {
       "bun run test:tenant",
       "bun run scripts/probe/probe-deploy-testing-api.ts",
     ]) {
-      expect(ci, `ci.yml 01-policy is missing: ${gate}`).toContain(gate);
+      expect(policyRunner, `run-policy-gates.ts 01-policy is missing: ${gate}`).toContain(gate);
     }
     expect(ci).not.toContain("matrix.task == '01-static'");
   });

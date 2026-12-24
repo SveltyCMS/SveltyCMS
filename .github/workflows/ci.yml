@@ -222,58 +222,13 @@ jobs:
           # Static + policy + type/tenant/backdoor checks share one runner. Each is
           # seconds-to-minutes of work and previously paid a full checkout + Bun
           # install on four separate VMs. Unit stays separate because coverage +
-          # mutation is the long pole. Keep format/lint first so they fail fast.
+          # mutation is the long pole. `run-policy-gates.ts` streams format/lint/
+          # fast-checks first (fail fast), then runs the independent verification
+          # lanes concurrently, then the deploy backdoor probe alone (its build
+          # rewrites `build/` and `.svelte-kit`, so it must not overlap typecheck).
           - task: 01-policy
             name: 🖌️ Static, Policy & Quality
-            run: |
-              echo "::group::Node runtime security floor"
-              node scripts/security/check-node-runtime.ts
-              echo "::endgroup::"
-              echo "::group::oxfmt --check"
-              bun run format --check
-              echo "::endgroup::"
-              echo "::group::oxlint"
-              bun run lint:ci
-              echo "::endgroup::"
-              # The full FAST_CHECKS registry: every always-on policy/AST/i18n/
-              # docs/CI-workflow gate, including the ones that previously had no
-              # workflow step (lint:e2e-actionability, check:route-manifest,
-              # check:ast, check-route-efficiency, check-translations,
-              # check:hardcoded-copy, check-pinned-actions, check-workflow-yaml,
-              # check:api-breaking, check-source-lints, docs:source-map,
-              # docs-references) plus design, duplicate-testids, anonymous-leaks,
-              # marketplace, version, security-assurance and the lockfile check.
-              echo "::group::fast checks (full rule-registry suite)"
-              bun run scripts/check/run-fast-checks.ts
-              echo "::endgroup::"
-              echo "::group::test quality contract (route + P0 + seam assertions)"
-              bun run test:contract
-              echo "::endgroup::"
-              echo "::group::API payload fuzzer (WAF must-block contract)"
-              bun run security:fuzz
-              echo "::endgroup::"
-              echo "::group::typecheck (tsc + svelte-check)"
-              bun run typecheck
-              echo "::endgroup::"
-              echo "::group::dependency audit (new high/critical fail)"
-              set -o pipefail; bun run scripts/security/check-dependency-audit.ts | tee bun-audit.log
-              echo "::endgroup::"
-              echo "::group::risk & security scanners"
-              bun run scripts/security/scan-security-risk.ts --strict
-              bun run scripts/security/scan-secret-misuse.ts --strict --full
-              bun run scripts/security/slop-scanner.ts --strict
-              echo "::endgroup::"
-              echo "::group::hardware tiers"
-              bun run scripts/probe/probe-hardware-tiers.ts
-              echo "::endgroup::"
-              echo "::group::tenant lint + unit"
-              bun run lint:tenant -- --full
-              bun run test:tenant
-              echo "::endgroup::"
-              echo "::group::deploy backdoor probe"
-              bun run scripts/probe/probe-deploy-testing-api.ts
-              echo "::endgroup::"
-              echo "✅ Static, policy, and quality gates clean"
+            run: bun run scripts/runs/run-policy-gates.ts
           - task: 04-unit
             name: ⚡ Unit Tests
             # --coverage runs the exact suite `bun run test:unit` (the pre-commit hook) runs

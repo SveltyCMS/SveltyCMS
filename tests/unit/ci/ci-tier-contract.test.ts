@@ -27,6 +27,10 @@ import {
 
 const ROOT = join(import.meta.dirname, "../../..");
 const CI_YML = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const POLICY_RUNNER = readFileSync(
+  new URL("../../../scripts/runs/run-policy-gates.ts", import.meta.url),
+  "utf8",
+);
 const SECURITY_YML = readFileSync(
   new URL("../../../.github/workflows/security-assurance.yml", import.meta.url),
   "utf8",
@@ -164,7 +168,7 @@ describe("ci.yml two-tier contract", () => {
   });
 
   it("wires the contract, chaos-soak and upgrade-snapshot harnesses", () => {
-    expect(CI_YML).toContain("bun run test:contract");
+    expect(CI_YML + POLICY_RUNNER).toContain("bun run test:contract");
     expect(CI_YML).toContain("bun run test:chaos-soak");
     expect(CI_YML).toContain("bun run test:upgrade-snapshot");
   });
@@ -178,7 +182,8 @@ describe("ci.yml two-tier contract", () => {
     const whitebox = jobs.get("whitebox");
     expect(whitebox, "missing whitebox job").toBeDefined();
     expect(whitebox!).toContain("task: 01-policy");
-    expect(whitebox!).toContain("bun run scripts/check/run-fast-checks.ts");
+    expect(whitebox!).toContain("bun run scripts/runs/run-policy-gates.ts");
+    expect(POLICY_RUNNER).toContain("bun run scripts/check/run-fast-checks.ts");
     // Always-on: no tier gate, no job-level `if:`, and no extra dependency beyond
     // bootstrap — adding a tier/path condition would silently skip the fast checks.
     expect(whitebox!).toMatch(/^ {4}needs: bootstrap\s*$/m);

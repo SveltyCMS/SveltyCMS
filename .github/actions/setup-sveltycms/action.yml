@@ -16,6 +16,11 @@ inputs:
     default: "false"
 
 # Cache notes:
+# - node_modules key includes runtime + dependency-graph hashes and has NO
+#   restore-keys: a lockfile change must miss and reinstall, never restore stale
+#   packages with install skipped.
+# - A verified node_modules hit skips both the .bun-cache restore and `bun install`.
+#   Bootstrap populates it on a miss; every later job in the run hits the same key.
 # - Key includes bun version + lockfile (+ config that can change install graph)
 # - v3 prefix busts historically corrupted archives (digest-mismatch)
 # - restore/save split: save only after successful install and only on miss
@@ -26,6 +31,7 @@ runs:
   using: composite
   steps:
     - name: Setup Node.js
+      id: setup-node
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
       with:
         node-version: ${{ inputs.node-version }}
@@ -42,8 +48,33 @@ runs:
       shell: bash
       run: mkdir -p .bun-cache
 
+    - name: Restore node_modules cache
+      id: cache-node-modules
+      if: inputs.pnpm-run-install != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: node_modules
+        # No restore-keys on purpose: a lockfile change must miss and reinstall.
+        key: node-modules-v1-${{ runner.os }}-node${{ steps.setup-node.outputs.node-version }}-bun${{ steps.setup-bun.outputs.bun-version }}-${{ hashFiles('bun.lock', 'package.json', 'bunfig.toml', '.npmrc', 'patches/**') }}
+        enableCrossOsArchive: false
+        fail-on-cache-miss: false
+
+    - name: Verify restored node_modules
+      id: verify-node-modules
+      if: steps.cache-node-modules.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        if [ -d node_modules/vitest ] && [ -d node_modules/@sveltejs/kit ] && [ -d node_modules/typescript ]; then
+          echo "usable=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "usable=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::node_modules cache restored without the expected packages; re-installing (bump node-modules-v1 to self-heal)"
+          rm -rf node_modules
+        fi
+
     - name: Restore Bun package cache
       id: cache-bun
+      if: inputs.pnpm-run-install != 'true' && steps.verify-node-modules.outputs.usable != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: .bun-cache
@@ -59,7 +90,7 @@ runs:
         fail-on-cache-miss: false
 
     - name: Install dependencies
-      if: inputs.pnpm-run-install != 'true'
+      if: inputs.pnpm-run-install != 'true' && steps.verify-node-modules.outputs.usable != 'true'
       shell: bash
       run: |
         echo "::group::bun install"
@@ -77,8 +108,15 @@ runs:
         pnpm install --frozen-lockfile --prefer-offline
         echo "::endgroup::"
 
+    - name: Save node_modules cache
+      if: success() && inputs.pnpm-run-install != 'true' && steps.cache-node-modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: node_modules
+        key: ${{ steps.cache-node-modules.outputs.cache-primary-key }}
+
     - name: Save Bun package cache
-      if: success() && inputs.pnpm-run-install != 'true' && steps.cache-bun.outputs.cache-hit != 'true'
+      if: success() && inputs.pnpm-run-install != 'true' && steps.verify-node-modules.outputs.usable != 'true' && steps.cache-bun.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: .bun-cache
