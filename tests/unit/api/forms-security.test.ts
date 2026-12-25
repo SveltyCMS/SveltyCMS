@@ -212,17 +212,30 @@ describe("GET /api/forms/:collection", () => {
     resetSafeQueryCache();
   });
 
-  it("rejects an authenticated user without collections:read", async () => {
-    const cms = createMockCms();
+  /** Role row shape the publication policy reads (a draft grant lives on the role). */
+  const GUEST_ROLE = { _id: "guest", name: "guest", permissions: ["collections:read"] };
+  const EDITOR_ROLE = {
+    _id: "editor",
+    name: "editor",
+    permissions: ["collections:read", "collections:read_drafts", "content:read_drafts"],
+  };
+
+  function readerEvent(userId: string, role: string, permissions: string[], roles: unknown[]) {
     const event = createEvent("GET");
     event.locals.user = {
-      _id: "user-no-perm",
-      email: "user@example.com",
-      role: "editor",
-      permissions: [],
+      _id: userId,
+      email: `${userId}@example.com`,
+      role,
+      permissions,
     } as unknown as typeof event.locals.user;
-    event.locals.roles = [];
+    event.locals.roles = roles as typeof event.locals.roles;
     event.locals.isAdmin = false;
+    return event;
+  }
+
+  it("rejects an authenticated user without collections:read", async () => {
+    const cms = createMockCms();
+    const event = readerEvent("user-no-perm", "editor", [], []);
 
     await expect(
       handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]),
@@ -230,17 +243,95 @@ describe("GET /api/forms/:collection", () => {
     expect(cms.collections.find).not.toHaveBeenCalled();
   });
 
-  it("allows a user holding collections:read", async () => {
+  it("denies the matrix for a role the collection matrix does not grant read", async () => {
+    const cms = createMockCms({
+      ...FORM_SCHEMA,
+      permissions: { guest: { view: false, edit: false, write: false } },
+    });
+    const event = readerEvent("guest-1", "guest", ["collections:read"], [GUEST_ROLE]);
+
+    await expect(
+      handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(cms.collections.find).not.toHaveBeenCalled();
+  });
+
+  it("does not request system bypass and passes the actor roles to find", async () => {
+    const cms = createMockCms();
+    const event = readerEvent(
+      "editor-1",
+      "editor",
+      ["collections:read", "collections:read_drafts", "content:read_drafts"],
+      [EDITOR_ROLE],
+    );
+
+    await handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]);
+
+    expect(cms.collections.find).toHaveBeenCalledTimes(1);
+    const [, options] = cms.collections.find.mock.calls[0];
+    expect(options.system).toBeUndefined();
+    expect(options.roles).toBe(event.locals.roles);
+    expect(options.publicationFilter).toBe("all");
+  });
+
+  it("forbids a guest/developer without a draft grant from requesting drafts", async () => {
+    const cms = createMockCms();
+    const event = readerEvent(
+      "dev-1",
+      "developer",
+      ["collections:read"],
+      [{ _id: "developer", name: "developer", permissions: ["collections:read"] }],
+    );
+
+    await expect(
+      handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(cms.collections.find).not.toHaveBeenCalled();
+  });
+
+  it("keeps an actor allowed by the matrix but without draft-read out of the pipeline", async () => {
+    const cms = createMockCms({
+      ...FORM_SCHEMA,
+      permissions: { developer: { view: true, edit: false, write: false } },
+    });
+    const event = readerEvent(
+      "dev-2",
+      "developer",
+      ["collections:read"],
+      [{ _id: "developer", name: "developer", permissions: ["collections:read"] }],
+    );
+
+    await expect(
+      handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(cms.collections.find).not.toHaveBeenCalled();
+  });
+
+  it("allows an admin (locals.isAdmin) to read pending submissions", async () => {
     const cms = createMockCms();
     const event = createEvent("GET");
     event.locals.user = {
-      _id: "user-reader",
-      email: "reader@example.com",
-      role: "editor",
-      permissions: ["collections:read"],
+      _id: "admin-1",
+      email: "admin@example.com",
+      role: "admin",
+      permissions: [],
     } as unknown as typeof event.locals.user;
     event.locals.roles = [];
-    event.locals.isAdmin = false;
+    event.locals.isAdmin = true;
+
+    const res = await handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]);
+    expect(res.status).toBe(200);
+    expect(cms.collections.find).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows an editor holding collections:read_drafts to read pending submissions", async () => {
+    const cms = createMockCms();
+    const event = readerEvent(
+      "editor-1",
+      "editor",
+      ["collections:read", "collections:read_drafts", "content:read_drafts"],
+      [EDITOR_ROLE],
+    );
 
     const res = await handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]);
     expect(res.status).toBe(200);
@@ -248,7 +339,6 @@ describe("GET /api/forms/:collection", () => {
       "contact",
       expect.objectContaining({
         tenantId: TEST_TENANT,
-        system: true,
         publicationFilter: "all",
       }),
     );
