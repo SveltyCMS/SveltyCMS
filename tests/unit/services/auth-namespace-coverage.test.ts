@@ -120,6 +120,29 @@ describe("AuthNamespace.invalidateAllUserSessions", () => {
     });
   });
 
+  it("awaits the revocation publish before deleting DB sessions", async () => {
+    let release!: (value: number) => void;
+    const publishGate = new Promise<number>((resolve) => {
+      release = resolve;
+    });
+    h.publishUserRevocation.mockReturnValueOnce(publishGate);
+
+    const { auth, ns } = createNamespace();
+    const pending = ns.invalidateAllUserSessions("user-1", {
+      tenantId: "tenant-1" as DatabaseId,
+    });
+
+    await vi.waitFor(() => expect(h.publishUserRevocation).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    await Promise.resolve();
+    // A fire-and-forget publish would already have reached the DB delete here.
+    expect(auth.invalidateAllUserSessions).not.toHaveBeenCalled();
+
+    release(1);
+    await pending;
+    expect(auth.invalidateAllUserSessions).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the auth-bootstrap system scope and a null tenant for tenantless calls", async () => {
     const { auth, ns } = createNamespace();
 
