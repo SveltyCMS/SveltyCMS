@@ -11,7 +11,7 @@
  */
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { RequestEvent } from "@sveltejs/kit";
 import { handleCompression, hasNativeCompression } from "@src/hooks/handle-compression";
 import { serveTurboCacheEntry } from "@src/hooks/handle-turbo-get";
@@ -199,74 +199,67 @@ describe("handleCompression — __fastBody zero-clone fast path", () => {
   });
 });
 
-describe("serveTurboCacheEntry — lazy pre-compression and variant reuse", () => {
-  it("warms gzip variant asynchronously on first hit and reuses the exact Uint8Array reference (standard Response)", async () => {
+describe("serveTurboCacheEntry — pre-stashed variant reuse & point-read zero-compress contract", () => {
+  it("reuses an already-stashed gzip Uint8Array reference on standard Response without re-compressing", async () => {
     expect(hasNativeCompression()).toBe(true);
 
     const payload = makeJsonPayload(25);
+    const cachedVariant = new Uint8Array(gzipSync(Buffer.from(payload, "utf8")));
     const entry = makeCachedEntry(payload);
-    expect(entry.compressed).toBeUndefined();
+    entry.compressed = { gzip: cachedVariant };
 
-    // First hit stays non-blocking (uncompressed) and schedules microtask warm-up
-    const warmRes = serveTurboCacheEntry(
+    const res = serveTurboCacheEntry(
       createTurboEvent({ acceptEncoding: "gzip" }),
       entry,
     ) as FastResponseShape;
-    expect(warmRes.status).toBe(200);
-    expect(warmRes.headers.get("Content-Encoding")).toBeNull();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Encoding")).toBe("gzip");
+    expect(res.__fastBody).toBe(cachedVariant);
 
-    // Flush microtask warm-up
-    await Promise.resolve();
-    const cachedVariant = entry.compressed?.gzip;
-    expect(cachedVariant).toBeInstanceOf(Uint8Array);
-
-    const secondRes = serveTurboCacheEntry(
-      createTurboEvent({ acceptEncoding: "gzip" }),
-      entry,
-    ) as FastResponseShape;
-    expect(secondRes.headers.get("Content-Encoding")).toBe("gzip");
-    expect(secondRes.__fastBody).toBe(cachedVariant);
-
-    const bytes = Buffer.from(await secondRes.arrayBuffer());
+    const bytes = Buffer.from(await res.arrayBuffer());
     expect(gunzipSync(bytes).toString("utf8")).toBe(payload);
-
-    const thirdRes = serveTurboCacheEntry(
-      createTurboEvent({ acceptEncoding: "gzip" }),
-      entry,
-    ) as FastResponseShape;
-    expect(thirdRes.headers.get("Content-Encoding")).toBe("gzip");
-    expect(entry.compressed?.gzip).toBe(cachedVariant);
-    expect(thirdRes.__fastBody).toBe(cachedVariant);
   });
 
-  it("warms gzip variant asynchronously on first hit and reuses the exact Uint8Array reference (__isFastLane: true)", async () => {
+  it("reuses an already-stashed gzip Uint8Array reference on __isFastLane: true", () => {
     expect(hasNativeCompression()).toBe(true);
 
+    const payload = makeJsonPayload(25);
+    const cachedVariant = new Uint8Array(gzipSync(Buffer.from(payload, "utf8")));
+    const entry = makeCachedEntry(payload);
+    entry.compressed = { gzip: cachedVariant };
+
+    const res = serveTurboCacheEntry(
+      createTurboEvent({ acceptEncoding: "gzip", isFastLane: true }),
+      entry,
+    ) as FastResponseShape;
+    expect(res.status).toBe(200);
+    expect(res.__fastHeaders?.["content-encoding"]).toBe("gzip");
+    expect(res.__fastHeaders?.["content-length"]).toBe(String(cachedVariant.byteLength));
+    expect(res.__fastBody).toBe(cachedVariant);
+  });
+
+  it("never compresses on the hot path when entry.compressed is absent (protects point-read latency)", async () => {
     const payload = makeJsonPayload(25);
     const entry = makeCachedEntry(payload);
     expect(entry.compressed).toBeUndefined();
 
-    const warmRes = serveTurboCacheEntry(
+    const fastRes = serveTurboCacheEntry(
       createTurboEvent({ acceptEncoding: "gzip", isFastLane: true }),
       entry,
     ) as FastResponseShape;
-    expect(warmRes.status).toBe(200);
-    expect(warmRes.__fastHeaders?.["content-encoding"]).toBeUndefined();
-
+    expect(fastRes.status).toBe(200);
+    expect(fastRes.__fastHeaders?.["content-encoding"]).toBeUndefined();
     await Promise.resolve();
-    const cachedVariant = entry.compressed?.gzip;
-    expect(cachedVariant).toBeInstanceOf(Uint8Array);
-    expect(gunzipSync(Buffer.from(cachedVariant!)).toString("utf8")).toBe(payload);
+    expect(entry.compressed).toBeUndefined();
 
-    const secondRes = serveTurboCacheEntry(
-      createTurboEvent({ acceptEncoding: "gzip", isFastLane: true }),
+    const stdRes = serveTurboCacheEntry(
+      createTurboEvent({ acceptEncoding: "gzip" }),
       entry,
     ) as FastResponseShape;
-    expect(secondRes.status).toBe(200);
-    expect(secondRes.__fastHeaders?.["content-encoding"]).toBe("gzip");
-    expect(secondRes.__fastHeaders?.["content-length"]).toBe(String(cachedVariant!.byteLength));
-    expect(entry.compressed?.gzip).toBe(cachedVariant);
-    expect(secondRes.__fastBody).toBe(cachedVariant);
+    expect(stdRes.status).toBe(200);
+    expect(stdRes.headers.get("Content-Encoding")).toBeNull();
+    await Promise.resolve();
+    expect(entry.compressed).toBeUndefined();
   });
 
   it("skips compression for payloads under 1024 B on both standard and fast-lane paths", async () => {

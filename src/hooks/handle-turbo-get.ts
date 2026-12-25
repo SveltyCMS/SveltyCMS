@@ -44,12 +44,9 @@ import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { applyAllSecurityHeaders } from "./handle-security-headers";
 import { getRequestFlags } from "@utils/hook-utils";
 import {
-  compressSync,
   negotiateEncoding,
   hasNativeCompression,
   setCompressionHeaders,
-  SYNC_MAX_SIZE,
-  type CompressionAlgorithm,
 } from "./handle-compression";
 import { Policy } from "./policy";
 import { createFastHeaders } from "@utils/http/bridge-helpers";
@@ -274,62 +271,13 @@ function hitHeaderTemplate(
   return entry;
 }
 
-/** Tracks in-flight lazy compression per cache entry so concurrent hits do not duplicate work. */
-const PENDING_TURBO_COMPRESS = new WeakMap<CachedResponseEntry, Set<string>>();
-
-/**
- * Resolve a pre-compressed turbo variant for the negotiated encoding.
- * If not yet cached, serves the uncompressed entry immediately (non-blocking)
- * and warms `resEntry.compressed[algo]` asynchronously via `queueMicrotask` so
- * subsequent hits reuse the cached `Uint8Array` with zero compression CPU.
- */
-function resolveTurboCompressedVariant(
-  resEntry: CachedResponseEntry,
-  acceptEncoding: string,
-  rawBody: string,
-  payloadSize: number,
-): { algo: CompressionAlgorithm; variant: Uint8Array } | null {
-  if (!acceptEncoding || payloadSize <= 1024 || payloadSize > SYNC_MAX_SIZE) {
-    return null;
-  }
-
-  const algo = negotiateEncoding(acceptEncoding, hasNativeCompression(), {
-    contentLength: payloadSize,
-  });
-  if (!algo) return null;
-
-  const existing = resEntry.compressed?.[algo];
-  if (existing) {
-    return existing.byteLength < payloadSize ? { algo, variant: existing } : null;
-  }
-
-  let pending = PENDING_TURBO_COMPRESS.get(resEntry);
-  if (!pending) {
-    pending = new Set<string>();
-    PENDING_TURBO_COMPRESS.set(resEntry, pending);
-  }
-  if (!pending.has(algo)) {
-    pending.add(algo);
-    queueMicrotask(() => {
-      try {
-        if (resEntry.compressed?.[algo]) return;
-        const input = resEntry.buffer ?? Buffer.from(rawBody, "utf-8");
-        const compressed = compressSync(input, algo, payloadSize);
-        if (compressed && compressed.byteLength < payloadSize) {
-          (resEntry.compressed ??= {})[algo] = compressed;
-        }
-      } finally {
-        pending?.delete(algo);
-      }
-    });
-  }
-
-  return null;
-}
-
 /**
  * Serve a turbo L1 tuple (HIT / 304 / pre-compressed). Shared by handleTurboGet
  * and the collection point-read miss lane so HIT bytes stay identical.
+ *
+ * Pre-compressed variants are ONLY built off-thread by `scheduleTurboVariantStash`
+ * (which skips high-cardinality point reads). Hot point reads must never run
+ * `compressSync` or `Accept-Encoding` negotiation when `resEntry.compressed` is absent.
  *
  * `x-srv-dur` is stamped by the read lane only when `SVELTY_SRV_DUR=1`
  * (inspect-mixed-cycle). It is not part of the security response.
@@ -380,25 +328,30 @@ export function serveTurboCacheEntry(
       bodyToSend = "";
       fastRecord["content-length"] = "0";
     } else {
-      const acceptEncoding = request.headers.get("accept-encoding") || "";
-      if (acceptEncoding) {
+      const compressed = resEntry.compressed;
+      if (compressed) {
         const payloadSize =
           resEntry.byteLength ??
           (resEntry.buffer ? resEntry.buffer.byteLength : Buffer.byteLength(rawBody, "utf-8"));
-        const resolved = resolveTurboCompressedVariant(
-          resEntry,
-          acceptEncoding,
-          rawBody,
-          payloadSize,
-        );
-        if (resolved) {
-          bodyToSend = resolved.variant;
-          setCompressionHeaders(
-            fastHeadersFacade as unknown as Headers,
-            resolved.algo,
-            payloadSize,
-            resolved.variant.byteLength,
-          );
+        if (payloadSize > 1024) {
+          const acceptEncoding = request.headers.get("accept-encoding") || "";
+          const algo = acceptEncoding
+            ? negotiateEncoding(acceptEncoding, hasNativeCompression(), {
+                contentLength: payloadSize,
+              })
+            : null;
+          if (algo) {
+            const variant = compressed[algo];
+            if (variant && variant.byteLength < payloadSize) {
+              bodyToSend = variant;
+              setCompressionHeaders(
+                fastHeadersFacade as unknown as Headers,
+                algo,
+                payloadSize,
+                variant.byteLength,
+              );
+            }
+          }
         }
       }
 
@@ -449,25 +402,25 @@ export function serveTurboCacheEntry(
   if (method === "HEAD" || method === "OPTIONS") {
     bodyToSend = null;
   } else {
-    const acceptEncoding = request.headers.get("accept-encoding") || "";
-    if (acceptEncoding) {
+    const compressed = resEntry.compressed;
+    if (compressed) {
       const payloadSize =
         resEntry.byteLength ??
         (resEntry.buffer ? resEntry.buffer.byteLength : Buffer.byteLength(rawBody, "utf-8"));
-      const resolved = resolveTurboCompressedVariant(
-        resEntry,
-        acceptEncoding,
-        rawBody,
-        payloadSize,
-      );
-      if (resolved) {
-        bodyToSend = resolved.variant;
-        setCompressionHeaders(
-          responseHeaders,
-          resolved.algo,
-          payloadSize,
-          resolved.variant.byteLength,
-        );
+      if (payloadSize > 1024) {
+        const acceptEncoding = request.headers.get("accept-encoding") || "";
+        const algo = acceptEncoding
+          ? negotiateEncoding(acceptEncoding, hasNativeCompression(), {
+              contentLength: payloadSize,
+            })
+          : null;
+        if (algo) {
+          const variant = compressed[algo];
+          if (variant && variant.byteLength < payloadSize) {
+            bodyToSend = variant;
+            setCompressionHeaders(responseHeaders, algo, payloadSize, variant.byteLength);
+          }
+        }
       }
     }
   }

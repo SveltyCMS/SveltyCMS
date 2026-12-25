@@ -649,8 +649,8 @@ The `handleAuthentication` hook also checks the turbo auth cache at its entry po
 **Cache Population**:
 The auth context (`{ user, roles, bitset, tenantId }`) is populated by `handleAuthorization` after successful role resolution. Both admin fast-path and non-admin role-loaded paths populate it.
 
-**Lazy Non-Blocking Pre-Compressed L1 Variants**:
-`resolveTurboCompressedVariant()` serves cached `resEntry.compressed[algo]` buffers directly when already populated. On the first compressed-client hit (payload `1024 B < size <= SYNC_MAX_SIZE`, non-`HEAD`/`OPTIONS`/`304`), it returns the uncompressed entry immediately so first-hit latency is never blocked and warms `resEntry.compressed[algo]` asynchronously via `queueMicrotask` (deduplicated per entry with a `WeakMap`). Cache invalidations and in-place entry patches clear `entry.compressed`.
+**Pre-Compressed L1 Variants**:
+`serveTurboCacheEntry` serves already-stashed `resEntry.compressed[algo]` buffers directly on both fast-lane and standard responses when `resEntry.compressed` is attached (populated off-thread by `scheduleTurboVariantStash` for list/GraphQL entries). High-cardinality point reads leave `resEntry.compressed` unset so `serveTurboCacheEntry` skips `Accept-Encoding` negotiation and never runs main-thread `compressSync`. Cache invalidations and in-place entry patches clear `entry.compressed`.
 
 **Latency Tiers**:
 

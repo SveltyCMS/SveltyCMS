@@ -23,7 +23,7 @@
       ],
       "model": "docs/reference/security/threat-models/api-dispatch.mdx",
       "reviewed_at": "2026-12-25",
-      "fingerprint": "8fce6dd09178c4247bffcc6b8f5e7ebbcec144b7f184ba4d91adc3d9d0de023b",
+      "fingerprint": "ea448fe39e9d435c2bbb62152b37654fe7b441467035c7ac8e58190636ad8456",
       "owner": "platform",
       "review_interval_days": 90,
       "critical_paths": [
