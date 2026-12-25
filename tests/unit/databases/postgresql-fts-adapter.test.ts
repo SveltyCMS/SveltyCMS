@@ -52,12 +52,15 @@ describe("PostgresFtsAdapter", () => {
     const fts = new PostgresFtsAdapter(mockAdapter);
 
     // Injection attempt in language
-    await fts.search("posts", "hello", { language: "malicious'; DROP TABLE users;--" });
+    await fts.search("posts", "hello", {
+      tenantId: "t1",
+      language: "malicious'; DROP TABLE users;--",
+    });
     // Should fall back safely to "english"
     expect(capturedParams[0]).toBe("english");
 
     // Valid language
-    await fts.search("posts", "hello", { language: "german" });
+    await fts.search("posts", "hello", { tenantId: "t1", language: "german" });
     expect(capturedParams[0]).toBe("german");
   });
 
@@ -82,7 +85,7 @@ describe("PostgresFtsAdapter", () => {
     };
     const fts = new PostgresFtsAdapter(mockAdapter);
 
-    await fts.search("posts", "postgr guid");
+    await fts.search("posts", "postgr guid", { tenantId: "t1" });
     expect(capturedParams[0]).toBe("english");
     expect(capturedParams[1]).toBe("postgr:* & guid:*");
   });
@@ -110,7 +113,7 @@ describe("PostgresFtsAdapter", () => {
     };
     const fts = new PostgresFtsAdapter(mockAdapter);
 
-    await fts.search("posts", '"exact phrase" or simple');
+    await fts.search("posts", '"exact phrase" or simple', { tenantId: "t1" });
     expect(capturedSql).toContain("websearch_to_tsquery");
     expect(capturedParams[1]).toBe('"exact phrase" or simple');
   });
@@ -129,11 +132,12 @@ describe("PostgresFtsAdapter", () => {
     const mockAdapter: any = {
       sql: mockSql,
       getTable: vi.fn().mockReturnValue(null),
-      currentTenantId: "tenant-xyz",
+      currentTenantId: "other-tenant-ignored",
     };
     const fts = new PostgresFtsAdapter(mockAdapter);
 
     await fts.search("posts", "test", {
+      tenantId: "tenant-xyz",
       filters: { status: "published" },
       limit: 25,
       offset: 10,
@@ -145,6 +149,112 @@ describe("PostgresFtsAdapter", () => {
     expect(capturedParams).toContain("published");
     expect(capturedParams).toContain(25);
     expect(capturedParams).toContain(10);
+  });
+
+  it("requires an explicit tenantId: omitted scope fails closed and runs NO query", async () => {
+    const executedSqls: string[] = [];
+    const mockSql = {
+      unsafe: vi.fn().mockImplementation((sql: string) => {
+        executedSqls.push(sql);
+        return [];
+      }),
+    };
+    const mockAdapter: any = {
+      sql: mockSql,
+      getTable: vi.fn().mockReturnValue(null),
+      // Stale process-wide state that must never be consulted
+      currentTenantId: "tenant-from-other-request",
+    };
+    const fts = new PostgresFtsAdapter(mockAdapter);
+
+    const res = await fts.search("posts", "needle");
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.error.code).toBe("FTS_TENANT_SCOPE_REQUIRED");
+    }
+    expect(executedSqls.filter((s) => s.includes("ts_rank") || s.includes("ILIKE"))).toEqual([]);
+    expect(mockSql.unsafe).not.toHaveBeenCalled();
+
+    // ILIKE fallback path must fail closed for the same omitted scope
+    const ilikeRes = await fts.search("posts", "needle", { columns: [{ name: "title" }] });
+    expect(ilikeRes.success).toBe(false);
+    expect(executedSqls.filter((s) => s.includes("ts_rank") || s.includes("ILIKE"))).toEqual([]);
+  });
+
+  it("treats an empty-string tenantId like an omitted scope: fails closed, runs NO query", async () => {
+    const executedSqls: string[] = [];
+    const mockSql = {
+      unsafe: vi.fn().mockImplementation((sql: string) => {
+        executedSqls.push(sql);
+        return [];
+      }),
+    };
+    const mockAdapter: any = {
+      sql: mockSql,
+      getTable: vi.fn().mockReturnValue(null),
+      currentTenantId: "tenant-from-other-request",
+    };
+    const fts = new PostgresFtsAdapter(mockAdapter);
+
+    const res = await fts.search("posts", "needle", { tenantId: "" });
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.error.code).toBe("FTS_TENANT_SCOPE_REQUIRED");
+    }
+    expect(mockSql.unsafe).not.toHaveBeenCalled();
+    expect(executedSqls).toEqual([]);
+  });
+
+  it("tenantId null pins the predicate to IS NULL (global scope, not a skipped clause)", async () => {
+    let capturedSql = "";
+    let capturedParams: unknown[] = [];
+    const mockSql = {
+      unsafe: vi.fn().mockImplementation((sql: string, params: unknown[]) => {
+        capturedSql = sql;
+        capturedParams = params;
+        return [];
+      }),
+    };
+    const mockAdapter: any = {
+      sql: mockSql,
+      getTable: vi.fn().mockReturnValue(null),
+      currentTenantId: "tenant-from-other-request",
+    };
+    const fts = new PostgresFtsAdapter(mockAdapter);
+
+    const res = await fts.search("posts", "needle", { tenantId: null });
+    expect(res.success).toBe(true);
+    expect(capturedSql).toContain(`AND "tenantId" IS NULL`);
+    expect(capturedSql).not.toContain(`AND "tenantId" = $`);
+    // null contributes no parameter — query params stay [language, tsquery]
+    expect(capturedParams.length).toBe(4); // language, query, limit, offset
+    expect(capturedParams).not.toContain("tenant-from-other-request");
+  });
+
+  it("never consults process-wide currentTenantId: SQL carries only the caller's tenant", async () => {
+    let capturedSql = "";
+    let capturedParams: unknown[] = [];
+    const mockSql = {
+      unsafe: vi.fn().mockImplementation((sql: string, params: unknown[]) => {
+        capturedSql = sql;
+        capturedParams = params;
+        return [];
+      }),
+    };
+    const mockAdapter: any = {
+      sql: mockSql,
+      getTable: vi.fn().mockReturnValue(null),
+      // Deliberately set to another tenant by a concurrent request
+      currentTenantId: "tenant-OTHER",
+    };
+    const fts = new PostgresFtsAdapter(mockAdapter);
+
+    await fts.search("posts", "needle", { tenantId: "tenant-MINE" });
+
+    expect(capturedSql).toContain('AND "tenantId" = $3');
+    expect(capturedParams[2]).toBe("tenant-MINE");
+    expect(capturedParams).not.toContain("tenant-OTHER");
+    expect(capturedSql).not.toContain("tenant-OTHER");
   });
 
   it("provisions stored tsvector column and GIN index concurrently skipping non-existent weights", async () => {
@@ -167,6 +277,7 @@ describe("PostgresFtsAdapter", () => {
     const fts = new PostgresFtsAdapter(mockAdapter);
 
     await fts.search("posts", "postgres", {
+      tenantId: "t1",
       columns: [
         { name: "title", weight: "A" },
         { name: "custom_missing", weight: "B" },
@@ -212,7 +323,7 @@ describe("PostgresFtsAdapter", () => {
     };
     const fts = new PostgresFtsAdapter(mockAdapter);
 
-    const res = await fts.search("posts", "needle");
+    const res = await fts.search("posts", "needle", { tenantId: "t1" });
     expect(res.success).toBe(true);
     const ilikeSql = executedSqls.find((s) => s.includes("ILIKE"));
     expect(ilikeSql).toBeDefined();
@@ -236,7 +347,7 @@ describe("PostgresFtsAdapter", () => {
     };
     const fts = new PostgresFtsAdapter(mockAdapter);
 
-    const res = await fts.search("posts", "needle");
+    const res = await fts.search("posts", "needle", { tenantId: "t1" });
     expect(res.success).toBe(false);
     if (!res.success) {
       expect(res.error.message).toContain("Connection terminated");
