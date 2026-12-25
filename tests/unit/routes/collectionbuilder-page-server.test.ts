@@ -8,6 +8,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockGetContentStructure = vi.fn();
 const mockInitialize = vi.fn();
+const mockUpsertContentNodes = vi.fn(async (..._args: unknown[]) => {});
+const mockAuditLogEvent = vi.fn(async (..._args: unknown[]) => {});
 const mockIsInitialized = false;
 
 vi.mock("@src/content/index.server", () => ({
@@ -20,8 +22,14 @@ vi.mock("@src/content/index.server", () => ({
     getContentStructure: async (tenantId?: string | null) =>
       contentStore.getNodesForTenant(tenantId),
     sync: (nodes: Parameters<typeof contentStore.sync>[0]) => contentStore.sync(nodes),
-    refresh: vi.fn(),
+    upsertContentNodes: (...args: unknown[]) => mockUpsertContentNodes(...args),
+    refresh: vi.fn(async () => {}),
   },
+}));
+
+vi.mock("@src/services/security/audit-service", () => ({
+  AuditEventType: { SCHEMA_DELETED: "schema_deleted" },
+  auditLogService: { logEvent: (...args: unknown[]) => mockAuditLogEvent(...args) },
 }));
 
 vi.mock("@src/databases/auth/permissions", () => ({
@@ -30,7 +38,7 @@ vi.mock("@src/databases/auth/permissions", () => ({
   ),
 }));
 
-import { load } from "../../../src/routes/(app)/config/collectionbuilder/+page.server";
+import { actions, load } from "../../../src/routes/(app)/config/collectionbuilder/+page.server";
 import { hasCollectionBuilderPermission } from "@src/databases/auth/permissions";
 import { contentStore } from "@src/stores/content-registry.svelte";
 
@@ -212,5 +220,43 @@ describe("collectionbuilder +page.server load — concurrency", () => {
     expect(first.contentStructure[0]._id).not.toBe(second.contentStructure[0]._id);
     expect(mockGetContentStructure).toHaveBeenCalledWith("flat", "t1");
     expect(mockGetContentStructure).toHaveBeenCalledWith("flat", "t2");
+  });
+
+  it("emits SCHEMA_DELETED audit event when deleteCollections succeeds", async () => {
+    mockGetContentStructure.mockResolvedValue([{ _id: "c1", path: "/posts" }]);
+    const fd = new FormData();
+    fd.set("ids", JSON.stringify(["c1"]));
+    const res = await actions.deleteCollections({
+      request: new Request("http://localhost/config/collectionbuilder", {
+        method: "POST",
+        body: fd,
+      }),
+      locals: makeLocals(),
+    } as never);
+
+    expect(res).toEqual({ success: true });
+    expect(mockUpsertContentNodes).toHaveBeenCalledTimes(1);
+    expect(mockAuditLogEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "schema_deleted",
+        details: expect.objectContaining({
+          deletedIds: ["c1"],
+          deletedPaths: ["/posts"],
+        }),
+      }),
+    );
+
+    // Non-fatal audit outage must not break schema deletion
+    mockAuditLogEvent.mockRejectedValueOnce(new Error("audit unavailable"));
+    const fd2 = new FormData();
+    fd2.set("ids", JSON.stringify(["c1"]));
+    const res2 = await actions.deleteCollections({
+      request: new Request("http://localhost/config/collectionbuilder", {
+        method: "POST",
+        body: fd2,
+      }),
+      locals: makeLocals(),
+    } as never);
+    expect(res2).toEqual({ success: true });
   });
 });

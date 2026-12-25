@@ -48,6 +48,9 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 		children?: Snippet;
 		closeOnEsc?: boolean;
 		closeOnOuterClick?: boolean;
+		dirty?: boolean;
+		dirtyConfirmMessage?: string;
+		beforeClose?: () => boolean;
 		onopen?: () => void;
 		onclose?: () => void;
 		[key: string]: any;
@@ -67,6 +70,9 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 		children,
 		closeOnEsc = true,
 		closeOnOuterClick = true,
+		dirty = false,
+		dirtyConfirmMessage = 'You have unsaved changes. Discard them and close?',
+		beforeClose,
 		onopen,
 		onclose,
 		...rest
@@ -75,9 +81,15 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 	const uid = $props.id();
 	const titleId = $derived(title && !header ? `${uid}-title` : undefined);
 
+	function requestClose(): void {
+		if (beforeClose && beforeClose() === false) return;
+		if (dirty && typeof window !== 'undefined' && !window.confirm(dirtyConfirmMessage)) return;
+		open = false;
+	}
+
 	const dialog = useDialog({
 		open: () => open,
-		onClose: () => (open = false),
+		onClose: requestClose,
 		ariaLabel: () => (titleId ? undefined : title),
 		ariaLabelledBy: () => titleId,
 		closeOnEsc: () => closeOnEsc,
@@ -185,7 +197,7 @@ color themes, header/footer snippet slots, and full focus management via `useDia
 
 					<button
 						type="button"
-						onclick={() => (open = false)}
+						onclick={requestClose}
 						class="inline-flex size-10 md:size-8 shrink-0 items-center justify-center rounded-full border border-surface-500/30 bg-surface-500/10 text-(--admin-text-muted) transition-colors hover:bg-surface-500/20 hover:text-(--admin-text-body) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--admin-focus-ring)"
 						aria-label="Close modal"
 					>

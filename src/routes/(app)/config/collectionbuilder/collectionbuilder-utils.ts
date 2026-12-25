@@ -446,3 +446,42 @@ export function normalizeWidgetFlags<T extends Record<string, unknown>>(
 ): T & { required: boolean; translated: boolean } {
   return { ...field, required: Boolean(field.required), translated: Boolean(field.translated) };
 }
+
+/**
+ * Validates that every field declaring a `relation` target references an existing
+ * collection (matched case-insensitively by collection name, slug, or `_id`,
+ * including the collection currently being saved for self-relations).
+ */
+export function validateRelationTargets(
+  fields: readonly Record<string, unknown>[],
+  knownCollectionIdentifiers: Iterable<string>,
+): { ok: true } | { ok: false; message: string; invalidTargets: string[] } {
+  const known = new Set<string>();
+  for (const id of knownCollectionIdentifiers) {
+    const normalized = String(id ?? "")
+      .trim()
+      .toLowerCase();
+    if (normalized) known.add(normalized);
+  }
+
+  const invalidTargets: string[] = [];
+  for (const field of fields) {
+    const rawTarget = field.relation;
+    if (typeof rawTarget !== "string") continue;
+    const trimmed = rawTarget.trim();
+    if (!trimmed) continue;
+    if (!known.has(trimmed.toLowerCase())) {
+      invalidTargets.push(trimmed);
+    }
+  }
+
+  if (invalidTargets.length > 0) {
+    const unique = [...new Set(invalidTargets)];
+    return {
+      ok: false,
+      invalidTargets: unique,
+      message: `Relation target collection not found: ${unique.join(", ")}`,
+    };
+  }
+  return { ok: true };
+}

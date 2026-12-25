@@ -20,7 +20,9 @@ const state = vi.hoisted(() => ({
   refreshCalls: [] as Array<[string | null | undefined]>,
   getCollectionCalls: [] as Array<[string, string | null | undefined]>,
   getCollectionImpl: null as null | ((identifier: string, tenantId?: string | null) => unknown),
+  getCollectionsImpl: null as null | ((tenantId?: string | null) => unknown[]),
   dbStructureImpl: null as null | ((tenantId?: string | null) => unknown[]),
+  auditLogCalls: [] as Array<Record<string, unknown>>,
   // Widget registry the route's `goThrough()` resolves factory calls against.
   // Empty by default: without a `GuiSchema` the generator leaves each field as
   // plain JSON, which is what the persistence assertions parse. A test that
@@ -60,6 +62,10 @@ vi.mock("@src/content/index.server", () => ({
       state.getCollectionCalls.push([identifier, tenantId]);
       const impl = state.getCollectionImpl;
       return impl ? await impl(identifier, tenantId) : null;
+    },
+    getCollections: async (tenantId?: string | null) => {
+      const impl = state.getCollectionsImpl;
+      return impl ? impl(tenantId) : [];
     },
     getContentStructureFromDatabase: async (_format: string, tenantId?: string | null) => {
       const impl = state.dbStructureImpl;
@@ -107,6 +113,15 @@ vi.mock("@utils/tenant.server", () => ({
 vi.mock("@src/services/core/widget-registry-service", () => ({
   widgetRegistryService: {
     getAllWidgets: async () => new Map(Object.entries(state.widgetFunctions)),
+  },
+}));
+
+vi.mock("@src/services/security/audit-service", () => ({
+  AuditEventType: { SCHEMA_UPDATED: "schema_updated", SCHEMA_DELETED: "schema_deleted" },
+  auditLogService: {
+    logEvent: vi.fn(async (params: Record<string, unknown>) => {
+      state.auditLogCalls.push(params);
+    }),
   },
 }));
 
@@ -683,6 +698,47 @@ describe("collectionbuilder [action]/[...contentPath] +page.server", () => {
     );
     expect(state.files.get(`${state.collectionsPath}/ConcurrentB.ts`)).toContain(
       'name: "ConcurrentB"',
+    );
+  });
+
+  it("rejects dangling field.relation targets before writing to disk and audits valid saves", async () => {
+    state.auditLogCalls = [];
+    state.getCollectionsImpl = () => [{ _id: "authors-id", name: "Authors", slug: "authors" }];
+
+    const badFields = [
+      {
+        db_fieldName: "author",
+        label: "Author",
+        relation: "NonExistent",
+        widget: { Name: "Relation", key: "Relation" },
+      },
+    ];
+    const badForm = makeCollectionForm("Posts", badFields as unknown as FieldPayload[]);
+    const rejected = (await actions.saveCollection(
+      makeSaveEvent(badForm),
+    )) as unknown as ActionOutcome;
+    expect(rejected.status).toBe(400);
+    expect(rejected.data?.error).toContain("NonExistent");
+    expect(state.files.has(`${state.collectionsPath}/Posts.ts`)).toBe(false);
+
+    const goodFields = [
+      {
+        db_fieldName: "author",
+        label: "Author",
+        relation: "authors-id",
+        widget: { Name: "Relation", key: "Relation" },
+      },
+    ];
+    const goodForm = makeCollectionForm("Posts", goodFields as unknown as FieldPayload[]);
+    const saved = (await actions.saveCollection(
+      makeSaveEvent(goodForm),
+    )) as unknown as ActionOutcome;
+    expect(saved).toEqual({ contentVersion: "v1", changedIds: [] });
+    expect(state.auditLogCalls).toContainEqual(
+      expect.objectContaining({
+        eventType: "schema_updated",
+        details: expect.objectContaining({ collection: "Posts", fieldCount: 1 }),
+      }),
     );
   });
 });

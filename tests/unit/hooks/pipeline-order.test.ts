@@ -180,4 +180,12 @@ describe("hooks.server health fast path", () => {
       expect(res.headers.get("x-svelty-lane")).toBe("HEALTH");
     }
   });
+
+  it("classifies anonymous analytics/telemetry as low priority (never /api/search)", async () => {
+    const source = await fs.readFile(HOOKS_SERVER_PATH, "utf8");
+    expect(source).toContain(
+      'pathname.startsWith("/api/analytics") || pathname.startsWith("/api/telemetry")',
+    );
+    expect(source).not.toContain('pathname.startsWith("/api/search")');
+  });
 });

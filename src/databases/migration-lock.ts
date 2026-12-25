@@ -95,6 +95,14 @@ export async function withMigrationLock(
   migrateFn: () => Promise<void>,
   options: MigrationLockOptions = {},
 ): Promise<boolean> {
+  if (process.env.MIGRATION_LOCK_ENABLED === "false") {
+    logger.debug(
+      `[MigrationLock] Bypassing migration lock for ${dbType} (MIGRATION_LOCK_ENABLED=false)`,
+    );
+    await migrateFn();
+    return true;
+  }
+
   // Chatty on purpose-low value: the schema-bootstrap outcome line is the user-facing
   // one; the lock handshake only matters when it is contested (kept at info below).
   logger.debug(`[MigrationLock] Attempting to acquire lock for ${dbType}...`);

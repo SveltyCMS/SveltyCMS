@@ -602,7 +602,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, getCl
         });
 
         const tokenData = await tokenResponse.json();
-        if (!tokenData.access_token) {
+        if (typeof tokenData?.access_token !== "string" || tokenData.access_token.length === 0) {
           throw error(500, "Failed to authenticate with GitHub");
         }
 
@@ -661,7 +661,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, getCl
           redirectUri,
         );
         const { tokens } = await googleAuthClient.getToken(code);
-        if (!tokens?.access_token) {
+        if (typeof tokens?.access_token !== "string" || tokens.access_token.length === 0) {
           throw error(500, "Failed to authenticate with Google");
         }
 

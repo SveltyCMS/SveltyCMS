@@ -14,6 +14,7 @@ import { contentSystem } from "@src/content/index.server";
 import { hasCollectionBuilderPermission } from "@src/databases/auth/permissions";
 import { error, fail, isRedirect, isHttpError } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
+import { AuditEventType, auditLogService } from "@src/services/security/audit-service";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import type { Actions, PageServerLoad } from "./$types";
 import { serializeStructureNodes } from "./collectionbuilder-local.server";
@@ -177,6 +178,22 @@ export const actions: Actions = {
       const { invalidateFirstCollectionPathCache } =
         await import("@utils/server/collection-utils.server");
       invalidateFirstCollectionPathCache();
+
+      void auditLogService
+        .logEvent({
+          action: "collection_schema_deleted",
+          eventType: AuditEventType.SCHEMA_DELETED,
+          actorId: (locals.user?._id ?? null) as import("@src/content/types").DatabaseId | null,
+          actorEmail: locals.user?.email || "unknown",
+          actorRole: locals.user?.role,
+          targetType: "collection_schema",
+          tenantId: (locals.tenantId ?? null) as import("@src/content/types").DatabaseId | null,
+          details: {
+            deletedIds: ids,
+            deletedPaths: operations.map((op) => op.node.path),
+          },
+        })
+        .catch((err) => logger.debug("[DeleteCollections] schema audit failed", err));
 
       return { success: true };
     } catch (err) {

@@ -391,6 +391,8 @@ export enum AuditEventType {
   CONTENT_UPDATED = "content_updated",
   CONTENT_DELETED = "content_deleted",
   CONTENT_PUBLISHED = "content_published",
+  SCHEMA_UPDATED = "schema_updated",
+  SCHEMA_DELETED = "schema_deleted",
 }
 
 /** Content mutations recorded by `recordContentChange()`. */

@@ -1505,6 +1505,8 @@ jobs:
           pattern: e2e-coverage-*
           path: coverage-e2e/raw
           merge-multiple: true
+      - name: Generate Paraglide i18n runtime
+        run: bun run paraglide
       - name: Convert and merge E2E coverage
         run: |
           set -o pipefail

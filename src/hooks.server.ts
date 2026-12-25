@@ -129,9 +129,7 @@ function classifyLoadShedPriority(
   }
   if (
     !hasAuth &&
-    (pathname.startsWith("/api/search") ||
-      pathname.startsWith("/api/analytics") ||
-      pathname.startsWith("/api/telemetry"))
+    (pathname.startsWith("/api/analytics") || pathname.startsWith("/api/telemetry"))
   ) {
     return "low";
   }

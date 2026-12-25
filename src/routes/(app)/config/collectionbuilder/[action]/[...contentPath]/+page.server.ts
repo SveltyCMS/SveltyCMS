@@ -29,6 +29,8 @@ import {
 import { hasCollectionBuilderPermission } from "@src/databases/auth/permissions";
 import { validatePhysicalTableName } from "@src/databases/core/collection-name";
 import { MigrationEngine, exemptDeclaredFieldRenames } from "@src/services/core/migration-engine";
+import { AuditEventType, auditLogService } from "@src/services/security/audit-service";
+import { validateRelationTargets } from "../../collectionbuilder-utils";
 // Widgets
 import { widgetRegistryService } from "@src/services/core/widget-registry-service";
 import { type Actions, error, fail, isHttpError, isRedirect } from "@sveltejs/kit";
@@ -409,6 +411,24 @@ export const actions: Actions = {
         return fail(400, { error: fieldCheck.message });
       }
 
+      // Relation-target guard: prevent saving dangling `field.relation` references.
+      const existingCollections = await contentSystem.getCollections(tenantId);
+      const knownTargets: string[] = [contentName, collectionSlug, collectionId];
+      if (Array.isArray(existingCollections)) {
+        for (const col of existingCollections) {
+          if (col._id) knownTargets.push(String(col._id));
+          if (col.name) knownTargets.push(String(col.name));
+          if (col.slug) knownTargets.push(String(col.slug));
+        }
+      }
+      const relationCheck = validateRelationTargets(
+        fields as unknown as Record<string, unknown>[],
+        knownTargets,
+      );
+      if (!relationCheck.ok) {
+        return fail(400, { error: relationCheck.message });
+      }
+
       // 1. Drift Detection & Safety Check
       // Construct a temporary schema for comparison
       const tempSchema: Schema = {
@@ -490,6 +510,23 @@ export const actions: Actions = {
       logger.info(
         `[SaveCollection] synced ${contentName} in ${syncResult.metrics.totalMs}ms (processed=${syncResult.metrics.processed})`,
       );
+      void auditLogService
+        .logEvent({
+          action: "collection_schema_saved",
+          eventType: AuditEventType.SCHEMA_UPDATED,
+          actorId: (locals.user?._id ?? null) as import("@src/content/types").DatabaseId | null,
+          actorEmail: locals.user?.email || "unknown",
+          actorRole: locals.user?.role,
+          targetId: collectionId as import("@src/content/types").DatabaseId,
+          targetType: "collection_schema",
+          tenantId: (tenantId ?? null) as import("@src/content/types").DatabaseId | null,
+          details: {
+            collection: contentName,
+            isNew: !originalName,
+            fieldCount: Array.isArray(fields) ? fields.length : 0,
+          },
+        })
+        .catch((err) => logger.debug("[SaveCollection] schema audit failed", err));
       return {
         contentVersion: syncResult.contentVersion,
         changedIds: syncResult.changedIds,
