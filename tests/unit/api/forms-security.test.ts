@@ -248,10 +248,38 @@ describe("GET /api/forms/:collection", () => {
       "contact",
       expect.objectContaining({
         tenantId: TEST_TENANT,
-        system: true,
+        user: event.locals.user,
+        roles: [],
         publicationFilter: "all",
       }),
     );
+    const findOptions = vi.mocked(cms.collections.find).mock.calls[0]?.[1] as
+      | Record<string, unknown>
+      | undefined;
+    expect(findOptions?.system).not.toBe(true);
+  });
+
+  it("rejects a user whose role is denied read by the collection permission matrix", async () => {
+    const cms = createMockCms({
+      ...FORM_SCHEMA,
+      permissions: {
+        editor: { view: false, edit: true },
+      },
+    });
+    const event = createEvent("GET");
+    event.locals.user = {
+      _id: "user-denied",
+      email: "denied@example.com",
+      role: "editor",
+      permissions: ["collections:read"],
+    } as unknown as typeof event.locals.user;
+    event.locals.roles = [];
+    event.locals.isAdmin = false;
+
+    await expect(
+      handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(cms.collections.find).not.toHaveBeenCalled();
   });
 });
 

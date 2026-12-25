@@ -33,6 +33,7 @@ import { nowISODateString } from "@utils/date";
 import { eventBus } from "@utils/event-bus";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { isAdmin } from "@src/databases/auth/constants";
+import { assertCollectionMatrixAllowsForActor } from "@src/services/sdk/namespaces/collections/collection-permission-matrix";
 import { validateRequiredFields } from "@src/widgets/widget-validation";
 import { successResponse, createdResponse } from "./base";
 import { createHash } from "node:crypto";
@@ -486,13 +487,20 @@ async function handleGetSubmissions(
     throw new AppError("Authentication required to view form submissions", 401, "UNAUTHORIZED");
   }
 
+  const roles = event.locals.roles ?? [];
   const adminUser = event.locals.isAdmin === true || isAdmin(user);
-  if (!adminUser && !hasPermissionWithRoles(user, "collections:read", event.locals.roles ?? [])) {
+  if (!adminUser && !hasPermissionWithRoles(user, "collections:read", roles)) {
     raise(403, "Forbidden: Insufficient permissions", "FORBIDDEN");
   }
 
   // Only opt-in form collections expose their submissions through this endpoint.
-  await resolveFormCollection(cms, collectionName, tenantId);
+  const schema = await resolveFormCollection(cms, collectionName, tenantId);
+  assertCollectionMatrixAllowsForActor(
+    schema.permissions,
+    { user, roles, system: false },
+    "read",
+    collectionName,
+  );
 
   const url = event.url;
   const limit = Math.min(Math.max(1, Number(url.searchParams.get("limit") || 50)), 100);
@@ -502,11 +510,11 @@ async function handleGetSubmissions(
     const submissions = await cms.collections.find(collectionName, {
       tenantId,
       user,
-      // The explicit `collections:read` gate above authorizes this view. `system`
-      // disables the published-only clamp so pending submissions (stored as
-      // drafts) remain reviewable; the dedicated endpoint never exposes them
-      // to unauthenticated callers.
-      system: true,
+      roles,
+      // Do not pass `system: true`: it bypasses the collection permission matrix,
+      // row ownership, guarded-field and `omit` redaction, and draft clamps.
+      // Passing `roles` lets `resolvePublicationFilter` allow drafts only for
+      // admins and roles carrying `collections:read_drafts` / `content:read_drafts`.
       publicationFilter: "all",
       limit,
       page,
