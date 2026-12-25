@@ -53,6 +53,7 @@ describe("media fileExists cache", () => {
 
   afterEach(() => {
     resetFileExistsCache();
+    vi.useRealTimers();
   });
 
   it("caps the cache under a flood of distinct paths", async () => {
@@ -74,15 +75,14 @@ describe("media fileExists cache", () => {
   });
 
   it("caches negative results for exactly the TTL window", async () => {
+    vi.useFakeTimers();
     const rel = "uploads/global/missing.webp";
 
     expect(await fileExists(rel)).toBe(false); // probe 1 — miss on the backend
     expect(await fileExists(rel)).toBe(false); // cached negative
     expect(storage.probes).toHaveLength(1);
 
-    // lru-cache reads its clock through `performance.now()`, which sinon fake
-    // timers cannot advance — use a real (tiny) TTL window instead.
-    await new Promise((r) => setTimeout(r, FILE_EXISTS_CACHE_TTL_MS + 15));
+    vi.advanceTimersByTime(FILE_EXISTS_CACHE_TTL_MS + 1);
     expect(await fileExists(rel)).toBe(false); // TTL elapsed → probed again
     expect(storage.probes).toHaveLength(2);
   });

@@ -381,8 +381,10 @@ arrives at the trend gate as `flaky` rather than as a green run.
 
 **Integration specialist lanes** — CI `db-tests` (SQLite row) starts Redis
 (`tests/docker-compose.yml --profile redis`) and runs
-`tests/integration/rate-limit-redis.test.ts` with `USE_REDIS=true` (an unreachable
-Redis fails loudly instead of using the in-memory fallback), then runs a
+`tests/integration/rate-limit-redis.test.ts` plus
+`tests/integration/multi-node-redis-revocation.test.ts` (two real preview servers
+sharing the DB and Redis) with `USE_REDIS=true` (an unreachable Redis fails loudly
+instead of using the in-memory fallback), then runs a
 `MULTI_TENANT=true` lane over `tests/integration/api/graphql.test.ts`,
 `tests/integration/databases/health-contract.test.ts` and
 `tests/integration/databases/content-nodes-contract.test.ts`. Default integration

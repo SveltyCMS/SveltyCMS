@@ -11,10 +11,10 @@
  * when the external fixture is unreachable (opt-in `--include-db-tasks`).
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INTEGRATION_DB_MATRIX } from "@src/utils/test-db-credentials";
 import { getApiBaseUrl, safeFetch } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 import { isDockerRunning } from "../helpers/docker";
 
 const API_BASE_URL = getApiBaseUrl();
@@ -102,6 +102,10 @@ describe(`Unified Data Hub live federation (CMS: ${CMS_DB_TYPE})`, () => {
     }
     fixtureAvailable = true;
   }, 180_000);
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
+  });
 
   it("lists virtual collection schema after hub seed", async () => {
     if (!fixtureAvailable) {

@@ -23,6 +23,7 @@ interface DrainServerHarness {
   server: http.Server;
   port: number;
   getInFlightCount: () => number;
+  waitForFirstRequest: () => Promise<void>;
   initiateShutdown: (timeoutMs: number) => Promise<{
     drained: boolean;
     timedOut: boolean;
@@ -41,6 +42,10 @@ interface DrainServerHarness {
 async function createDrainServer(handlerDelayMs: number): Promise<DrainServerHarness> {
   let shuttingDown = false;
   let inFlight = 0;
+  let markFirstRequest!: () => void;
+  const firstRequest = new Promise<void>((resolve) => {
+    markFirstRequest = resolve;
+  });
 
   const server = http.createServer((req, res) => {
     if (shuttingDown) {
@@ -53,6 +58,7 @@ async function createDrainServer(handlerDelayMs: number): Promise<DrainServerHar
     }
 
     inFlight++;
+    markFirstRequest();
     const timer = setTimeout(() => {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true, path: req.url ?? "/" }));
@@ -101,6 +107,7 @@ async function createDrainServer(handlerDelayMs: number): Promise<DrainServerHar
     server,
     port: addr.port,
     getInFlightCount: () => inFlight,
+    waitForFirstRequest: () => (inFlight > 0 ? Promise.resolve() : firstRequest),
     initiateShutdown,
   };
 }
@@ -135,8 +142,8 @@ describe("Graceful Shutdown & In-Flight Request Draining", () => {
       headers: { Connection: "close" },
     });
 
-    // Wait briefly so the request is actively being processed by the server
-    await new Promise((r) => setTimeout(r, 30));
+    // Wait until the server handler has actually started processing the request
+    await harness.waitForFirstRequest();
     expect(harness.getInFlightCount()).toBe(1);
 
     // Initiate graceful shutdown while the request is in flight

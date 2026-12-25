@@ -6,7 +6,7 @@ order: 12
 icon: "mdi:test-tube"
 author: "SveltyCMS Team"
 created: "2025-01-20"
-updated: "2026-06-17"
+updated: "2026-12-25"
 tags:
   - "testing"
   - "e2e"
@@ -30,8 +30,16 @@ SveltyCMS uses **Playwright** for End-to-End (E2E) testing. Our strategy is opti
 `bun run test:e2e` is the local convenience entrypoint. It starts the dev server and runs Playwright against `127.0.0.1`.
 
 ```bash
-# Run the maintained local E2E flow
+# Run the maintained local E2E flow (CI-parity preview :4173)
 bun run test:e2e
+
+# Run multiple isolated shards in parallel (preview mode only)
+bun run test:e2e --shards=4
+bun run test:e2e --shards=auto
+
+# Run integration tests in parallel shards (isolated port/DB/media/collections/sync)
+bun run test:integration --shards=4
+bun run test:integration --shards=auto
 
 # Run the setup wizard contract
 bun x playwright test --project=wizard  # (the wizard project targets tests/e2e/routes/setup/setup-wizard.spec.ts)
@@ -91,6 +99,7 @@ Playwright uses **database-per-worker isolation** to eliminate SQLite locking is
 - **Seed in the database you assert in**: a fresh worker file starts empty. A file-level `test.use({ extraHTTPHeaders })` **replaces** the project headers, so keep `TEST_API_HEADERS` (worker index + secret) on both the seed request and the page context — otherwise the seed lands in one database and the assertion reads another.
 - **Public `(site)` routes need the starter flag**: `/shop`, `/cart` and the seeded homepage are public only while `SITE_STARTER_ENABLED` is on. A worker database starts without it, so a guest-journey spec seeds `seed-website-starter` (idempotent) in `beforeAll` before asserting.
 - **Safety Rule**: `config/private.test.ts` is the source of truth. Any `config/private.ts` present in CI is only a temporary mirror of the test config and must never point at live data.
+- **Local Multi-Shard Isolation (`--shards=N` / `--shards=auto`)**: Both `run-e2e.ts` and `run-integration.ts` support parallel sharding. Each shard runs with an isolated port, SQLite database, media directory, collections & compiled-collections directory, and config-sync directory; `run-e2e.ts` also isolates `E2E_AUTH_DIR` (`tests/e2e/.auth/shard-{i}`) with origin-rewritten `admin.json`/`editor.json` storage states and merges per-shard JSON reports into `tests/playwright-results.json`. Cannot combine `--shards` with `--dev` or manual Playwright `--shard=i/N`.
 
 ### 3. Use `data-testid` Selectors
 

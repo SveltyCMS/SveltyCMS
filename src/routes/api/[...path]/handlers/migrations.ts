@@ -62,7 +62,7 @@ async function resolveCodeSchema(body: Record<string, any>, collectionName?: str
 export async function handleMigrationRoutes(
   event: RequestEvent,
   _cms: LocalCMS,
-  _tenantId: DatabaseId,
+  tenantId: DatabaseId,
   segments: string[],
 ) {
   const { request, url } = event;
@@ -127,6 +127,7 @@ export async function handleMigrationRoutes(
     const result = await MigrationEngine.applyMigration(plan, codeSchema, {
       confirmed: body.confirmed === true,
       appliedBy,
+      tenantId: (tenantId as string) || "global",
     });
 
     if (!result.success) {
@@ -153,16 +154,24 @@ export async function handleMigrationRoutes(
   // ── POST /api/migrations/verify ──────────────────────────────────────────
   if (action === "verify" && request.method === "POST") {
     const body = await request.json().catch(() => ({}));
+    const migrationId = typeof body.migrationId === "string" ? body.migrationId.trim() : "";
+    const planId = typeof body.planId === "string" ? body.planId.trim() : "";
 
-    if (!body.planId) {
-      throw new AppError("planId is required for verification", 400);
+    if (!migrationId && !planId) {
+      throw new AppError("planId is required for verification (or migrationId from apply)", 400);
     }
 
     const { MigrationEngine } = await loadMigrationEngineModule();
 
     // Resolve code schema — required for re-running the schema comparison
     const codeSchema = await resolveCodeSchema(body);
-    const result = await MigrationEngine.verifyMigration(codeSchema, body.planId);
+    // Apply returns a `migrationId` (the ledger row id) and drops the ephemeral
+    // plan; `verifyMigration` resolves a string against the ledger by that id.
+    // Keep `planId` working while its in-memory plan is still cached (pre-apply).
+    const planOrId = migrationId || planStore.get(planId) || planId;
+    const result = await MigrationEngine.verifyMigration(codeSchema, planOrId, {
+      tenantId: (tenantId as string) || "global",
+    });
 
     return successResponse(event, result);
   }

@@ -13,6 +13,7 @@
  * - tenant isolation + LRU eviction (MAX_TENANT_SCHEMA_CACHE = 32)
  * - promise purge on schema build failure (self-healing)
  * - parse-time query cost, depth (8), alias (15), introspection rules
+ * - APQ (Automatic Persisted Queries) hash validation and tenant isolation
  * - pubSub + loaders injected into resolver context
  * - dispatcher rejects unauthenticated GraphQL POST (401)
  * - CSRF cross-origin 403, same-origin fast path, double-submit token, API-key exemption
@@ -20,6 +21,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { createHash } from "node:crypto";
 import {
   buildSchema,
   getIntrospectionQuery,
@@ -43,8 +45,32 @@ const {
   registerCollections,
   collectionsResolvers,
   capturedContexts,
+  apqStore,
+  mockCacheService,
 } = vi.hoisted(() => {
   const capturedContexts: any[] = [];
+  const apqStore = new Map<string, string>();
+  const keyFor = (key: string, tenantId?: string | null) =>
+    `tenant:${tenantId || "default"}:${key}`;
+  const mockCacheService = {
+    getSync: vi.fn(
+      (key: string, tenantId?: string | null) => apqStore.get(keyFor(key, tenantId)) ?? null,
+    ),
+    get: vi.fn(
+      async (key: string, tenantId?: string | null) => apqStore.get(keyFor(key, tenantId)) ?? null,
+    ),
+    set: vi.fn(async (key: string, value: string, _ttl?: number, tenantId?: string | null) => {
+      apqStore.set(keyFor(key, tenantId), value);
+    }),
+    delete: vi.fn(async (key: string, tenantId?: string | null) => {
+      apqStore.delete(keyFor(key, tenantId));
+    }),
+    getCollectionEpoch: vi.fn(() => 0),
+    bumpCollectionEpoch: vi.fn(),
+    invalidateCollection: vi.fn(async () => {}),
+    invalidatePattern: vi.fn(async () => {}),
+    isReady: vi.fn(() => true),
+  };
 
   const mockContentSystem = {
     version: 1,
@@ -86,6 +112,8 @@ const {
     registerCollections,
     collectionsResolvers,
     capturedContexts,
+    apqStore,
+    mockCacheService,
   };
 });
 
@@ -102,6 +130,7 @@ vi.mock("@src/routes/api/graphql/cost-analyzer", async () => {
     analyzeQueryCost: mockAnalyzeQueryCost,
     formatCostError: (cost: number, limit: number) => `Query cost ${cost} exceeds limit ${limit}`,
     getOrParseDocument: (query: string) => parse(query, { noLocation: true }),
+    matchCollectionQuery: () => null,
   };
 });
 
@@ -116,6 +145,11 @@ vi.mock("@src/services/cache/response-cache", () => ({
 
 vi.mock("@src/services/background/pub-sub", () => ({
   pubSub: mockPubSub,
+}));
+
+vi.mock("@src/databases/cache/cache-service", () => ({
+  cacheService: mockCacheService,
+  default: mockCacheService,
 }));
 
 vi.mock("@src/services/sdk", () => ({
@@ -238,7 +272,7 @@ vi.mock("@utils/tenant-isolation.server", () => ({
 // ---------------------------------------------------------------------------
 // Subject under test (imports real graphql-yoga, graphql, ./rules, error-handling)
 // ---------------------------------------------------------------------------
-import { _getYogaApp, _refreshSchema } from "@src/routes/api/graphql/+server";
+import { _getYogaApp, _refreshSchema, POST as graphqlPost } from "@src/routes/api/graphql/+server";
 import { BoundedJITCache } from "@src/routes/api/graphql/jit-cache";
 
 // ---------------------------------------------------------------------------
@@ -264,6 +298,7 @@ describe("GraphQL Server Endpoint", () => {
     mockContentSystem.version = 1;
     mockAnalyzeQueryCost.mockReturnValue({ allowed: true, cost: 50 });
     capturedContexts.length = 0;
+    apqStore.clear();
     delete process.env.BLOCK_GRAPHQL_INTROSPECTION;
   });
 
@@ -399,23 +434,29 @@ describe("GraphQL Server Endpoint", () => {
       expect(body.errors[0].message).toContain("Query cost 1550 exceeds limit 1000");
     });
 
-    it("blocks schema introspection in production mode", async () => {
+    it("blocks schema introspection unconditionally in production mode", async () => {
+      delete process.env.BLOCK_GRAPHQL_INTROSPECTION;
       process.env.NODE_ENV = "production";
+      expect(process.env.BLOCK_GRAPHQL_INTROSPECTION).toBeUndefined();
 
       const adapter = createMockDbAdapter();
       const yogaApp = await _getYogaApp(adapter, "global");
 
-      const response = await yogaApp.fetch("http://localhost/api/graphql", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: `query Introspect { __schema { types { name } } }`,
-        }),
-      });
+      for (const query of [
+        `query Introspect { __schema { types { name } } }`,
+        `query IntrospectType { __type(name: "Query") { name } }`,
+      ]) {
+        const response = await yogaApp.fetch("http://localhost/api/graphql", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query }),
+        });
 
-      const body = await response.json();
-      expect(body.errors).toBeDefined();
-      expect(body.errors[0].message).toMatch(/GraphQL introspection has been disabled/i);
+        const body = await response.json();
+        expect(body.data).toBeUndefined();
+        expect(body.errors).toBeDefined();
+        expect(body.errors[0].message).toMatch(/GraphQL introspection has been disabled/i);
+      }
     });
 
     it("blocks schema introspection when BLOCK_GRAPHQL_INTROSPECTION is set", async () => {
@@ -652,6 +693,114 @@ describe("GraphQL Server Endpoint", () => {
       cache.clear();
       expect(cache.get("query1")).toBeUndefined();
       expect(cache.get("query3")).toBeUndefined();
+    });
+  });
+
+  // =========================================================================
+  // 4. APQ (Automatic Persisted Queries) Tenant Isolation
+  // =========================================================================
+  describe("APQ Tenant Isolation (handleRequest)", () => {
+    function makeApqEvent(
+      body: Record<string, unknown>,
+      tenantId: string,
+      adapter: ReturnType<typeof createMockDbAdapter>,
+    ) {
+      const request = new Request("http://localhost/api/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return {
+        request,
+        url: new URL(request.url),
+        cookies: { get: () => undefined, set: () => {}, delete: () => {}, getAll: () => [] },
+        locals: {
+          user: createMockUser({ _id: "apq-user", role: "admin", isAdmin: true }),
+          tenantId,
+          roles: [{ _id: "admin", name: "Administrator", isAdmin: true, permissions: ["*"] }],
+          dbAdapter: adapter,
+        },
+      } as any;
+    }
+
+    it("isolates registered APQ hashes by tenant and enforces digest integrity", async () => {
+      const query = "{ collections { id } }";
+      const sha256Hash = createHash("sha256").update(query, "utf8").digest("hex");
+      const adapterA = createMockDbAdapter("tenant-apq-a");
+      const adapterB = createMockDbAdapter("tenant-apq-b");
+
+      // Reject malformed non-64-hex APQ keys before cache access.
+      const invalidRes = await graphqlPost(
+        makeApqEvent(
+          { extensions: { persistedQuery: { version: 1, sha256Hash: "not-a-sha256" } } },
+          "tenant-apq-a",
+          adapterA,
+        ),
+      );
+      const invalidBody = await invalidRes.json();
+      expect(invalidBody.errors?.[0]?.extensions?.code).toBe("PERSISTED_QUERY_HASH_INVALID");
+      expect(invalidBody.data).toBeUndefined();
+
+      // Reject mismatched query + digest to prevent cache poisoning.
+      const wrongHash = "0".repeat(64);
+      const mismatchRes = await graphqlPost(
+        makeApqEvent(
+          { query, extensions: { persistedQuery: { version: 1, sha256Hash: wrongHash } } },
+          "tenant-apq-a",
+          adapterA,
+        ),
+      );
+      const mismatchBody = await mismatchRes.json();
+      expect(mismatchBody.errors?.[0]?.extensions?.code).toBe("PERSISTED_QUERY_HASH_MISMATCH");
+      expect(mismatchBody.data).toBeUndefined();
+
+      // Register query under Tenant A.
+      const registerRes = await graphqlPost(
+        makeApqEvent(
+          { query, extensions: { persistedQuery: { version: 1, sha256Hash } } },
+          "tenant-apq-a",
+          adapterA,
+        ),
+      );
+      expect(registerRes.status).toBe(200);
+      const registerBody = await registerRes.json();
+      expect(registerBody.errors).toBeUndefined();
+      expect(registerBody.data?.collections).toEqual([{ id: "c1" }]);
+
+      // Same tenant resolves the hash-only APQ lookup.
+      const hitRes = await graphqlPost(
+        makeApqEvent(
+          { extensions: { persistedQuery: { version: 1, sha256Hash } } },
+          "tenant-apq-a",
+          adapterA,
+        ),
+      );
+      expect(hitRes.status).toBe(200);
+      const hitBody = await hitRes.json();
+      expect(hitBody.errors).toBeUndefined();
+      expect(hitBody.data?.collections).toEqual([{ id: "c1" }]);
+
+      // Different tenant MUST NOT resolve Tenant A's persisted query hash.
+      const leakRes = await graphqlPost(
+        makeApqEvent(
+          { extensions: { persistedQuery: { version: 1, sha256Hash } } },
+          "tenant-apq-b",
+          adapterB,
+        ),
+      );
+      expect(leakRes.status).toBe(200);
+      const leakBody = await leakRes.json();
+      expect(leakBody.data).toBeUndefined();
+      expect(leakBody.errors?.[0]?.extensions?.code).toBe("PERSISTED_QUERY_NOT_FOUND");
+      expect(mockCacheService.set).toHaveBeenCalledWith(
+        `apq:${sha256Hash}`,
+        query,
+        expect.any(Number),
+        "tenant-apq-a",
+        undefined,
+        ["graphql", "apq"],
+      );
+      expect(mockCacheService.getSync).toHaveBeenCalledWith(`apq:${sha256Hash}`, "tenant-apq-b");
     });
   });
 });

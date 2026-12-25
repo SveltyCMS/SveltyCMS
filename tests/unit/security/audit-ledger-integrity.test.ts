@@ -7,7 +7,7 @@
  * - O(1) rolling Merkle accumulator root updates and append throughput budget
  *
  * Chain hashing/verification is pinned against the real service in
- * tests/unit/services/audit-chain-writer.test.ts and content-audit-trail.test.ts.
+ * tests/unit/services/audit-chain.test.ts and content-audit-trail.test.ts.
  */
 
 import { describe, it, expect } from "vitest";

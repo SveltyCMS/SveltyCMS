@@ -6,7 +6,7 @@ order: 15
 icon: "🔧"
 author: "SveltyCMS Team"
 created: "2026-07-04"
-updated: "2026-11-13"
+updated: "2026-12-25"
 tags:
   - "testing"
   - "scripts"
@@ -142,17 +142,32 @@ A deliberate exception needs `// trivial-assert-ok: <reason>` on the assertion l
 
 ### `scripts/runs/run-e2e.ts` — E2E Test Runner
 
-Unified E2E runner with CI and dev modes.
+Unified E2E runner with CI, sharded CI, and dev modes.
 
 ```bash
 bun run test:e2e                        # CI mode (production build, :4173)
+bun run test:e2e --shards=4             # Parallel CI mode (4 isolated shards on :4174..:4177)
+bun run test:e2e --shards=auto          # Auto-select shard count from CPU budget
 bun run test:e2e:dev                    # Dev mode (Vite dev server, :5173)
 bun run test:e2e:quick                  # CI mode, reuse existing build
 bun run test:e2e --dev --grep=login     # Dev mode + filter
 ```
 
 **CI mode**: Builds with `COMPILE_ALL_ADAPTERS=true`, starts production preview, runs wizard → auth-setup → chromium.
+**Sharded mode (`--shards=N` / `--shards=auto`)**: Builds and runs Phase 1 once on `:4173` (or restores `.auth/.snapshot`), stops the Phase 1 server cleanly, then runs `N` parallel shards. Each shard gets an isolated port (`4174..4173+N`), SQLite DB (`e2e_auth_test_shard_i`), media dir (`tests/e2e/.media/shard-i`), collections & compiled dir (`config/test-collections/shard-i`, `.compiledCollections/test-collections/shard-i`), config-sync dir (`test-config-sync/shard-i`), and auth dir (`tests/e2e/.auth/shard-{i}` with origin-rewritten `admin.json`/`editor.json`). Per-shard JSON reports merge into `tests/playwright-results.json`. Requires CI/preview mode (cannot combine with `--dev` or manual Playwright `--shard=i/N`).
 **Dev mode**: Starts Vite dev server, runs Playwright directly. Faster but not CI-identical.
+
+### `scripts/runs/run-integration.ts` — Integration Test Runner
+
+Runs integration suites against the preview server with optional multi-process sharding:
+
+```bash
+bun run test:integration                # Single preview server
+bun run test:integration --shards=4     # Parallel shards (isolated per shard)
+bun run test:integration --shards=auto  # Auto-select shard count from CPU budget
+```
+
+**Sharded mode (`--shards=N` / `--shards=auto`)**: Isolates each shard's port, SQLite DB, media dir, collections/compiled dir, and config-sync dir so parallel integration workers never share mutable state.
 
 ### `scripts/test/test-doctor.ts` — Local Health Check
 
@@ -371,7 +386,7 @@ bun run scripts/probe/probe-deploy-testing-api.ts
 bun run scripts/probe/probe-deploy-testing-api.ts --skip-build
 ```
 
-**Used by**: CI whitebox job (`07-deploy-backdoor`).
+**Used by**: CI whitebox job (`01-deploy`).
 
 ---
 
@@ -665,7 +680,7 @@ Self-bundles the real `src/utils/hardware-profile.ts` and runs it inside memory/
 bun run scripts/probe/probe-hardware-tiers.ts          # needs a reachable Docker daemon
 ```
 
-**Used by**: CI whitebox job (`08-hardware-tiers`).
+**Used by**: CI whitebox job `01-policy` (via `run-policy-gates.ts`).
 
 ### `scripts/probe/wait-for-ready.ts` — Readiness Gate Probe
 

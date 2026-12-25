@@ -234,7 +234,7 @@ describe("handleContentImportRoutes", () => {
       "apply",
     ]);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(400);
     expect(await json(response)).toMatchObject({
       success: false,
       message: expect.stringContaining("planId is required"),

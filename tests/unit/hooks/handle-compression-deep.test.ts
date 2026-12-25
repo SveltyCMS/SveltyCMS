@@ -116,10 +116,13 @@ async function readResponseBuffer(response: Response): Promise<Buffer> {
 }
 
 async function waitForNative(): Promise<boolean> {
-  for (let i = 0; i < 40; i++) {
-    if (hasNativeCompression()) return true;
-    await new Promise((r) => setTimeout(r, 10));
-  }
+  if (hasNativeCompression()) return true;
+  // `handleCompression` awaits the module's lazy initNativeModules() before
+  // resolving, so one trivial request deterministically settles the eager init.
+  await handleCompression({
+    event: createCompressionEvent({ acceptEncoding: "gzip" }),
+    resolve: vi.fn().mockResolvedValue(new Response(null, { status: 204 })),
+  });
   return hasNativeCompression();
 }
 
@@ -747,12 +750,15 @@ describe("handleCompression — Tier 2 Web Streams fallback when node:zlib is un
     });
 
     const edgeMod = await import("@src/hooks/handle-compression");
-    // Wait for eager initNativeModules() catch/finally to settle
-    await vi.waitFor(() => {
-      expect(edgeMod.hasNativeCompression()).toBe(false);
-      expect(edgeMod.hasAsyncZstd()).toBe(false);
-      expect(edgeMod.getCmsZstdDictionary()).toBeNull();
+    // Settle the eager initNativeModules() catch/finally deterministically:
+    // handleCompression awaits it before resolving.
+    await edgeMod.handleCompression({
+      event: createCompressionEvent({ acceptEncoding: "gzip" }),
+      resolve: vi.fn().mockResolvedValue(new Response(null, { status: 204 })),
     });
+    expect(edgeMod.hasNativeCompression()).toBe(false);
+    expect(edgeMod.hasAsyncZstd()).toBe(false);
+    expect(edgeMod.getCmsZstdDictionary()).toBeNull();
     expect(edgeMod.compressSync("hello".repeat(100), "gzip")).toBeNull();
     expect(await edgeMod.compressAsync("hello".repeat(100), "gzip")).toBeNull();
     expect(await edgeMod.compressZstd("hello".repeat(100))).toBeNull();

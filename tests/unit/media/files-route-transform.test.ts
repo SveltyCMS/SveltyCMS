@@ -238,16 +238,30 @@ describe("/files on-demand transform — generation", () => {
   });
 
   it("coalesces concurrent cold requests into a single generation", async () => {
+    let releaseGeneration!: () => void;
+    const generationGate = new Promise<void>((resolve) => {
+      releaseGeneration = resolve;
+    });
+    let markEncoderStarted!: () => void;
+    const encoderStarted = new Promise<void>((resolve) => {
+      markEncoderStarted = resolve;
+    });
     (sharpChain.toBuffer as Mock).mockImplementationOnce(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      markEncoderStarted();
+      await generationGate;
       return Buffer.from(GENERATED_BYTES);
     });
 
-    const responses = await Promise.all([
+    const responsesPromise = Promise.all([
       GET(fileEvent(SOURCE_REL, "?w=640")),
       GET(fileEvent(SOURCE_REL, "?w=640")),
       GET(fileEvent(SOURCE_REL, "?w=640")),
     ]);
+    // Hold the first generation open until all three concurrent requests have
+    // been dispatched; the single-flight map then collapses them deterministically.
+    await encoderStarted;
+    releaseGeneration();
+    const responses = await responsesPromise;
 
     for (const response of responses) {
       expect(response.status).toBe(200);
@@ -257,16 +271,42 @@ describe("/files on-demand transform — generation", () => {
   });
 
   it("bounds concurrent generation of distinct variants (queue cap)", async () => {
-    // Slow every encode so all requests overlap; distinct widths → distinct variants,
-    // so single-flight cannot collapse them and the process-wide cap must apply.
-    (sharpChain.toBuffer as Mock).mockImplementation(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      return Buffer.from(GENERATED_BYTES);
-    });
-
+    // Hold every encode on a gate so all requests overlap; distinct widths →
+    // distinct variants, so single-flight cannot collapse them and the
+    // process-wide cap must apply. The Sharp pool also caps in-flight encodes,
+    // so the barrier opens once all over-cap fallbacks have resolved.
     const widths = TRANSFORM_DIMENSION_STEPS.slice(-12);
+    const expectedFallbacks = widths.length - MAX_CONCURRENT_TRANSFORMS;
+    let barrierOpen = false;
+    let encodeCalls = 0;
+    let settled = 0;
+    const gates: Array<() => void> = [];
+    const openBarrier = () => {
+      if (barrierOpen) return;
+      barrierOpen = true;
+      for (const release of gates.splice(0)) release();
+    };
+
+    (sharpChain.toBuffer as Mock).mockImplementation(
+      () =>
+        new Promise<Buffer>((resolve) => {
+          encodeCalls++;
+          if (barrierOpen || encodeCalls > MAX_CONCURRENT_TRANSFORMS) {
+            openBarrier();
+            resolve(Buffer.from(GENERATED_BYTES));
+            return;
+          }
+          gates.push(() => resolve(Buffer.from(GENERATED_BYTES)));
+        }),
+    );
+
     const responses = await Promise.all(
-      widths.map((width) => GET(fileEvent(SOURCE_REL, `?w=${width}&q=60`))),
+      widths.map(async (width) => {
+        const response = await GET(fileEvent(SOURCE_REL, `?w=${width}&q=60`));
+        settled++;
+        if (settled >= expectedFallbacks) openBarrier();
+        return response;
+      }),
     );
 
     expect(encodeCount()).toBeLessThanOrEqual(MAX_CONCURRENT_TRANSFORMS);

@@ -3,9 +3,9 @@
  * @description Integration tests for Cache API endpoints
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const BASE_URL = getApiBaseUrl();
 let authCookie: string;
@@ -13,6 +13,10 @@ let authCookie: string;
 beforeAll(async () => {
   await waitForServer();
   authCookie = await prepareAuthenticatedContext();
+});
+
+afterAll(async () => {
+  await cleanupTestDatabase();
 });
 
 describe("Cache API - Clear Cache", () => {
@@ -49,6 +53,7 @@ describe("Cache API - Clear Cache", () => {
     const response = await safeFetch(`${BASE_URL}/api/cache/clear`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: BASE_URL },
+      skipTestSecret: true,
     });
 
     expect(response.status).toBe(401);

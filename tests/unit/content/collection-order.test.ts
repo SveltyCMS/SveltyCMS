@@ -120,4 +120,30 @@ describe("buildOrganizationalManifestFromNodes", () => {
     ] as never);
     expect(structureNodes[0]?.order).toBe(999);
   });
+
+  it("captures categories and collection order when nodes include parentId", () => {
+    const { order, structureNodes } = buildOrganizationalManifestFromNodes([
+      {
+        _id: "cat-1",
+        name: "Blog",
+        nodeType: "category",
+        path: "blog",
+        order: 0,
+        source: "builder",
+      },
+      {
+        _id: "posts",
+        name: "Posts",
+        nodeType: "collection",
+        path: "/collection/posts",
+        parentId: "cat-1",
+        order: 2,
+      },
+    ]);
+
+    expect(order).toEqual({ posts: 2 });
+    expect(structureNodes).toHaveLength(1);
+    expect(structureNodes[0]?.name).toBe("Blog");
+    expect(structureNodes[0]?.source).toBe("builder");
+  });
 });

@@ -200,7 +200,7 @@ deliberately prepares a `config/collections` tree for the Playwright server.
 | `config/collections/*.ts` (non-test)                   | Bootstrap regen skipped; writes blocked (fail-closed)                                                                                       |
 | `config/collections/<builder-category>/`               | `config/test-collections/<category>/` — harness runs blocked (fail-closed); `config/collections/test/` stays writable                       |
 
-Guard for the sweep row: `tests/unit/scripts/integration-harness-cleanup.test.ts` pins that harness shells are
+Guard for the sweep row: `tests/unit/scripts/integration-harness.test.ts` pins that harness shells are
 removed while live-named files (`sveltycms.db`, `sveltycms.db.sqlite`, scratch `probe_plainA.sqlite`) survive.
 
 **Why `config/collections/` category folders are on this list (2026-10-07):** `syncContentState` mirrors every

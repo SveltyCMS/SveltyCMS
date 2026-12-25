@@ -79,6 +79,12 @@ describe("MongoCollectionModule dynamic index provisioning", () => {
   it("rejects index provisioning when the connection is not ready", async () => {
     const createIndex = vi.fn().mockResolvedValue("ok");
     const { module, connection } = makeModule(createIndex);
+
+    // Prime the cached methods while the connection is ready, then simulate a
+    // drop. Calling createModel with readyState=0 on a cold module first would
+    // spend 5 s in `_getMethods()`'s 50 × 100 ms readiness poll before reaching
+    // the guard under test.
+    await (module as unknown as { _getMethods: () => Promise<unknown> })._getMethods();
     connection.readyState = 0;
 
     await expect(

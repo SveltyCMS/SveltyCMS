@@ -1,13 +1,23 @@
 /**
  * @file tests/integration/api/openapi.test.ts
  * @description Black-box integration tests for the dynamic OpenAPI specification.
+ *
+ * Features:
+ * - Verifies unauthenticated callers are rejected with 401 UNAUTHORIZED
+ * - Verifies authenticated admins receive a valid OpenAPI 3.1.0 specification
+ * - Verifies dynamic collection paths appear in the generated spec
  */
 
-import { describe, it, expect, beforeAll } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
+import { expectErrorEnvelope } from "../helpers/negative-assertions";
 
 const API_BASE_URL = getApiBaseUrl();
+
+afterAll(async () => {
+  await cleanupTestDatabase();
+});
 
 describe("OpenAPI Specification Integration", () => {
   let adminCookie: string;
@@ -38,6 +48,17 @@ describe("OpenAPI Specification Integration", () => {
     expect(createCollectionRes.status).toBe(200);
     const createCollectionBody = await createCollectionRes.json();
     expect(createCollectionBody.success).toBe(true);
+  });
+
+  it("should reject unauthenticated GET /api/openapi.json with 401 UNAUTHORIZED", async () => {
+    const response = await safeFetch(`${API_BASE_URL}/api/openapi.json`, {
+      skipTestSecret: true,
+    });
+    await expectErrorEnvelope(
+      response,
+      { status: 401, code: "UNAUTHORIZED", message: "Authentication required" },
+      "unauth GET /api/openapi.json",
+    );
   });
 
   it("should serve a valid OpenAPI 3.1.0 JSON at /api/openapi.json", async () => {

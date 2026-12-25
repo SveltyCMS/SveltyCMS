@@ -19,7 +19,7 @@
  * `CacheService` + `FakeRedis` run instead.
  */
 
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { CacheService } from "@src/databases/cache/cache-service";
 import { FakeRedis } from "./fake-redis";
 
@@ -68,6 +68,7 @@ let services: AnyService[] = [];
 afterEach(async () => {
   for (const service of services) await service.cleanup().catch(() => {});
   services = [];
+  vi.useRealTimers();
 });
 
 async function service(): Promise<AnyService> {
@@ -312,6 +313,7 @@ describe("CacheService SWR + L2 invalidation", () => {
   });
 
   it("coalesces debounced L2 tag clears while invalidating local L1 synchronously", async () => {
+    vi.useFakeTimers();
     const writer = await service();
     const reader = await service();
     // Share the same FakeRedis L2 across writer and reader so we can observe L2 timing.
@@ -361,8 +363,8 @@ describe("CacheService SWR + L2 invalidation", () => {
       ),
     ).toEqual({ v: "a" });
 
-    // Wait for debounce flush, then confirm L2 keys are gone for a fresh reader.
-    await new Promise((r) => setTimeout(r, 70));
+    // Advance past the debounce flush, then confirm L2 keys are gone for a fresh reader.
+    await vi.advanceTimersByTimeAsync(70);
     const freshReader = await service();
     await freshReader.connectL2ForTest(redis);
     expect(

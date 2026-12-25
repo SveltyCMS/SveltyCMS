@@ -49,7 +49,7 @@ function validatePreviewTargetOrigin(
     }
   }
   if (!allowedOrigins.has(parsed.origin)) {
-    raise(403, "previewTargetUrl origin is not in the allowed preview origins");
+    raise(403, "previewTargetUrl origin is not in the allowed preview origins", "FORBIDDEN");
   }
   return previewTargetUrl;
 }
@@ -60,12 +60,12 @@ export const handlePreviewAuthorize = async (event: RequestEvent): Promise<Respo
     const isSecure = isSecureCookieContext(url.protocol, url.hostname);
     const csrfResult = validateCsrfForRequest(cookies, request, isSecure);
     if (!csrfResult.isValid) {
-      raise(403, `Security violation: ${csrfResult.error}`);
+      raise(403, `Security violation: ${csrfResult.error}`, "CSRF_VIOLATION");
     }
 
     const user = locals.user;
     if (!user || (user as { isAnonymous?: boolean }).isAnonymous) {
-      raise(401, "Authentication required for preview authorization");
+      raise(401, "Authentication required for preview authorization", "UNAUTHORIZED");
     }
 
     const roles = locals.roles || [];
@@ -75,7 +75,7 @@ export const handlePreviewAuthorize = async (event: RequestEvent): Promise<Respo
       hasPermissionWithRoles(user, "collections:read", roles) ||
       hasPermissionWithRoles(user, "collection:read", roles);
     if (!canReadContent) {
-      raise(403, "Insufficient permissions for preview authorization");
+      raise(403, "Insufficient permissions for preview authorization", "FORBIDDEN");
     }
 
     await requireEditableWebsiteLicense();

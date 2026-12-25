@@ -3,9 +3,9 @@
  * @description Integration tests for Config Sync API endpoints
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const BASE_URL = getApiBaseUrl();
 let authCookie: string;
@@ -32,6 +32,10 @@ beforeAll(async () => {
     body: JSON.stringify({ planId: plan.planId, mode: plan.mode }),
   });
   expect(applyRes.status).toBe(200);
+});
+
+afterAll(async () => {
+  await cleanupTestDatabase();
 });
 
 describe("Config Sync API - Configuration Synchronization", () => {
@@ -65,6 +69,7 @@ describe("Config Sync API - Configuration Synchronization", () => {
   it("should require admin authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/config/status`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
     expect(response.status).toBe(401);
   });

@@ -21,6 +21,7 @@ import {
 import { successResponse, rawResponse } from "./base";
 import { hasMediaPermission } from "./media-permissions";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
+import { invalidateSessionCache } from "@src/databases/auth/session-cache";
 import { logger } from "@utils/logger";
 import {
   hasPrivilegedUserFields,
@@ -577,6 +578,9 @@ export async function handleGdprRoutes(
     );
     if (!ok) {
       throw new AppError("Erasure failed", 400, "GDPR_ERASURE_FAILED");
+    }
+    if (targetUserId === actorId && locals.session_id) {
+      invalidateSessionCache(String(locals.session_id), effectiveTenant as DatabaseId);
     }
     return successResponse(event, { erased: true, message: "GDPR wipe completed" });
   }

@@ -55,6 +55,7 @@ async function withTempProject(
 }
 
 afterEach(async () => {
+  vi.useRealTimers();
   unstubAllGlobals();
   vi.restoreAllMocks();
   await Promise.all(
@@ -453,7 +454,7 @@ describe("syncContentState", () => {
   it("watcher skips when GUI compile session is active", async () => {
     const {
       beginGuiCompileSession,
-      endGuiCompileSession,
+      releaseGuiCompileSession,
       shouldSkipWatcherSync,
       syncContentState,
     } = await import("@src/content/sync-content-state.server");
@@ -469,28 +470,32 @@ describe("syncContentState", () => {
     expect(result.noOp).toBe(true);
     expect(compileSpy).not.toHaveBeenCalled();
 
-    endGuiCompileSession(gen, 0);
-    // Force lock expiry
-    await new Promise((r) => setTimeout(r, 10));
+    releaseGuiCompileSession(gen);
   });
 
   it("file-keyed GUI lock only suppresses the owned file (external edits compile)", async () => {
     const { beginGuiCompileSession, endGuiCompileSession, shouldSkipWatcherSync } =
       await import("@src/content/sync-content-state.server");
 
-    const gen = beginGuiCompileSession({ files: ["posts.ts"], ttlMs: 50 });
+    vi.useFakeTimers();
     try {
-      expect(shouldSkipWatcherSync("posts.ts")).toBe(true); // owned by the GUI session
-      // Regression: the Vite watcher echo fires for the COMPILED output
-      // (.compiledCollections/posts.js) — extension-stripped keys must match.
-      expect(shouldSkipWatcherSync("posts.js")).toBe(true);
-      expect(shouldSkipWatcherSync("other-collection.ts")).toBe(false); // external edit must compile
+      const gen = beginGuiCompileSession({ files: ["posts.ts"], ttlMs: 50 });
+      try {
+        expect(shouldSkipWatcherSync("posts.ts")).toBe(true); // owned by the GUI session
+        // Regression: the Vite watcher echo fires for the COMPILED output
+        // (.compiledCollections/posts.js) — extension-stripped keys must match.
+        expect(shouldSkipWatcherSync("posts.js")).toBe(true);
+        expect(shouldSkipWatcherSync("other-collection.ts")).toBe(false); // external edit must compile
+      } finally {
+        endGuiCompileSession(gen, 0);
+      }
+      // end() extends from the lock's expiry (not now); advancing past the
+      // 50ms TTL expires it without a wall-clock sleep.
+      vi.advanceTimersByTime(80);
+      expect(shouldSkipWatcherSync("posts.ts")).toBe(false); // expired → cleared lazily
     } finally {
-      endGuiCompileSession(gen, 0);
+      vi.useRealTimers();
     }
-    // end() extends from the lock's expiry (not now); with a 50ms TTL it lapses quickly
-    await new Promise((r) => setTimeout(r, 80));
-    expect(shouldSkipWatcherSync("posts.ts")).toBe(false); // expired → cleared lazily
   });
 
   it("releaseGuiCompileSession abandons the lock so the watcher retries the same file", async () => {
@@ -557,10 +562,9 @@ describe("syncContentState", () => {
       vi.spyOn(engine.contentService, "processChangedFiles").mockResolvedValue(undefined);
 
       // Ensure lock is clear after previous test
-      const { endGuiCompileSession, beginGuiCompileSession, syncContentState } =
+      const { beginGuiCompileSession, releaseGuiCompileSession, syncContentState } =
         await import("@src/content/sync-content-state.server");
-      endGuiCompileSession(beginGuiCompileSession(1), 0);
-      await new Promise((r) => setTimeout(r, 5));
+      releaseGuiCompileSession(beginGuiCompileSession(1));
 
       const first = await syncContentState({
         reason: "watcher",
@@ -772,7 +776,6 @@ describe("contentSystem.refresh sidebar bridge", () => {
 
     const { contentSystem } = await import("@src/content/index");
     await contentSystem.refresh("global");
-    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(syncSpy).toHaveBeenCalledWith(nodes);
     expect(structureSpy).toHaveBeenCalledWith(nodes);

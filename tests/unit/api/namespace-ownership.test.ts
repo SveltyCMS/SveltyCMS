@@ -221,12 +221,15 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   media: ["tests/unit/api/media-security.test.ts", "tests/integration/api/media.test.ts"],
 
   // System
-  system: ["tests/integration/api/system.test.ts"],
+  system: [
+    "tests/integration/api/settings.test.ts",
+    "tests/integration/api/system-security.test.ts",
+  ],
   settings: ["tests/unit/api/settings-security.test.ts", "tests/integration/api/settings.test.ts"],
   "system-settings": ["tests/unit/api/settings-security.test.ts"],
   widgets: ["tests/unit/api/widget-security.test.ts", "tests/integration/api/widgets.test.ts"],
   dashboard: ["tests/integration/api/dashboard.test.ts"],
-  health: ["tests/integration/api/system.test.ts"],
+  health: ["tests/unit/api/authz-bypass-guard.test.ts"],
   theme: ["tests/integration/api/theme.test.ts"],
   "system-preferences": ["tests/integration/api/settings.test.ts"],
   metrics: ["tests/integration/api/metrics.test.ts"],
@@ -261,7 +264,10 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   // Tokens / keys
   token: ["tests/unit/api/token.test.ts", "tests/integration/api/token.test.ts"],
   "website-tokens": ["tests/integration/api/website-tokens.test.ts"],
-  "api-keys": ["tests/unit/routes/api-keys-handler.test.ts"],
+  "api-keys": [
+    "tests/unit/routes/api-keys-handler.test.ts",
+    "tests/integration/api/api-keys-security.test.ts",
+  ],
 
   // Setup / testing
   setup: ["tests/unit/api/setup-utils.test.ts", "tests/integration/api/setup-actions.test.ts"],
@@ -284,7 +290,10 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
     "tests/integration/api/config-admin-surface.test.ts",
   ],
   debug: ["tests/unit/api/dispatcher-security-matrix.test.ts"],
-  "openapi.json": ["tests/unit/api/openapi.test.ts", "tests/integration/api/openapi.test.ts"],
+  "openapi.json": [
+    "tests/unit/api/openapi-contract-coverage.test.ts",
+    "tests/integration/api/openapi.test.ts",
+  ],
   "remote-video": ["src/widgets/custom/remote-video/tests/remote-video.test.ts"],
   seo: ["tests/unit/api/dispatcher-security-matrix.test.ts"],
 

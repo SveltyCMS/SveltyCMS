@@ -8,12 +8,14 @@
  */
 
 import { test as setup, expect, type APIResponse, type Page } from "@playwright/test";
+import { join } from "node:path";
 import { ADMIN_CREDENTIALS, EDITOR_CREDENTIALS } from "./helpers/auth";
 import { TEST_API_HEADERS } from "./helpers/api";
 import { applySessionCookie } from "./helpers/test-auth";
+import { E2E_AUTH_DIR } from "./harness-paths";
 
-const ADMIN_AUTH_FILE = "tests/e2e/.auth/admin.json";
-const EDITOR_AUTH_FILE = "tests/e2e/.auth/editor.json";
+const ADMIN_AUTH_FILE = join(E2E_AUTH_DIR, "admin.json");
+const EDITOR_AUTH_FILE = join(E2E_AUTH_DIR, "editor.json");
 
 /**
  * Extract session cookie from response and apply it to the current context.

@@ -13,11 +13,13 @@
  * - Runs in the existing `Admin & Catch-All` chromium shard (`routes/admin/` grep)
  */
 
+import { join } from "node:path";
 import { expect, test, type Page } from "../../fixtures";
 import { primeCsrfHeaders } from "../../helpers/api";
 import { EDITOR_CREDENTIALS, loginAsEditor, waitForHydration } from "../../helpers/auth";
+import { E2E_AUTH_DIR } from "../../harness-paths";
 
-const EDITOR_AUTH_FILE = "tests/e2e/.auth/editor.json";
+const EDITOR_AUTH_FILE = join(E2E_AUTH_DIR, "editor.json");
 
 test.setTimeout(120_000);
 

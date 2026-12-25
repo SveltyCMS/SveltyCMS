@@ -4,7 +4,7 @@ title: "Security Testing"
 description: "Comprehensive security testing for SveltyCMS including encryption, XSS prevention, Fail-Closed API, and defense-in-depth verification."
 author: "SveltyCMS Team"
 created: "2026-03-13"
-updated: "2026-12-09"
+updated: "2026-12-25"
 tags:
   - "testing"
   - "security"
@@ -17,7 +17,7 @@ icon: "mdi:test-tube"
 
 # Security Testing
 
-**Last Updated:** December 9, 2026
+**Last Updated:** December 25, 2026
 **Total Security Tests:** 212+ (Unit + Contract + Slop + Secret Scan + Mutation + Cache Integrity + Audit Chain)  
 **Pass Rate:** 100%
 
@@ -148,6 +148,30 @@ SveltyCMS strives to keep the codebase as safe as possible by pairing our built-
   5. **No persistence or backdoors:** Never establish persistence, deploy malware, exfiltrate source code, or leave test backdoors (our `/api/testing` route is fail-closed and stripped from production bundles).
   6. **Immediate stop on sensitive data:** Stop testing immediately if unauthorized credentials, secrets, or personal data are encountered (enforced in code via `scan-secret-misuse.ts` and `raw-user-response` / `sanitizeUserForClient`).
   7. **Coordinated disclosure:** Report findings privately and allow a reasonable remediation window before public disclosure.
+
+### 10. Real-HTTP Integration Security Suites (Waves 1–4)
+
+Integration security suites under `tests/integration/api/` exercise the live server, real SQLite database, and full dispatcher/auth pipeline:
+
+- **Unauth/RBAC probe contract:** all unauthenticated (`401`) and RBAC (`403`) probes pass `skipTestSecret: true` (or use `authGet`/`authJson` with real session cookies from `loginAs`) so `x-test-secret` never bypasses middleware, WAF, or rate-limit checks — **`0` unguarded probes**.
+- **Database isolation contract:** every suite registers a top-level `afterAll(cleanupTestDatabase)` hook — **`0` suites without `afterAll` cleanup**.
+
+| Suite (`tests/integration/api/`)            | Verified Boundary                                                                                          |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `auth-sso-scim.test.ts`                     | SAML, SCIM v2 CRUD/RBAC, `PUT /api/user/:id` privilege-field stripping                                     |
+| `drafts-security.test.ts`                   | Draft lifecycle, RBAC, author isolation, stale `If-Match` `409` on promotion                               |
+| `collections-export-trash-security.test.ts` | Streamed export, bulk/permanent delete RBAC, `/api/trash` cross-tenant isolation                           |
+| `media-security.test.ts`                    | Guest read-only RBAC, HTTP SVG sanitization, path traversal, TUS/spoofed-MIME                              |
+| `system-security.test.ts`                   | Post-setup `403` & `/setup` redirect, admin-only mutations, GDPR & IDOR checks                             |
+| `ai.test.ts`                                | `/api/ai/*` `ai:use` RBAC & Valibot validation, `/api/ai-builder/*` admin gate                             |
+| `api-keys-security.test.ts`                 | `sck_` creation, non-echo, Bearer auth, immediate revocation                                               |
+| `preview-collab-security.test.ts`           | Preview token/open-redirect guards, Yjs channel injection/RBAC/payload size cap                            |
+| `permission-enforcement.test.ts`            | Granular permission-removal API probes (moved from E2E in Wave 4)                                          |
+| `ops-backup-sync-security.test.ts`          | Backup and sync operations auth, RBAC, and security boundary probes                                        |
+| `ops-migrations-transfer-security.test.ts`  | Migrations and transfer operations auth, RBAC, and security boundary probes                                |
+| `disaster-recovery-lifecycle.test.ts`       | Backup → delete → restore round-trip, migration plan/apply/verify/history, forbidden sync collection `400` |
+
+Multi-node Redis revocation proof (`tests/integration/multi-node-redis-revocation.test.ts`, `USE_REDIS=true` lane): spawns a second real preview server against the same database and Redis and asserts a credential reset on node A yields **401** on node B (`auth:revoke:user:<id>` marker) and a role `collections:read` removal on node A yields **403** on node B within the documented 25 s turbo-auth window (`auth:perm:epoch`).
 
 ---
 

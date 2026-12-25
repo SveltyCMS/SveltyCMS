@@ -36,6 +36,7 @@ import { AppError } from "@src/utils/error-handling";
 import { createSelfHealingProxy } from "./core/proxy-utils";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 import { lazyModule } from "@utils/lazy-module";
+import { resolveTestShardId } from "@utils/private-config-policy";
 
 const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
   () => import("@src/services/core/settings-service"),
@@ -458,7 +459,10 @@ export async function ensureFullInitialization(): Promise<any | null> {
         logger.info(`[Boot] Test mode detected. Forcing engine: ${testEngine}`);
 
         // 🚀 INTEGRATION BRIDGE: Use physical file to share data between seeder and server
-        const auditFile = "./config/test-database/integration_audit.sqlite";
+        const shardId = resolveTestShardId();
+        const auditFile = shardId
+          ? `./config/test-database/integration_audit_${shardId}.sqlite`
+          : "./config/test-database/integration_audit.sqlite";
         // Clone cfg so we can mutate it (config may be frozen/readonly)
         let mutableCfg: any = cfg ? Object.assign({}, cfg) : null;
         if (!cfg) {

@@ -241,7 +241,7 @@ export const CRITICAL_API_DOMAINS: CriticalTestEntry[] = [
     domain: "Config admin HTTP surface (trash/queue/workflows/sync/widgets/logs)",
     testFiles: [
       "tests/integration/api/config-admin-surface.test.ts",
-      "tests/integration/api/collection-structure.test.ts",
+      "tests/integration/api/collections.test.ts",
     ],
     description:
       "Unauth 401 + admin GET for trash, system-jobs, workflows, config status, widgets list, logs; mutation unauth denials; collections structure readable",
@@ -387,7 +387,7 @@ export const CRITICAL_E2E_JOURNEYS: CriticalTestEntry[] = [
     domain: "Collection builder: shell + golden journey",
     testFiles: [
       "tests/e2e/routes/collection-builder/builder.spec.ts",
-      "tests/integration/api/collection-structure.test.ts",
+      "tests/integration/api/collections.test.ts",
       "tests/unit/routes/collectionbuilder-page-server.test.ts",
     ],
     description:

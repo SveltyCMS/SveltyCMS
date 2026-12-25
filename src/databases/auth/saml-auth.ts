@@ -26,6 +26,7 @@ import { dateToISODateString, nowISODateString } from "@utils/date";
 import { getSessionCookieName, isSecureCookieContext } from "./constants";
 import { sanitizeUserForClient } from "./session-user";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
+import { getClientIp } from "@utils/hook-utils";
 import { resolveExistingRoleWithWarning } from "./role-resolution";
 import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import { AUTH_HOOK_DENIED_MESSAGE, runAfterAuthenticateHooks } from "./auth-hooks.server";
@@ -833,7 +834,12 @@ export async function processSAMLResponse(
 /**
  * ACS Endpoint Handler for SAML.
  */
-export async function handleSAMLACS(request: Request, cookies?: any, tenantId?: string | null) {
+export async function handleSAMLACS(
+  request: Request,
+  cookies?: any,
+  tenantId?: string | null,
+  clientIp?: string,
+) {
   const formData = await request.formData();
   const rawSAMLResponse = formData.get("SAMLResponse");
   const rawRelayState = formData.get("RelayState");
@@ -894,6 +900,7 @@ export async function handleSAMLACS(request: Request, cookies?: any, tenantId?: 
       idpInitiated ? undefined : (requestIdCookie as string),
       {
         idpInitiated,
+        ip: clientIp ?? "",
         userAgent: request.headers.get("user-agent") || "",
       },
     );
@@ -937,7 +944,19 @@ export async function handleSAMLACS(request: Request, cookies?: any, tenantId?: 
  * Public wrapper for ACS Handler (Expected by router).
  */
 export async function handleSAMLResponse(event: any, tenantId?: string | null) {
-  return handleSAMLACS(event.request, event.cookies, tenantId);
+  const clientIp =
+    event?.request?.headers !== undefined
+      ? getClientIp({
+          request: event.request,
+          cookies: event.cookies,
+          locals: event.locals ?? {},
+          getClientAddress:
+            typeof event.getClientAddress === "function"
+              ? () => event.getClientAddress()
+              : () => "0.0.0.0",
+        })
+      : undefined;
+  return handleSAMLACS(event.request, event.cookies, tenantId, clientIp);
 }
 
 // ─── Single Logout (SLO) ─────────────────────────────────────────────

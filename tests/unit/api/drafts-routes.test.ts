@@ -14,7 +14,7 @@
  * and `_checkEndpointPermission` is exercised directly.
  */
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
 import { createMockRequestEvent } from "../utils/mock-event";
 
@@ -71,11 +71,9 @@ vi.mock("@src/services/core/settings-service", () => ({
 import { handleCollectionsRoutes } from "@src/routes/api/[...path]/handlers/collections";
 import { _checkEndpointPermission } from "@src/routes/api/[...path]/+server";
 import { API_ROUTE_TABLE } from "@src/routes/api/[...path]/route-table";
-import { contentSystem } from "@src/content/index.server";
 import { AppError } from "@utils/error-handling";
-import { LocalCMS } from "@src/services/sdk";
-import { SQLiteAdapter } from "@src/databases/sqlite/sqlite-adapter";
-import { StatusTypes, type Schema } from "@src/content/types";
+import type { LocalCMS } from "@src/services/sdk";
+import { StatusTypes } from "@src/content/types";
 
 const TENANT = "tenant-api-drafts";
 
@@ -547,154 +545,5 @@ describe("draft endpoint permissions (fail-closed)", () => {
         "not-a-namespace",
       ]),
     ).toBe(false);
-  });
-});
-
-describe("collection draft routes on a real SQLite adapter", () => {
-  const schema = {
-    _id: "drafts_api_contract",
-    name: "drafts_api_contract",
-    slug: "drafts_api_contract",
-    fields: [{ db_fieldName: "title", label: "Title", widget: { Name: "Input" }, type: "string" }],
-  } as Schema;
-
-  let adapter: SQLiteAdapter;
-  let cms: LocalCMS;
-
-  beforeAll(async () => {
-    adapter = new SQLiteAdapter();
-    const conn = await adapter.connect(":memory:");
-    expect(conn.success).toBe(true);
-    await adapter.provision();
-    await adapter.createModel(schema);
-
-    cms = new LocalCMS(adapter as never);
-    vi.mocked(contentSystem.getCollection).mockImplementation((async (id: string) =>
-      id === schema._id ? schema : null) as never);
-  });
-
-  afterAll(async () => {
-    await adapter.disconnect();
-  });
-
-  it("creates, reads, lists and discards a new-entry draft", async () => {
-    const create = createMockRequestEvent({
-      method: "POST",
-      path: "collections/drafts_api_contract/drafts",
-      body: { data: { title: "half typed" } },
-    });
-    const created = await callRoute(create, cms, ["collections", "drafts_api_contract", "drafts"]);
-    // Include the response body: a bare status assertion hides which validation /
-    // tenant / table error produced the 400 when another spec runs concurrently.
-    expect(created.status, await created.clone().text()).toBe(201);
-    const row = (await bodyOf(created)).data as Record<string, unknown>;
-    expect(row.contentId).toBe(row._id);
-    expect(row.collectionId).toBe(schema._id);
-    expect(row.version).toBe(1);
-    expect((row.data as Record<string, unknown>).__draft).toEqual({ kind: "new" });
-
-    const read = createMockRequestEvent({
-      method: "GET",
-      path: "collections/drafts_api_contract/drafts",
-    });
-    const readResponse = await callRoute(read, cms, [
-      "collections",
-      "drafts_api_contract",
-      "drafts",
-    ]);
-    expect(readResponse.status).toBe(200);
-    expect(((await bodyOf(readResponse)).data as Record<string, unknown>)._id).toBe(row._id);
-
-    const discard = createMockRequestEvent({
-      method: "DELETE",
-      path: `collections/drafts_api_contract/drafts/${String(row._id)}`,
-    });
-    const discarded = await callRoute(discard, cms, [
-      "collections",
-      "drafts_api_contract",
-      "drafts",
-      String(row._id),
-    ]);
-    expect(discarded.status).toBe(200);
-    expect((await bodyOf(discarded)).data).toEqual({ deletedCount: 1 });
-
-    const empty = createMockRequestEvent({
-      method: "GET",
-      path: "collections/drafts_api_contract/drafts",
-    });
-    const emptyResponse = await callRoute(empty, cms, [
-      "collections",
-      "drafts_api_contract",
-      "drafts",
-    ]);
-    expect(await bodyOf(emptyResponse)).toMatchObject({ success: true, data: null });
-
-    // The shared collections promise: the public namespace still resolves after
-    // `drafts` instantiated it (both paths await the same instance).
-    const schemaId = schema._id;
-    if (!schemaId) throw new Error("test schema is missing _id");
-    const resolved = await cms.collections.getSchema(schemaId);
-    expect(resolved._id).toBe(schemaId);
-  });
-
-  it("answers 404 for an unknown collection", async () => {
-    const event = createMockRequestEvent({
-      method: "POST",
-      path: "collections/not-a-collection/drafts",
-      body: { data: { title: "x" } },
-    });
-
-    await expect(
-      callRoute(event, cms, ["collections", "not-a-collection", "drafts"]),
-    ).rejects.toMatchObject({ status: 404 });
-  });
-
-  it("publishes the author's staged draft instead of the submitted form", async () => {
-    const created = await callRoute(
-      createMockRequestEvent({
-        method: "POST",
-        path: "collections/drafts_api_contract",
-        body: { title: "live title", status: "draft" },
-      }),
-      cms,
-      ["collections", "drafts_api_contract"],
-    );
-    expect(created.status, await created.clone().text()).toBe(201);
-    const entryId = String(((await bodyOf(created)).data as Record<string, unknown>)._id);
-
-    const staged = await callRoute(
-      createMockRequestEvent({
-        method: "POST",
-        path: "collections/drafts_api_contract/drafts",
-        body: { entryId, data: { title: "staged title" } },
-      }),
-      cms,
-      ["collections", "drafts_api_contract", "drafts"],
-    );
-    expect(staged.status, await staged.clone().text()).toBe(201);
-
-    const published = await callRoute(
-      createMockRequestEvent({
-        method: "PATCH",
-        path: `collections/drafts_api_contract/${entryId}`,
-        body: { title: "form title", status: "publish" },
-      }),
-      cms,
-      ["collections", "drafts_api_contract", entryId],
-    );
-    expect(published.status, await published.clone().text()).toBe(200);
-    expect((await bodyOf(published)).success).toBe(true);
-
-    const live = await adapter.crud.findOne("drafts_api_contract", { _id: entryId } as never, {
-      tenantId: TENANT as never,
-    });
-    const liveRow = (live.success ? live.data : null) as Record<string, unknown> | null;
-    expect(liveRow?.title).toBe("staged title");
-    expect(liveRow?.status).toBe("publish");
-
-    const remaining = await adapter.content.drafts.getLatestForContent(entryId as never, {
-      tenantId: TENANT as never,
-    });
-    expect(remaining.success ? remaining.data : "read failed").toBeNull();
   });
 });

@@ -208,6 +208,7 @@ export async function handleContentExportRoutes(
         message: `Export completed (${(sizeBytes / ONE_MB).toFixed(1)}MB). Use GET /api/content-export/download/${jobId} to retrieve.`,
       });
     } catch (err) {
+      if (err instanceof AppError) return errorResponse(event, err.message, err.status, err.code);
       return errorResponse(event, `Export execution failed: ${(err as Error).message}`, 500);
     }
   }
@@ -216,7 +217,7 @@ export async function handleContentExportRoutes(
   if (action === "jobs" && request.method === "GET" && subId) {
     try {
       const { contentPackageService } = await loadContentPackageServiceModule();
-      const status = await contentPackageService.getJobStatus(subId);
+      const status = await contentPackageService.getJobStatus(subId, tenantId as string);
 
       if (!status) {
         // Check if it's a stored inline export
@@ -235,6 +236,7 @@ export async function handleContentExportRoutes(
 
       return successResponse(event, status);
     } catch (err) {
+      if (err instanceof AppError) return errorResponse(event, err.message, err.status, err.code);
       return errorResponse(event, `Failed to get job status: ${(err as Error).message}`, 500);
     }
   }
@@ -399,6 +401,7 @@ export async function handleContentImportRoutes(
 
       return successResponse(event, result);
     } catch (err) {
+      if (err instanceof AppError) return errorResponse(event, err.message, err.status, err.code);
       return errorResponse(event, `Import apply failed: ${(err as Error).message}`, 500);
     }
   }
@@ -407,7 +410,7 @@ export async function handleContentImportRoutes(
   if (action === "jobs" && request.method === "GET" && subId) {
     try {
       const { contentPackageService } = await loadContentPackageServiceModule();
-      const status = await contentPackageService.getJobStatus(subId);
+      const status = await contentPackageService.getJobStatus(subId, tenantId as string);
 
       if (!status) {
         return errorResponse(event, `Job not found: ${subId}`, 404);
@@ -415,6 +418,7 @@ export async function handleContentImportRoutes(
 
       return successResponse(event, status);
     } catch (err) {
+      if (err instanceof AppError) return errorResponse(event, err.message, err.status, err.code);
       return errorResponse(event, `Failed to get job status: ${(err as Error).message}`, 500);
     }
   }

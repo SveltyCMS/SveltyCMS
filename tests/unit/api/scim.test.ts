@@ -167,6 +167,7 @@ describe("SCIM API Unit Tests", () => {
       });
       expect(mockAuth.createUser).toHaveBeenCalledWith(
         expect.objectContaining({ email: "new@t1.com", tenantId: "tenant-1" }),
+        true,
       );
     });
   });

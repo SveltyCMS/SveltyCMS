@@ -8,9 +8,9 @@ import { safeFetch } from "../helpers/server";
  * prepared the beforeAll hook throws — a missing server must be a hard failure,
  * never a silent green (security regressions would hide behind the skip).
  */
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const BASE_URL = process.env.API_BASE_URL || "http://localhost:4173";
 
@@ -18,6 +18,10 @@ beforeAll(async () => {
   // Throw, don't swallow: a failed context prep means the suite cannot verify
   // anything — passing silently would mask a real security regression.
   await prepareAuthenticatedContext();
+});
+
+afterAll(async () => {
+  await cleanupTestDatabase();
 });
 
 describe("Security Enhancements Verification", () => {
@@ -31,6 +35,7 @@ describe("Security Enhancements Verification", () => {
         "User-Agent": "HeadlessChrome",
         "X-Test-Security": "true", // Support for bypassing test-mode exemption in hooks
       },
+      skipTestSecret: true,
     });
 
     if (res.status !== 403) {
@@ -56,6 +61,7 @@ describe("Security Enhancements Verification", () => {
           Origin: BASE_URL,
           Referer: `${BASE_URL}/`,
         },
+        skipTestSecret: true,
       });
       if (res.status === 429) {
         blocked = true;
@@ -68,7 +74,9 @@ describe("Security Enhancements Verification", () => {
   it("should have stricter CSP headers in production", async () => {
     // This test checks if the server is reachable and returns a valid response.
     // CSP headers are set in hooks.server.ts
-    const res = await safeFetch(`${BASE_URL}/`);
+    const res = await safeFetch(`${BASE_URL}/`, {
+      skipTestSecret: true,
+    });
     // Anonymous root redirects to /login, which safeFetch follows to the rendered page.
     expect(res.status).toBe(200);
     const csp = res.headers.get("content-security-policy");

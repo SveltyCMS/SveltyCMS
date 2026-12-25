@@ -49,12 +49,30 @@ describe("AI endpoint authorization", () => {
   });
 
   it("keeps the AI builder admin/dev gated", () => {
+    const settingsUser = createMockUser({
+      _id: "settings-user",
+      role: "settings-role",
+      isAdmin: false,
+    } as never);
+    const settingsRole = {
+      _id: "settings-role",
+      name: "Settings Role",
+      isAdmin: false,
+      permissions: ["system:settings"],
+    };
+
     expect(
       _checkEndpointPermission(editor, [editorRole], "POST", "ai-builder", [
         "ai-builder",
         "design-collection",
       ]),
     ).toBe(false);
+    expect(
+      _checkEndpointPermission(settingsUser, [settingsRole], "POST", "ai-builder", [
+        "ai-builder",
+        "design-collection",
+      ]),
+    ).toBe(true);
     expect(
       _checkEndpointPermission(admin, [], "POST", "ai-builder", [
         "ai-builder",

@@ -47,6 +47,7 @@ describe("Version API - GET /api/system/version", () => {
   it("requires authentication (no anonymous version disclosure)", async () => {
     const response = await safeFetch(`${BASE_URL}/api/system/version`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
 
     expect(response.status).toBe(401);
@@ -70,6 +71,7 @@ describe("Version API - GET /api/system/version/check", () => {
   it("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/system/version/check`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
 
     expect(response.status).toBe(401);
@@ -133,6 +135,7 @@ describe("Version API - GET /api/version-check (utility namespace)", () => {
   it("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/version-check`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
 
     expect(response.status).toBe(401);

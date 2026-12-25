@@ -16,6 +16,7 @@
  * ### Features:
  * - isCiRunner / isAutomatedTestHarness detection
  * - resolvePrivateConfigFileName() — which file may be loaded
+ * - resolveTestShardId() — validated parallel test shard identifier
  * - assertLocalMustNotMutatePrivateTs() — writers
  * - assertAutomatedMustNotUseLivePrivateTs() — accidental live path
  */
@@ -89,6 +90,19 @@ export function assertAutomatedMustNotUseLivePrivateTs(
     `[private-config-policy] Refused to ${action} config/private.ts during automated testing. ` +
       "Local harnesses must use config/private.test.ts only to protect live data.",
   );
+}
+
+const TEST_SHARD_ID_RE = /^[a-z0-9_-]{1,24}$/i;
+
+/**
+ * Returns a validated shard identifier for parallel local test runs, or `null`
+ * outside automated test harnesses or when the value fails strict slug validation.
+ */
+export function resolveTestShardId(env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!isAutomatedTestHarness(env)) return null;
+  const raw = env.TEST_SHARD_ID?.trim();
+  if (!raw || !TEST_SHARD_ID_RE.test(raw)) return null;
+  return raw;
 }
 
 /** Paths relative to repo root — for logging and docs. */

@@ -61,7 +61,10 @@ import {
 import { contentSystem } from "@src/content/index.server";
 import { contentStore } from "@stores/content-registry.svelte";
 import { ensureSchemaHotFlags } from "@src/services/sdk/namespaces/collections/schema-store";
-import { isAdmin } from "@src/databases/auth/constants";
+import { isAdmin, isTenantScoped } from "@src/databases/auth/constants";
+import { evaluateSystemAdmin, recordSystemAdminAudit } from "@src/databases/auth/system-admin";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
+import type { BaseQueryOptions } from "@src/databases/db-interface";
 import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
 import { getAccessRuleConfig } from "@src/services/security/access-rule-service";
 import {
@@ -614,7 +617,7 @@ import {
 } from "./resolvers/data-operations";
 import { createLoaders } from "./loaders";
 
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { logger } from "@utils/logger";
@@ -1134,6 +1137,61 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
     throw new AppError("Unauthorized: Login required for GraphQL", 401);
   }
 
+  // RULE: cross-tenant override is master-only and server-owned — mirrors the
+  // REST dispatcher (`src/routes/api/[...path]/+server.ts`) so the two
+  // transports cannot drift.
+  let isTenantOverride = false;
+  if (url.searchParams.has("tenantId")) {
+    const candidateTenant = url.searchParams.get("tenantId")!;
+    if (
+      (!Array.isArray(locals.roles) || locals.roles.length === 0) &&
+      (locals.isAdmin || isAdmin(locals.user))
+    ) {
+      try {
+        const installedRoles = await getDb()?.auth?.getAllRoles?.(
+          isTenantScoped(locals.user)
+            ? ({ tenantId: locals.tenantId } as BaseQueryOptions)
+            : (withSystemScope("auth-bootstrap") as BaseQueryOptions),
+        );
+        if (Array.isArray(installedRoles) && installedRoles.length > 0) {
+          locals.roles = installedRoles;
+        }
+      } catch (err) {
+        logger.debug("[GraphQL] role hydration for tenantId override failed", err);
+      }
+    }
+    const decision = evaluateSystemAdmin(locals.user, locals.roles);
+    const isCrossTenant = candidateTenant !== String(locals.tenantId ?? "");
+    if (!decision.isSystemAdmin || !/^[A-Za-z0-9_-]{1,64}$/.test(candidateTenant)) {
+      if (isCrossTenant) {
+        await recordSystemAdminAudit({
+          action: "cross_tenant_access",
+          result: "failure",
+          actor: locals.user,
+          targetTenantId: candidateTenant,
+          path: url.pathname,
+          details: { reason: decision.reason, code: "FORBIDDEN_OR_INVALID_TENANT" },
+        });
+      }
+      raise(
+        !decision.isSystemAdmin ? 403 : 400,
+        !decision.isSystemAdmin ? "Forbidden: Cannot override tenantId" : "Invalid tenantId format",
+        !decision.isSystemAdmin ? "FORBIDDEN" : "INVALID_TENANT_ID",
+      );
+    }
+    if (isCrossTenant) {
+      await recordSystemAdminAudit({
+        action: "cross_tenant_access",
+        result: "success",
+        actor: locals.user,
+        targetTenantId: candidateTenant,
+        path: url.pathname,
+      });
+    }
+    locals.tenantId = candidateTenant as DatabaseId;
+    isTenantOverride = true;
+  }
+
   // 🔒 CSRF parity with the REST dispatcher: a session-authenticated POST must
   // pass the same-origin fast path or present the double-submit token — the
   // attacker model is a browser session cookie riding a cross-origin POST, and
@@ -1453,6 +1511,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
       const yogaCtx = {
         user: locals.user,
         tenantId: locals.tenantId,
+        isTenantOverride,
         roles: locals.roles,
         cacheSlot: { value: null as string | null },
         dbAdapter: adapter,

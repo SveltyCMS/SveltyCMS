@@ -1158,7 +1158,7 @@ export class ContentPackageService {
   /**
    * Returns the current status of a running import job.
    */
-  public async getJobStatus(jobId: string): Promise<ImportJobStatus | null> {
+  public async getJobStatus(jobId: string, tenantId?: string): Promise<ImportJobStatus | null> {
     const db = (await loadDbModule()).getDb();
     if (!db || !db.system?.jobs) {
       return null;
@@ -1170,18 +1170,18 @@ export class ContentPackageService {
         return null;
       }
       const job = result.data;
+      const payload = (job.payload as Record<string, unknown> | undefined) ?? {};
+      const jobTenant = (job.tenantId ?? payload.tenantId) as string | undefined;
+      if (tenantId && jobTenant && jobTenant !== tenantId && jobTenant !== "global") {
+        return null;
+      }
+      const operations = payload.operations as unknown[] | undefined;
       return {
         jobId: String(job._id ?? jobId),
         status: job.status as ImportJobStatus["status"],
         progress: (job.progress as number) ?? 0,
-        total:
-          ((job.payload as Record<string, unknown>)?.operations as unknown[] | undefined)?.length ??
-          0,
-        processed: Math.round(
-          (((job.progress as number) ?? 0) / 100) *
-            (((job.payload as Record<string, unknown>)?.operations as unknown[] | undefined)
-              ?.length ?? 1),
-        ),
+        total: operations?.length ?? 0,
+        processed: Math.round((((job.progress as number) ?? 0) / 100) * (operations?.length ?? 1)),
         errors: 0,
         startTime: String(job.createdAt ?? ""),
         estimatedCompletion: job.nextRunAt ? String(job.nextRunAt) : undefined,

@@ -7,11 +7,13 @@ name: CI
 #   FAST  (required, ~6 min) — docs/unit-only pull requests, plus same-repo
 #         promotion PRs (`next` → `main`) whose head SHA already ran the full
 #         matrix on the push to `next`
-#         bootstrap · Static/Policy/Quality · Unit + components + mutation · Build
+#         bootstrap · Static/Policy/Quality · plain unit + components + extensions
+#         + kernel + mutation · Build
 #
 #   FULL  (merge queue, nightly, manual, every push to `main` or `next`, and any
 #         runtime/security/gate path change on a pull request)
-#         everything in FAST + Docker images · DB ×4 · Bench ×4 · E2E shards
+#         everything in FAST + P0 unit coverage + coverage budget + Docker images ·
+#         DB ×4 · Bench ×4 · E2E shards
 #
 # Branch protection requires **✅ All Green** only. The gate treats a skipped job
 # as not-failed, so the same required check is valid in both tiers: a PR proves
@@ -205,10 +207,11 @@ jobs:
 
   # ------------------------------------------------
   # 2. Quality gates (parallel, no artifact deps beyond bootstrap meta)
+  #    Always-on in both tiers; only steps inside 04-unit fork on the tier.
   # ------------------------------------------------
   whitebox:
     name: ${{ matrix.name }}
-    needs: bootstrap
+    needs: [plan, bootstrap]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -235,23 +238,34 @@ jobs:
             run: bun run scripts/probe/probe-deploy-testing-api.ts
           - task: 04-unit
             name: ⚡ Unit Tests
-            # --coverage runs the exact suite `bun run test:unit` (the pre-commit hook) runs
-            # AND enforces the P0 floors in vitest.config.ts (lines 72 / funcs 72 /
-            # branches 60 / statements 70), producing the json report Codecov uploads — so
-            # the suite runs once, not twice. The mutation harness is excluded from the
-            # coverage run (its temp-file dynamic import is incompatible with v8
-            # instrumentation) and runs right after in the same job.
+            # The FAST tier runs the plain suite (`bun run test:unit`, the same
+            # command the pre-commit hook runs). The FULL tier runs
+            # `bun run test:unit:coverage` — the exact same suite PLUS the P0 floors
+            # in vitest.config.ts (lines 72 / funcs 72 / branches 60 / statements 70)
+            # and the json report Codecov uploads — followed by the per-area
+            # `bun run test:coverage:budget` ratchet, so the suite runs once, not
+            # twice. The mutation harness is excluded from the coverage run (its
+            # temp-file dynamic import is incompatible with v8 instrumentation) and
+            # runs right after in the same job.
             # The commands are separate steps (below) so the failing step names the
-            # command; each tees its output for the failure annotation. The per-area
-            # coverage budget runs on every coverage run; patch coverage (80% of
-            # added statements) runs on PRs / merge queue against the event base SHA.
-            # (component DOM suite, tenant + deploy backdoor moved to own runners)
+            # command; each tees its output for the failure annotation. Patch
+            # coverage (80% of added statements) runs on PRs / merge queue against
+            # the event base SHA. (component DOM suite, extensions, SQLite kernel,
+            # tenant + deploy backdoor moved to own runners)
           - task: 04-components
             name: 🧩 Component Tests
             # Real client build + jsdom interaction suite owns its own DOM coverage
             # report and budget gate, so it runs in parallel with 04-unit instead of
             # serializing after the full coverage run (~9m25s → ~5m whitebox critical
             # path). Chromium browser-mode tests stay in e2e-prep.
+          - task: 04-extensions
+            name: 🧪 Extension Certification
+            # Certification suite + marketplace CLI gate on their own sandbox
+            # runner, parallel to 04-unit rather than serializing after it.
+          - task: 04-kernel
+            name: 🧬 SQLite Kernel & Property-Fuzz
+            # Zero-mock SQLite kernel + fast-check fuzz suite runs in parallel
+            # with the unit coverage pass instead of extending its critical path.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -290,11 +304,14 @@ jobs:
       - name: Start Redis (CacheService L2 contract)
         if: matrix.task == '04-unit'
         run: docker compose -f tests/docker-compose.yml --profile redis up -d --wait
-      - name: Unit + coverage
-        if: matrix.task == '04-unit'
+      - name: Unit tests (fast tier)
+        if: matrix.task == '04-unit' && needs.plan.outputs.tier != 'full'
+        run: set -o pipefail; bun run test:unit 2>&1 | tee /tmp/unit-coverage.log
+      - name: Unit + coverage (full tier)
+        if: matrix.task == '04-unit' && needs.plan.outputs.tier == 'full'
         run: set -o pipefail; bun run test:unit:coverage 2>&1 | tee /tmp/unit-coverage.log
       - name: Coverage budget (per-area ratchet)
-        if: matrix.task == '04-unit'
+        if: matrix.task == '04-unit' && needs.plan.outputs.tier == 'full'
         run: set -o pipefail; bun run test:coverage:budget 2>&1 | tee /tmp/unit-coverage-budget.log
       - name: Patch coverage (80% added statements)
         if: matrix.task == '04-unit' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
@@ -313,10 +330,10 @@ jobs:
         if: matrix.task == '04-components'
         run: set -o pipefail; bun run test:unit:components:coverage 2>&1 | tee /tmp/unit-components.log
       - name: Extension certification & sandbox tests
-        if: matrix.task == '04-unit'
+        if: matrix.task == '04-extensions'
         run: set -o pipefail; bun run test:extensions 2>&1 | tee /tmp/unit-extensions.log
       - name: SQLite kernel & property-fuzz tests
-        if: matrix.task == '04-unit'
+        if: matrix.task == '04-kernel'
         run: set -o pipefail; bun run test:kernel 2>&1 | tee /tmp/unit-kernel.log
       - name: Mutation harness
         if: matrix.task == '04-unit'
@@ -331,7 +348,7 @@ jobs:
         if: matrix.task == '01-policy' || matrix.task == '01-deploy'
         run: ${{ matrix.run }}
       - name: Annotate unit failure
-        if: failure() && (matrix.task == '04-unit' || matrix.task == '04-components')
+        if: failure() && (matrix.task == '04-unit' || matrix.task == '04-components' || matrix.task == '04-extensions' || matrix.task == '04-kernel')
         run: |
           for f in /tmp/unit-coverage.log /tmp/unit-coverage-budget.log /tmp/unit-patch-coverage.log /tmp/unit-components.log /tmp/unit-extensions.log /tmp/unit-kernel.log /tmp/unit-mutation.log; do
             [ -f "$f" ] || continue
@@ -366,7 +383,7 @@ jobs:
             echo "| audit:deps | ✅ No new high/critical vulnerabilities |" >> $GITHUB_STEP_SUMMARY
           fi
       - name: Upload coverage
-        if: matrix.task == '04-unit' && success()
+        if: matrix.task == '04-unit' && needs.plan.outputs.tier == 'full' && success()
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -569,9 +586,10 @@ jobs:
           echo "::endgroup::"
 
       # Redis rate-limit store lane (SQLite row): starts the compose Redis profile
-      # and runs the live node-redis token-bucket contract. Default integration runs
-      # keep USE_REDIS=false; when USE_REDIS=true the test fails loudly if Redis is
-      # unreachable instead of passing via the in-memory fallback.
+      # and runs the live node-redis token-bucket contract plus the two-preview-server
+      # revocation proof (distributed session-revocation marker -> 401, shared permission
+      # epoch -> 403). Default integration runs keep USE_REDIS=false; when USE_REDIS=true
+      # the tests fail loudly if Redis is unreachable instead of using the in-memory fallback.
       - name: Start Redis (rate-limit store lane)
         if: matrix.db == 'sqlite'
         run: docker compose -f tests/docker-compose.yml --profile redis up -d --wait
@@ -599,8 +617,10 @@ jobs:
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: "6379"
         run: |
-          echo "::group::integration redis rate-limit (sqlite)"
-          bun run scripts/runs/run-integration.ts --strict-no-build --summary tests/integration/rate-limit-redis.test.ts
+          echo "::group::integration redis rate-limit + multi-node revocation (sqlite)"
+          bun run scripts/runs/run-integration.ts --strict-no-build --summary \
+            tests/integration/rate-limit-redis.test.ts \
+            tests/integration/multi-node-redis-revocation.test.ts
           echo "::endgroup::"
 
       # Multi-tenant contract lane (SQLite row). The harness regenerates
