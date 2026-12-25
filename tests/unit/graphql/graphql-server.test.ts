@@ -117,6 +117,11 @@ const {
   };
 });
 
+const { mockEvaluateSystemAdmin, mockRecordSystemAdminAudit } = vi.hoisted(() => ({
+  mockEvaluateSystemAdmin: vi.fn(),
+  mockRecordSystemAdminAudit: vi.fn(async () => {}),
+}));
+
 // ---------------------------------------------------------------------------
 // Module Mocks (boundaries only — DB, services, content system)
 // ---------------------------------------------------------------------------
@@ -260,6 +265,18 @@ vi.mock("@src/databases/db", async (importOriginal) => {
   };
 });
 
+vi.mock("@src/databases/auth/system-admin", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/auth/system-admin")>();
+  mockEvaluateSystemAdmin.mockImplementation((user, roles) =>
+    actual.evaluateSystemAdmin(user, roles),
+  );
+  return {
+    ...actual,
+    evaluateSystemAdmin: mockEvaluateSystemAdmin,
+    recordSystemAdminAudit: mockRecordSystemAdminAudit,
+  };
+});
+
 vi.mock("@utils/tenant", () => ({
   getTenantIdFromHostname: vi.fn().mockReturnValue(null),
 }));
@@ -274,6 +291,7 @@ vi.mock("@utils/tenant-isolation.server", () => ({
 // ---------------------------------------------------------------------------
 import { _getYogaApp, _refreshSchema, POST as graphqlPost } from "@src/routes/api/graphql/+server";
 import { BoundedJITCache } from "@src/routes/api/graphql/jit-cache";
+import { getDb } from "@src/databases/db";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1099,5 +1117,283 @@ describe("GraphQL subscription subscribe() requires context.user (P1)", () => {
     expect(isGraphqlReadOperation("# comment\nmutation { deleteUser(id: 1) }")).toBe(false);
     expect(isGraphqlReadOperation("  # first\n  # second\n  subscription { onEvent }")).toBe(false);
     expect(isGraphqlReadOperation("# comment\nquery { posts { _id } }")).toBe(true);
+  });
+});
+
+const GLOBAL_ADMIN_ROLE = {
+  _id: "admin",
+  name: "Administrator",
+  isAdmin: true,
+  permissions: ["*"],
+  tenantId: null,
+};
+const TENANT_ADMIN_ROLE = {
+  _id: "admin",
+  name: "Administrator",
+  isAdmin: true,
+  permissions: ["*"],
+  tenantId: "tenant-a",
+};
+
+function tenantOverrideEvent(options: {
+  queryTenant?: string;
+  sessionTenant?: string;
+  user?: ReturnType<typeof createMockUser>;
+  roles?: Array<Record<string, unknown>>;
+  locals?: Record<string, unknown>;
+  adapter?: unknown;
+}) {
+  const sessionTenant = options.sessionTenant ?? "tenant-a";
+  const search =
+    options.queryTenant === undefined ? "" : `?tenantId=${encodeURIComponent(options.queryTenant)}`;
+  const request = new Request(`http://localhost/api/graphql${search}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: "{ collections { id } }" }),
+  });
+  const adapter = options.adapter ?? createMockDbAdapter(sessionTenant);
+  return {
+    request,
+    url: new URL(request.url),
+    cookies: { get: () => undefined, set: () => {}, delete: () => {}, getAll: () => [] },
+    locals: {
+      user:
+        options.user ??
+        createMockUser({ _id: "u1", role: "admin", isAdmin: true, tenantId: sessionTenant }),
+      tenantId: sessionTenant,
+      roles: options.roles ?? [],
+      dbAdapter: adapter,
+      ...options.locals,
+    },
+  };
+}
+
+describe("GraphQL tenantId override (?tenantId=)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    capturedContexts.length = 0;
+    mockContentSystem.version = 1;
+    mockAnalyzeQueryCost.mockReturnValue({ allowed: true, cost: 50 });
+  });
+
+  it("rejects a cross-tenant override by a non-system-admin with 403 FORBIDDEN and audits the failure", async () => {
+    const user = createMockUser({
+      _id: "u-tenant",
+      role: "admin",
+      isAdmin: true,
+      tenantId: "tenant-a",
+    });
+    mockEvaluateSystemAdmin.mockReturnValueOnce({ isSystemAdmin: false, reason: "tenant-bound" });
+    const event = tenantOverrideEvent({
+      queryTenant: "tenant-b",
+      user,
+      roles: [TENANT_ADMIN_ROLE],
+      locals: { isAdmin: true },
+    });
+
+    await expect(graphqlPost(event as never)).rejects.toMatchObject({
+      status: 403,
+      code: "FORBIDDEN",
+      message: "Forbidden: Cannot override tenantId",
+    });
+
+    expect(mockEvaluateSystemAdmin).toHaveBeenCalledWith(user, [TENANT_ADMIN_ROLE]);
+    expect(mockRecordSystemAdminAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "cross_tenant_access",
+        result: "failure",
+        actor: user,
+        targetTenantId: "tenant-b",
+        path: "/api/graphql",
+        details: { reason: "tenant-bound", code: "FORBIDDEN_OR_INVALID_TENANT" },
+      }),
+    );
+    expect(event.locals.tenantId).toBe("tenant-a");
+  });
+
+  it("rejects an invalid tenantId format for a system admin with 400 INVALID_TENANT_ID", async () => {
+    const user = createMockUser({ _id: "sys", role: "admin", isAdmin: true, tenantId: null });
+    mockEvaluateSystemAdmin.mockReturnValueOnce({ isSystemAdmin: true, reason: "master" });
+    const event = tenantOverrideEvent({
+      queryTenant: "bad/tenant!",
+      sessionTenant: "tenant-a",
+      user,
+      roles: [GLOBAL_ADMIN_ROLE],
+      locals: { isAdmin: true },
+    });
+
+    await expect(graphqlPost(event as never)).rejects.toMatchObject({
+      status: 400,
+      code: "INVALID_TENANT_ID",
+      message: "Invalid tenantId format",
+    });
+
+    expect(mockRecordSystemAdminAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "cross_tenant_access",
+        result: "failure",
+        targetTenantId: "bad/tenant!",
+        details: expect.objectContaining({ code: "FORBIDDEN_OR_INVALID_TENANT" }),
+      }),
+    );
+    expect(event.locals.tenantId).toBe("tenant-a");
+  });
+
+  it("applies a valid cross-tenant override for a system admin, audits success, and exposes isTenantOverride", async () => {
+    const user = createMockUser({ _id: "sys", role: "admin", isAdmin: true, tenantId: null });
+    mockEvaluateSystemAdmin.mockReturnValueOnce({ isSystemAdmin: true, reason: "master" });
+    const event = tenantOverrideEvent({
+      queryTenant: "tenant-b",
+      sessionTenant: "tenant-a",
+      user,
+      roles: [GLOBAL_ADMIN_ROLE],
+      locals: { isAdmin: true },
+    });
+
+    const response = await graphqlPost(event as never);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.errors).toBeUndefined();
+    expect(body.data?.collections).toEqual([{ id: "c1" }]);
+
+    expect(event.locals.tenantId).toBe("tenant-b");
+    expect(mockRecordSystemAdminAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "cross_tenant_access",
+        result: "success",
+        actor: user,
+        targetTenantId: "tenant-b",
+        path: "/api/graphql",
+      }),
+    );
+    const ctx = capturedContexts.at(-1);
+    expect(ctx.tenantId).toBe("tenant-b");
+    expect(ctx.isTenantOverride).toBe(true);
+    expect(ctx.roles).toEqual([GLOBAL_ADMIN_ROLE]);
+  });
+
+  it("accepts a same-tenant override for a system admin without a cross-tenant audit", async () => {
+    const user = createMockUser({ _id: "sys", role: "admin", isAdmin: true, tenantId: null });
+    mockEvaluateSystemAdmin.mockReturnValueOnce({ isSystemAdmin: true, reason: "master" });
+    const event = tenantOverrideEvent({
+      queryTenant: "tenant-a",
+      sessionTenant: "tenant-a",
+      user,
+      roles: [GLOBAL_ADMIN_ROLE],
+      locals: { isAdmin: true },
+    });
+
+    const response = await graphqlPost(event as never);
+    expect(response.status).toBe(200);
+    expect(mockRecordSystemAdminAudit).not.toHaveBeenCalled();
+    expect(event.locals.tenantId).toBe("tenant-a");
+    const ctx = capturedContexts.at(-1);
+    expect(ctx.tenantId).toBe("tenant-a");
+    expect(ctx.isTenantOverride).toBe(true);
+  });
+
+  it("hydrates roles tenant-scoped for a tenant-bound admin before deciding the override", async () => {
+    const user = createMockUser({
+      _id: "u-hyd",
+      role: "admin",
+      isAdmin: true,
+      tenantId: "tenant-a",
+    });
+    const installedRoles = [{ ...TENANT_ADMIN_ROLE }];
+    const getAllRoles = vi.fn().mockResolvedValueOnce(installedRoles);
+    vi.mocked(getDb).mockReturnValueOnce({ auth: { getAllRoles } } as never);
+    mockEvaluateSystemAdmin.mockReturnValueOnce({ isSystemAdmin: true, reason: "master" });
+    const event = tenantOverrideEvent({
+      queryTenant: "tenant-a",
+      sessionTenant: "tenant-a",
+      user,
+      roles: [],
+      locals: { isAdmin: true },
+    });
+
+    const response = await graphqlPost(event as never);
+    expect(response.status).toBe(200);
+    expect(getAllRoles).toHaveBeenCalledWith({ tenantId: "tenant-a" });
+    expect(event.locals.roles).toEqual(installedRoles);
+    expect(mockEvaluateSystemAdmin).toHaveBeenCalledWith(user, installedRoles);
+  });
+
+  it("hydrates roles with a system scope for a tenantless admin before deciding the override", async () => {
+    const user = createMockUser({ _id: "sys", role: "admin", isAdmin: true, tenantId: null });
+    const installedRoles = [{ ...GLOBAL_ADMIN_ROLE }];
+    const getAllRoles = vi.fn().mockResolvedValueOnce(installedRoles);
+    vi.mocked(getDb).mockReturnValueOnce({ auth: { getAllRoles } } as never);
+    mockEvaluateSystemAdmin.mockReturnValueOnce({ isSystemAdmin: true, reason: "master" });
+    const event = tenantOverrideEvent({
+      queryTenant: "tenant-b",
+      sessionTenant: "tenant-a",
+      user,
+      roles: [],
+      locals: { isAdmin: true },
+    });
+
+    const response = await graphqlPost(event as never);
+    expect(response.status).toBe(200);
+    const options = getAllRoles.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(options).not.toHaveProperty("tenantId");
+    expect(options).toMatchObject({
+      systemScope: expect.objectContaining({ kind: "system", reason: "auth-bootstrap" }),
+    });
+    expect(event.locals.tenantId).toBe("tenant-b");
+    expect(event.locals.roles).toEqual(installedRoles);
+    expect(mockEvaluateSystemAdmin).toHaveBeenCalledWith(user, installedRoles);
+  });
+
+  it("falls back to the unhydrated roles when role hydration throws", async () => {
+    const user = createMockUser({
+      _id: "u-hyd-fail",
+      role: "admin",
+      isAdmin: true,
+      tenantId: "tenant-a",
+    });
+    const getAllRoles = vi.fn().mockRejectedValueOnce(new Error("roles table unavailable"));
+    vi.mocked(getDb).mockReturnValueOnce({ auth: { getAllRoles } } as never);
+    mockEvaluateSystemAdmin.mockReturnValueOnce({
+      isSystemAdmin: false,
+      reason: "roles-unavailable",
+    });
+    const event = tenantOverrideEvent({
+      queryTenant: "tenant-b",
+      sessionTenant: "tenant-a",
+      user,
+      roles: [],
+      locals: { isAdmin: true },
+    });
+
+    await expect(graphqlPost(event as never)).rejects.toMatchObject({
+      status: 403,
+      code: "FORBIDDEN",
+    });
+
+    expect(getAllRoles).toHaveBeenCalledWith({ tenantId: "tenant-a" });
+    expect(event.locals.roles).toEqual([]);
+    expect(mockEvaluateSystemAdmin).toHaveBeenCalledWith(user, []);
+    expect(mockRecordSystemAdminAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ result: "failure", targetTenantId: "tenant-b" }),
+    );
+  });
+
+  it("leaves behaviour unchanged when the tenantId query parameter is absent", async () => {
+    const user = createMockUser({
+      _id: "u1",
+      role: "admin",
+      isAdmin: true,
+      tenantId: "tenant-a",
+    });
+    const event = tenantOverrideEvent({ user, roles: [TENANT_ADMIN_ROLE] });
+
+    const response = await graphqlPost(event as never);
+    expect(response.status).toBe(200);
+    expect(mockEvaluateSystemAdmin).not.toHaveBeenCalled();
+    expect(mockRecordSystemAdminAudit).not.toHaveBeenCalled();
+    expect(event.locals.tenantId).toBe("tenant-a");
+    const ctx = capturedContexts.at(-1);
+    expect(ctx.tenantId).toBe("tenant-a");
+    expect(ctx.isTenantOverride).toBe(false);
   });
 });

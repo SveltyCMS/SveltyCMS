@@ -19,6 +19,7 @@
 
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
+import { logger } from "@utils/logger";
 import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
 import {
   decryptTotpSecret,
@@ -356,6 +357,47 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
       expect(stored.backupCodes).toBeUndefined();
       expect(stored.last2FAVerification).toBeUndefined();
       expect(stored.twoFactorTrustedDevices).toBeUndefined();
+    });
+
+    it("logs and rethrows when the disable update reports failure", async () => {
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+      const fake = createFakeAuth({ is2FAEnabled: true });
+      fake.spies.updateUserAttributes.mockResolvedValueOnce({
+        success: false,
+        error: { message: "write rejected" },
+      });
+
+      try {
+        await expect(serviceFor(fake).disable2FA(USER_ID, null)).rejects.toThrow(
+          "Failed to disable 2FA: Failed to disable 2FA",
+        );
+        expect(errorSpy).toHaveBeenCalledWith("Failed to disable 2FA: Failed to disable 2FA", {
+          userId: USER_ID,
+          tenantId: null,
+        });
+        expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(true);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it("stringifies a non-Error rejection from the disable update", async () => {
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+      const fake = createFakeAuth({ is2FAEnabled: true });
+      fake.spies.updateUserAttributes.mockRejectedValueOnce("adapter offline");
+
+      try {
+        await expect(serviceFor(fake).disable2FA(USER_ID)).rejects.toThrow(
+          "Failed to disable 2FA: adapter offline",
+        );
+        expect(errorSpy).toHaveBeenCalledWith("Failed to disable 2FA: adapter offline", {
+          userId: USER_ID,
+          tenantId: undefined,
+        });
+        expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(true);
+      } finally {
+        errorSpy.mockRestore();
+      }
     });
 
     it("regenerates 10 hashed codes and rejects when 2FA is off", async () => {

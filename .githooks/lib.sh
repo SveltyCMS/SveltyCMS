@@ -154,7 +154,7 @@ run() {
       ;;
     *test*|*Unit*|*Component*|*Mutation*|*Integration*|*parity*|*E2E*)
       local fails
-      fails=$(grep -E "^❯|FAIL|FAILED|✗|Uncaught Exception|Unhandled Rejection|Unhandled Errors|ReferenceError:|TypeError:|ERROR: Coverage" "$outfile" 2>/dev/null | grep -v "node_modules" | head -20)
+      fails=$(grep -E "^\(fail\)|^❯|FAIL|FAILED|✗|Uncaught Exception|Unhandled Rejection|Unhandled Errors|ReferenceError:|TypeError:|ERROR: Coverage" "$outfile" 2>/dev/null | grep -v "node_modules" | grep -v "^(pass)" | head -20)
       if [ -n "$fails" ]; then
         printf '%b\n' "  ${BOLD}Failing tests / unhandled errors:${NC}"
         printf '%s\n' "$fails" | while IFS= read -r line; do
