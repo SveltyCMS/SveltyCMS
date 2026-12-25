@@ -63,7 +63,7 @@ scripts/
 ## Git Hooks
 
 > [!IMPORTANT]
-> **Local hooks are enforced** (owner decision 2026-10-24). A commit only lands when format/lint/typecheck, the unit suite and the component interaction suite pass; a push re-runs the CI Unit job (coverage + components + mutation), the build, SQLite integration, DB parity when adapter code changed, and the browser gate. There is no opt-out environment variable.
+> **Local hooks are enforced** (owner decision 2026-10-24). A commit only lands when format/lint/typecheck, the unit suite and the component interaction suite pass; a push runs the diff-scoped unit + coverage plan (full suite only for coverage-tooling changes or `PREPUSH_FULL=1`), the parallel tenant/components/marketplace/extensions/kernel gates, the build, SQLite integration, DB parity when adapter code changed, the browser gate, and mutation last. There is no opt-out environment variable.
 >
 > ```bash
 > bun run git commit -m "…"   # ~2 min
@@ -84,7 +84,7 @@ Runs before every commit. Steps:
 6. **Component interactions (conditional)** — `bun run test:unit:components` (runs when `.svelte` or UI/component/route/widget/store files are staged)
 7. **SBOM sync** — when `bun.lock` / `package.json` changed
 
-### `.githooks/pre-push` (Stage 2) — Smart Build → CI Unit Parity → Integration → Browser → Changed Mutations (~10–15 min warm)
+### `.githooks/pre-push` (Stage 2) — Smart Build → Diff-Scoped Coverage → Parallel Gates → Integration → Browser → Changed Mutations (~10–15 min warm)
 
 Runs before every push, in this order:
 
@@ -93,13 +93,14 @@ Runs before every push, in this order:
 3. **Bundle size gate** — `scripts/check/check-bundle-size.ts`
 4. **Build & security probes (parallel)** — `scripts/runs/run-probe-group.ts` runs prod-backdoor, secret-misuse, hardware-tiers and tenant-isolation concurrently (~13 s measured instead of ~30 s serial)
 5. **Quality Gate** — `bun run check` (includes `version:verify` and `security:assurance`); skipped when this exact tree already passed it at commit time
-6. **CI Unit parity** — `test:coverage` (`test:unit:coverage` + `test:coverage:budget`) + `test:unit:components`; coverage is skipped when the push changes no `src/`, `tests/` or coverage config
-7. **CVE audit** — `bun audit --severity=high` (informational)
+6. **Unit tests + coverage (diff-scoped)** — `test:push:coverage` (`scripts/test/run-push-coverage.ts`): related tests via `--changed` with P0-scoped / patch-only / scoped modes. Manifest-only changes (`package.json`, `bun.lock`) stay scoped; the full P0 suite (`--full`, all areas + budget) runs only when coverage tooling changed (`tests/config/`, `tests/unit/setup*`, Vitest configs, the `scripts/test/` coverage/patch/budget files) or `FULL_GATE=1` / `PREPUSH_FULL=1`
+   6b. **Parallel read-only gates** — after the unit/coverage pass, `queue_parallel_job` / `run_parallel` (`.githooks/lib.sh`) run tenant isolation (`test:tenant`), component interactions (`test:unit:components`), marketplace/extensions (`lint:marketplace`, `test:extensions`) and the SQLite kernel (`test:kernel`) concurrently; each step captures its own output, prints ETA/status, and records its gate key in the parent after completion
+7. **CVE audit** — `bun audit --audit-level=high` (informational)
 8. **SQLite integration** — `run-integration.ts --no-build --diff` (full suite when no diff mapping or when harness/helpers changed)
 9. **DB parity** — only when adapter/service code changed (plus a non-UTC clock run)
 10. **Browser gate** — `smoke.spec.ts` plus the changed-path accessibility, visual, behavioural and media-server specs (identical mapping on `next` and `main`); then `check-flake-budget.ts --max-flaky=0`
 11. **Deploy backdoor probe** — `scripts/probe/probe-deploy-testing-api.ts` runs after the browser gate because it rebuilds `build/` without the testing harness
-12. **Mutation** — `scripts/test/mutate-core.ts --changed` runs **last** (`FULL_MUTATION=true` runs all 31 seams); it dynamically queries `--list-targets`, rewrites affected source files, restores them atomically, and the hook restores any dirty target from HEAD as a second line of defence
+12. **Mutation** — `scripts/test/mutate-diff.ts` runs **last and exclusively** (`FULL_MUTATION=true` runs `mutate-core.ts`); it rewrites affected source files, restores them atomically, and the hook restores any dirty target from HEAD as a second line of defence
 
 **Tree-scoped cache.** `scripts/runs/gate-cache.ts` records each passing gate in `.git/svelty-gate-cache.json` (tree hash + manifest/lock/test-config hashes + runtime + DB mode; diff-scoped gates also include the diff base). Pre-commit records `check`/unit/components against the index tree; pre-push reuses them. A dirty or untracked worktree never records or hits — every gate reads the filesystem. `bun run scripts/runs/gate-cache.ts clear` forces a full run.
 

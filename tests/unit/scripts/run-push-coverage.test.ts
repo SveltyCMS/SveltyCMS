@@ -10,6 +10,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  COVERAGE_TOOLING_FILES,
+  fullGateRequested,
   planPushCoverage,
   restrictReportToP0,
   type PushCoveragePlan,
@@ -38,9 +40,30 @@ describe("planPushCoverage", () => {
     expect(result.changedSelection).toBe(false);
   });
 
+  it("runs the full suite for every coverage tooling file", () => {
+    for (const file of COVERAGE_TOOLING_FILES) {
+      const result = plan({ changedPaths: [`scripts/test/${file}`] });
+      expect(result.mode, file).toBe("full");
+      expect(result.includeP0, file).toBe(true);
+    }
+  });
+
+  it("runs the full suite when a vitest config or test config changed", () => {
+    for (const file of [
+      "vitest.config.ts",
+      "vitest.dom.config.ts",
+      "tests/config/vitest.dom.config.ts",
+      "tests/config/vitest.kernel.config.ts",
+      "tests/config/vitest.extensions.config.ts",
+    ]) {
+      expect(plan({ changedPaths: [file] }).mode, file).toBe("full");
+    }
+  });
+
   it("runs the full suite when the shared setup or its mock module changed", () => {
     expect(plan({ changedPaths: ["tests/unit/setup.ts"] }).mode).toBe("full");
     expect(plan({ changedPaths: ["tests/unit/setup-mocks.ts"] }).mode).toBe("full");
+    expect(plan({ changedPaths: ["tests/unit/setup-extra.ts"] }).mode).toBe("full");
   });
 
   it("runs the full suite when the vitest config changed", () => {
@@ -48,6 +71,39 @@ describe("planPushCoverage", () => {
     expect(result.mode).toBe("full");
     expect(result.includeP0).toBe(true);
     expect(result.changedSelection).toBe(false);
+  });
+
+  it("does not force the full suite for manifest-only changes", () => {
+    for (const file of ["package.json", "bun.lock"]) {
+      const result = plan({ changedPaths: [file] });
+      expect(result.mode, file).not.toBe("full");
+      expect(result.mode, file).toBe("scoped");
+      expect(result.coverage, file).toBe(false);
+    }
+  });
+
+  it("keeps manifest plus source changes on the diff-scoped plan", () => {
+    const p0 = plan({
+      changedPaths: ["package.json", "src/utils/security/csrf.ts"],
+      additions: new Map([["src/utils/security/csrf.ts", new Set([10])]]),
+    });
+    expect(p0.mode).toBe("p0-scoped");
+
+    const nonP0 = plan({
+      changedPaths: ["bun.lock", "src/routes/health/+server.ts"],
+      additions: new Map([["src/routes/health/+server.ts", new Set([3])]]),
+    });
+    expect(nonP0.mode).toBe("patch-only");
+  });
+
+  it("does not force the full suite for non-coverage scripts/test helpers", () => {
+    for (const file of [
+      "scripts/test/test-doctor.ts",
+      "scripts/test/mutate-diff.ts",
+      "scripts/test/e2e-coverage.ts",
+    ]) {
+      expect(plan({ changedPaths: [file] }).mode, file).toBe("scoped");
+    }
   });
 
   it("scopes to the touched P0 area and selects related tests", () => {
@@ -77,8 +133,8 @@ describe("planPushCoverage", () => {
     expect(result.coverage).toBe(false);
   });
 
-  it("respects an explicit full gate flag", () => {
-    const result = plan({ changedPaths: [], full: true });
+  it("respects an explicit full gate flag even for manifest-only changes", () => {
+    const result = plan({ changedPaths: ["package.json"], full: true });
     expect(result.mode).toBe("full");
   });
 
@@ -89,11 +145,28 @@ describe("planPushCoverage", () => {
   });
 });
 
+describe("fullGateRequested", () => {
+  it("honours --full, FULL_GATE=1 and PREPUSH_FULL=1 only", () => {
+    expect(fullGateRequested({}, {})).toBe(false);
+    expect(fullGateRequested({ full: true }, {})).toBe(true);
+    expect(fullGateRequested({}, { FULL_GATE: "1" })).toBe(true);
+    expect(fullGateRequested({}, { PREPUSH_FULL: "1" })).toBe(true);
+    expect(fullGateRequested({}, { PREPUSH_FULL: "true" })).toBe(false);
+    expect(fullGateRequested({}, { FULL_GATE: "0" })).toBe(false);
+  });
+});
+
 describe("planPushCoverage with hooks changes", () => {
   it("scopes hooks changes to the hooks area instead of a full run", () => {
     const result = plan({ changedPaths: ["src/hooks/authentication.ts"] });
     expect(result.mode).toBe("p0-scoped");
     expect(result.budgetAreas).toEqual(["hooks"]);
+  });
+
+  it("scopes auth database changes to the databases/auth area", () => {
+    const result = plan({ changedPaths: ["src/databases/auth/auth-service.ts"] });
+    expect(result.mode).toBe("p0-scoped");
+    expect(result.budgetAreas).toEqual(["databases/auth"]);
   });
 
   it("scopes login auth entrypoint changes to the auth-boundary budget areas", () => {

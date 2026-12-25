@@ -1,25 +1,13 @@
 /**
  * @file tests/unit/security/permission-registry-consistency.test.ts
- * @description Guards the canonical permission catalog against drift.
+ * @description Permission catalog/bitmask parity and built-in editor publish-grant reconciliation.
  *
- * Asserts that every permission-bearing surface in the CMS resolves through
- * `PERMISSION_CATALOG`:
- * - capability-registry ids (`CORE_CAPABILITIES`)
- * - 64-bit bitmask ids (`PERMISSION_BITS`) and their aliases
- * - built-in role grants (`defaultRoles` / `DEFAULT_ROLE_GRANTS`)
- * - endpoint-dispatch ids (`_ENDPOINT_PERMISSIONS`)
- * - API endpoint keys (`API_PERMISSIONS`)
- *
- * Features tested:
- * - catalog id uniqueness and alias targets
- * - capability ↔ catalog parity
- * - bit ↔ catalog parity and unique static bit indices
- * - collections:create/update/delete → collections:write aliasing
- * - ai:use / ai:admin static bits and dynamic-allocation headroom
- * - `testing` endpoint admin-only dispatcher gate (test bypass stays exempt)
+ * Features:
+ * - permission-registry-consistency: original suite (kept verbatim)
+ * - editor-publish-grant: merged suite preserved verbatim under its stem describe
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   PERMISSION_CATALOG,
   PERMISSION_CATALOG_BY_ID,
@@ -37,6 +25,7 @@ import { API_PERMISSIONS } from "@src/databases/auth/api-permissions";
 import { _ENDPOINT_PERMISSIONS, _checkEndpointPermission } from "@src/routes/api/[...path]/+server";
 import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId, ISODateString } from "@src/content/types";
+import { reconcileBuiltinRolePermissions } from "@src/databases/auth/role-permissions-reconcile";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
@@ -258,5 +247,74 @@ describe("Permission catalog — resolved conflicts", () => {
   it("aliases kebab-case API keys to camelCase permission ids", () => {
     expect(resolvePermissionId("api:export-data")).toBe("api:exportData");
     expect(resolvePermissionId("api:system-preferences")).toBe("api:systemPreferences");
+  });
+});
+
+describe("editor-publish-grant", () => {
+  describe("editor default role grants", () => {
+    it("includes content:publish (publish is an editing right)", () => {
+      expect(DEFAULT_ROLE_GRANTS.editor).toContain("content:publish");
+    });
+
+    it("includes content:delete", () => {
+      expect(DEFAULT_ROLE_GRANTS.editor).toContain("content:delete");
+    });
+
+    it("does not include user:manage (least privilege)", () => {
+      expect(DEFAULT_ROLE_GRANTS.editor).not.toContain("user:manage");
+    });
+  });
+
+  describe("built-in editor role reconcile (publish grant upgrade)", () => {
+    // The editor default exactly as shipped before `content:publish` was added.
+    const prePublishEditor = DEFAULT_ROLE_GRANTS.editor.filter((p) => p !== "content:publish");
+
+    function makeAuth(roles: Role[]) {
+      return {
+        getAllRoles: vi.fn(async () => roles),
+        updateRole: vi.fn<
+          (
+            id: unknown,
+            patch: { permissions?: string[] },
+            options?: unknown,
+          ) => Promise<{ success: boolean }>
+        >(async () => ({ success: true })),
+      };
+    }
+
+    it("upgrades a pristine pre-publish editor role to include content:publish", async () => {
+      const auth = makeAuth([
+        { _id: "editor" as never, name: "Editor", permissions: [...prePublishEditor] },
+      ]);
+
+      await reconcileBuiltinRolePermissions(auth as never);
+
+      expect(auth.updateRole).toHaveBeenCalledTimes(1);
+      const call = vi.mocked(auth.updateRole).mock.calls[0];
+      expect(call).toBeDefined();
+      const patch = call?.[1];
+      expect(patch?.permissions).toEqual(expect.arrayContaining(["content:publish"]));
+    });
+
+    it("leaves a customized editor role untouched (does not re-grant)", async () => {
+      // A role where an admin deliberately removed `content:delete` is not pristine.
+      const customized = prePublishEditor.filter((p) => p !== "content:delete");
+      const auth = makeAuth([{ _id: "editor" as never, name: "Editor", permissions: customized }]);
+
+      await reconcileBuiltinRolePermissions(auth as never);
+
+      expect(auth.updateRole).not.toHaveBeenCalled();
+    });
+
+    it("is idempotent: an already-upgraded role is not re-written", async () => {
+      const alreadyUpgraded = [...DEFAULT_ROLE_GRANTS.editor];
+      const auth = makeAuth([
+        { _id: "editor" as never, name: "Editor", permissions: alreadyUpgraded },
+      ]);
+
+      await reconcileBuiltinRolePermissions(auth as never);
+
+      expect(auth.updateRole).not.toHaveBeenCalled();
+    });
   });
 });

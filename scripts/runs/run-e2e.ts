@@ -33,8 +33,8 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -44,6 +44,12 @@ import {
   ensureIntegrationBuild,
   isIntegrationBuildStale,
 } from "./integration-harness.ts";
+import {
+  checkSetupSnapshot,
+  computeSetupFingerprint,
+  evaluateSetupSnapshotEligibility,
+  serializeSetupSnapshotMeta,
+} from "./e2e-setup-snapshot.ts";
 import {
   mergePlaywrightJsonReports,
   parseShardCount,
@@ -418,27 +424,7 @@ function cleanupSync(proc: ChildProcess | null) {
 
 const SNAPSHOT_DIR = join(ROOT, "tests", "e2e", ".auth", ".snapshot");
 const SNAPSHOT_META = join(SNAPSHOT_DIR, "meta.json");
-
-function computeSetupFingerprint(): string {
-  const tracked = [
-    "build/index.js",
-    "tests/e2e/routes/setup/setup-wizard.spec.ts",
-    "tests/e2e/routes/login/signup.spec.ts",
-    "tests/e2e/routes/login/login.spec.ts",
-    "tests/e2e/auth.setup.ts",
-  ];
-  const fileStamps = tracked
-    .map((rel) => {
-      const full = join(ROOT, rel);
-      try {
-        return `${rel}:${Math.floor(statSync(full).mtimeMs)}`;
-      } catch {
-        return `${rel}:missing`;
-      }
-    })
-    .join("|");
-  return `${fileStamps}|MULTI_TENANT=${process.env.MULTI_TENANT === "true"}|DEMO=${process.env.DEMO === "true"}`;
-}
+const SNAPSHOT_META_TMP = join(SNAPSHOT_DIR, "meta.json.tmp");
 
 /**
  * Mirrors explicit `MULTI_TENANT=true` / `DEMO=true` runner flags into `config/private.test.ts`
@@ -462,35 +448,36 @@ function syncModesIntoPrivateTestConfig(): boolean {
   return false;
 }
 
-function canUseAuthSnapshot(): boolean {
-  if (DEV_MODE) return false;
-  if (process.env.CI === "true" || process.env.CI === "1") return false;
-  if (process.env.FORCE_E2E_SETUP === "1") return false;
-  // Only use snapshot when caller passed explicit non-setup/non-login spec targets
-  if (EXTRA_PW_ARGS.length === 0) return false;
-  if (
-    EXTRA_PW_ARGS.some(
-      (arg) =>
-        arg.includes("setup-wizard") ||
-        arg.includes("signup.spec") ||
-        arg.includes("login.spec") ||
-        arg.includes("auth.setup"),
-    )
-  ) {
-    return false;
-  }
-  if (!existsSync(SNAPSHOT_META)) return false;
+function canUseAuthSnapshot(sharded: boolean): boolean {
+  const eligibility = evaluateSetupSnapshotEligibility({
+    devMode: DEV_MODE,
+    sharded,
+    extraPwArgs: EXTRA_PW_ARGS,
+    env: process.env,
+  });
+  if (!eligibility.eligible) return false;
+
+  let metaText: string | null = null;
   try {
-    const meta = JSON.parse(readFileSync(SNAPSHOT_META, "utf8")) as { fingerprint?: string };
-    if (meta.fingerprint !== computeSetupFingerprint()) return false;
-    return (
-      existsSync(join(SNAPSHOT_DIR, "private.test.ts")) &&
-      existsSync(join(SNAPSHOT_DIR, "admin.json")) &&
-      existsSync(join(SNAPSHOT_DIR, "test-database"))
+    if (existsSync(SNAPSHOT_META)) metaText = readFileSync(SNAPSHOT_META, "utf8");
+  } catch (error) {
+    console.debug(
+      `[e2e] Snapshot meta unreadable: ${error instanceof Error ? error.message : String(error)}`,
     );
-  } catch {
+    metaText = null;
+  }
+
+  const fingerprint = computeSetupFingerprint({ root: ROOT, env: process.env });
+  const check = checkSetupSnapshot({
+    metaText,
+    fingerprint,
+    exists: (snapshotRelativePath) => existsSync(join(SNAPSHOT_DIR, snapshotRelativePath)),
+  });
+  if (!check.usable) {
+    console.log(`ℹ️  E2E setup snapshot not reusable (${check.reason}) — Phase 1 will run.`);
     return false;
   }
+  return true;
 }
 
 function restoreAuthSnapshot(): void {
@@ -533,6 +520,21 @@ function restoreAuthSnapshot(): void {
   }
 }
 
+/** Restores the snapshot; a partial/locked copy falls back to a fresh Phase 1 instead of failing. */
+function tryRestoreAuthSnapshot(): boolean {
+  try {
+    restoreAuthSnapshot();
+    return true;
+  } catch (error) {
+    console.debug(
+      `[e2e] Snapshot restore failed — running Phase 1 setup: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return false;
+  }
+}
+
 function saveAuthSnapshot(): void {
   if (DEV_MODE || process.env.CI === "true" || process.env.CI === "1") return;
   try {
@@ -566,12 +568,18 @@ function saveAuthSnapshot(): void {
         force: true,
       });
     }
+    // Meta is written last via temp+rename: an interrupted copy leaves no valid
+    // meta, so the next run treats the partial snapshot as a cache miss.
     writeFileSync(
-      SNAPSHOT_META,
-      JSON.stringify({ fingerprint: computeSetupFingerprint() }, null, 2),
+      SNAPSHOT_META_TMP,
+      serializeSetupSnapshotMeta(computeSetupFingerprint({ root: ROOT, env: process.env })),
+      "utf8",
     );
-  } catch {
-    /* non-fatal snapshot cache write */
+    renameSync(SNAPSHOT_META_TMP, SNAPSHOT_META);
+  } catch (error) {
+    console.debug(
+      `[e2e] Snapshot save skipped: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 
@@ -856,18 +864,21 @@ async function mainSharded() {
     process.exit(143);
   });
 
-  const useSnapshot = canUseAuthSnapshot();
+  let useSnapshot = canUseAuthSnapshot(true);
+  if (useSnapshot) {
+    useSnapshot = tryRestoreAuthSnapshot();
+    if (useSnapshot) {
+      console.log(
+        "⚡ Restored cached post-auth E2E state (tests/e2e/.auth/.snapshot) — skipping Phase 1 setup wizard.\n",
+      );
+    }
+  }
   let suitePassed = false;
   let passedCount = 0;
   let failedCount = 0;
 
   try {
-    if (useSnapshot) {
-      restoreAuthSnapshot();
-      console.log(
-        "⚡ Restored cached post-auth E2E state (tests/e2e/.auth/.snapshot) — skipping Phase 1 setup wizard.\n",
-      );
-    } else {
+    if (!useSnapshot) {
       const phase1Server = await startPreviewServer();
       activeServers.push(phase1Server);
       await waitForServerOrExit(phase1Server, BASE_URL);
@@ -999,12 +1010,14 @@ async function main() {
   await waitForPortFree(PORT);
   cleanRunArtifacts();
 
-  const useSnapshot = canUseAuthSnapshot();
+  let useSnapshot = canUseAuthSnapshot(false);
   if (useSnapshot) {
-    restoreAuthSnapshot();
-    console.log(
-      "⚡ Restored cached post-auth E2E state (tests/e2e/.auth/.snapshot) — skipping Phase 1 setup wizard.\n",
-    );
+    useSnapshot = tryRestoreAuthSnapshot();
+    if (useSnapshot) {
+      console.log(
+        "⚡ Restored cached post-auth E2E state (tests/e2e/.auth/.snapshot) — skipping Phase 1 setup wizard.\n",
+      );
+    }
   }
 
   let server = DEV_MODE ? await startDevServer() : await startPreviewServer();

@@ -42,18 +42,19 @@ tags:
 
 <!-- EXECUTIVE_FIX_NOTES_END -->
 
-(07/12/2026, 10:43:24)
+> [!NOTE]
+> **Partial update** — dimension rollups and issues reflect only tests invoked in this run.
 
-**✅ PASS** · 41/44 tests · 3 skipped · **POSTGRESQL** · Bun 1.4.2
+**✅ PASS** _(partial invocation)_ · 1/44 tests · 43 skipped · **postgresql** · standalone run
 
 ### Dimension health
 
 | Dimension      | Tests | Status | Worst Δ | Issues |
 | -------------- | ----: | ------ | ------- | ------ |
-| **Core**       |    13 | 🟢     | +385%   | 0      |
-| **API**        |     9 | 🟢     | -4%     | 0      |
-| **Scale**      |    17 | 🟢     | —       | 0      |
-| **Resilience** |     5 | 🟢     | —       | 0      |
+| **Core**       |    25 | 🟢     | +125%   | 0      |
+| **API**        |     0 | ⚪     | —       | 0      |
+| **Scale**      |     0 | ⚪     | —       | 0      |
+| **Resilience** |     0 | ⚪     | —       | 0      |
 
 ### Issues (action required)
 
@@ -61,28 +62,51 @@ tags:
 
 ### Executive latency matrix
 
-| Scenario               | Latency | Trend  | Budget   | Result |
-| ---------------------- | ------- | ------ | -------- | ------ |
-| **Cold Start**         | N/A     | ⚪ (—) | < 5000ms | ⚪ N/A |
-| **REST (Collections)** | N/A     | ⚪ (—) | < 5ms    | ⚪ N/A |
-| **Middleware Hooks**   | N/A     | ⚪     | < 2ms    | ⚪ N/A |
-| **GraphQL (Avg)**      | N/A     | ⚪ (—) | < 5ms    | ⚪ N/A |
-| **Million-Row Index**  | N/A     | ⚪     | < 250ms  | ⚪ N/A |
-| **DB Raw (p95)**       | N/A     | ⚪     | < 50ms   | ⚪ N/A |
+| Scenario      | Latency | Trend                                    | Budget | Result |
+| ------------- | ------- | ---------------------------------------- | ------ | ------ |
+| **HTTP**      | 0.082ms | ⚪ stable at 0.138ms (±0.098ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.172ms | ⚪ stable at 0.218ms (±0.106ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.647ms | ⚪ stable at 0.287ms (±0.509ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.825ms | ⚪ stable at 0.652ms (±0.538ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.156ms | ⚪ stable at 0.217ms (±0.209ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.337ms | ⚪ stable at 0.359ms (±0.269ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.131ms | ⚪ stable at 0.250ms (±0.221ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.303ms | ⚪ stable at 0.931ms (±0.723ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.094ms | ⚪ stable at 0.196ms (±0.162ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.272ms | ⚪ stable at 0.308ms (±0.206ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.127ms | ⚪ stable at 0.212ms (±0.151ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.353ms | ⚪ stable at 0.322ms (±0.150ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.099ms | ⚪ stable at 0.202ms (±0.193ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.226ms | ⚪ stable at 0.378ms (±0.495ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.164ms | ⚪ stable at 0.152ms (±0.101ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.229ms | ⚪ stable at 0.243ms (±0.111ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.962ms | ⚪ stable at 1.01ms (±0.574ms) (7 runs)  | < 5ms  | 🟢     |
+| **HTTP**      | 1.415ms | ⚪ stable at 1.77ms (±1.01ms) (7 runs)   | < 5ms  | 🟢     |
+| **HTTP**      | 0.878ms | ⚪ stable at 0.987ms (±0.339ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 1.441ms | ⚪ stable at 1.83ms (±0.850ms) (7 runs)  | < 5ms  | 🟢     |
+| **HTTP**      | 0.243ms | ⚪ stable at 0.292ms (±0.279ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.526ms | ⚪ stable at 0.709ms (±0.730ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 0.635ms | ⚪ stable at 0.758ms (±0.773ms) (7 runs) | < 5ms  | 🟢     |
+| **HTTP**      | 1.200ms | ⚪ stable at 1.43ms (±0.755ms) (7 runs)  | < 5ms  | 🟢     |
+| **Ingestion** | 0.038ms | ⚪ stable at 0.034ms (±0.233ms) (7 runs) | < 5ms  | 🟢     |
 
 ### Historical pulse
 
-> **Scope:** Sparklines only — full run tables: `tests/benchmarks/results/history.sqlite`
+> **Scope:** Sparklines only — full run tables: [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite)
 
-| Metric | Trend | Sparkline | Latest |
-| ------ | ----- | --------- | ------ |
+| Metric                                                    | Trend | Sparkline     | Latest     |
+| --------------------------------------------------------- | ----- | ------------- | ---------- |
+| api latency (HTTP: findById @ 8c (Cold)) (warm)           | 🟢    | `▁`           | 1.413ms    |
+| auth performance (Auth (full chain) @ 1c) (warm)          | 🟢    | `▁`           | 1.499ms    |
+| cold start phased (Cold Start (IDLE → HTTP READY)) (cold) | 🟢    | `█▁▁▁`        | 1922.556ms |
+| database performance (FIND ONE) (warm)                    | 🟢    | `▂▂▂▃▁▁█▂▂▂▃` | 0.681ms    |
 
 <details>
 <summary>📈 Latency trend chart (last 10 runs)</summary>
 
 ```mermaid
 xychart-beta
-  title "POSTGRESQL REST p95 (last 10 runs)"
+  title "postgresql REST p95 (last 10 runs)"
   x-axis ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10"]
   y-axis "Latency (ms)"
   line "p95" : [0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000]
@@ -101,331 +125,75 @@ quadrantChart
   quadrant-2 Investigate soon
   quadrant-3 Acceptable variance
   quadrant-4 Critical — fix first
-    SRE TRUTH AUDIT: [0.95, 0.13]
-    COMPETITIVE 9-WORKLOAD REPLI: [0.14, 0.10]
-    Middleware & Hooks Performan: [0.43, 0.95]
-    Database Adapter Raw CRUD: [0.54, 0.29]
-    ACID Transaction Overhead: [0.84, 0.16]
-    System Cache Efficiency: [0.23, 0.43]
+    HTTP: [0.06, 0.32]
+    HTTP: [0.12, 0.17]
+    HTTP: [0.45, 0.95]
+    HTTP: [0.57, 0.21]
+    HTTP: [0.11, 0.22]
+    HTTP: [0.09, 0.38]
+    HTTP: [0.21, 0.54]
+    HTTP: [0.07, 0.41]
 ```
 
 </details>
 
 <!-- EXECUTIVE_PARTIAL_WATERMARK -->
 
-> 📋 **Partial report** — run full matrix for complete cross-DB analysis.
-
 <!-- EXECUTIVE_ALERTS_START -->
+<!-- EXECUTIVE_ALERTS_END -->
 
-> 📋 **Partial report** — run full matrix for complete cross-DB analysis.
-
-### 🔴 Top Regressions
-
-> **🔴 hooks-performance [Full Security + Auth Pipeline]** (postgresql): +356% | 0.53ms vs 0.12ms baseline
-> **🔴 competitive-workload-replica [findById (Warm Sequential)]** (postgresql): +236% | 0.30ms vs 0.09ms baseline
-> **🔴 competitive-workload-replica [findById (Warm Concurrent 8c)]** (postgresql): +211% | 0.73ms vs 0.24ms baseline
-> **🔴 competitive-workload-replica [findByIdRandom (Warm Concurrent 8c)]** (postgresql): +201% | 0.71ms vs 0.24ms baseline
-> **🔴 competitive-workload-replica [listPlain (Warm Sequential)]** (postgresql): +200% | 0.43ms vs 0.14ms baseline
-
-### 🟢 Top Improvements
-
-> **database-performance [LIST+COUNT (legacy)]** (postgresql): -32% | 0.86ms vs 1.26ms baseline
-> **rest-api-performance [System Health Check]** (postgresql): -27% | 0.52ms vs 0.71ms baseline
-> **rest-api-performance [Single Document Read]** (postgresql): -21% | 0.14ms vs 0.18ms baseline
-> **truth-latency [HTTP End-to-End]** (postgresql): -16% | 0.15ms vs 0.18ms baseline
-> **rest-api-performance [Collection Find (List Limit 20)]** (postgresql): -10% | 0.19ms vs 0.21ms baseline
-
-<!-- EXECUTIVE_ALERTS_END --><!-- EXECUTIVE_END -->
+<!-- EXECUTIVE_END -->
 
 <!-- SUMMARY_START -->
 <!-- SUMMARY_RUN_OVERLAY_START -->
 
-### Current Run Summary (2026-12-07)
+### Current Run Summary (2026-12-25)
 
 > **Scope:** Only tests that ran in THIS invocation.
 
-**Run ID:** `f41ca6ce-71a0-40f9-97dd-5af716279de6` · **Tests invoked:** 54 · **Metrics:** 266 · **DB:** postgresql
+> ⚠️ Executive PASS/FAIL reflects the last full matrix run.
 
-| Test                         | Metric                                                            | Avg (ms) | p95 (ms) | RPS     | Trend | Detail                                        |
-| ---------------------------- | ----------------------------------------------------------------- | -------- | -------- | ------- | ----- | --------------------------------------------- |
-| Admin Ux Vitality            | Schema Resolution (8f)                                            | 0.370    | 0.773    | 9512    | 🟢    | ⚪ established at 0.370ms (1 run)             |
-| Admin Ux Vitality            | Collection List (11 cols)                                         | 2.320    | 3.732    | 1565    | 🟢    | ⚪ established at 2.32ms (1 run)              |
-| Ai Performance               | AI Text Enrichment                                                | 0.001    | 0.002    | 449708  | 🟢    | ⚪ established at 0.001ms (1 run)             |
-| Ai Performance               | AI Layout Spec Generation                                         | 0.000    | 0.002    | 534569  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Api Latency                  | HTTP: findById @ 8c (Cold)                                        | 1.413    | 1.905    | 5522    | 🟢    | ⚪ established at 1.41ms (1 run)              |
-| Api Latency                  | HTTP: findById TURBO-HIT @ 8c (Warm)                              | 0.266    | 0.438    | 27615   | 🟢    | ⚪ established at 0.266ms (1 run)             |
-| Api Latency                  | HTTP: zstd large GET (>64KiB, drained)                            | 7.825    | 14.754   | 222     | 🟢    | ⚪ established at 7.83ms (1 run)              |
-| Api Latency                  | HTTP: findById TURBO-HIT idle (Warm)                              | 0.143    | 0.212    | 6865    | 🟢    | ⚪ established at 0.143ms (1 run)             |
-| Api Latency                  | HTTP: findById TURBO-HIT during zstd (Warm)                       | 1.324    | 2.478    | 699     | 🟢    | ⚪ established at 1.32ms (1 run)              |
-| Async Remote Baseline        | Remote Input: unchecked passthrough                               | 0.000    | 0.000    | 1157629 | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Async Remote Baseline        | Remote Input: Valibot audit query                                 | 0.000    | 0.001    | 1046556 | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Async Remote Baseline        | Remote Input: Valibot settings save                               | 0.000    | 0.000    | 1233860 | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Async Remote Baseline        | Remote Input: Valibot reject invalid                              | 0.000    | 0.001    | 853479  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Async Remote Baseline        | Async Widgets: Sequential waterfall (3x2ms)                       | 9.243    | 9.954    | 107     | 🟢    | ⚪ established at 9.24ms (1 run)              |
-| Async Remote Baseline        | Async Widgets: Parallel controlled (3x2ms)                        | 2.945    | 3.203    | 339     | 🟢    | ⚪ established at 2.94ms (1 run)              |
-| Async Remote Baseline        | Async SSR: Multi-tenant isolation (8x)                            | 0.005    | 0.010    | 155063  | 🟢    | ⚪ established at 0.005ms (1 run)             |
-| Async Remote Baseline        | State Machine: isSystemReady() hot-path                           | 0.000    | 0.000    | 1584957 | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Async Remote Baseline        | Cold Start DAG: DBPluginRegistry.bootAll()                        | 8.491    | 9.294    | 118     | 🟢    | ⚪ established at 8.49ms (1 run)              |
-| Auth Performance             | Unauthenticated (401 reject)                                      | 0.874    | 1.494    | 995     | 🟢    | ⚪ established at 0.874ms (1 run)             |
-| Auth Performance             | Reject: unknown session cookie                                    | 0.829    | 1.033    | 1172    | 🟢    | ⚪ established at 0.829ms (1 run)             |
-| Auth Performance             | Reject: unknown API key (Bearer sck\_)                            | 0.754    | 0.985    | 1262    | 🟢    | ⚪ established at 0.754ms (1 run)             |
-| Auth Performance             | Auth Validation @ 1c                                              | 0.779    | 1.049    | 1237    | 🟢    | ⚪ established at 0.779ms (1 run)             |
-| Auth Performance             | HTTP Auth Pipeline @ 8c                                           | 1.352    | 1.814    | 5779    | 🟢    | ⚪ established at 1.35ms (1 run)              |
-| Auth Performance             | Auth (full chain) @ 1c                                            | 1.499    | 1.869    | 655     | 🟢    | ⚪ established at 1.50ms (1 run)              |
-| Auth Session Amr             | SESSION INSERT (plain)                                            | 1.716    | 2.564    | 580     | 🟢    | ⚪ established at 1.72ms (1 run)              |
-| Auth Session Amr             | SESSION INSERT (amr + mfaVerifiedAt)                              | 1.471    | 1.716    | 677     | 🟢    | ⚪ established at 1.47ms (1 run)              |
-| Auth Session Amr             | SESSION READ single (session columns)                             | 1.436    | 1.794    | 695     | 🟢    | ⚪ established at 1.44ms (1 run)              |
-| Auth Session Amr             | SESSION VALIDATE (per-request JOIN)                               | 2.910    | 4.515    | 343     | 🟢    | ⚪ established at 2.91ms (1 run)              |
-| Build Analysis               | Production Build                                                  | 0.000    | 0.000    | 0       | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Cache Hit Ratio              | Cache Cold Fill (Miss + Repopulate)                               | 0.583    | 1.235    | 1714    | 🟢    | ⚪ established at 0.583ms (1 run)             |
-| Cache Hit Ratio              | Cache Hit (Warm)                                                  | 0.340    | 0.480    | 2907    | 🟢    | ⚪ established at 0.340ms (1 run)             |
-| Cache Hit Ratio              | Bypass Cache (Direct DB)                                          | 1.410    | 1.660    | 708     | 🟢    | ⚪ established at 1.41ms (1 run)              |
-| Cache Hit Ratio              | Cache Invalidation                                                | 2.372    | 4.187    | 372     | 🟢    | ⚪ established at 2.37ms (1 run)              |
-| Cache Service                | Cache L1 Hit                                                      | 0.001    | 0.001    | 759348  | 🟢    | ⚪ established at 0.001ms (1 run)             |
-| Cache Service                | Pattern Invalidation (1k items @ 25k noise)                       | 1.226    | 2.847    | 816     | 🟢    | ⚪ established at 1.23ms (1 run)              |
-| Cache Service                | Pattern Invalidation (Namespaced 1k @ 50k noise)                  | 0.904    | 1.229    | 1106    | 🟢    | ⚪ established at 0.904ms (1 run)             |
-| Client Journey               | Full Journey @ 1c                                                 | 6.392    | 9.318    | 156     | 🟢    | ⚪ established at 6.39ms (1 run)              |
-| Competitive Workload Replica | listFilterSort (Warm Sequential)                                  | 0.403    | 0.660    | 2468    | 🟢    | ⚪ stable at 0.218ms (±0.147ms) (6 runs)      |
-| Competitive Workload Replica | listLarge (Warm Concurrent 8c)                                    | 1.135    | 1.754    | 6882    | 🟢    | ⚪ stable at 1.01ms (±0.121ms) (6 runs)       |
-| Competitive Workload Replica | findMissing (Warm Sequential)                                     | 0.251    | 0.422    | 3953    | 🟢    | ⚪ stable at 0.134ms (±0.083ms) (6 runs)      |
-| Competitive Workload Replica | graphql (Warm Sequential)                                         | 0.639    | 0.840    | 1560    | 🟢    | ⚪ stable at 0.419ms (±0.273ms) (6 runs)      |
-| Competitive Workload Replica | graphql (Warm Concurrent 8c)                                      | 2.557    | 3.104    | 3067    | 🟢    | ⚪ stable at 1.15ms (±1.11ms) (6 runs)        |
-| Competitive Workload Replica | mixed (Warm Sequential)                                           | 1.459    | 3.720    | 685     | 🟢    | ⚪ stable at 1.13ms (±0.504ms) (6 runs)       |
-| Competitive Workload Replica | mixed (Warm Concurrent 8c)                                        | 4.007    | 8.284    | 1962    | 🟢    | ⚪ stable at 1.85ms (±1.45ms) (6 runs)        |
-| Competitive Workload Replica | Seed Burst (500 docs, HTTP)                                       | 0.170    | 0.170    | 5894    | 🟢    | ⚪ stable at 0.124ms (±0.034ms) (6 runs)      |
-| Content Gui Save             | GUI syncContentState (gui-save)                                   | 1.750    | 2.428    | 570     | 🟢    | ⚪ established at 1.75ms (1 run)              |
-| Content Incremental Reload   | baseline (no-op async)                                            | 0.000    | 0.000    | 2018164 | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Content Incremental Reload   | Incremental fullReload (1 file)                                   | 0.068    | 0.183    | 11966   | 🟢    | ⚪ established at 0.068ms (1 run)             |
-| Content Incremental Reload   | Full Reconciliation Reload                                        | 0.290    | 0.415    | 3366    | 🟢    | ⚪ established at 0.290ms (1 run)             |
-| Content Incremental Reload   | Sequential 10-File Reload                                         | 0.515    | 0.820    | 1853    | 🟢    | ⚪ established at 0.515ms (1 run)             |
-| Content Incremental Reload   | Batched 10-File Reload                                            | 0.593    | 0.810    | 1628    | 🟢    | ⚪ established at 0.593ms (1 run)             |
-| Content Scale Stress         | Cold Stress Scan (1000 files)                                     | 21.444   | 118.094  | 47      | 🟢    | ⚪ established at 21.44ms (1 run)             |
-| Content Scale Stress         | Warm Stress Scan (1000 files)                                     | 0.198    | 0.284    | 4815    | 🟢    | ⚪ established at 0.198ms (1 run)             |
-| Content Scan                 | Cold Discovery (Filesystem I/O)                                   | 4.689    | 7.928    | 213     | 🟢    | ⚪ established at 4.69ms (1 run)              |
-| Content Scan                 | Warm Discovery (Mtime Tree Hit)                                   | 0.097    | 0.171    | 9847    | 🟢    | ⚪ established at 0.097ms (1 run)             |
-| Database Performance         | FILTER (blob field, 1 match)                                      | 0.865    | 1.224    | 1097    | 🟢    | ⚪ stable at 0.763ms (±0.119ms) (2 runs)      |
-| Database Performance         | LIST+COUNT (legacy)                                               | 0.859    | 1.623    | 1000    | 🟢    | ⚪ stable at 0.894ms (±0.742ms) (2 runs)      |
-| Entry Edit Hydration         | 50-Field Loader Resolve                                           | 0.038    | 0.058    | 22983   | 🟢    | ⚪ established at 0.038ms (1 run)             |
-| Entry Edit Hydration         | Widget Prefetch (5 types)                                         | 0.029    | 0.083    | 34677   | 🟢    | ⚪ established at 0.029ms (1 run)             |
-| Entry Edit Hydration         | First Input (field patch)                                         | 0.000    | 0.001    | 918223  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Entry Edit Hydration         | First Input (JSON.stringify)                                      | 0.002    | 0.005    | 291772  | 🟢    | ⚪ established at 0.002ms (1 run)             |
-| Graphql Api Performance      | GQL: System Health [cold]                                         | 0.401    | 0.511    | 2467    | 🟢    | ⚪ established at 0.401ms (1 run)             |
-| Graphql Api Performance      | GQL: System Health [hot]                                          | 0.312    | 0.592    | 2829    | 🟢    | ⚪ established at 0.312ms (1 run)             |
-| Graphql Api Performance      | GQL: Collection List [cold]                                       | 1.416    | 1.658    | 4217    | 🟢    | ⚪ established at 1.42ms (1 run)              |
-| Graphql Api Performance      | GQL: Collection List [hot]                                        | 1.099    | 1.523    | 5188    | 🟢    | ⚪ established at 1.10ms (1 run)              |
-| Graphql Api Performance      | GQL: Parameterized Query [cold]                                   | 2.745    | 4.611    | 2702    | 🟢    | ⚪ established at 2.75ms (1 run)              |
-| Graphql Api Performance      | GQL: Parameterized Query [hot]                                    | 1.428    | 1.865    | 5368    | 🟢    | ⚪ established at 1.43ms (1 run)              |
-| Graphql Cache Hit            | Q1: Health (Cold Miss)                                            | 6.438    | 6.438    | 155     | 🟢    | ⚪ established at 6.44ms (1 run)              |
-| Graphql Cache Hit            | Q1: Health (L1 Hit)                                               | 1.062    | 1.525    | 942     | 🟢    | ⚪ established at 1.06ms (1 run)              |
-| Graphql Cache Hit            | Q2: Collections (Cold Miss)                                       | 2.533    | 2.533    | 395     | 🟢    | ⚪ established at 2.53ms (1 run)              |
-| Graphql Cache Hit            | Q2: Collections (L1 Hit)                                          | 0.951    | 1.120    | 1051    | 🟢    | ⚪ established at 0.951ms (1 run)             |
-| Graphql Local Sdk            | Local SDK: getHealth()                                            | 0.008    | 0.015    | 104932  | 🟢    | ⚪ established at 0.008ms (1 run)             |
-| Graphql Local Sdk            | Local SDK: settings.getAll()                                      | 0.001    | 0.002    | 624220  | 🟢    | ⚪ established at 0.001ms (1 run)             |
-| Graphql Stress               | GQL: 5c Warmup                                                    | 1.495    | 4.152    | 2474    | 🟢    | ⚪ established at 1.50ms (1 run)              |
-| Graphql Stress               | GQL: 10c Light                                                    | 2.338    | 3.015    | 4205    | 🟢    | ⚪ established at 2.34ms (1 run)              |
-| Graphql Stress               | GQL: 20c Moderate                                                 | 5.191    | 8.605    | 3630    | 🟢    | ⚪ established at 5.19ms (1 run)              |
-| Graphql Stress               | GQL: 40c Heavy                                                    | 6.156    | 10.152   | 6121    | 🟢    | ⚪ established at 6.16ms (1 run)              |
-| Graphql Stress               | GQL: 60c Stress                                                   | 11.987   | 23.026   | 4714    | 🟢    | ⚪ established at 11.99ms (1 run)             |
-| Graphql Stress               | GQL: 80c Extreme                                                  | 10.282   | 14.945   | 7497    | 🟢    | ⚪ established at 10.28ms (1 run)             |
-| Graphql Stress               | GQL: 100c Max                                                     | 13.665   | 18.789   | 6999    | 🟢    | ⚪ established at 13.66ms (1 run)             |
-| Index Pressure               | Sorted List (25k rows)                                            | 0.707    | 1.233    | 5612    | 🟢    | ⚪ established at 0.707ms (1 run)             |
-| Index Pressure               | Filtered Query (25k rows)                                         | 0.777    | 1.269    | 5070    | 🟢    | ⚪ established at 0.777ms (1 run)             |
-| Json Path Filter             | JSON Path (eq)                                                    | 0.365    | 0.416    | 2720    | 🟢    | ⚪ established at 0.365ms (1 run)             |
-| Json Path Filter             | JSON Path (range)                                                 | 0.408    | 0.447    | 2245    | 🟢    | ⚪ established at 0.408ms (1 run)             |
-| Json Path Filter             | JSON Path (contains)                                              | 0.815    | 0.871    | 1222    | 🟢    | ⚪ established at 0.815ms (1 run)             |
-| Large Payload Streaming      | Upload 0.5MB                                                      | 12.008   | 15.324   | 83      | 🟢    | ⚪ established at 12.01ms (1 run)             |
-| Large Payload Streaming      | Download 0.5MB                                                    | 8.022    | 12.045   | 452     | 🟢    | ⚪ established at 8.02ms (1 run)              |
-| Large Payload Streaming      | Upload 1MB                                                        | 15.988   | 19.546   | 63      | 🟢    | ⚪ established at 15.99ms (1 run)             |
-| Large Payload Streaming      | Download 1MB                                                      | 10.663   | 16.681   | 348     | 🟢    | ⚪ established at 10.66ms (1 run)             |
-| Local Api Performance        | Direct Adapter Call                                               | 0.716    | 1.029    | 1315    | 🟢    | ⚪ established at 0.716ms (1 run)             |
-| Local Api Performance        | LocalCMS Hoisted Call                                             | 0.811    | 1.120    | 1166    | 🟢    | ⚪ established at 0.811ms (1 run)             |
-| Local Api Performance        | LocalCMS Full Property Path                                       | 0.741    | 0.980    | 1289    | 🟢    | ⚪ established at 0.741ms (1 run)             |
-| Local Cms Crud               | Adapter FIND ONE                                                  | 0.737    | 0.958    | 1311    | 🟢    | ⚪ established at 0.737ms (1 run)             |
-| Local Cms Crud               | Direct-to-Wire Point Stream                                       | 0.680    | 0.835    | 1411    | 🟢    | ⚪ established at 0.680ms (1 run)             |
-| Local Cms Crud               | LocalCMS findById (Warm)                                          | 0.005    | 0.011    | 140761  | 🟢    | ⚪ established at 0.005ms (1 run)             |
-| Local Cms Crud               | LocalCMS findById (Cold)                                          | 0.755    | 0.918    | 1277    | 🟢    | ⚪ established at 0.755ms (1 run)             |
-| Local Cms Crud               | LocalCMS create                                                   | 0.962    | 1.560    | 907     | 🟢    | ⚪ established at 0.962ms (1 run)             |
-| Local Cms Crud               | LocalCMS update                                                   | 0.825    | 1.035    | 1178    | 🟢    | ⚪ established at 0.825ms (1 run)             |
-| Local Cms Crud               | LocalCMS mixed C/U/R                                              | 2.750    | 3.562    | 342     | 🟢    | ⚪ established at 2.75ms (1 run)              |
-| Media Performance            | SDK: Media Processing                                             | 177.404  | 191.214  | 12      | 🟢    | ⚪ established at 177.40ms (1 run)            |
-| Media Performance            | HTTP: Media Upload                                                | 114.228  | 153.846  | 17      | 🟢    | ⚪ established at 114.23ms (1 run)            |
-| Media Performance            | HTTP: On-Demand Transform (cached 320px WebP)                     | 5.252    | 6.941    | 749     | 🟢    | ⚪ established at 5.25ms (1 run)              |
-| Media Performance            | Media: Derivative Fan-Out (1920px source)                         | 72.644   | 74.683   | 14      | 🟢    | ⚪ established at 72.64ms (1 run)             |
-| Media Performance            | Media: Derivative Fan-Out (400px source)                          | 20.557   | 62.246   | 36      | 🟢    | ⚪ established at 20.56ms (1 run)             |
-| Media Performance            | Media: Duplicate Upload (identical bytes)                         | 8.598    | 10.182   | 116     | 🟢    | ⚪ established at 8.60ms (1 run)              |
-| Media Performance            | Gallery Query (4000 rows, tenant+folder, ORDER BY updatedAt DESC) | 2.436    | 3.717    | 357     | 🟢    | ⚪ established at 2.44ms (1 run)              |
-| Media Upload Stress          | Single Upload (0.01MB)                                            | 8.630    | 11.156   | 115     | 🟢    | ⚪ established at 8.63ms (1 run)              |
-| Media Upload Stress          | Small Upload (0MB @ 4c)                                           | 11.526   | 14.271   | 338     | 🟢    | ⚪ established at 11.53ms (1 run)             |
-| Memory Counters              | Memory Counters                                                   | 0.000    | 0.000    | 1140    | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Middleware Flamegraph        | Stage 0: Raw Socket Baseline (Static Asset)                       | 1.875    | 3.741    | 1948    | 🟢    | ⚪ established at 1.88ms (1 run)              |
-| Middleware Flamegraph        | Stage 1: System State + Turbo Pipeline                            | 1.241    | 1.707    | 3095    | 🟢    | ⚪ established at 1.24ms (1 run)              |
-| Middleware Flamegraph        | Stage 2: WAF Security Inspection                                  | 0.797    | 1.260    | 4669    | 🟢    | ⚪ established at 0.797ms (1 run)             |
-| Middleware Flamegraph        | Stage 3: Token Auth Gating                                        | 3.022    | 3.687    | 1323    | 🟢    | ⚪ established at 3.02ms (1 run)              |
-| Middleware Flamegraph        | Stage 4: Collection Schema Resolution                             | 0.651    | 0.855    | 5925    | 🟢    | ⚪ established at 0.651ms (1 run)             |
-| Middleware Flamegraph        | Stage 5: Full REST Single Document                                | 0.450    | 0.839    | 7758    | 🟢    | ⚪ established at 0.450ms (1 run)             |
-| Middleware Flamegraph        | Stage 6: GraphQL Single Query (JIT)                               | 2.417    | 2.880    | 1609    | 🟢    | ⚪ established at 2.42ms (1 run)              |
-| Migration Scale              | Bulk Migration (10k docs)                                         | 28.328   | 45.526   | 17539   | 🟢    | ⚪ established at 28.33ms (1 run)             |
-| Migration Scale              | Random Point Lookup                                               | 1.545    | 2.189    | 3845    | 🟢    | ⚪ established at 1.54ms (1 run)              |
-| Migration Scale              | Range Scan & Pagination                                           | 0.955    | 1.448    | 6165    | 🟢    | ⚪ established at 0.955ms (1 run)             |
-| Mixed Workload               | Mixed Workload                                                    | 1.744    | 2.853    | 4479    | 🟢    | ⚪ established at 1.74ms (1 run)              |
-| Multi Tenant Performance     | Multi-Tenant Context Switching                                    | 0.726    | 1.986    | 8895    | 🟢    | ⚪ established at 0.726ms (1 run)             |
-| Negative Cache               | Direct DB Miss Baseline                                           | 0.738    | 0.917    | 1327    | 🟢    | ⚪ established at 0.738ms (1 run)             |
-| Negative Cache               | Cold Miss (Bypass Cache)                                          | 0.673    | 0.865    | 1443    | 🟢    | ⚪ established at 0.673ms (1 run)             |
-| Negative Cache               | Hot Miss (Negative Cache)                                         | 0.002    | 0.006    | 298839  | 🟢    | ⚪ established at 0.002ms (1 run)             |
-| Openapi Performance          | In-Process Spec Generation                                        | 1.313    | 2.588    | 673     | 🟢    | ⚪ established at 1.31ms (1 run)              |
-| Openapi Performance          | HTTP Cold Generation                                              | 2.950    | 4.953    | 339     | 🟢    | ⚪ established at 2.95ms (1 run)              |
-| Openapi Performance          | Warm OpenAPI Hit (Cached)                                         | 2.680    | 3.875    | 1395    | 🟢    | ⚪ established at 2.68ms (1 run)              |
-| Production Day               | Production Day Composite                                          | 2.398    | 5.322    | 152     | 🟢    | ⚪ established at 2.40ms (1 run)              |
-| Realtime Performance         | EventBus Prefix Filter                                            | 0.000    | 0.000    | 865539  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Realtime Performance         | Chat RPC Validation & Dispatch                                    | 0.000    | 0.000    | 953846  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Realtime Performance         | System Event Instantiation                                        | 0.000    | 0.000    | 1118718 | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Relational Performance       | Shallow Query (Collections)                                       | 3.110    | 3.985    | 1886    | 🟢    | ⚪ established at 3.11ms (1 run)              |
-| Relational Performance       | Deep Join (Cold DB)                                               | 4.817    | 5.697    | 805     | 🟢    | ⚪ established at 4.82ms (1 run)              |
-| Relational Performance       | Deep Join (Warm Cached)                                           | 3.934    | 4.817    | 988     | 🟢    | ⚪ established at 3.93ms (1 run)              |
-| Rest Api Performance         | System Health Check                                               | 0.522    | 0.877    | 7104    | 🟢    | ⚪ stable at 0.627ms (±0.174ms) (2 runs)      |
-| Rest Api Performance         | Collection Schema Metadata                                        | 0.262    | 0.492    | 13854   | 🟢    | ⚪ stable at 0.208ms (±0.036ms) (2 runs)      |
-| Rest Api Performance         | Single Document Read                                              | 0.141    | 0.298    | 24558   | 🟢    | ⚪ stable at 0.147ms (±0.062ms) (2 runs)      |
-| Rest Api Performance         | Collection Find (List Limit 20)                                   | 0.188    | 0.249    | 20590   | 🟢    | ⚪ stable at 0.184ms (±0.052ms) (2 runs)      |
-| Rest Api Performance         | Collection Search Query                                           | 0.278    | 0.577    | 12450   | 🟢    | ⚪ stable at 0.199ms (±0.073ms) (2 runs)      |
-| Revision Stress              | Clean Document Read (Baseline)                                    | 0.358    | 0.599    | 10540   | 🟢    | ⚪ established at 0.358ms (1 run)             |
-| Revision Stress              | Latest Read (100 Revisions)                                       | 0.374    | 0.757    | 9031    | 🟢    | ⚪ established at 0.374ms (1 run)             |
-| Revision Stress              | History List Retrieval                                            | 2.700    | 3.459    | 715     | 🟢    | ⚪ established at 2.70ms (1 run)              |
-| Right To Be Forgotten Audit  | Deep Deletion Speed                                               | 24.877   | 29.250   | 44      | 🟢    | ⚪ established at 24.88ms (1 run)             |
-| Scale Spectrum               | findByIdRandom @ 1                                                | 1.216    | 2.031    | 6369    | 🟢    | ⚪ established at 1.22ms (1 run)              |
-| Scale Spectrum               | listFilterSort @ 1                                                | 1.268    | 1.768    | 6044    | 🟢    | ⚪ established at 1.27ms (1 run)              |
-| Scale Spectrum               | graphql @ 1                                                       | 4.531    | 6.990    | 1699    | 🟢    | ⚪ established at 4.53ms (1 run)              |
-| Scale Spectrum               | create @ 1                                                        | 5.301    | 8.552    | 742     | 🟢    | ⚪ established at 5.30ms (1 run)              |
-| Scale Spectrum               | findByIdRandom @ 10                                               | 1.116    | 1.509    | 6929    | 🟢    | ⚪ established at 1.12ms (1 run)              |
-| Scale Spectrum               | listFilterSort @ 10                                               | 1.645    | 2.144    | 4704    | 🟢    | ⚪ established at 1.65ms (1 run)              |
-| Scale Spectrum               | graphql @ 10                                                      | 4.085    | 7.313    | 1877    | 🟢    | ⚪ established at 4.08ms (1 run)              |
-| Scale Spectrum               | create @ 10                                                       | 3.490    | 4.012    | 1103    | 🟢    | ⚪ established at 3.49ms (1 run)              |
-| Scale Spectrum               | findByIdRandom @ 100                                              | 2.696    | 4.822    | 2890    | 🟢    | ⚪ established at 2.70ms (1 run)              |
-| Scale Spectrum               | listFilterSort @ 100                                              | 1.266    | 2.166    | 6062    | 🟢    | ⚪ established at 1.27ms (1 run)              |
-| Scale Spectrum               | graphql @ 100                                                     | 4.285    | 6.501    | 1805    | 🟢    | ⚪ established at 4.29ms (1 run)              |
-| Scale Spectrum               | create @ 100                                                      | 3.544    | 4.148    | 1090    | 🟢    | ⚪ established at 3.54ms (1 run)              |
-| Scale Spectrum               | findByIdRandom @ 1000                                             | 2.565    | 3.409    | 3028    | 🟢    | ⚪ established at 2.56ms (1 run)              |
-| Scale Spectrum               | listFilterSort @ 1000                                             | 1.307    | 1.692    | 5902    | 🟢    | ⚪ established at 1.31ms (1 run)              |
-| Scale Spectrum               | graphql @ 1000                                                    | 3.988    | 4.601    | 1938    | 🟢    | ⚪ established at 3.99ms (1 run)              |
-| Scale Spectrum               | create @ 1000                                                     | 4.525    | 7.445    | 823     | 🟢    | ⚪ established at 4.53ms (1 run)              |
-| Scale Spectrum               | findByIdRandom @ 5000                                             | 3.005    | 3.951    | 2589    | 🟢    | ⚪ established at 3.00ms (1 run)              |
-| Scale Spectrum               | listFilterSort @ 5000                                             | 1.252    | 2.015    | 6178    | 🟢    | ⚪ established at 1.25ms (1 run)              |
-| Scale Spectrum               | graphql @ 5000                                                    | 3.694    | 7.121    | 2093    | 🟢    | ⚪ established at 3.69ms (1 run)              |
-| Scale Spectrum               | create @ 5000                                                     | 3.335    | 4.264    | 1171    | 🟢    | ⚪ established at 3.33ms (1 run)              |
-| Scale Spectrum               | findByIdRandom @ 10000                                            | 2.759    | 3.629    | 2819    | 🟢    | ⚪ established at 2.76ms (1 run)              |
-| Scale Spectrum               | listFilterSort @ 10000                                            | 1.205    | 2.039    | 6234    | 🟢    | ⚪ established at 1.21ms (1 run)              |
-| Scale Spectrum               | graphql @ 10000                                                   | 3.682    | 4.352    | 2085    | 🟢    | ⚪ established at 3.68ms (1 run)              |
-| Scale Spectrum               | create @ 10000                                                    | 3.387    | 4.265    | 1147    | 🟢    | ⚪ established at 3.39ms (1 run)              |
-| Scale Spectrum               | findByIdRandom @ 50000                                            | 2.323    | 3.148    | 3299    | 🟢    | ⚪ established at 2.32ms (1 run)              |
-| Scale Spectrum               | listFilterSort @ 50000                                            | 0.972    | 1.270    | 7877    | 🟢    | ⚪ established at 0.972ms (1 run)             |
-| Scale Spectrum               | graphql @ 50000                                                   | 3.443    | 3.983    | 2247    | 🟢    | ⚪ established at 3.44ms (1 run)              |
-| Scale Spectrum               | create @ 50000                                                    | 3.444    | 4.370    | 1150    | 🟢    | ⚪ established at 3.44ms (1 run)              |
-| Scale Spectrum               | findByIdRandom @ 100000                                           | 2.707    | 3.465    | 2885    | 🟢    | ⚪ established at 2.71ms (1 run)              |
-| Scale Spectrum               | listFilterSort @ 100000                                           | 1.381    | 1.520    | 5564    | 🟢    | ⚪ established at 1.38ms (1 run)              |
-| Scale Spectrum               | graphql @ 100000                                                  | 3.373    | 4.121    | 2286    | 🟢    | ⚪ established at 3.37ms (1 run)              |
-| Scale Spectrum               | create @ 100000                                                   | 3.084    | 4.102    | 1244    | 🟢    | ⚪ established at 3.08ms (1 run)              |
-| Security Audit               | WAF Deep Analysis (Clean)                                         | 0.001    | 0.003    | 719748  | 🟢    | ⚪ established at 0.001ms (1 run)             |
-| Security Audit               | WAF Inspect (Clean Query)                                         | 0.000    | 0.001    | 752191  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Security Audit               | WAF Inspect (Malicious Probe)                                     | 0.002    | 0.004    | 339671  | 🟢    | ⚪ established at 0.002ms (1 run)             |
-| Security Audit               | Audit Log Dispatch (Disabled Fast-Path)                           | 0.001    | 0.003    | 577034  | 🟢    | ⚪ established at 0.001ms (1 run)             |
-| Security Audit               | Argon2id Password Hashing                                         | 1.387    | 1.597    | 718     | 🟢    | ⚪ established at 1.39ms (1 run)              |
-| Security Audit               | Dispatcher Permission Check                                       | 0.001    | 0.002    | 551614  | 🟢    | ⚪ established at 0.001ms (1 run)             |
-| Security Audit               | Full Defense-in-Depth (Gate + Handler)                            | 0.001    | 0.003    | 507083  | 🟢    | ⚪ established at 0.001ms (1 run)             |
-| Security Audit               | Admin Fast-Path Verification                                      | 0.000    | 0.001    | 731723  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Seo Performance              | Redirect Lookup (301)                                             | 2.933    | 4.235    | 2702    | 🟢    | ⚪ established at 2.93ms (1 run)              |
-| Seo Performance              | Dynamic Sitemap XML                                               | 7.583    | 12.107   | 1050    | 🟢    | ⚪ established at 7.58ms (1 run)              |
-| Seo Performance              | Robots.txt Generation                                             | 3.307    | 6.003    | 2395    | 🟢    | ⚪ established at 3.31ms (1 run)              |
-| Seo Performance              | Missing Path (404 Log)                                            | 30.940   | 44.743   | 258     | 🟢    | ⚪ established at 30.94ms (1 run)             |
-| Sharp Vs Bun Image           | Sharp Metadata (header-only)                                      | 0.407    | 0.546    | 2456    | 🟢    | ⚪ established at 0.407ms (1 run)             |
-| Sharp Vs Bun Image           | Bun.Image Metadata (header-only)                                  | 0.014    | 0.024    | 72067   | 🟢    | ⚪ established at 0.014ms (1 run)             |
-| Sharp Vs Bun Image           | Sharp Thumbnail 320 webp q82                                      | 57.356   | 60.516   | 17      | 🟢    | ⚪ established at 57.36ms (1 run)             |
-| Sharp Vs Bun Image           | Bun.Image Thumbnail 320 webp q82                                  | 50.899   | 53.626   | 20      | 🟢    | ⚪ established at 50.90ms (1 run)             |
-| Sharp Vs Bun Image           | Sharp Variant ladder x4 (fan-out)                                 | 130.675  | 142.453  | 8       | 🟢    | ⚪ established at 130.67ms (1 run)            |
-| Sharp Vs Bun Image           | Bun.Image Variant ladder x4 (fan-out)                             | 97.223   | 103.916  | 10      | 🟢    | ⚪ established at 97.22ms (1 run)             |
-| Sharp Vs Bun Image           | Sharp Variant ladder x4 (shipped default: jpeg)                   | 131.774  | 136.122  | 8       | 🟢    | ⚪ established at 131.77ms (1 run)            |
-| Sharp Vs Bun Image           | Bun.Image Variant ladder x4 (shipped default: jpeg)               | 98.740   | 109.298  | 10      | 🟢    | ⚪ established at 98.74ms (1 run)             |
-| Sharp Vs Bun Image           | Sharp Ladder x4 decode-once (jpeg)                                | 152.069  | 162.313  | 7       | 🟢    | ⚪ established at 152.07ms (1 run)            |
-| Sharp Vs Bun Image           | Sharp Ladder x4 re-decode (png)                                   | 135.043  | 140.498  | 7       | 🟢    | ⚪ established at 135.04ms (1 run)            |
-| Sharp Vs Bun Image           | Sharp Ladder x4 decode-once (png)                                 | 131.179  | 134.259  | 8       | 🟢    | ⚪ established at 131.18ms (1 run)            |
-| Sharp Vs Bun Image           | Sharp Thumb 320 webp effort 0                                     | 49.874   | 53.606   | 20      | 🟢    | ⚪ established at 49.87ms (1 run)             |
-| Sharp Vs Bun Image           | Sharp Thumb 320 webp effort 1                                     | 51.038   | 54.271   | 20      | 🟢    | ⚪ established at 51.04ms (1 run)             |
-| Sharp Vs Bun Image           | Sharp JPEG 1920 (mozjpeg vs turbo)                                | 1066.438 | 1132.239 | 1       | 🟢    | ⚪ established at 1066.44ms (1 run)           |
-| Sharp Vs Bun Image           | Bun.Image JPEG 1920 (mozjpeg vs turbo)                            | 103.268  | 120.604  | 10      | 🟢    | ⚪ established at 103.27ms (1 run)            |
-| Sharp Vs Bun Image           | Sharp JPEG 1920 (sharp, mozjpeg OFF)                              | 114.485  | 127.422  | 9       | 🟢    | ⚪ established at 114.49ms (1 run)            |
-| Sharp Vs Bun Image           | Sharp PNG 800                                                     | 93.818   | 100.839  | 11      | 🟢    | ⚪ established at 93.82ms (1 run)             |
-| Sharp Vs Bun Image           | Bun.Image PNG 800                                                 | 105.795  | 139.887  | 9       | 🟢    | ⚪ established at 105.80ms (1 run)            |
-| Sharp Vs Bun Image           | Sharp AVIF 640 (Linux = bun ✗)                                    | 179.184  | 202.222  | 6       | 🟢    | ⚪ established at 179.18ms (1 run)            |
-| Sharp Vs Bun Image           | Sharp Parallel x8 thumbnails                                      | 73.535   | 78.735   | 14      | 🟢    | ⚪ established at 73.53ms (1 run)             |
-| Sharp Vs Bun Image           | Bun.Image Parallel x8 thumbnails                                  | 43.294   | 56.964   | 23      | 🟢    | ⚪ established at 43.29ms (1 run)             |
-| Sharp Vs Bun Image           | Bun.Image Placeholder LQIP (ThumbHash)                            | 30.984   | 40.889   | 32      | 🟢    | ⚪ established at 30.98ms (1 run)             |
-| State Machine Transition     | State Transition (Transient)                                      | 128.896  | 146.771  | 8       | 🟢    | ⚪ established at 128.90ms (1 run)            |
-| State Machine Transition     | Self-Healing Full Convergence                                     | 121.078  | 131.895  | 8       | 🟢    | ⚪ established at 121.08ms (1 run)            |
-| Telemetry Performance        | Telemetry (Happy Path)                                            | 0.000    | 0.003    | 544020  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Telemetry Performance        | Telemetry (Failure Path)                                          | 0.001    | 0.004    | 386922  | 🟢    | ⚪ established at 0.001ms (1 run)             |
-| Temporal Integrity           | Temporal Ingestion & Normalization                                | 3.736    | 5.185    | 1027    | 🟢    | ⚪ established at 3.74ms (1 run)              |
-| Truth Latency                | Logic Baseline                                                    | 0.000    | 0.000    | 623571  | 🟢    | ⚪ stable at 0ms (2 runs)                     |
-| Truth Latency                | Local SDK (Full)                                                  | 0.010    | 0.019    | 1701    | 🟢    | ⚪ stable at 0.009ms (±0.004ms) (2 runs)      |
-| Widget Performance           | DB Baseline (No Widgets)                                          | 0.913    | 1.403    | 3938    | 🟢    | ⚪ established at 0.913ms (1 run)             |
-| Widget Performance           | Widget Pipeline (Local SDK)                                       | 0.673    | 1.042    | 5810    | 🟢    | ⚪ established at 0.673ms (1 run)             |
-| Widget Performance           | Widget Matrix Dispatch (8 Core)                                   | 0.000    | 0.005    | 445797  | 🟢    | ⚪ established at 0ms (1 run)                 |
-| Cache Performance            | Cache Miss (Bypass)                                               | 1.033    | 1.527    | 855     | ⚪    | 🔴 slower: 0.620ms → 1.03ms (+67%) (2 runs)   |
-| Cache Performance            | Cache Hit (L1 Warm)                                               | 0.290    | 0.420    | 3360    | ⚪    | 🔴 slower: 0.110ms → 0.290ms (+165%) (2 runs) |
-| Competitive Workload Replica | findById (Warm Sequential)                                        | 0.302    | 0.411    | 3284    | ⚪    | 🔴 slower: 0.120ms → 0.302ms (+151%) (6 runs) |
-| Competitive Workload Replica | findById (Warm Concurrent 8c)                                     | 0.734    | 1.276    | 10791   | ⚪    | 🔴 slower: 0.249ms → 0.734ms (+194%) (6 runs) |
-| Competitive Workload Replica | findByIdRandom (Warm Sequential)                                  | 0.287    | 0.471    | 3461    | ⚪    | 🔴 slower: 0.146ms → 0.287ms (+96%) (6 runs)  |
-| Competitive Workload Replica | findByIdRandom (Warm Concurrent 8c)                               | 0.711    | 1.002    | 11127   | ⚪    | 🔴 slower: 0.253ms → 0.711ms (+182%) (6 runs) |
-| Competitive Workload Replica | listFilterSort (Warm Concurrent 8c)                               | 1.038    | 1.571    | 7549    | ⚪    | 🔴 slower: 0.458ms → 1.04ms (+127%) (6 runs)  |
-| Competitive Workload Replica | listLarge (Warm Sequential)                                       | 0.499    | 0.672    | 1995    | ⚪    | 🔴 slower: 0.323ms → 0.499ms (+54%) (6 runs)  |
-| Competitive Workload Replica | listPlain (Warm Sequential)                                       | 0.432    | 0.556    | 2302    | ⚪    | 🔴 slower: 0.184ms → 0.432ms (+135%) (6 runs) |
-| Competitive Workload Replica | listPlain (Warm Concurrent 8c)                                    | 0.791    | 1.362    | 9841    | ⚪    | 🔴 slower: 0.334ms → 0.791ms (+137%) (6 runs) |
-| Competitive Workload Replica | listPopulated (Warm Sequential)                                   | 0.402    | 0.563    | 2476    | ⚪    | 🔴 slower: 0.197ms → 0.402ms (+104%) (6 runs) |
-| Competitive Workload Replica | listPopulated (Warm Concurrent 8c)                                | 0.910    | 1.406    | 8622    | ⚪    | 🔴 slower: 0.351ms → 0.910ms (+159%) (6 runs) |
-| Competitive Workload Replica | listPopulatedLarge (Warm Sequential)                              | 0.438    | 0.571    | 2273    | ⚪    | 🔴 slower: 0.189ms → 0.438ms (+132%) (4 runs) |
-| Competitive Workload Replica | listPopulatedLarge (Warm Concurrent 8c)                           | 1.016    | 1.588    | 7691    | ⚪    | 🔴 slower: 0.430ms → 1.02ms (+136%) (4 runs)  |
-| Competitive Workload Replica | findMissing (Warm Concurrent 8c)                                  | 0.619    | 0.917    | 12665   | ⚪    | 🔴 slower: 0.280ms → 0.619ms (+121%) (6 runs) |
-| Competitive Workload Replica | create (Warm Sequential)                                          | 1.934    | 2.389    | 516     | ⚪    | 🔴 slower: 1.04ms → 1.93ms (+86%) (6 runs)    |
-| Competitive Workload Replica | create (Warm Concurrent 8c)                                       | 4.400    | 5.720    | 1801    | ⚪    | 🔴 slower: 1.77ms → 4.40ms (+149%) (6 runs)   |
-| Competitive Workload Replica | update (Warm Sequential)                                          | 1.799    | 2.119    | 555     | ⚪    | 🔴 slower: 0.917ms → 1.80ms (+96%) (6 runs)   |
-| Competitive Workload Replica | update (Warm Concurrent 8c)                                       | 5.175    | 7.055    | 1536    | ⚪    | 🔴 slower: 2.06ms → 5.17ms (+151%) (6 runs)   |
-| Database Performance         | INSERT                                                            | 0.828    | 1.093    | 1148    | ⚪    | 🔴 slower: 0.386ms → 0.828ms (+115%) (2 runs) |
-| Database Performance         | FIND ONE                                                          | 0.681    | 0.928    | 1395    | ⚪    | 🔴 slower: 0.323ms → 0.681ms (+111%) (2 runs) |
-| Database Performance         | FIND MANY (limit 50)                                              | 0.998    | 1.472    | 935     | ⚪    | 🔴 slower: 0.485ms → 0.998ms (+106%) (2 runs) |
-| Database Performance         | QUERY BUILDER LIST (50)                                           | 0.868    | 1.531    | 987     | ⚪    | 🔴 slower: 0.491ms → 0.868ms (+77%) (2 runs)  |
-| Database Performance         | FIND PAGE (50 hasMore)                                            | 1.108    | 1.683    | 828     | ⚪    | 🔴 slower: 0.560ms → 1.11ms (+98%) (2 runs)   |
-| Database Performance         | FIND PAGE keyset                                                  | 1.277    | 2.327    | 693     | ⚪    | 🔴 slower: 1.07ms → 1.28ms (+19%) (2 runs)    |
-| Database Performance         | FIND MANY offset 50                                               | 0.686    | 1.005    | 1340    | ⚪    | 🔴 slower: 0.451ms → 0.686ms (+52%) (2 runs)  |
-| Database Performance         | UPDATE                                                            | 0.816    | 1.124    | 1153    | ⚪    | 🔴 slower: 0.383ms → 0.816ms (+113%) (2 runs) |
-| Database Performance         | UPDATE (no-returning)                                             | 0.664    | 0.933    | 1421    | ⚪    | 🔴 slower: 0.366ms → 0.664ms (+81%) (2 runs)  |
-| Database Performance         | NATIVE UPSERT                                                     | 1.300    | 1.929    | 740     | ⚪    | 🔴 slower: 0.756ms → 1.30ms (+72%) (2 runs)   |
-| Database Performance         | COUNT                                                             | 0.898    | 1.247    | 1093    | ⚪    | 🔴 slower: 0.525ms → 0.898ms (+71%) (2 runs)  |
-| Database Performance         | COUNT ESTIMATE                                                    | 1.287    | 1.724    | 748     | ⚪    | 🔴 slower: 0.644ms → 1.29ms (+100%) (2 runs)  |
-| Database Performance         | COUNT CACHED                                                      | 0.002    | 0.005    | 258913  | ⚪    | ⚪ stable at 0.001ms (2 runs)                 |
-| Database Performance         | DELETE (Active Rows)                                              | 1.542    | 2.292    | 597     | ⚪    | 🔴 slower: 0.760ms → 1.54ms (+103%) (2 runs)  |
-| Database Performance         | BULK INSERT (100)                                                 | 3.983    | 5.947    | 241     | ⚪    | 🔴 slower: 2.58ms → 3.98ms (+54%) (2 runs)    |
-| Database Performance         | BULK UPDATE (100 heterogeneous)                                   | 7.943    | 10.348   | 123     | ⚪    | 🔴 slower: 4.04ms → 7.94ms (+97%) (2 runs)    |
-| Database Performance         | BULK UPDATE (100 homogeneous)                                     | 5.574    | 8.020    | 173     | ⚪    | 🔴 slower: 3.42ms → 5.57ms (+63%) (2 runs)    |
-| Hooks Performance            | Static Asset (No Middleware)                                      | 1.603    | 2.826    | 2258    | ⚪    | 🔴 slower: 0.886ms → 1.60ms (+81%) (2 runs)   |
-| Hooks Performance            | Turbo Pipeline (Light)                                            | 1.497    | 2.227    | 2582    | ⚪    | 🔴 slower: 0.530ms → 1.50ms (+182%) (2 runs)  |
-| Hooks Performance            | Full Security + Auth Pipeline                                     | 0.534    | 0.951    | 6917    | ⚪    | 🔴 slower: 0.110ms → 0.534ms (+385%) (2 runs) |
-| Hooks Performance            | REST with API Caching                                             | 0.541    | 0.886    | 7282    | ⚪    | 🔴 slower: 0.157ms → 0.541ms (+245%) (2 runs) |
-| Hooks Performance            | Mutation (audit logging disabled)                                 | 2.186    | 2.517    | 445     | ⚪    | 🔴 slower: 0.829ms → 2.19ms (+164%) (2 runs)  |
-| Transaction Acid             | TX Commit                                                         | 1.049    | 1.503    | 3572    | ⚪    | 🔴 slower: 0.647ms → 1.05ms (+62%) (2 runs)   |
-| Transaction Acid             | TX Rollback Integrity                                             | 2.280    | 6.086    | 438     | ⚪    | 🔴 slower: 1.11ms → 2.28ms (+106%) (2 runs)   |
-| Truth Latency                | HTTP End-to-End                                                   | 0.148    | 0.233    | 6686    | ⚪    | ⚪ stable at 0.172ms (±0.007ms) (2 runs)      |
-| Truth Latency                | HTTP Cold (Cache-Busted)                                          | 1.251    | 1.915    | 798     | ⚪    | 🔴 slower: 0.838ms → 1.25ms (+49%) (2 runs)   |
-| Virtual Query Federation     | Virtual Read Passthrough (live WordPress REST)                    | 0.688    | 1.106    | 1423    | ⚪    | 🔴 slower: 0.311ms → 0.688ms (+121%) (2 runs) |
-| Virtual Query Federation     | Virtual Read Passthrough (mock REST)                              | 0.131    | 0.224    | 7425    | ⚪    | 🔴 slower: 0.052ms → 0.131ms (+154%) (2 runs) |
+**Run ID:** `01a2ae58-fe48-7418-b5ad-0d3d71cdc41f` · **Tests invoked:** 1 · **Metrics:** 25 · **DB:** postgresql
+
+| Test                         | Metric                                  | Avg (ms) | p95 (ms) | RPS   | Trend | Detail                                   |
+| ---------------------------- | --------------------------------------- | -------- | -------- | ----- | ----- | ---------------------------------------- |
+| Competitive Workload Replica | findById (Warm Sequential)              | 0.082    | 0.133    | 12076 | 🟢    | ⚪ stable at 0.125ms (±0.083ms) (7 runs) |
+| Competitive Workload Replica | findById (Warm Concurrent 8c)           | 0.172    | 0.230    | 46024 | 🟢    | ⚪ stable at 0.231ms (±0.158ms) (7 runs) |
+| Competitive Workload Replica | findByIdRandom (Warm Sequential)        | 0.647    | 1.026    | 1541  | 🟢    | ⚪ stable at 0.794ms (±0.232ms) (7 runs) |
+| Competitive Workload Replica | findByIdRandom (Warm Concurrent 8c)     | 0.825    | 1.066    | 9614  | 🟢    | ⚪ stable at 0.985ms (±0.349ms) (7 runs) |
+| Competitive Workload Replica | listFilterSort (Warm Sequential)        | 0.156    | 0.257    | 6384  | 🟢    | ⚪ stable at 0.213ms (±0.158ms) (7 runs) |
+| Competitive Workload Replica | listFilterSort (Warm Concurrent 8c)     | 0.337    | 0.465    | 23147 | 🟢    | ⚪ stable at 0.359ms (±0.210ms) (7 runs) |
+| Competitive Workload Replica | listLarge (Warm Sequential)             | 0.131    | 0.193    | 7581  | 🟢    | ⚪ stable at 0.260ms (±0.260ms) (7 runs) |
+| Competitive Workload Replica | listLarge (Warm Concurrent 8c)          | 0.303    | 0.392    | 25840 | 🟢    | ⚪ stable at 1.07ms (±0.953ms) (7 runs)  |
+| Competitive Workload Replica | listPlain (Warm Sequential)             | 0.094    | 0.159    | 10567 | 🟢    | ⚪ stable at 0.140ms (±0.114ms) (7 runs) |
+| Competitive Workload Replica | listPlain (Warm Concurrent 8c)          | 0.272    | 0.403    | 28699 | 🟢    | ⚪ stable at 0.309ms (±0.100ms) (7 runs) |
+| Competitive Workload Replica | listPopulated (Warm Sequential)         | 0.127    | 0.210    | 7809  | 🟢    | ⚪ stable at 0.177ms (±0.089ms) (7 runs) |
+| Competitive Workload Replica | listPopulated (Warm Concurrent 8c)      | 0.353    | 0.509    | 22312 | 🟢    | ⚪ stable at 0.279ms (±0.195ms) (7 runs) |
+| Competitive Workload Replica | listPopulatedLarge (Warm Sequential)    | 0.099    | 0.162    | 10068 | 🟢    | ⚪ stable at 0.094ms (±0.114ms) (3 runs) |
+| Competitive Workload Replica | listPopulatedLarge (Warm Concurrent 8c) | 0.226    | 0.271    | 32663 | 🟢    | ⚪ stable at 0.232ms (±0.087ms) (3 runs) |
+| Competitive Workload Replica | findMissing (Warm Sequential)           | 0.164    | 0.220    | 6061  | 🟢    | ⚪ stable at 0.109ms (±0.121ms) (7 runs) |
+| Competitive Workload Replica | findMissing (Warm Concurrent 8c)        | 0.229    | 0.378    | 34245 | 🟢    | ⚪ stable at 0.243ms (±0.085ms) (7 runs) |
+| Competitive Workload Replica | create (Warm Sequential)                | 0.962    | 1.159    | 1037  | 🟢    | ⚪ stable at 1.01ms (±0.265ms) (7 runs)  |
+| Competitive Workload Replica | create (Warm Concurrent 8c)             | 1.415    | 2.191    | 5607  | 🟢    | ⚪ stable at 1.78ms (±0.767ms) (7 runs)  |
+| Competitive Workload Replica | update (Warm Sequential)                | 0.878    | 1.207    | 1137  | 🟢    | ⚪ stable at 0.980ms (±0.353ms) (7 runs) |
+| Competitive Workload Replica | update (Warm Concurrent 8c)             | 1.441    | 2.134    | 5479  | 🟢    | ⚪ stable at 2.02ms (±1.50ms) (7 runs)   |
+| Competitive Workload Replica | graphql (Warm Sequential)               | 0.243    | 0.305    | 4096  | 🟢    | ⚪ stable at 0.357ms (±0.281ms) (7 runs) |
+| Competitive Workload Replica | graphql (Warm Concurrent 8c)            | 0.526    | 0.723    | 14854 | 🟢    | ⚪ stable at 1.50ms (±2.10ms) (7 runs)   |
+| Competitive Workload Replica | mixed (Warm Sequential)                 | 0.635    | 1.139    | 1572  | 🟢    | ⚪ stable at 1.30ms (±1.11ms) (7 runs)   |
+| Competitive Workload Replica | mixed (Warm Concurrent 8c)              | 1.200    | 2.146    | 6472  | 🟢    | ⚪ stable at 2.68ms (±3.25ms) (7 runs)   |
+| Competitive Workload Replica | Seed Burst (100000 docs, HTTP)          | 0.038    | 0.038    | 25985 | 🟢    | ⚪ stable at 0.034ms (±0.233ms) (7 runs) |
 
 <!-- SUMMARY_RUN_OVERLAY_END -->
 
 <!-- SUMMARY_HISTORY_START -->
 
-### Historical Trends (2026-12-07)
+### Historical Trends (2026-12-25)
 
 > **Mode:** production-parity matrix runs only (`run_mode='matrix'` + `server_mode='production'` — `NODE_ENV=production`, no `TEST_MODE`). Standalone/mode-variant samples are recorded but never trended here.
 
 > **Scope:** Sparklines only — full run tables live in `history.sqlite` (link below). Runs = sparkline bar count.
 
-**Detail:** `tests/benchmarks/results/history.sqlite` · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='postgresql' AND redis=0 ORDER BY timestamp DESC`
+**Detail:** [`tests/benchmarks/results/history.sqlite`](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/results/history.sqlite) · `SELECT test_id, phase, server_mode, avg_ms, p95_ms, rps, timestamp FROM runs WHERE db_type='postgresql' AND redis=0 ORDER BY timestamp DESC`
 
 **Series:** 54 · **DB:** postgresql
 
@@ -932,12 +700,10 @@ Throughput dropped 62% — check connection pool saturation or lock contention.
 
 <!-- SECTION:HTTP:START -->
 <details id="section-http">
-<summary><strong>🏷️ HTTP</strong> · 🟢 5.056ms · ↗️ ⚪ stable at 3.77ms (±1.53ms) (7 runs) (2026-11-15 11:35:14) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
+<summary><strong>🏷️ HTTP</strong> · 🟢 1.200ms · ↘️ ⚪ stable at 2.68ms (±3.25ms) (7 runs) (2026-12-25 17:56:51) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
-> **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
-Throughput dropped 28% — check connection pool saturation or lock contention.  
-**Severe degradation** (+34%) — review recent commits immediately.
+> **Specific to this test**: Performance improved — recent optimizations or cache warming likely effective.
 <!-- LEDGER_INSIGHT_END -->
 
 <!-- LEDGER_TRUTH_START -->
@@ -991,7 +757,7 @@ Throughput dropped 28% — check connection pool saturation or lock contention.
 
 <!-- SECTION:COMPETITIVE:START -->
 <details id="section-competitive">
-<summary><strong>🏷️ COMPETITIVE 9-WORKLOAD REPLICA</strong> · ⚪ 0.170ms · ↗️ — · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
+<summary><strong>🏷️ COMPETITIVE 9-WORKLOAD REPLICA</strong> · 🟢 0.038ms · ➡️ recorded (awaiting trend) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
 <!-- LEDGER_INSIGHT_START -->
 > [!NOTE]
 > **Specific to this test**: Both avg and p95 degraded — likely adapter or infrastructure bottleneck. Check DB connection pool, indexes, or recent commits.  
@@ -1003,55 +769,12 @@ Throughput dropped 26% — check connection pool saturation or lock contention.
 
 ```text
 ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║                 COMPETITIVE HARNESS REPLICA (POSTGRESQL — 100000 Docs, COLD vs WARM)                  ║
+║                                SVELTYCMS — SEED BURST (DATASET SETUP)                                 ║
 ║                      File: tests/benchmarks/competitive-workload-replica.test.ts                      ║
-║                                       Ran: 2026-11-09 17:43:02                                        ║
+║                                       Ran: 2026-12-25 17:56:51                                        ║
 ║              Seq + concurrent (8 workers), harness iteration counts, median of N rounds.              ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════════════╣
-║ findById (Cold Sequential)   │ Cold:     0.24 ms │ Warm:     0.230 ms │ p95:     0.314 ms │   4,299 RPS ║
-║ findById (Cold Concurrent 8c) │ Cold:     0.93 ms │ Warm:     0.639 ms │ p95:     2.286 ms │  12,128 RPS ║
-║ findByIdRandom (Cold Sequential) │ Cold:     0.52 ms │ Warm:     0.919 ms │ p95:     1.245 ms │   1,085 RPS ║
-║ findByIdRandom (Cold Concurrent 8c) │ Cold:     1.06 ms │ Warm:     1.225 ms │ p95:     1.528 ms │   6,285 RPS ║
-║ listFilterSort (Cold Sequential) │ Cold:     0.29 ms │ Warm:     0.273 ms │ p95:     0.318 ms │   3,639 RPS ║
-║ listFilterSort (Cold Concurrent 8c) │ Cold:     0.27 ms │ Warm:     0.528 ms │ p95:     0.676 ms │  14,659 RPS ║
-║ listLarge (Cold Sequential)  │ Cold:     0.92 ms │ Warm:     0.395 ms │ p95:     0.514 ms │   2,522 RPS ║
-║ listLarge (Cold Concurrent 8c) │ Cold:     0.42 ms │ Warm:     1.081 ms │ p95:     1.715 ms │   7,109 RPS ║
-║ listPlain (Cold Sequential)  │ Cold:     3.38 ms │ Warm:     0.206 ms │ p95:     0.243 ms │   4,818 RPS ║
-║ listPlain (Cold Concurrent 8c) │ Cold:     0.23 ms │ Warm:     0.302 ms │ p95:     0.422 ms │  25,587 RPS ║
-║ listPopulated (Cold Sequential) │ Cold:     0.19 ms │ Warm:     0.183 ms │ p95:     0.252 ms │   5,433 RPS ║
-║ listPopulated (Cold Concurrent 8c) │ Cold:     0.18 ms │ Warm:     0.348 ms │ p95:     0.499 ms │  22,063 RPS ║
-║ findMissing (Cold Sequential) │ Cold:     0.24 ms │ Warm:     0.136 ms │ p95:     0.179 ms │   7,294 RPS ║
-║ findMissing (Cold Concurrent 8c) │ Cold:     0.18 ms │ Warm:     0.284 ms │ p95:     0.618 ms │  27,164 RPS ║
-║ create (Cold Sequential)     │ Cold:     4.73 ms │ Warm:     1.156 ms │ p95:     1.331 ms │     863 RPS ║
-║ create (Cold Concurrent 8c)  │ Cold:     1.51 ms │ Warm:     2.181 ms │ p95:     2.933 ms │   3,562 RPS ║
-║ update (Cold Sequential)     │ Cold:     1.05 ms │ Warm:     1.073 ms │ p95:     1.497 ms │     930 RPS ║
-║ update (Cold Concurrent 8c)  │ Cold:     1.46 ms │ Warm:     2.619 ms │ p95:     4.181 ms │   2,989 RPS ║
-║ graphql (Cold Sequential)    │ Cold:     0.52 ms │ Warm:     0.558 ms │ p95:     0.741 ms │   1,786 RPS ║
-║ graphql (Cold Concurrent 8c) │ Cold:     0.52 ms │ Warm:     2.805 ms │ p95:     6.548 ms │   2,755 RPS ║
-║ mixed (Cold Sequential)      │ Cold:     1.21 ms │ Warm:     1.378 ms │ p95:     3.228 ms │     725 RPS ║
-║ mixed (Cold Concurrent 8c)   │ Cold:     1.69 ms │ Warm:     3.458 ms │ p95:     5.492 ms │   2,267 RPS ║
-║ findById (Warm Sequential)   │ Cold:     0.16 ms │ Warm:     0.125 ms │ p95:     0.180 ms │   7,898 RPS ║
-║ findById (Warm Concurrent 8c) │ Cold:     0.19 ms │ Warm:     0.244 ms │ p95:     0.370 ms │  32,440 RPS ║
-║ findByIdRandom (Warm Sequential) │ Cold:    15.83 ms │ Warm:     0.724 ms │ p95:     0.912 ms │   1,379 RPS ║
-║ findByIdRandom (Warm Concurrent 8c) │ Cold:     0.85 ms │ Warm:     0.985 ms │ p95:     1.321 ms │   8,063 RPS ║
-║ listFilterSort (Warm Sequential) │ Cold:     0.14 ms │ Warm:     0.253 ms │ p95:     0.281 ms │   3,930 RPS ║
-║ listFilterSort (Warm Concurrent 8c) │ Cold:     0.28 ms │ Warm:     0.362 ms │ p95:     0.475 ms │  21,666 RPS ║
-║ listLarge (Warm Sequential)  │ Cold:     0.32 ms │ Warm:     0.323 ms │ p95:     0.426 ms │   3,083 RPS ║
-║ listLarge (Warm Concurrent 8c) │ Cold:     0.35 ms │ Warm:     1.066 ms │ p95:     1.953 ms │   7,399 RPS ║
-║ listPlain (Warm Sequential)  │ Cold:     4.89 ms │ Warm:     0.136 ms │ p95:     0.223 ms │   7,298 RPS ║
-║ listPlain (Warm Concurrent 8c) │ Cold:     0.34 ms │ Warm:     0.321 ms │ p95:     0.523 ms │  24,459 RPS ║
-║ listPopulated (Warm Sequential) │ Cold:     0.12 ms │ Warm:     0.129 ms │ p95:     0.207 ms │   7,695 RPS ║
-║ listPopulated (Warm Concurrent 8c) │ Cold:     0.23 ms │ Warm:     0.268 ms │ p95:     0.401 ms │  28,768 RPS ║
-║ findMissing (Warm Sequential) │ Cold:     7.62 ms │ Warm:     0.100 ms │ p95:     0.168 ms │   9,950 RPS ║
-║ findMissing (Warm Concurrent 8c) │ Cold:     0.23 ms │ Warm:     0.329 ms │ p95:     0.542 ms │  23,858 RPS ║
-║ create (Warm Sequential)     │ Cold:     1.03 ms │ Warm:     0.916 ms │ p95:     1.341 ms │   1,090 RPS ║
-║ create (Warm Concurrent 8c)  │ Cold:     1.17 ms │ Warm:     1.780 ms │ p95:     2.545 ms │   4,441 RPS ║
-║ update (Warm Sequential)     │ Cold:     1.07 ms │ Warm:     0.921 ms │ p95:     1.329 ms │   1,085 RPS ║
-║ update (Warm Concurrent 8c)  │ Cold:     1.56 ms │ Warm:     2.090 ms │ p95:     3.031 ms │   3,794 RPS ║
-║ graphql (Warm Sequential)    │ Cold:     3.00 ms │ Warm:     0.404 ms │ p95:     0.534 ms │   2,469 RPS ║
-║ graphql (Warm Concurrent 8c) │ Cold:     0.40 ms │ Warm:     1.560 ms │ p95:     1.824 ms │   5,037 RPS ║
-║ mixed (Warm Sequential)      │ Cold:     1.62 ms │ Warm:     1.307 ms │ p95:     2.852 ms │     764 RPS ║
-║ mixed (Warm Concurrent 8c)   │ Cold:     1.75 ms │ Warm:     2.684 ms │ p95:     4.300 ms │   2,942 RPS ║
+║ Seed Burst (100000 docs, HTTP) │        0.038 ms │ p95:        0.038 ms │ RPS:     25,985 ║
 ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -1107,9 +830,16 @@ Throughput dropped 26% — check connection pool saturation or lock contention.
 
 <!-- SECTION:INGESTION:START -->
 <details id="section-ingestion">
-<summary><strong>🏷️ Ingestion</strong> · 🟢 0.190ms · ➡️ ⚪ established at 0.190ms (1 run) (2026-11-15 11:35:14) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
+<summary><strong>🏷️ Ingestion</strong> · 🟢 0.038ms · ↗️ ⚪ stable at 0.034ms (±0.233ms) (7 runs) (2026-12-25 17:56:51) · <a href="https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/benchmarks/competitive-workload-replica.test.ts">source</a></summary>
+<!-- LEDGER_INSIGHT_START -->
+> [!NOTE]
+> **Specific to this test**: Avg degraded but p95 stable — possible cold-start effect, GC pause, or warmup variance.
+<!-- LEDGER_INSIGHT_END -->
+
 <!-- LEDGER_TRUTH_START -->
+
 > ⏳ Pending
+
 <!-- LEDGER_TRUTH_END -->
 
 </details>

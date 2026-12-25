@@ -59,7 +59,7 @@
       ],
       "model": "docs/reference/security/threat-models/auth-session.mdx",
       "reviewed_at": "2026-12-25",
-      "fingerprint": "61490b810352a58eae2c6771c798d0937b3137ed2f31aa9fa272daaf73e5bf60",
+      "fingerprint": "aeb5767ca900e96a527c433d39fe464d829207b065316c78436b072f2907795b",
       "owner": "auth",
       "review_interval_days": 90,
       "critical_paths": [
@@ -106,7 +106,7 @@
       ],
       "model": "docs/reference/security/threat-models/content-write.mdx",
       "reviewed_at": "2026-12-25",
-      "fingerprint": "9c2313f5da72e268cd8e10b0ace493c7c0b7afecf5cc4430059434c1fd68da9e",
+      "fingerprint": "394b0284aa7e22476cc0b77b6062653d9de85809860c12693582a61fd5aa18f2",
       "owner": "content",
       "review_interval_days": 60,
       "critical_paths": [
@@ -114,7 +114,7 @@
         "src/routes/api/[...path]/handlers/collections.ts",
         "src/services/sdk/namespaces/collections/**"
       ],
-      "critical_fingerprint": "e35b7f52bd3d720a80ff9cfb59239be60ffa9f11db971013dd15ec8c6e191c38",
+      "critical_fingerprint": "ef4c0aaf2669abe2c216b4f51b1e43681707910201cab2ec6ec736ed4bf8c873",
       "related_surfaces": ["api-dispatch", "auth-session", "media-files"]
     },
     {
@@ -214,7 +214,7 @@
       ],
       "model": "docs/reference/security/threat-models/system-ops.mdx",
       "reviewed_at": "2026-12-25",
-      "fingerprint": "1d23b279aca0691bb7de49a5566e1a9b3e1584b45854cd391760c177bcc5b18a",
+      "fingerprint": "3a639bce6d5c560448156dfab51d2edfa9a5629194990b52f3030f84f60083c6",
       "owner": "system",
       "review_interval_days": 180,
       "critical_paths": [

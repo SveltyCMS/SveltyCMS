@@ -1,13 +1,22 @@
 /**
  * @file tests/unit/hooks/route-access-audit.test.ts
- * @description Route access audit — verifies protected CMS paths and production backdoor closure.
+ * @description Route access audit — verifies protected CMS paths, production
+ * backdoor closure, and per-request tenant resolution for turbo fast paths.
+ *
+ * Features:
+ * - Protected CMS routes are never public; intentional public/bootstrap routes stay accessible
+ * - Production test-bypass closure requires TEST_MODE + valid secret
+ * - Per-request tenant header override only in test mode; invalid values fall back
  */
+
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { isPublicRoute, isBootstrapRoute } from "@utils/hook-utils";
 import {
   applyTestBypassFromRequest,
   isTestOrBenchmarkEnvironment,
 } from "@utils/test-bypass.server";
+import { resolveRequestTenant } from "@src/hooks/request-tenant";
+import type { DatabaseId } from "@src/content/types";
 
 /** CMS routes that MUST require authentication (hooks + page guards). */
 const PROTECTED_CMS_ROUTES = [
@@ -112,6 +121,55 @@ describe("Route Access Audit", () => {
       });
       expect(applyTestBypassFromRequest(request, locals)).toBe(true);
       expect(locals.user?.isAdmin).toBe(true);
+    });
+  });
+});
+
+describe("request-tenant", () => {
+  const SESSION_TENANT = "session-tenant" as DatabaseId;
+
+  function req(headers: Record<string, string> = {}): Request {
+    return new Request("http://localhost/api/collections/posts", { headers });
+  }
+
+  describe("resolveRequestTenant", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("prefers the test-mode header over the session tenant", () => {
+      vi.stubEnv("TEST_MODE", "true");
+      expect(resolveRequestTenant(req({ "x-test-tenant-id": "tenant-b" }), SESSION_TENANT)).toBe(
+        "tenant-b",
+      );
+    });
+
+    it("accepts x-tenant-id as an alias in test mode", () => {
+      vi.stubEnv("TEST_MODE", "true");
+      expect(resolveRequestTenant(req({ "x-tenant-id": "tenant-c" }), SESSION_TENANT)).toBe(
+        "tenant-c",
+      );
+    });
+
+    it("ignores the header outside test mode", () => {
+      vi.stubEnv("TEST_MODE", "");
+      vi.stubEnv("PLAYWRIGHT_TEST", "");
+      vi.stubEnv("NODE_ENV", "production");
+      expect(resolveRequestTenant(req({ "x-test-tenant-id": "tenant-b" }), SESSION_TENANT)).toBe(
+        SESSION_TENANT,
+      );
+    });
+
+    it("rejects the literal null and non-slug values", () => {
+      vi.stubEnv("TEST_MODE", "true");
+      for (const value of ["null", "a/b", " ", "a b", "tenant;drop"]) {
+        expect(resolveRequestTenant(req({ "x-test-tenant-id": value }), SESSION_TENANT)).toBe(
+          SESSION_TENANT,
+        );
+      }
+    });
+
+    it("falls back to null when neither source has a tenant", () => {
+      vi.stubEnv("TEST_MODE", "true");
+      expect(resolveRequestTenant(req(), null)).toBeNull();
     });
   });
 });

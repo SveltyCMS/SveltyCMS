@@ -265,7 +265,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
       "    return false;",
       "  }",
     ].join("\n"),
-    tests: ["tests/unit/auth/revocation-epoch.test.ts"],
+    tests: ["tests/unit/auth/rbac-revocation.test.ts"],
   },
   {
     id: "auth-revocation-tenant",
@@ -281,7 +281,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
       "      return false;",
       "    }",
     ].join("\n"),
-    tests: ["tests/unit/auth/revocation-epoch.test.ts"],
+    tests: ["tests/unit/auth/rbac-revocation.test.ts"],
   },
   {
     id: "auth-revocation-user",
@@ -297,7 +297,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
       "      return false;",
       "    }",
     ].join("\n"),
-    tests: ["tests/unit/auth/revocation-epoch.test.ts"],
+    tests: ["tests/unit/auth/rbac-revocation.test.ts"],
   },
   {
     id: "auth-totp-secret-format",
@@ -329,7 +329,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     description: "safeRedirect: protocol-relative URLs pass as internal paths",
     find: '    !trimmed.startsWith("//") &&',
     replace: "    true &&",
-    tests: ["tests/unit/security/safe-redirect.test.ts"],
+    tests: ["tests/unit/security/egress-guard.test.ts"],
   },
   {
     id: "security-input-sanitizer-prototype-keys",
@@ -337,7 +337,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     description: "sanitizeObject: constructor keys survive the rebuild pass",
     find: '      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;',
     replace: '      if (key === "__proto__" || key === "prototype") continue;',
-    tests: ["tests/unit/security/prototype-pollution.test.ts"],
+    tests: ["tests/unit/security/input-sanitization.test.ts"],
   },
   {
     id: "security-input-sanitizer-script-strip",
@@ -401,7 +401,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     description: "tryInsert: an already-consumed code is accepted again (replay allowed)",
     find: "      return false; // replay detected",
     replace: "      return true; // replay detected",
-    tests: ["tests/unit/auth/totp/totp-replay-registry.test.ts"],
+    tests: ["tests/unit/auth/totp/totp-security.test.ts"],
   },
   {
     id: "auth-totp-replay-fail-closed",
@@ -415,7 +415,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
       '      logger.error("TOTP replay registry error — rejecting code (fail-closed)", err);',
       "      return true;",
     ].join("\n"),
-    tests: ["tests/unit/auth/totp/totp-replay-registry.test.ts"],
+    tests: ["tests/unit/auth/totp/totp-security.test.ts"],
   },
   {
     id: "auth-api-permission-fail-open",
@@ -423,7 +423,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     description: "hasApiPermission: an endpoint absent from the map/trie is allowed",
     find: "  if (!entry) return false;",
     replace: "  if (!entry) return true;",
-    tests: ["tests/unit/auth/api-permissions.test.ts"],
+    tests: ["tests/unit/auth/auth-role-policy.test.ts"],
   },
   {
     id: "security-session-cookie-host-precedence",
@@ -487,7 +487,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
       "resolveTestMode: a production server accepts TEST_MODE without a non-empty secret",
     find: '  return !isProd || Boolean(env.TEST_API_SECRET) || env.ALLOW_TEST_MODE_IN_PROD === "true";',
     replace: "  return true;",
-    tests: ["tests/unit/security/test-mode-gate.test.ts"],
+    tests: ["tests/unit/security/hook-utils-security.test.ts"],
   },
   {
     id: "security-files-attachment-mime",
@@ -503,7 +503,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     description: "safeRedirect: `/\\evil.com` is accepted as an internal path",
     find: '    !trimmed.startsWith("/\\\\") &&',
     replace: "    true &&",
-    tests: ["tests/unit/security/safe-redirect.test.ts"],
+    tests: ["tests/unit/security/egress-guard.test.ts"],
   },
   {
     id: "security-mongo-where-operator",
@@ -527,7 +527,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     description: "objectNeedsSanitize: a `constructor` own key no longer forces the rebuild pass",
     find: '    if (key === "__proto__" || key === "constructor" || key === "prototype") return true;',
     replace: '    if (key === "__proto__" || key === "prototype") return true;',
-    tests: ["tests/unit/security/prototype-pollution.test.ts"],
+    tests: ["tests/unit/security/input-sanitization.test.ts"],
   },
   // ── Extension install & marketplace security boundaries ──────────────
   {
@@ -752,7 +752,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
       "    );",
       "  }",
     ].join("\n"),
-    tests: ["tests/unit/security/bucket3-sandbox-access-temporal.test.ts"],
+    tests: ["tests/unit/security/access-rules.test.ts"],
   },
   // ── Live preview token verification ──────────────────────────────────
   {
@@ -961,7 +961,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     find: "  const userRole = roles.find((role) => role?.mfaRequired);",
     replace: "  const userRole = roles.find(() => false);",
     tests: [
-      "tests/unit/auth/roles/role-mfa.test.ts",
+      "tests/unit/auth/mfa-enforcement.test.ts",
       "tests/unit/hooks/handle-authorization-deep.test.ts",
     ],
   },
@@ -973,8 +973,8 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
     replace: "  if (false) {",
     tests: [
       "tests/unit/auth/roles/mfa-rbac-enforcement.test.ts",
-      "tests/unit/auth/roles/role-mfa.test.ts",
-      "tests/unit/auth/sessions/trusted-device-stepup.test.ts",
+      "tests/unit/auth/mfa-enforcement.test.ts",
+      "tests/unit/auth/mfa-enforcement.test.ts",
     ],
   },
   {

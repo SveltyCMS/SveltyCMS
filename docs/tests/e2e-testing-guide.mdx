@@ -58,6 +58,15 @@ bun x playwright test --project=appearance
 bun x playwright test --project=media
 ```
 
+### Setup Snapshot Cache
+
+After a successful Phase 1 (`wizard` → `firstuser` → `auth-setup`), `run-e2e.ts` saves the post-auth state under `tests/e2e/.auth/.snapshot/` (private test config, `admin.json`/`editor.json`, test secret, `test-database`, `test-collections`, compiled collections and `meta.json`). Later runs reuse it and skip the ~45 s Phase 1 when the fingerprint matches:
+
+- **Reused:** sharded runs (`--shards=N` / `--shards=auto`, with or without explicit non-setup targets) and non-sharded runs whose explicit targets/projects exclude the setup/signup/login/auth-setup specs. In sharded mode the restored state feeds every isolated shard workspace.
+- **Never used:** `--dev`, `CI=true`/`1`, `FORCE_E2E_SETUP=1`, and any run that selects `wizard`, `firstuser`, `auth-setup`, `setup-wizard.spec.ts`, `signup.spec.ts`, `login.spec.ts` or `auth.setup.ts`.
+- **Invalidation:** `meta.json` carries a snapshot schema version plus SHA-256 content hashes of the setup/auth specs, `tests/e2e/global.setup.ts`, `tests/e2e/harness-paths.ts`, `scripts/runs/run-e2e.ts`, `playwright.config.ts`, `build/index.js` and `build/server/manifest.js`, along with the `MULTI_TENANT` and `DEMO` flags. Missing files hash as `missing`; a schema bump or changed input forces a fresh Phase 1.
+- **Safety:** `meta.json` is written last via temp+rename, so an interrupted copy or partial snapshot is a cache miss. The cache only touches harness-owned paths and never `config/private.ts`, `config/collections`, `config/database` or `mediaFolder`. Force a refresh with `FORCE_E2E_SETUP=1` or by deleting `tests/e2e/.auth/.snapshot`.
+
 ### 🧠 Smart Testing
 
 We also provide a smart runner for local iteration:

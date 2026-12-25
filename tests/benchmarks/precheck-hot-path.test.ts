@@ -2,16 +2,20 @@
  * @file tests/benchmarks/precheck-hot-path.test.ts
  * @description Quick (~5-10 s) performance pre-check for the pre-commit hook.
  * No build, no server, no Docker: an in-process SQLite adapter on a throw-away
- * temp file runs the hot persistence paths and compares them with a
+ * temp file runs the hot persistence paths and compares them with a rolling
  * machine-local baseline.
  *
  * ### Features:
  * - Hot paths: insert, findOne by id, update, find page (limit 50)
- * - Median of 3 rounds per op, normalised by a CPU calibration loop so a busy
+ * - Median of 5 rounds per op, normalised by a CPU calibration loop so a busy
  *   or slower machine does not read as a code regression
- * - Fails above `PRECHECK_MAX_SLOWDOWN_PCT` (default 30%) vs the baseline
- * - First run on a machine records the baseline (gitignored, hardware specific)
- * - Re-record after an intentional change with `PRECHECK_SAVE_BASELINE=1`
+ * - Rolling baseline window (last 5 samples per op, gitignored, hardware
+ *   specific): the gate compares the window median against the prior window
+ *   median, so a single noisy run is tolerated while a sustained slowdown fails
+ * - Fails above `PRECHECK_MAX_SLOWDOWN_PCT` (default 30%) over the rolling median
+ * - First run on a machine seeds the window; legacy single-snapshot files are
+ *   migrated transparently on the next run
+ * - Reset the window to the current run with `PRECHECK_SAVE_BASELINE=1`
  * - Never touches live config or data: temp directory only
  *
  * ### Run
@@ -21,8 +25,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { nowISODateString } from "@utils/date";
 import { createKernelHarness, type KernelHarness } from "../kernel/kernel-harness";
 import type { Schema } from "@src/content/types";
+import {
+  evaluatePrecheck,
+  median,
+  parsePrecheckBaseline,
+  ROLLING_WINDOW_SIZE,
+  type RollingPrecheckBaseline,
+} from "../../scripts/test/lib/precheck-baseline";
 
 const PRECHECK_SCHEMA = {
   _id: "precheck_articles",
@@ -42,12 +54,6 @@ const BASELINE_PATH = path.resolve(
   "tests/benchmarks/results/baselines/precheck-hot-path-baseline.json",
 );
 
-interface PrecheckBaseline {
-  recordedAt: string;
-  /** Normalised cost per op (op time / calibration time). Lower is better. */
-  ops: Record<string, number>;
-}
-
 /** Fixed CPU workload; its duration scales every measurement on this machine. */
 function calibrateMs(): number {
   const samples: number[] = [];
@@ -59,11 +65,6 @@ function calibrateMs(): number {
     samples.push(performance.now() - t0);
   }
   return median(samples);
-}
-
-function median(values: number[]): number {
-  const s = [...values].sort((a, b) => a - b);
-  return s[Math.floor(s.length / 2)]!;
 }
 
 describe("pre-commit hot-path performance pre-check", () => {
@@ -135,36 +136,45 @@ describe("pre-commit hot-path performance pre-check", () => {
       );
     }
 
-    let baseline: PrecheckBaseline | null = null;
+    let existing: RollingPrecheckBaseline | null = null;
     try {
       if (fs.existsSync(BASELINE_PATH)) {
-        baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) as PrecheckBaseline;
+        existing = parsePrecheckBaseline(fs.readFileSync(BASELINE_PATH, "utf8"));
+        if (!existing) console.warn("precheck: unreadable baseline, re-recording");
       }
     } catch (err) {
       console.warn("precheck: unreadable baseline, re-recording", err);
     }
 
-    if (!baseline || process.env.PRECHECK_SAVE_BASELINE === "1") {
-      fs.mkdirSync(path.dirname(BASELINE_PATH), { recursive: true });
-      fs.writeFileSync(
-        BASELINE_PATH,
-        `${JSON.stringify({ recordedAt: new Date().toISOString(), ops: normalised }, null, 2)}\n`,
-      );
-      console.log(`precheck: baseline recorded → ${BASELINE_PATH}`);
+    const evaluation = evaluatePrecheck(existing, normalised, {
+      isoTimestamp: nowISODateString(),
+      maxSlowdownPct: MAX_SLOWDOWN_PCT,
+      windowSize: ROLLING_WINDOW_SIZE,
+      saveBaseline: process.env.PRECHECK_SAVE_BASELINE === "1",
+    });
+
+    fs.mkdirSync(path.dirname(BASELINE_PATH), { recursive: true });
+    fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(evaluation.baseline, null, 2)}\n`);
+
+    if (evaluation.mode !== "evaluated") {
+      const label = evaluation.mode === "reset" ? "reset" : "seeded";
+      console.log(`precheck: rolling baseline ${label} → ${BASELINE_PATH}`);
       return;
     }
 
-    const regressions = Object.entries(normalised)
-      .map(([name, value]) => {
-        const base = baseline!.ops[name];
-        return base ? { name, base, value, pct: ((value - base) / base) * 100 } : null;
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null && r.pct > MAX_SLOWDOWN_PCT)
-      .map((r) => `${r.name}: +${r.pct.toFixed(1)}% slower than baseline ${baseline!.recordedAt}`);
+    for (const op of evaluation.evaluations) {
+      const sign = op.slowdownPct >= 0 ? "+" : "";
+      console.log(
+        `precheck ${op.name.padEnd(9)} rolling median ${op.windowMedian.toFixed(6)} ` +
+          `vs reference ${op.reference.toFixed(6)} (${sign}${op.slowdownPct.toFixed(1)}%, ` +
+          `n=${op.samples}${op.recorded ? "" : ", rejected"})`,
+      );
+    }
 
     expect(
-      regressions,
-      `Performance regression (> ${MAX_SLOWDOWN_PCT}%):\n  ${regressions.join("\n  ")}`,
+      evaluation.regressions,
+      `Performance regression (> ${MAX_SLOWDOWN_PCT}% over rolling median):\n  ` +
+        evaluation.regressions.join("\n  "),
     ).toEqual([]);
   }, 120_000);
 });

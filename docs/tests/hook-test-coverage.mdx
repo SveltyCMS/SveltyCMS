@@ -45,7 +45,7 @@ Complete test coverage for SvelteKit middleware hooks, the **Request Lane Router
 | ------------------- | ----------- | ---------------------------------------------------- |
 | Authorization       | ✅ Complete | `tests/unit/hooks/handle-authorization-deep.test.ts` |
 | API Requests        | ✅ Complete | `tests/unit/hooks/api-requests.test.ts`              |
-| Token Resolution    | ✅ Complete | `tests/unit/hooks/token-resolution.test.ts`          |
+| Token Resolution    | ✅ Complete | `tests/unit/hooks/audit-logging.test.ts`             |
 | Security Headers    | ✅ Complete | `tests/unit/hooks/security-headers.test.ts`          |
 | CSP Headers         | ✅ Complete | `tests/unit/hooks/csp-headers.test.ts`               |
 | Defense-in-Depth    | ✅ Complete | `tests/unit/hooks/handle-security.test.ts`           |
@@ -54,7 +54,7 @@ Complete test coverage for SvelteKit middleware hooks, the **Request Lane Router
 | Test Suite (Lane Router / Turbo)    | Coverage     | File                                                            |
 | ----------------------------------- | ------------ | --------------------------------------------------------------- |
 | Request classifier + response cache | ✅ Complete  | `tests/unit/core/request-classifier-and-response-cache.test.ts` |
-| Turbo GET lane                      | ✅ Complete  | `tests/unit/hooks/handle-turbo-get-lane.test.ts`                |
+| Turbo GET lane                      | ✅ Complete  | `tests/unit/hooks/fast-lane-policy.test.ts`                     |
 | Lane headers (integration)          | ✅ Live HTTP | `tests/integration/api/request-lane-headers.test.ts`            |
 | Hooks lane smoke (E2E)              | ✅ Browser   | `tests/e2e/routes/system/hooks-lane-smoke.spec.ts`              |
 
@@ -453,7 +453,7 @@ The following files test specific authentication mechanisms beyond the core hand
 | Bearer Authentication       | `tests/unit/hooks/bearer-authentication.test.ts`      |
 | Guest Authentication        | `tests/unit/hooks/guest-authentication.test.ts`       |
 | Magic Links Authentication  | `tests/unit/hooks/magic-links-authentication.test.ts` |
-| Session Snapshots & Anomaly | `tests/unit/auth/sessions/session-user.test.ts`       |
+| Session Snapshots & Anomaly | `tests/unit/auth/sessions/session-contracts.test.ts`  |
 
 ---
 

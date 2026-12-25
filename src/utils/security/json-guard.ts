@@ -202,3 +202,26 @@ export function assertSafeJsonObject(value: unknown, options: JsonGuardOptions =
   const maxKeys = options.maxKeys ?? 2000;
   walkSafeJson(value, 0, maxDepth, maxKeys, options.forbiddenKeys, 0);
 }
+
+/** Default total-key ceiling for a single-object write body. */
+const DEFAULT_MAX_KEYS = 2000;
+/** Per-item key allowance for bulk arrays (covers a 1,000-row bulk of wide rows). */
+const BULK_ITEM_KEY_ALLOWANCE = 64;
+/** Hard ceiling for array bodies — bounds the walk regardless of item count. */
+const BULK_MAX_KEYS = 64_000;
+
+/**
+ * Guard options for an already-parsed collection write body.
+ *
+ * Single-object payloads keep the strict 2,000-key cap. Bulk endpoints POST a
+ * non-empty array of up to 1,000 rows, so their key count scales with
+ * `items × fields`; the flat cap rejected every chunk past ~180 items before
+ * the handler's own `MAX_BULK_ITEMS` check could answer. Arrays therefore get
+ * a bounded per-item budget, while depth and prototype-pollution checks stay
+ * identical to the single-object path.
+ */
+export function jsonGuardOptionsForPayload(value: unknown): JsonGuardOptions | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const perItem = value.length * BULK_ITEM_KEY_ALLOWANCE;
+  return { maxKeys: Math.max(DEFAULT_MAX_KEYS, Math.min(BULK_MAX_KEYS, perItem)) };
+}

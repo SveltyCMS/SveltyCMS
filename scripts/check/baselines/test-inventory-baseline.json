@@ -2,10 +2,10 @@
   "version": 1,
   "layers": {
     "unit": {
-      "generatedAt": "2026-12-25T15:33:47.645Z",
+      "generatedAt": "2026-12-25T17:01:29.482Z",
       "totals": {
-        "files": 1178,
-        "tests": 12716
+        "files": 1116,
+        "tests": 12820
       },
       "areas": {
         "unit": {
@@ -13,11 +13,11 @@
           "tests": 91
         },
         "unit/api": {
-          "files": 71,
-          "tests": 644
+          "files": 55,
+          "tests": 662
         },
         "unit/auth": {
-          "files": 50,
+          "files": 41,
           "tests": 651
         },
         "unit/bench": {
@@ -25,8 +25,8 @@
           "tests": 5
         },
         "unit/benchmarks": {
-          "files": 4,
-          "tests": 44
+          "files": 5,
+          "tests": 66
         },
         "unit/boot": {
           "files": 1,
@@ -38,7 +38,7 @@
         },
         "unit/ci": {
           "files": 7,
-          "tests": 82
+          "tests": 84
         },
         "unit/collaboration": {
           "files": 1,
@@ -77,15 +77,15 @@
           "tests": 66
         },
         "unit/databases": {
-          "files": 126,
-          "tests": 1248
+          "files": 127,
+          "tests": 1253
         },
         "unit/graphql": {
           "files": 6,
-          "tests": 75
+          "tests": 83
         },
         "unit/hooks": {
-          "files": 51,
+          "files": 45,
           "tests": 752
         },
         "unit/live": {
@@ -93,7 +93,7 @@
           "tests": 2
         },
         "unit/media": {
-          "files": 42,
+          "files": 34,
           "tests": 427
         },
         "unit/multi-tenancy": {
@@ -113,23 +113,23 @@
           "tests": 734
         },
         "unit/rate-limit": {
-          "files": 19,
+          "files": 11,
           "tests": 150
         },
         "unit/routes": {
-          "files": 84,
-          "tests": 729
+          "files": 81,
+          "tests": 730
         },
         "unit/scripts": {
-          "files": 92,
-          "tests": 1408
+          "files": 93,
+          "tests": 1428
         },
         "unit/sdk": {
           "files": 31,
           "tests": 235
         },
         "unit/security": {
-          "files": 67,
+          "files": 48,
           "tests": 924
         },
         "unit/server": {
@@ -137,8 +137,8 @@
           "tests": 20
         },
         "unit/services": {
-          "files": 130,
-          "tests": 1262
+          "files": 134,
+          "tests": 1290
         },
         "unit/setup": {
           "files": 12,

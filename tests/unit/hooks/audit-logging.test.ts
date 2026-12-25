@@ -1,15 +1,17 @@
 /**
  * @file tests/unit/hooks/audit-logging.test.ts
- * @description Unit tests for the mutation audit logging hook.
+ * @description Unit tests for the mutation audit logging hook and token
+ * resolution middleware.
  *
  * ### Features:
  * - `recordAuditEntry` happy path (success entry) and error path
  * - `handleAuditLogging` middleware success + thrown-error status extraction
  * - Fast exits: non-API paths, read-only methods, test bypass, env disable
  * - Outbox overflow: bounded drop counter + rate-limited (not per-drop) warnings
+ * - Token resolution in JSON responses, skips, relation tokens, and error handling
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import {
   AUDIT_OUTBOX_LIMITS,
   getAuditOutboxStats,
@@ -20,6 +22,8 @@ import { createMockEvent, mockResolve } from "./hooks-fixtures";
 import { logger } from "@utils/logger";
 import { rollingMerkleAccumulator } from "@src/services/security/rolling-merkle";
 import { AppError } from "@utils/error-handling";
+import { handleTokenResolution } from "@src/hooks/handle-token-resolution";
+import { TokenRegistry } from "@src/services/token/engine";
 
 const ORIGINAL_TEST_MODE = process.env.TEST_MODE;
 const ORIGINAL_DISABLE_AUDIT = process.env.DISABLE_AUDIT_LOGS;
@@ -265,5 +269,138 @@ describe("handleAuditLogging", () => {
     );
     expect(auditWarn).toBeTruthy();
     expect((auditWarn![1] as Record<string, unknown>).status).toBe(500);
+  });
+});
+
+describe("token-resolution", () => {
+  describe("Token Resolution Middleware", () => {
+    let mockEvent: any;
+    let mockResolve: any;
+
+    beforeEach(() => {
+      // Reset TokenRegistry cache
+      TokenRegistry.clearCache();
+
+      mockEvent = {
+        url: new URL("http://localhost/api/collections/posts"),
+        request: {
+          headers: {
+            get: (name: string) => (name === "X-Svelty-Internal" ? "false" : null),
+          },
+        },
+        locals: {
+          user: {
+            _id: "user-123",
+            role: "admin",
+            email: "admin@example.com",
+            name: "Admin User",
+          },
+          contentLanguage: "en",
+          tenantId: "default",
+          roles: [{ _id: "admin", isAdmin: true }],
+        },
+      };
+
+      mockResolve = vi.fn(async () => {
+        return Response.json({
+          title: "Hello {{user.name}}",
+          content: "Created at {{system.year}}",
+          nested: {
+            value: "{{user.email}}",
+          },
+          list: ["Item {{system.year}}"],
+        });
+      });
+
+      // Initialize tokens (system, user, etc.)
+      TokenRegistry.getTokens(undefined, mockEvent.locals.user, {
+        includeSystem: true,
+        includeUser: true,
+      });
+    });
+
+    it("should resolve tokens in JSON response", async () => {
+      const response = await handleTokenResolution({
+        event: mockEvent,
+        resolve: mockResolve,
+      });
+      const body = await response.json();
+
+      expect(body.title).toBe("Hello Admin User");
+      expect(body.content).toBe(`Created at ${new Date().getFullYear()}`);
+      expect(body.nested.value).toBe("admin@example.com");
+      expect(body.list[0]).toBe(`Item ${new Date().getFullYear()}`);
+    });
+
+    it("should skip non-JSON responses", async () => {
+      mockResolve = vi.fn(async () => {
+        return new Response("<html><body>{{user.email}}</body></html>", {
+          headers: { "content-type": "text/html" },
+        });
+      });
+
+      const response = await handleTokenResolution({
+        event: mockEvent,
+        resolve: mockResolve,
+      });
+      const text = await response.text();
+
+      expect(text).toBe("<html><body>{{user.email}}</body></html>");
+    });
+
+    it("should skip non-API routes", async () => {
+      mockEvent.url = new URL("http://localhost/dashboard");
+      const response = await handleTokenResolution({
+        event: mockEvent,
+        resolve: mockResolve,
+      });
+      const body = await response.json();
+
+      // Should remain unresolved
+      expect(body.title).toBe("Hello {{user.name}}");
+    });
+
+    it("should handle relation tokens (mocked)", async () => {
+      // Mock relation token resolution
+      const originalResolve = TokenRegistry.resolve;
+      TokenRegistry.resolve = vi.fn((key) => {
+        if (key === "entry.relation.title") {
+          return "Resolved Relation";
+        }
+        return key;
+      });
+
+      mockResolve = vi.fn(async () => {
+        return Response.json({
+          relation: "{{entry.relation.title}}",
+        });
+      });
+
+      const response = await handleTokenResolution({
+        event: mockEvent,
+        resolve: mockResolve,
+      });
+      const body = await response.json();
+
+      expect(body.relation).toBe("Resolved Relation");
+
+      // Restore original
+      TokenRegistry.resolve = originalResolve;
+    });
+
+    it("should handle errors gracefully", async () => {
+      // Let's mock resolve to throw
+      mockResolve = vi.fn(async () => {
+        throw new Error("Network error");
+      });
+
+      const response = await handleTokenResolution({
+        event: mockEvent,
+        resolve: mockResolve,
+      });
+      expect(response.status).toBe(500);
+      const body = await response.json();
+      expect(body.message).toBe("Network error");
+    });
   });
 });

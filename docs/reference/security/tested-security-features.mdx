@@ -49,7 +49,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 - **Role-mandated MFA requires interactive AMR**: `checkMfaRequirement` (pages, API, `/_app/remote`) and the warm `__turboAuth` path reject `pwd`, `trusted_device` and `otp`-only sessions for roles with `mfaRequired: true` (`403 MFA_REQUIRED`; high-privilege trusted-device requests remain `STEP_UP_MFA_REQUIRED`). Turbo paths hydrate `locals.sessionAmr`/`mfaVerifiedAt`, and the public remote-function transport is gated for authenticated callers (auth-bootstrap remote calls exempt).
 - **Sibling login parity**: passkey sessions record `amr: ["webauthn"]` + `mfaVerifiedAt` only when UV was verified (presence-only passkeys record non-interactive `["webauthn_up"]`); OIDC/SAML/OAuth/token-login record truthful non-MFA AMR and fail closed (`403 MFA_REQUIRED`) for role-mandated users who cannot satisfy the local second factor; API/SDK password login enforces role-mandated MFA alongside enrollment.
 
-**Tests**: MFA policy unit/integration suites (magic-link challenge, AMR default/persistence/rotation, guard strictness, turbo and remote-path enforcement), `tests/unit/auth/roles/role-mfa.test.ts`, `tests/unit/auth/roles/mfa-rbac-enforcement.test.ts`, `tests/unit/hooks/turbo-mfa.test.ts`, `tests/integration/databases/auth-session-amr-contract.test.ts`, and the red-team corpus targets `role-mfa-session`/`login-second-factor` (`tests/security-corpus/cases.json`, `tests/unit/security/red-team-corpus.test.ts`).
+**Tests**: MFA policy unit/integration suites (magic-link challenge, AMR default/persistence/rotation, guard strictness, turbo and remote-path enforcement), `tests/unit/auth/mfa-enforcement.test.ts`, `tests/unit/auth/roles/mfa-rbac-enforcement.test.ts`, `tests/unit/hooks/turbo-mfa.test.ts`, `tests/integration/databases/auth-session-amr-contract.test.ts`, and the red-team corpus targets `role-mfa-session`/`login-second-factor` (`tests/security-corpus/cases.json`, `tests/unit/security/red-team-corpus.test.ts`).
 
 ### 1. Localhost Rate Limit Bypass (Protected March 2026)
 
@@ -123,7 +123,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
    - Capped variant matrix generation to 500 combinations to prevent Cartesian DoS attacks.
    - Protocol-validated `trackingUrl` (only `https?://` allowed).
 
-**Tests**: `tests/unit/security/safe-redirect.test.ts`, `tests/unit/plugins/commerce.test.ts`, `tests/unit/databases/escape-like.test.ts`, `tests/unit/auth/sessions/session-cookies.test.ts`.
+**Tests**: `tests/unit/security/egress-guard.test.ts`, `tests/unit/plugins/commerce.test.ts`, `tests/unit/databases/escape-like.test.ts`, `tests/unit/auth/sessions/session-contracts.test.ts`.
 
 ### 8. April 2026 Security Assessment & Hardening
 
@@ -186,7 +186,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 - ✅ **SVG Polyglot Upload Sanitization**: Server-side `sanitizeSvg()` function strips script tags, foreignObject elements, inline event handlers, javascript:/data: URIs, CDATA blocks, XML PIs, and DOCTYPE declarations from uploaded SVG files before storage (`src/utils/media/media-service.server.ts`).
 - ✅ **SVG large-file streaming bypass fixed**: SVGs always take `bufferAndSanitizeSvg` (never the ≥5MB pure-stream path). `MAX_SVG_BYTES` rejects oversized SVGs. File server adds CSP `script-src 'none'` for `image/svg+xml` responses.
 - ✅ **User attribute privilege escalation fixed**: `handleUpdateUserAttributesRoute` requires auth, restricts non-admins to self, and strips `role`/`isAdmin`/permissions via `stripPrivilegedUserFields` (`src/utils/security/user-attribute-policy.ts`).
-- ✅ **User creation privilege escalation fixed**: `POST /api/user` (bare namespace root) no longer inherits the auth path exemption — the dispatcher requires `user:write` for creates and `user:read` for listings (`GET /api/user`), matching the strict `POST /api/user/create-user` sibling; bare `GET /api/auth` stays a named self-service read, and public login/2FA/OIDC/SAML actions remain exempt. Non-admin create payloads are stripped of `role`/`roles`/`isAdmin`/`roleIds`/`permissions` via `sanitizeClientUserAttributePatch` (`src/routes/api/[...path]/handlers/auth.ts`). Coverage: `tests/unit/api/rbac-endpoint-integration.test.ts`, `tests/unit/api/user.test.ts`, `tests/unit/security/user-attribute-policy.test.ts`.
+- ✅ **User creation privilege escalation fixed**: `POST /api/user` (bare namespace root) no longer inherits the auth path exemption — the dispatcher requires `user:write` for creates and `user:read` for listings (`GET /api/user`), matching the strict `POST /api/user/create-user` sibling; bare `GET /api/auth` stays a named self-service read, and public login/2FA/OIDC/SAML actions remain exempt. Non-admin create payloads are stripped of `role`/`roles`/`isAdmin`/`roleIds`/`permissions` via `sanitizeClientUserAttributePatch` (`src/routes/api/[...path]/handlers/auth.ts`). Coverage: `tests/unit/api/endpoint-rbac.test.ts`, `tests/unit/api/user.test.ts`, `tests/unit/security/user-attribute-policy.test.ts`.
 - ✅ **Token namespace positive allowlist**: `/api/token/*` no longer inherits a public-route deny-list — only `GET /api/token/validate-token/{value}` is public. List/create/resolve/batch and `PUT`/`DELETE` require an admin session or the mapped `api:token` permission (Website Tokens stay admin-only), unauthenticated `GET /api/token/{value}` returns 401, and `PUT /api/token/{id}` is field-allowlisted to `expires`/`blocked`/`consumed` (admins additionally `email`/`role`; never `user_id`, `type`, `token`, `_id`, `tenantId`). Coverage: `tests/unit/api/token.test.ts`, `tests/integration/api/token.test.ts`, `tests/unit/api/authz-bypass-guard.test.ts`.
 - ✅ **GraphQL APQ hash binding**: `extensions.persistedQuery` keys must be exactly 64 hex characters and `sha256(query)` is compared with `timingSafeEqual` before the query is registered, so a client cannot plant a query under a hash another client will request (`PERSISTED_QUERY_HASH_INVALID` / `PERSISTED_QUERY_HASH_MISMATCH`). Coverage: `tests/unit/api/graphql-apq.test.ts`.
 - ✅ **Central page-size ceiling**: `MAX_PAGE_SIZE = 200` in `@utils/api-params` clamps REST parsers, the SDK `find` funnel and the GraphQL fast path + resolver, so a client-supplied `limit` can no longer reach adapters unbounded. Coverage: `tests/unit/utils/api-params.test.ts`, `tests/unit/core/page-utils.test.ts`, `tests/unit/graphql/fast-path.test.ts`.
@@ -275,7 +275,7 @@ SveltyCMS has **comprehensive security test coverage** across multiple test suit
 
 ### 16. Pen-Test Hardening Batch (August 2026)
 
-External penetration-test findings closed with regression coverage in `tests/unit/security/login-hardening.test.ts`, `tests/unit/api/auth-2fa.test.ts`, `tests/unit/auth/totp/totp-encryption.test.ts`, and `tests/unit/security/egress-guard.test.ts`:
+External penetration-test findings closed with regression coverage in `tests/unit/security/login-hardening.test.ts`, `tests/unit/api/auth-2fa.test.ts`, `tests/unit/auth/totp/totp-security.test.ts`, and `tests/unit/security/egress-guard.test.ts`:
 
 - **Passwordless API login blocked (Critical)** — `AuthNamespace.login` requires a password and `handleLogin` validates the body with `loginFormSchema`; email-only bodies return 401 without a session.
 - **Passwordless 2FA verify closed (High)** — `verify2FA` (form + API) accepts the TOTP code only together with a short-lived signed pending-2FA token minted after a successful password login, plus per-client rate limiting.
@@ -321,7 +321,7 @@ SveltyCMS follows a strict no-backdoor policy with cryptographically-gated test 
 | Session creation         | `tests/integration/databases/auth-session-amr-contract.test.ts` | ✅     |
 | Session validation       | `tests/unit/auth/session-manager-deep.test.ts`                  | ✅     |
 | Session deletion         | `tests/unit/auth/session-manager-deep.test.ts`                  | ✅     |
-| Session cookie hardening | `tests/unit/auth/sessions/session-cookies.test.ts`              | ✅     |
+| Session cookie hardening | `tests/unit/auth/sessions/session-contracts.test.ts`            | ✅     |
 | Session timeout handling | `tests/unit/hooks/authentication.test.ts`                       | ✅     |
 
 | Password hashing (Argon2) | `tests/unit/utils/security.test.ts` | ✅ |
@@ -337,7 +337,7 @@ SveltyCMS follows a strict no-backdoor policy with cryptographically-gated test 
 
 | Feature                          | Test Location                                          | Status |
 | -------------------------------- | ------------------------------------------------------ | ------ |
-| Role-based access control (RBAC) | `tests/unit/auth/rbac-can.test.ts`                     | ✅     |
+| Role-based access control (RBAC) | `tests/unit/auth/rbac-revocation.test.ts`              | ✅     |
 | Permission checking              | `tests/unit/auth/roles/role-permission-access.test.ts` | ✅     |
 | Public route access              | `tests/unit/hooks/handle-authorization-deep.test.ts`   | ✅     |
 | Protected route redirect         | `tests/unit/hooks/handle-authorization-deep.test.ts`   | ✅     |
@@ -356,7 +356,7 @@ SveltyCMS follows a strict no-backdoor policy with cryptographically-gated test 
 | TOTP validation                    | `tests/integration/api/auth-2fa.test.ts`                        | ✅     |
 | Recovery codes                     | `tests/integration/api/auth-2fa.test.ts`                        | ✅     |
 | 2FA enforcement for admins         | `tests/integration/api/auth-2fa.test.ts`                        | ✅     |
-| Role-mandated MFA session guard    | `tests/unit/auth/roles/role-mfa.test.ts`                        | ✅     |
+| Role-mandated MFA session guard    | `tests/unit/auth/mfa-enforcement.test.ts`                       | ✅     |
 | MFA policy corpus targets          | `tests/unit/security/red-team-corpus.test.ts`                   | ✅     |
 | Turbo-path MFA enforcement         | `tests/unit/hooks/turbo-mfa.test.ts`                            | ✅     |
 | Session AMR persistence & rotation | `tests/integration/databases/auth-session-amr-contract.test.ts` | ✅     |

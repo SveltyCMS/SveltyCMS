@@ -40,6 +40,7 @@ import {
   getStatusFacets,
   type CollectionsReadContext,
 } from "@src/services/sdk/namespaces/collections/find-many";
+import { evictRequestCache } from "@src/services/sdk/namespaces/collections/request-cache";
 import type { DatabaseId, Schema } from "@src/content/types";
 import type { IDBAdapter } from "@src/databases/db-interface";
 
@@ -246,6 +247,51 @@ describe("collection status facets consistency (F-016)", () => {
         "collection:collection_blogposts",
         "count:collection_blogposts",
       ]),
+    );
+  });
+
+  it("serves executeFind facets from a fresh cache instead of bypassing it", async () => {
+    const { ctx, schema } = createHarness(SAMPLE_DOCS);
+    // Earlier tests warm the module-level L1 request cache for this same query.
+    evictRequestCache();
+    getOrSetSWRMock.mockClear();
+
+    const view = await executeFind(ctx, "blog-posts", {
+      collection: schema,
+      tenantId: "t1" as DatabaseId,
+      user: ADMIN_USER,
+      includeCount: true,
+      includeFacets: true,
+    });
+
+    expect(view.facets?.publish).toBe(2);
+    const facetCall = getOrSetSWRMock.mock.calls.find((call) =>
+      String(call[0]).includes(":facets:"),
+    );
+    expect(facetCall).toBeDefined();
+    // Fresh mode: the stale-while-revalidate window collapses to the TTL, so a
+    // cached facet set is reused only while fresh and never served stale after
+    // a write invalidates its collection tags.
+    expect(facetCall?.[3]).toBe(facetCall?.[2]);
+  });
+
+  it("bypasses the facet cache only when the list request asks for a refresh", async () => {
+    const { ctx, schema } = createHarness(SAMPLE_DOCS);
+    evictRequestCache();
+    getOrSetSWRMock.mockClear();
+
+    const view = await executeFind(ctx, "blog-posts", {
+      collection: schema,
+      tenantId: "t1" as DatabaseId,
+      user: ADMIN_USER,
+      bypassCache: true,
+      includeCount: true,
+      includeFacets: true,
+    });
+
+    expect(view.facets?.publish).toBe(2);
+    expect(getOrSetSWRMock.mock.calls.some((call) => String(call[0]).includes(":facets:"))).toBe(
+      false,
     );
   });
 });

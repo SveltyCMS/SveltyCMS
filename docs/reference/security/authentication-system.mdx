@@ -70,7 +70,7 @@ and no Redis round-trip on the hot path.
 - **Triggers**: password change, 2FA reset, admin lockout, `invalidateAllUserSessions()`, and tenant suspension bump the relevant epoch before the response is written.
 - **Bounded memory**: user/tenant maps are pruned at 20 000 tracked revocations (30-day retention, oldest-first eviction) so a hostile login loop cannot grow them without bound.
 - **Cluster note**: the epoch is process-local by design (the fast path must not depend on Redis). A multi-node deployment must still rely on the persisted session row/Redis cache for cross-node revocation; the epoch makes the common single-node and sticky-session cases immediate.
-- **Tests**: `tests/unit/auth/revocation-epoch.test.ts`.
+- **Tests**: `tests/unit/auth/rbac-revocation.test.ts`.
 
 ### Session & CSRF Cookie Security Model
 

@@ -441,6 +441,13 @@ export interface StatusFacetOptions {
   system?: boolean;
   publicationFilter?: string;
   bypassCache?: boolean;
+  /**
+   * Serve only a fresh cached facet set (no stale-while-revalidate window).
+   * Used by `executeFind`, where a fresh list must never be paired with facet
+   * counts from before the last write: cache hits stay within `ttl`, expiry
+   * recomputes, and collection tag invalidation still clears on every write.
+   */
+  fresh?: boolean;
   /** Pre-resolved base query without caller `status` filter (internal `executeFind` fast path). */
   baseQuery?: Record<string, unknown>;
   effectivePublicationFilter?: PublicationFilter;
@@ -635,7 +642,7 @@ export async function getStatusFacets(
     cacheKey,
     computeFacets,
     COLLECTION_QUERY_TTL_MS,
-    COLLECTION_QUERY_STALE_MS,
+    input.fresh ? COLLECTION_QUERY_TTL_MS : COLLECTION_QUERY_STALE_MS,
     input.tenantId,
     CacheCategory.COLLECTION,
     tags,
@@ -1417,9 +1424,11 @@ export async function executeFind(
           hasStatusFilter: callerHasStatusFilter,
           baseQuery: facetBaseWhere,
           effectivePublicationFilter,
-          // loadFullData already owns list cache freshness; bypass separate SWR
-          // facet read so stale facet counts cannot be baked into a fresh list.
-          bypassCache: true,
+          // Reuse a fresh cached facet set (collection tag invalidation clears
+          // it on every write), bypassing only on an explicit refresh. Forcing a
+          // bypass here ran five COUNT queries on every SSR collection list view.
+          bypassCache: bypassCache === true,
+          fresh: true,
         });
       } catch (err) {
         logger.debug("[CollectionsNamespace] Status facets failed", { error: err });

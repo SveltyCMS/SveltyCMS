@@ -1615,6 +1615,40 @@ describe("warm write lane payload scan", () => {
       expect(resolve).not.toHaveBeenCalled();
     });
 
+    it("admits a 500-row bulk create past the flat 2,000-key guard", async () => {
+      const sessionId = "ext-bulk-500";
+      warmAdmin(sessionId);
+      const resolve = vi.fn();
+      const rows = Array.from({ length: 500 }, (_, i) => ({
+        title: `Row ${i}`,
+        slug: `row-${i}`,
+        status: "draft",
+        count: i,
+        views: i,
+        tags: ["benchmark"],
+        seo: { title: `t${i}`, description: `d${i}` },
+        content: `# Article ${i}`,
+      }));
+      const { event } = makeSpiedWriteEvent("/api/collections/posts/bulk", {
+        sessionId,
+        body: rows,
+      });
+      mocks.handleCollectionBulkCreate.mockImplementationOnce(async (ev: RequestEvent) => {
+        const parsed = (ev.locals as unknown as { __parsedJsonBody?: unknown[] }).__parsedJsonBody;
+        return new Response(JSON.stringify({ success: true, count: parsed?.length ?? 0 }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        });
+      });
+
+      const res = await tryCollectionWriteLane({ event, resolve });
+
+      expect(res.status).toBe(201);
+      expect(mocks.handleCollectionBulkCreate).toHaveBeenCalledTimes(1);
+      expect(await res.json()).toMatchObject({ success: true, count: 500 });
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
     const cleanCases = [
       {
         name: "bulk create",

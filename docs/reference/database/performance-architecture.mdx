@@ -373,7 +373,7 @@ Cache keys are **user-scoped** (`u:{userId}:…`) with deep-sorted GraphQL varia
 | Layer       | File                                                            | Contract                                                            |
 | ----------- | --------------------------------------------------------------- | ------------------------------------------------------------------- |
 | Unit        | `tests/unit/core/request-classifier-and-response-cache.test.ts` | All lanes + `auth_sessions` turbo detection + GraphQL key isolation |
-| Unit        | `tests/unit/hooks/handle-turbo-get-lane.test.ts`                | TURBO-HIT vs miss, Host cookie, POST skip                           |
+| Unit        | `tests/unit/hooks/fast-lane-policy.test.ts`                     | TURBO-HIT vs miss, Host cookie, POST skip                           |
 | Integration | `tests/integration/api/request-lane-headers.test.ts`            | Live `x-svelty-lane` + health JSON + dashboard `__data.json`        |
 | E2E         | `tests/e2e/routes/system/hooks-lane-smoke.spec.ts`              | Admin session shell + `/health` browser request                     |
 | Bench       | `tests/benchmarks/lane-router-attribution.test.ts`              | Classification throughput                                           |
@@ -400,7 +400,7 @@ Cache keys are **user-scoped** (`u:{userId}:…`) with deep-sorted GraphQL varia
 | postgres.js JSON/array param bind              | N/A         | ✅ (`::jsonb`)      | N/A                   | N/A                                                                                                                                             |
 | Optional Redis L2 (PubSub sync + TCP_NODELAY)  | ⚪ Optional | 🚀 ~32% p95 drop    | 🚀 ~33% p95 drop      | 🚀 ~20% latency drop                                                                                                                            |
 
-> **SQL family gets ~5-8 fewer allocations per filtered query (self-assessed estimate — not instrumented). MongoDB gets ~2-3 fewer (result pool + fused mapQuery) plus no per-document validation re-run on update/upsert. All 4 databases benefit from shared BaseAdapter optimizations. Redis L2 is strictly optional across all 4 adapters — when absent, in-memory L1 cache handles hot reads at <0.001ms. Paths that promise _no_ allocation are pinned by reference-identity assertions (`tests/unit/databases/relational-utils.test.ts`, `tests/unit/security/safe-query-manual.test.ts`).**
+> **SQL family gets ~5-8 fewer allocations per filtered query (self-assessed estimate — not instrumented). MongoDB gets ~2-3 fewer (result pool + fused mapQuery) plus no per-document validation re-run on update/upsert. All 4 databases benefit from shared BaseAdapter optimizations. Redis L2 is strictly optional across all 4 adapters — when absent, in-memory L1 cache handles hot reads at <0.001ms. Paths that promise _no_ allocation are pinned by reference-identity assertions (`tests/unit/databases/relational-utils.test.ts`, `tests/unit/security/safe-query-tenant-isolation.test.ts`).**
 
 ### Credential list hot-path
 

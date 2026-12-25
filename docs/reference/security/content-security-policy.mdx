@@ -172,4 +172,4 @@ CSP and header enforcement are continuously tested across the test suite:
 
 - `tests/unit/hooks/security-headers.test.ts` — Pins the base security headers, Permissions-Policy, HSTS, cross-origin isolation, and the strict GraphQL CSP when the playground is disabled.
 - `tests/unit/hooks/csp-headers.test.ts` — Pins the API/GraphQL policy shape and asserts SvelteKit's nonce CSP survives `applyAllSecurityHeaders`/`applySecurityHeaders` on page routes.
-- `tests/unit/hooks/handle-turbo-get-lane.test.ts` — Asserts security header parity in Turbo Cache hits.
+- `tests/unit/hooks/fast-lane-policy.test.ts` — Asserts security header parity in Turbo Cache hits.

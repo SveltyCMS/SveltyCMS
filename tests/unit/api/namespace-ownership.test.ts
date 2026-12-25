@@ -177,9 +177,9 @@ function fileReferencesNamespace(
       "backups",
       "content-sync",
     ]),
-    "tests/unit/api/automation-security.test.ts": new Set(["system-jobs"]),
+    "tests/unit/api/automation-workflow-security.test.ts": new Set(["system-jobs"]),
     "tests/unit/api/media-security.test.ts": new Set(["system-virtual-folder"]),
-    "tests/unit/api/bulk-delete-guard.test.ts": new Set(["trash"]),
+    "tests/unit/api/security.test.ts": new Set(["trash"]),
     "tests/unit/api/dispatcher-security-matrix.test.ts": new Set(["logs", "debug", "scim"]),
   };
 
@@ -210,7 +210,7 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   content: ["tests/integration/api/collections.test.ts"],
   "content-structure": ["tests/integration/api/collections.test.ts"],
   search: ["tests/integration/api/search.test.ts"],
-  events: ["tests/unit/api/event-security.test.ts"],
+  events: ["tests/unit/api/security.test.ts"],
   graphql: [
     "tests/unit/graphql/graphql-server.test.ts",
     "tests/unit/graphql/multi-tenancy-isolation.test.ts",
@@ -238,21 +238,21 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   database: ["tests/integration/databases/contract.test.ts"],
   version: ["tests/unit/services/version.test.ts", "tests/integration/api/version.test.ts"],
   "system-jobs": [
-    "tests/unit/api/automation-security.test.ts",
+    "tests/unit/api/automation-workflow-security.test.ts",
     "tests/integration/api/config-admin-surface.test.ts",
   ],
   automations: [
-    "tests/unit/api/automation-security.test.ts",
+    "tests/unit/api/automation-workflow-security.test.ts",
     "tests/integration/api/automations.test.ts",
   ],
   workflows: [
-    "tests/unit/api/workflow-security.test.ts",
+    "tests/unit/api/automation-workflow-security.test.ts",
     "tests/integration/api/config-admin-surface.test.ts",
   ],
   ai: [
     "tests/unit/api/ai-chat.test.ts",
     "tests/unit/services/ai-service.test.ts",
-    "tests/unit/api/ai-permissions.test.ts",
+    "tests/unit/api/endpoint-rbac.test.ts",
   ],
   "ai-builder": ["tests/unit/api/ai-builder.test.ts"],
   importer: ["tests/unit/api/export-import-security.test.ts"],
@@ -281,10 +281,7 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   marketplace: ["tests/integration/api/marketplace.test.ts"],
   "version-check": ["tests/unit/services/version.test.ts"],
   "send-mail": ["tests/integration/api/mail.test.ts"],
-  trash: [
-    "tests/unit/api/bulk-delete-guard.test.ts",
-    "tests/integration/api/config-admin-surface.test.ts",
-  ],
+  trash: ["tests/unit/api/security.test.ts", "tests/integration/api/config-admin-surface.test.ts"],
   logs: [
     "tests/unit/api/dispatcher-security-matrix.test.ts",
     "tests/integration/api/config-admin-surface.test.ts",
@@ -317,7 +314,7 @@ export const NAMESPACE_OWNERS: Record<string, string[]> = {
   stripe: ["tests/unit/plugins/commerce.test.ts"],
 
   // Forms
-  forms: ["tests/unit/api/forms-handler.test.ts"],
+  forms: ["tests/unit/api/security.test.ts"],
 };
 
 describe("API namespace ownership inventory (completeness Phase D)", () => {

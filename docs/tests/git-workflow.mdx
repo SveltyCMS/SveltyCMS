@@ -59,7 +59,7 @@ SveltyCMS uses native Git hooks for local quality gates — no external precheck
 7. **SBOM sync** — when `bun.lock` / `package.json` changed.
 
 > [!IMPORTANT]
-> **Two-stage separation:** pre-commit never runs a production build or starts an integration server. Stage 2 (`.githooks/pre-push`) owns the 4-adapter build (with freshness reuse), CI-parity unit coverage (`test:coverage`), SQLite integration, DB parity, E2E browser contracts, and diff-scoped seam mutations.
+> **Two-stage separation:** pre-commit never runs a production build or starts an integration server. Stage 2 (`.githooks/pre-push`) owns the 4-adapter build (with freshness reuse), diff-scoped push coverage (`test:push:coverage`), SQLite integration, DB parity, E2E browser contracts, and diff-scoped seam mutations.
 >
 > **Live data rule:** automated local runs never read, write, or wipe `config/private.ts`, `config/collections/`, `.compiledCollections/` (root), `mediaFolder/`, or the user database — only `private.test.ts`, `config/test-collections/`, `.compiledCollections/test-collections/`, `tests/integration/.media/`, `tests/e2e/.media/`, and isolated DB names.
 
@@ -67,23 +67,22 @@ SveltyCMS uses native Git hooks for local quality gates — no external precheck
 
 `.githooks/pre-push` runs:
 
-| Check                         | Command                                                                                                                                                  | Est.      |
-| :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------- |
-| Database & live-config safety | `scripts/check/check-test-db-safety.ts`                                                                                                                  | <1s       |
-| Production build (4 adapters) | `scripts/runs/integration-harness.ts --ensure-build` (smart reuse)                                                                                       | <1s–90s   |
-| Bundle size gate              | `scripts/check/check-bundle-size.ts`                                                                                                                     | <1s       |
-| Build & security probes       | `scripts/runs/run-probe-group.ts` — prod-backdoor, secret-misuse, hardware-tiers, tenant-isolation (parallel)                                            | ~15s      |
-| Quality gate                  | `bun run check` (18 parallel policy/AST/assurance gates + parallel typecheck; cached per tree)                                                           | ~60s      |
-| Unit tests (scoped)           | `bun run test:unit:changed` — the tests mapped from the changed paths; the full suite runs when a kernel path changed or `FULL_GATE=1` (cached per tree) | ~30s–2m   |
-| Unit coverage + budget        | `bun run test:coverage` (skipped when no `src/`/`tests/`/coverage config changed; cached per tree)                                                       | ~4 min    |
-| Component interactions        | `bun run test:unit:components` (cached per tree)                                                                                                         | ~25s      |
-| CVE audit                     | `bun audit --severity=high` (informational, never blocks)                                                                                                | <1s       |
-| SQLite integration tests      | `run-integration.ts --no-build --diff` (cached per tree + diff base)                                                                                     | ~1m40s    |
-| DB parity (conditional)       | `test:parity` when adapter/service code changed (cached)                                                                                                 | ~1–2 min  |
-| E2E browser gate              | same changed-path contract set + `smoke.spec.ts` (cached per tree + diff base)                                                                           | ~1m35s    |
-| E2E flake budget              | `check-flake-budget.ts --max-flaky=0`                                                                                                                    | <1s       |
-| Deploy backdoor probe         | `scripts/probe/probe-deploy-testing-api.ts` — runs **after** E2E because it rebuilds `build/` without the testing harness (cached per tree)              | ~1m       |
-| Mutation (changed seams)      | `scripts/test/mutate-core.ts --changed` (`FULL_MUTATION=true` for all; cached per tree + diff base)                                                      | <1s–1m15s |
+| Check                          | Command                                                                                                                                                                                                                                    | Est.         |
+| :----------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------- |
+| Database & live-config safety  | `scripts/check/check-test-db-safety.ts`                                                                                                                                                                                                    | <1s          |
+| Production build (4 adapters)  | `scripts/runs/integration-harness.ts --ensure-build` (smart reuse)                                                                                                                                                                         | <1s–90s      |
+| Bundle size gate               | `scripts/check/check-bundle-size.ts`                                                                                                                                                                                                       | <1s          |
+| Build & security probes        | `scripts/runs/run-probe-group.ts` — prod-backdoor, secret-misuse, hardware-tiers, tenant-isolation (parallel)                                                                                                                              | ~15s         |
+| Quality gate                   | `bun run check` (18 parallel policy/AST/assurance gates + parallel typecheck; cached per tree)                                                                                                                                             | ~60s         |
+| Unit tests + coverage (scoped) | `test:push:coverage` — related tests via `--changed`; P0-scoped or patch-only with P0 area budget + patch coverage; full suite (`--full`) only on coverage-tooling changes or `PREPUSH_FULL=1`/`FULL_GATE=1` (cached per tree + diff base) | ~30s–2m      |
+| Parallel read-only gates       | `run_parallel` — tenant isolation (`test:tenant`), component interactions (`test:unit:components`), marketplace/extensions (`lint:marketplace`, `test:extensions`), SQLite kernel (`test:kernel`) after the unit pass                      | slowest step |
+| CVE audit                      | `bun audit --audit-level=high` (informational, never blocks)                                                                                                                                                                               | <1s          |
+| SQLite integration tests       | `run-integration.ts --no-build --diff` (cached per tree + diff base)                                                                                                                                                                       | ~1m40s       |
+| DB parity (conditional)        | `test:parity` when adapter/service code changed (cached)                                                                                                                                                                                   | ~1–2 min     |
+| E2E browser gate               | same changed-path contract set + `smoke.spec.ts` (cached per tree + diff base)                                                                                                                                                             | ~1m35s       |
+| E2E flake budget               | `check-flake-budget.ts --max-flaky=0`                                                                                                                                                                                                      | <1s          |
+| Deploy backdoor probe          | `scripts/probe/probe-deploy-testing-api.ts` — runs **after** E2E because it rebuilds `build/` without the testing harness (cached per tree)                                                                                                | ~1m          |
+| Mutation (changed seams)       | `scripts/test/mutate-diff.ts` (`FULL_MUTATION=true` runs `mutate-core.ts`; strictly last and exclusive; cached per tree + diff base)                                                                                                       | <1s–1m15s    |
 
 Measured end to end on 2026-11-07 before the cache and the parallel probe group: **14m23s** (18/18 steps), including a 50s 4-adapter rebuild, 4m02s coverage, 1m41s integration, 1m35s E2E, 1m12s mutation and both DB-parity profiles (55s + 1m00s).
 
@@ -91,15 +90,26 @@ Measured end to end on 2026-11-07 before the cache and the parallel probe group:
 
 **`next` and `main` run the same gate.** Both compute the browser targets from the same diff base (`origin/next`) and the same path mapping, so the release bump (`package.json` + `sbom.json`) is the only difference between them. The full serial suite is **CI-only**: it is split into 13 shards with isolated databases, because one shared local database takes ~17 min and surfaces spec-isolation artefacts rather than product regressions.
 
-**Unit tests split: scoped locally, complete in CI.** The pre-push gate runs `test:unit:changed` — the
-same changed-path mapping the pre-commit hook uses — instead of the complete suite, which cost a measured
-13m10s per branch for a result CI recomputes anyway. A push that touches a kernel surface
-(`src/databases/`, `src/hooks/`, `src/utils/security/`, `src/services/core/`, the test harness, the Vitest
-configs or the dependency manifest) still runs the complete suite locally, and `FULL_GATE=1` forces it for
-a release push. The scoped and full results are cached under distinct, diff-scoped gate names
-(`unit-scoped@<diff-base>` and `unit-full@<diff-base>`), so a scoped run can never satisfy a later
-full-suite requirement and a moved diff base re-runs both. The CI unit job, coverage job and the
-kernel/extension jobs remain the authority.
+**Unit tests split: diff-scoped locally, complete in CI.** The pre-push gate runs
+`bun run test:push:coverage` (one instrumented pass via `scripts/test/run-push-coverage.ts`):
+changed P0 source selects related tests via `--changed` and checks only the touched P0
+areas plus patch coverage; other `src/**` runs patch-only; test-only changes run a plain
+scoped pass. Manifest-only changes (`package.json`, `bun.lock`) stay on that diff-scoped
+plan instead of forcing the complete suite. The full suite (`--full`, all P0 areas +
+budget) runs when coverage tooling itself changed (`tests/config/`, `tests/unit/setup*`,
+Vitest configs, the `scripts/test/` coverage/patch/budget files) or when `FULL_GATE=1` /
+`PREPUSH_FULL=1` requests it. The scoped and full results are cached under distinct,
+diff-scoped gate names (`unit-scoped@<diff-base>` and `unit-full@<diff-base>`), so a
+scoped run can never satisfy a later full-suite requirement and a moved diff base re-runs
+both. The CI unit job, coverage job and the kernel/extension jobs remain the authority.
+
+**Independent read-only gates overlap.** After the unit/coverage pass, tenant isolation,
+component interactions, marketplace/extensions and the SQLite kernel suite run in one
+`run_parallel` group (`queue_parallel_job` / `run_parallel` in `.githooks/lib.sh`): each
+step captures its own output, prints live status and ETA, and `OK`/`TOTAL` plus gate-cache
+writes are updated in the parent after all jobs finish. Build → integration → bundle →
+probes keep their order; the E2E browser gate finishes before the deploy backdoor probe
+rebuilds `build/`; mutation stays strictly last and exclusive because it rewrites `src/`.
 
 **Multi-adapter DB matrix, benchmarks, and the CI shard partitioning remain CI-only.** Pre-push runs the SQLite suite plus the mapped browser contracts; the 4-engine matrix and the 13-shard split only exist on CI. Docs-only pushes skip build + integration + browser + mutation. A same-repo promotion PR (`next` → `main`) runs the fast tier — its head SHA already ran the full matrix on the push to `next`.
 
@@ -118,7 +128,7 @@ The manifest/SBOM lockstep is asserted read-only by `bun run version:verify`, wh
 release workflow before anything is tagged.
 
 ```bash
-bun run gate                               # pre-push gate (build + verifiers + CI unit parity + tenant + SQLite + E2E + mutation)
+bun run gate                               # pre-push gate (build + verifiers + diff-scoped unit coverage + parallel gates + SQLite + E2E + mutation)
 bun run gate --release                     # …then bump + commit the next SemVer version
 bun run prepush                            # same as gate
 bun run git push --release origin HEAD:next HEAD:main   # gate + release, one command
@@ -243,7 +253,7 @@ SveltyCMS uses a **three-tier testing strategy** that balances developer velocit
 ```mermaid
 flowchart LR
     A["git commit"] -->|"~40–60s"| B["Pre-Commit<br/>DB safety → format+lint<br/>→ lint-staged → risk:audit → unit"]
-    C["git push"] -->|"~5–8 min"| D["Pre-Push<br/>Build 4 adapters → backdoor/bundle<br/>→ check → secrets → tenant → SQLite integ"]
+    C["git push"] -->|"~5–8 min"| D["Pre-Push<br/>Build 4 adapters → probes/bundle<br/>→ check → unit+coverage<br/>→ parallel tenant/components/kernel<br/>→ SQLite integ → mutation"]
 ```
 
 ### Tier 1: Pre-Commit (`.githooks/pre-commit`) — Fast Feedback
@@ -271,12 +281,14 @@ Runs automatically on every `git commit`. Target: **~40–60 seconds** (full uni
 
 Runs automatically on every `git push`. Catches build and integration failures before they reach CI.
 
-| Check                         | Command                                            |
-| :---------------------------- | :------------------------------------------------- |
-| Production build (4 adapters) | `COMPILE_ALL_ADAPTERS=true bun run build`          |
-| Prod backdoor + bundle gates  | `verify-prod-build-backdoor` + `check-bundle-size` |
-| Quality + secrets + tenant    | `check` + secret scan + `test:tenant`              |
-| SQLite integration tests      | `bun test tests/integration/`                      |
+| Check                         | Command                                                                                    |
+| :---------------------------- | :----------------------------------------------------------------------------------------- |
+| Production build (4 adapters) | `scripts/runs/integration-harness.ts --ensure-build` (smart reuse)                         |
+| Bundle + security probes      | `check-bundle-size` + `run-probe-group.ts` (4 parallel probes)                             |
+| Quality + unit coverage       | `check` + `test:push:coverage` (diff-scoped; full with `PREPUSH_FULL=1`)                   |
+| Parallel read-only gates      | `test:tenant`, `test:unit:components`, `lint:marketplace`/`test:extensions`, `test:kernel` |
+| SQLite integration tests      | `scripts/runs/run-integration.ts --no-build --diff`                                        |
+| E2E + deploy probe + mutation | browser gate → deploy backdoor probe → diff-scoped mutation **last**                       |
 
 **Multi-adapter DB integration + E2E + benchmarks are CI-only.**
 
