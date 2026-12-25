@@ -97,10 +97,10 @@ import {
 import * as threatScan from "@src/services/security/threat-scan";
 import {
   clearTurboAuthCache,
-  createFastHeaders,
   getTurboAuthContext,
   setTurboAuthContext,
-} from "@src/hooks/handle-turbo-get";
+} from "@src/databases/auth/turbo-auth-cache";
+import { createFastHeaders } from "@src/hooks/handle-turbo-get";
 import { PERMISSION_BITS, getRoleBitsetVersion } from "@src/databases/auth/permission-bitmask";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 import { API_MAX_BODY_SIZE_BYTES } from "@utils/api-body-limits";
@@ -814,7 +814,7 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
     process.env.SVELTY_SRV_SPLIT = "1";
     vi.resetModules();
 
-    const freshTurbo = await import("@src/hooks/handle-turbo-get");
+    const freshTurbo = await import("@src/databases/auth/turbo-auth-cache");
     const freshWrite = await import("@src/hooks/handle-collection-write-lane");
     const freshState = await import("@src/stores/system/state.svelte.ts");
 

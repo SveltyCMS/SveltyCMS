@@ -14,6 +14,8 @@
 import { describe, expect, it } from "vitest";
 import {
   API_ROUTE_TABLE,
+  buildCacheableNamespaces,
+  buildCacheablePrefixes,
   buildEndpointPermissions,
   buildNamespaceConfig,
   buildTenantRequiredNamespaces,
@@ -228,6 +230,57 @@ describe("buildTenantRequiredNamespaces", () => {
     });
 
     expect([...tenants].sort()).toEqual(["scoped", "scoped-alias"]);
+  });
+});
+
+describe("buildCacheableNamespaces and buildCacheablePrefixes", () => {
+  it("derives dispatcher-cacheable namespaces and their aliases", () => {
+    const namespaces = buildCacheableNamespaces();
+
+    expect(namespaces.has("collections")).toBe(true);
+    expect(namespaces.has("content")).toBe(true);
+    expect(namespaces.has("content-structure")).toBe(true);
+    expect(namespaces.has("settings")).toBe(true);
+    expect(namespaces.has("system-settings")).toBe(true);
+    expect(namespaces.has("system")).toBe(true);
+    expect(namespaces.has("config")).toBe(true);
+    expect(namespaces.has("config-sync")).toBe(true);
+    expect(namespaces.has("config_sync")).toBe(true);
+    // Classifier-only cacheable namespaces stay out of the narrower dispatcher set
+    expect(namespaces.has("workflows")).toBe(false);
+    expect(namespaces.has("media")).toBe(false);
+    expect(namespaces.has("graphql")).toBe(false);
+    expect(namespaces.has("auth")).toBe(false);
+  });
+
+  it("derives /api/<namespace> prefixes for all cacheable routes and aliases", () => {
+    const prefixes = buildCacheablePrefixes();
+
+    expect(prefixes).toContain("/api/collections");
+    expect(prefixes).toContain("/api/content");
+    expect(prefixes).toContain("/api/content-structure");
+    expect(prefixes).toContain("/api/graphql");
+    expect(prefixes).toContain("/api/media");
+    expect(prefixes).toContain("/api/website-tokens");
+    expect(prefixes).toContain("/api/workflows");
+    expect(prefixes).not.toContain("/api/auth");
+    expect(prefixes).not.toContain("/api/setup");
+  });
+
+  it("handles custom tables for both cacheability builders", () => {
+    const table: Record<string, ApiRouteEntry> = {
+      hot: { tenantScoped: false, cacheable: true, dispatcherCacheable: true, aliases: ["hot-a"] },
+      laneOnly: { tenantScoped: false, cacheable: true, aliases: ["lane-a"] },
+      uncached: { tenantScoped: false },
+    };
+
+    expect([...buildCacheableNamespaces(table)].sort()).toEqual(["hot", "hot-a"]);
+    expect([...buildCacheablePrefixes(table)].sort()).toEqual([
+      "/api/hot",
+      "/api/hot-a",
+      "/api/lane-a",
+      "/api/laneOnly",
+    ]);
   });
 });
 

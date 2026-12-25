@@ -21,7 +21,7 @@ import { readSessionCookie } from "@utils/security/session-cookie";
 import { resolveRateLimitSecret } from "@utils/security/rate-limit-secret";
 import { resolveUserPostAuthLanding } from "@utils/auth/post-auth-landing.server";
 import { isRedirect, type Actions, fail, redirect } from "@sveltejs/kit";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import type { PageServerLoad } from "./$types";
 import {
   getPrivateSettingSync,

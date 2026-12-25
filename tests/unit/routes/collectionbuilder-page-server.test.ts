@@ -17,6 +17,9 @@ vi.mock("@src/content/index.server", () => ({
     },
     initialize: (...args: unknown[]) => mockInitialize(...args),
     getContentStructureFromDatabase: (...args: unknown[]) => mockGetContentStructure(...args),
+    getContentStructure: async (tenantId?: string | null) =>
+      contentStore.getNodesForTenant(tenantId),
+    sync: (nodes: Parameters<typeof contentStore.sync>[0]) => contentStore.sync(nodes),
     refresh: vi.fn(),
   },
 }));

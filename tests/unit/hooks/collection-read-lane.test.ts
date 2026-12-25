@@ -8,7 +8,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuthUser, createMockEvent } from "./hooks-fixtures";
-import { setTurboAuthContext, clearTurboAuthCache } from "@src/hooks/handle-turbo-get";
+import { setTurboAuthContext, clearTurboAuthCache } from "@src/databases/auth/turbo-auth-cache";
 import { responseCache, buildUserResponseCacheKey } from "@src/services/cache/response-cache";
 import type { DatabaseId } from "@src/content/types";
 

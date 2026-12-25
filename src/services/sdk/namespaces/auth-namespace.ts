@@ -13,7 +13,7 @@ import {
 
 /** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
 const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-turbo-get"),
+  () => import("@src/databases/auth/turbo-auth-cache"),
 );
 
 /** Cached lazy handle to the SSO session store — one module-registry lookup instead of one per call. */
@@ -38,7 +38,7 @@ import {
   isReservedRoleIdentifier,
   recordSystemAdminAudit,
 } from "@src/databases/auth/system-admin";
-import { invalidateRolesCache } from "@src/hooks/handle-authorization";
+import { invalidateRolesCache } from "@src/databases/auth/authorization-cache";
 import { isAutomatedTestHarness } from "@utils/private-config-policy";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
 import type {

@@ -17,50 +17,27 @@ import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId } from "../content/types";
-import {
-  cacheService,
-  USER_COUNT_CACHE_TTL_MS,
-  USER_COUNT_CACHE_TTL_S,
-  USER_PERM_CACHE_TTL_MS,
-  USER_PERM_CACHE_TTL_S,
-} from "@src/databases/cache/cache-service";
-import { auth, dbAdapter } from "@src/databases/db";
+import { getCachedRoles, getCachedUserCount } from "@src/databases/auth/authorization-cache";
 import { error, redirect, type RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
-import { AppError, getErrorMessage, handleApiError, raise } from "@utils/error-handling";
+import { AppError, handleApiError, raise } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
-import { withSystemScope } from "@src/databases/system-tenant-scope";
-import { testWorkerContext } from "@utils/test-worker-context";
-import { rememberTurboSessionSurface, setTurboAuthContext } from "./handle-turbo-get";
-import { seedRoleTiers } from "@utils/rate-limit/role-tiers";
-import { invalidateRoleBitsetsGlobally } from "@src/databases/auth/permission-bitmask";
+import {
+  rememberTurboSessionSurface,
+  setTurboAuthContext,
+} from "@src/databases/auth/turbo-auth-cache";
 import { getCallerRoles } from "@src/databases/auth/permissions";
 import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
-import { FastLRU } from "@utils/native-utils";
 import { lazyModule } from "@utils/lazy-module";
 
-const IS_BUN_TEST =
-  typeof globalThis !== "undefined" &&
-  !!(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-    ?.BUN_TEST;
 // 🛡️ `IS_TEST_MODE` is imported from `hook-utils` — the single source of truth that
 // production-gates the flag on `TEST_API_SECRET` / `ALLOW_TEST_MODE_IN_PROD`. This
 // module previously re-derived it from `TEST_MODE`/`VITE_TEST_MODE` with no
 // production guard, which made a stray `VITE_TEST_MODE=true` disable the whole
 // `/api` authorization path (skip `checkEndpointPermission` + MFA) on a live server.
 
-// Bounded capacity — per-tenant keys must never grow without bound in
-// multi-tenant deployments (FastLRU evicts least-recently-used at capacity).
-const MAX_CACHE_ENTRIES = 5000;
-
 let multiTenantCached: boolean | null = null;
-const userCountCache = new FastLRU<string, { count: number; timestamp: number }>({
-  max: MAX_CACHE_ENTRIES,
-});
-const rolesCache = new FastLRU<string, { data: Role[]; timestamp: number }>({
-  max: MAX_CACHE_ENTRIES,
-});
 
 const roleLookupCache = new WeakMap<Role[], Map<string, Role>>();
 
@@ -170,10 +147,6 @@ export function checkMfaRequirement(
   }
 }
 
-// Cache stampede mitigation: in-flight promise deduplication
-const inflightUserCounts = new Map<string, Promise<number>>();
-const inflightRoles = new Map<string, Promise<Role[]>>();
-
 const getDefaultRoles = /* @__PURE__ */ lazyModule(
   () => import("@src/databases/auth/default-roles"),
 );
@@ -181,125 +154,6 @@ const getDefaultRoles = /* @__PURE__ */ lazyModule(
 function getCachedMultiTenant() {
   if (multiTenantCached === null) multiTenantCached = isMultiTenantEnabled();
   return multiTenantCached;
-}
-
-function getCacheKey(tenantId?: DatabaseId | null | string): string {
-  const workerIndex = testWorkerContext.getStore() || "";
-  const base = tenantId ? String(tenantId) : "global";
-  return workerIndex ? `${workerIndex}:${base}` : base;
-}
-
-async function getCachedUserCount(
-  tenantId?: DatabaseId | null,
-  multiTenant?: boolean,
-): Promise<number> {
-  const now = Date.now();
-  const key = getCacheKey(tenantId);
-
-  const cached = userCountCache.get(key);
-  if (!IS_BUN_TEST && cached && now - cached.timestamp < USER_COUNT_CACHE_TTL_MS)
-    return cached.count;
-
-  if (inflightUserCounts.has(key)) return inflightUserCounts.get(key)!;
-
-  const workPromise = (async () => {
-    try {
-      const cachedDist = await cacheService.get<{
-        count: number;
-        timestamp: number;
-      }>(`userCount:${key}`, tenantId ?? undefined);
-      if (cachedDist && now - cachedDist.timestamp < USER_COUNT_CACHE_TTL_MS) {
-        userCountCache.set(key, cachedDist);
-        return cachedDist.count;
-      }
-
-      if (!auth) return -1;
-      const filter = multiTenant && tenantId ? { tenantId: tenantId as DatabaseId } : {};
-      const bypassOpts = !tenantId
-        ? withSystemScope("auth-bootstrap")
-        : { tenantId: tenantId as DatabaseId };
-      if (typeof auth.getUserCount !== "function") return -1;
-      const count = await auth.getUserCount(filter, bypassOpts);
-      if (count < 0) return count;
-      const cacheData = { count, timestamp: now };
-      userCountCache.set(key, cacheData);
-      await cacheService.set(
-        `userCount:${key}`,
-        cacheData,
-        USER_COUNT_CACHE_TTL_S,
-        tenantId ?? undefined,
-      );
-      void cacheService.set(
-        `layout:userCount:${key}`,
-        count,
-        USER_COUNT_CACHE_TTL_S,
-        tenantId ?? undefined,
-      );
-      return count;
-    } catch (err) {
-      logger.warn(`User count failed: ${getErrorMessage(err)}`);
-      return -1;
-    } finally {
-      inflightUserCounts.delete(key);
-    }
-  })();
-  inflightUserCounts.set(key, workPromise);
-  return workPromise;
-}
-
-async function getCachedRoles(tenantId?: DatabaseId | null): Promise<Role[]> {
-  const now = Date.now();
-  const key = getCacheKey(tenantId);
-  const cached = rolesCache.get(key);
-  if (cached && now - cached.timestamp < USER_PERM_CACHE_TTL_MS) return cached.data;
-  if (inflightRoles.has(key)) return inflightRoles.get(key)!;
-
-  const workPromise = (async () => {
-    try {
-      // 🛡️ PROXY SHAPE GUARD: `auth` is a Proxy over __AUTH_INSTANCE__ — the
-      // proxy object is ALWAYS truthy, even when the global instance is unset
-      // (a page request racing the boot, or the auth service initializer
-      // failing). `if (!auth)` can therefore never fire; a truthy proxy with a
-      // missing method previously threw "getAllRoles is not a function" on the
-      // roles path. Guard the method shape, mirroring getUserCount.
-      //
-      // Some boot paths (observed on the MariaDB harness, where the API work
-      // runs off the main thread) never set `__AUTH_INSTANCE__` at all. The
-      // adapter module is the same role source and IS present wherever queries
-      // work, so fall back to it instead of fail-closing every non-admin request.
-      const adapterRoles = (dbAdapter as { auth?: typeof auth } | null)?.auth;
-      const roleSource =
-        typeof auth?.getAllRoles === "function"
-          ? auth
-          : typeof adapterRoles?.getAllRoles === "function"
-            ? adapterRoles
-            : null;
-      if (!roleSource) return [];
-      const bypassOpts =
-        !tenantId || tenantId === "global"
-          ? withSystemScope("auth-bootstrap")
-          : { tenantId: tenantId as DatabaseId };
-      const data = await roleSource.getAllRoles(bypassOpts);
-      if (!data?.length) return [];
-      seedRoleTiers(data);
-      const cacheData = { data, timestamp: now };
-      rolesCache.set(key, cacheData);
-      await cacheService.set(
-        `roles:${key}`,
-        cacheData,
-        USER_PERM_CACHE_TTL_S,
-        tenantId ?? undefined,
-      );
-      return data;
-    } catch (err) {
-      logger.error(`Roles fetch failed: ${getErrorMessage(err)}`);
-      return [];
-    } finally {
-      inflightRoles.delete(key);
-    }
-  })();
-  inflightRoles.set(key, workPromise);
-  return workPromise;
 }
 
 const SESSION_RISK_EXEMPT = [
@@ -650,21 +504,4 @@ function _populateTurboAuth(event: RequestEvent, user: User, roles: Role[]): voi
   } catch (error) {
     logger.debug("[handle-authorization] suppressed error", error);
   }
-}
-
-export async function invalidateUserCountCache(tenantId?: string | null): Promise<void> {
-  const key = getCacheKey(tenantId);
-  userCountCache.delete(key);
-  cacheService.delete(`userCount:${key}`, tenantId ?? undefined).catch(() => {});
-}
-export async function invalidateRolesCache(tenantId?: string | null): Promise<void> {
-  const key = getCacheKey(tenantId);
-  const cached = rolesCache.get(key);
-  if (cached?.data) {
-    // One global epoch bump invalidates every cached grants view: the per-role bitset
-    // cache this loop used to clear was removed with the legacy Uint32Array slice.
-    invalidateRoleBitsetsGlobally();
-  }
-  rolesCache.delete(key);
-  cacheService.delete(`roles:${key}`, tenantId ?? undefined).catch(() => {});
 }

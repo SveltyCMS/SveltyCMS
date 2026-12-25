@@ -1,5 +1,5 @@
 /**
- * @file src/hooks/page-response-cache-policy.ts
+ * @file src/services/cache/page-response-cache-policy.ts
  * @description Response `Cache-Control` + CDN tag policy for public HTML SSR pages.
  *
  * The API read lane sets a public policy for anonymous JSON reads
@@ -14,7 +14,7 @@
  * (`triggerCdnPurge` expands `collection:`/`doc:` into `c:`/`e:`), so a
  * publish/edit purge reaches a cached HTML page without a second mechanism.
  *
- * ### Features:
+ * Features:
  * - `PUBLIC_PAGE_CACHE_CONTROL` — same public window as the API read lane
  *   (`public, max-age=0, s-maxage=60, stale-while-revalidate=300`)
  * - `applyPublicPageHeaders()` — writes the policy plus `Vary` and the
@@ -26,7 +26,7 @@
 import {
   PUBLIC_READ_CACHE_CONTROL,
   PRIVATE_READ_CACHE_CONTROL,
-} from "./collection-read-cache-policy";
+} from "@src/services/cache/collection-read-cache-policy";
 import { buildPublicCdnTagHeaders } from "@src/services/cache/collection-etag";
 
 /** Public HTML page policy — the API read lane's public window, reused. */

@@ -24,7 +24,7 @@ import {
   getTestSecret,
 } from "@utils/server/setup-check";
 import { getOverallState, getSystemState, isSystemReady } from "@src/stores/system/state.svelte.ts";
-import { generateUUID, timingSafeStringEqual } from "@utils/native-utils";
+import { timingSafeStringEqual } from "@utils/native-utils";
 import { isRedirect, isHttpError, type RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 import type { DatabaseAdapter, DatabaseId } from "@src/databases/db-interface";
@@ -54,7 +54,7 @@ import {
   applyPreviewFrameHeaders,
   applyStaticAssetHeaders,
 } from "./handle-security-headers";
-import { getTurboAuthContext } from "./handle-turbo-get";
+import { getTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 import { resolveRequestTenant } from "./request-tenant";
 import { logger } from "@src/utils/logger";
 import { getHeapStatistics } from "node:v8";
@@ -106,10 +106,22 @@ async function ensureCachedDbAdapter(): Promise<DatabaseAdapter | null> {
 /** Monotonic suffix: two requests in the same millisecond get distinct IDs. */
 let requestIdSeq = 0;
 
-/** Generates a unique request ID for tracing - Optimized for high throughput */
+/**
+ * CSPRNG entropy pool amortized across 1,024 requests per `crypto.getRandomValues` call.
+ * Throws fail-closed if Web Crypto CSPRNG is unavailable (AGENTS.md §2.1).
+ */
+const REQUEST_ID_POOL_SIZE = 1024;
+const requestIdEntropyPool = new Uint32Array(REQUEST_ID_POOL_SIZE);
+let requestIdEntropyCursor = REQUEST_ID_POOL_SIZE;
+
+/** Generates a unique request ID for tracing — CSPRNG-backed, amortized 1024× */
 const generateRequestId = () => {
-  // Use CSPRNG for all trace IDs (security hardening)
-  return generateUUID().slice(0, 8) + Date.now().toString(36) + (requestIdSeq++).toString(36);
+  if (requestIdEntropyCursor >= REQUEST_ID_POOL_SIZE) {
+    globalThis.crypto.getRandomValues(requestIdEntropyPool);
+    requestIdEntropyCursor = 0;
+  }
+  const randHex = requestIdEntropyPool[requestIdEntropyCursor++]!.toString(16).padStart(8, "0");
+  return randHex + Date.now().toString(36) + (requestIdSeq++).toString(36);
 };
 
 /** Logs request performance — ONLY in development mode to avoid string interpolation overhead in production */

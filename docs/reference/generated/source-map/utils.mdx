@@ -6,7 +6,7 @@ order: 15
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-256 files in the `utils` area.
+259 files in the `utils` area.
 
 | File | Description |
 | :--- | :--- |
@@ -109,6 +109,7 @@ tags:
 | `src/utils/hotkeys.ts` | Lightweight, dependency-free, cross-platform keyboard shortcuts manager. |
 | `src/utils/http-client.ts` | Domain-free HTTP transport for the browser API: one fetch wrapper |
 | `src/utils/http-preferences.ts` | HTTP 'Prefer' header parsing (RFC 7240) — only the parts this API honours. |
+| `src/utils/http/admin-paths.ts` | Pure admin-application pathname classifier shared between request |
 | `src/utils/http/bridge-helpers.ts` | Fast-lane JSON response helpers shared by the SDK HTTP write bridge |
 | `src/utils/http/method.ts` | Allocation-free HTTP method normalization shared by the request |
 | `src/utils/id-generator.ts` | Hydration-safe unique ID generator for DOM element identification. |
@@ -180,6 +181,7 @@ tags:
 | `src/utils/rate-limit/endpoint-cost.ts` | Cost-Aware Limiting — weist teuren Endpunkten hoehere Token-Kosten zu. |
 | `src/utils/rate-limit/index.ts` | Öffentliche API des Rate-Limiting-Systems (Redis + In-Memory-Fallback). |
 | `src/utils/rate-limit/memory-store.ts` | In-Memory-Fallback fuer Token-Bucket (lokal, ohne Redis). |
+| `src/utils/rate-limit/rate-limiter.ts` | Lightweight, zero-dependency endpoint &amp; action token-bucket rate limiter. |
 | `src/utils/rate-limit/redis-client.ts` | Redis-Verbindungsmanager + Connection-Detector fuer token-bucket. |
 | `src/utils/rate-limit/request-clock.ts` | Predictive Throttling — erkennt wiederkehrende Last-Muster anhand |
 | `src/utils/rate-limit/request-velocity.ts` | Per-key request-velocity tax (observation zone). |
@@ -238,6 +240,7 @@ tags:
 | `src/utils/security/user-attribute-policy.ts` | Privilege-boundary policy for user attribute updates. |
 | `src/utils/server/batch-loader.ts` | SveltyCMS Lean BatchLoader - A high-performance, zero-dependency alternative to the DataLoader library. |
 | `src/utils/server/collection-utils.server.ts` | First-collection redirect resolution with a language- and |
+| `src/utils/server/fast-lane-liveness.ts` | Runtime liveness probe for the opt-in fast lanes. |
 | `src/utils/server/hmac-token.server.ts` | Shared HMAC-SHA-256 sign/verify core for short-lived signed |
 | `src/utils/server/layout-caches.server.ts` | Short-lived L1 caches for (app) layout data that is otherwise re-fetched on |
 | `src/utils/server/mfa-policy.server.ts` | Shared role-mandated MFA policy resolution for login and session paths. |

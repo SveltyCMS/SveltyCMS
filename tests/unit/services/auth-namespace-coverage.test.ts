@@ -35,7 +35,7 @@ vi.mock("@src/services/core/settings-service", () => ({
   getPublicSetting: vi.fn(async () => null),
 }));
 
-vi.mock("@src/hooks/handle-authorization", () => ({
+vi.mock("@src/databases/auth/authorization-cache", () => ({
   invalidateRolesCache: vi.fn(),
 }));
 
@@ -44,7 +44,7 @@ vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateUserSessionCaches: h.invalidateUserSessionCaches,
 }));
 
-vi.mock("@src/hooks/handle-turbo-get", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateTurboAuthForUser: h.invalidateTurboAuthForUser,
   clearTurboAuthCache: h.clearTurboAuthCache,
 }));

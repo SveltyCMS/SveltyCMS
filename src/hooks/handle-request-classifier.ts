@@ -20,6 +20,8 @@
 
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { locales } from "@src/paraglide/runtime";
+import { API_ROUTE_TABLE, buildCacheablePrefixes } from "@src/routes/api/[...path]/route-table";
+import { ADMIN_APP_SEGMENTS_SET } from "@utils/http/admin-paths";
 import { normalizeHttpMethod } from "@utils/http/method";
 import { readSessionIdFromCookieHeader } from "@src/utils/security/session-cookie";
 
@@ -35,57 +37,9 @@ export enum RequestLane {
   PUBLIC_SITE = "PUBLIC_SITE",
 }
 
-export const CACHEABLE_PREFIXES = [
-  "/api/collections",
-  "/api/content",
-  "/api/settings",
-  "/api/system",
-  "/api/schema",
-  "/api/navigation",
-  "/api/themes",
-  "/api/config",
-  "/api/media",
-  "/api/widgets",
-  "/api/roles",
-  "/api/permission",
-  "/api/website-tokens",
-  "/api/dashboard",
-  "/api/workflows",
-  "/api/api-keys",
-  "/api/graphql",
-  "/api/user",
-];
+export const CACHEABLE_PREFIXES: readonly string[] = buildCacheablePrefixes(API_ROUTE_TABLE);
 
 export const CACHEABLE_SEGMENTS_SET = new Set(CACHEABLE_PREFIXES.map((p) => p.slice(5)));
-
-const ADMIN_APP_PREFIXES = [
-  "/admin",
-  "/dashboard",
-  "/config",
-  "/mediagallery",
-  "/user",
-  "/plugin",
-  "/content",
-  "/collections",
-  "/settings",
-  "/api-keys",
-  "/webhooks",
-  "/workflows",
-  "/roles",
-];
-
-const ADMIN_APP_SEGMENTS_SET = new Set(ADMIN_APP_PREFIXES.map((p) => p.slice(1)));
-
-/**
- * True when the first path segment belongs to the admin application namespace
- * (`/config`, `/dashboard`, `/user`, …). Such paths are never public site
- * content: if no (app) route matched them, the request is a stale or mistyped
- * admin URL and must 404 — not be rendered by the public site loader.
- */
-export function isAdminAppPathname(pathname: string): boolean {
-  const segment = pathname.split("/")[1] ?? "";
-  return ADMIN_APP_SEGMENTS_SET.has(segment);
-}
 
 /**
  * Leading `/en`, `/de`, … prefixes built from the configured Paraglide locales —
@@ -173,9 +127,8 @@ export function classifyRequest(
       // Wrong names silently demote warm sessions to API_READ and disable turbo attribution.
       const hasSessionToken = headers.has("authorization") || sessionId !== undefined;
 
-      const subPath = path.slice(5);
-      const firstSlash = subPath.indexOf("/");
-      const segment = firstSlash === -1 ? subPath : subPath.slice(0, firstSlash);
+      const firstSlash = path.indexOf("/", 5);
+      const segment = firstSlash === -1 ? path.slice(5) : path.slice(5, firstSlash);
       const isCacheable = CACHEABLE_SEGMENTS_SET.has(segment);
 
       // OPTIONS preflights are never turbo-classified, but also never writes.
@@ -196,9 +149,12 @@ export function classifyRequest(
   const normalizedPath = normalizeLocalePath(path);
   let isAdminRoute = normalizedPath === "/";
   if (!isAdminRoute) {
-    const adminSub = normalizedPath.startsWith("/") ? normalizedPath.slice(1) : normalizedPath;
-    const adminSlash = adminSub.indexOf("/");
-    const adminSeg = adminSlash === -1 ? adminSub : adminSub.slice(0, adminSlash);
+    const adminStart = normalizedPath.charCodeAt(0) === 47 ? 1 : 0;
+    const adminSlash = normalizedPath.indexOf("/", adminStart);
+    const adminSeg =
+      adminSlash === -1
+        ? normalizedPath.slice(adminStart)
+        : normalizedPath.slice(adminStart, adminSlash);
     isAdminRoute = ADMIN_APP_SEGMENTS_SET.has(adminSeg);
   }
 

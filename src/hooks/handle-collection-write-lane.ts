@@ -39,7 +39,7 @@ import {
   validateSessionMfaRequirement,
 } from "@src/databases/auth/permissions";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
-import { getTurboAuthContext } from "./handle-turbo-get";
+import { getTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 import { isLaneServingAllowed } from "./lane-state-gate";
 import { resolveRequestTenant } from "./request-tenant";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
@@ -554,8 +554,24 @@ async function readExtendedWriteBody(event: RequestEvent): Promise<unknown> {
   // depth/key-count abuse with the shared 400 envelope before the WAF scan.
   // Bulk/batch routes carry an array body, so the key budget scales per item
   // (`jsonGuardOptionsForPayload`) instead of capping a 500-row bulk at 2,000.
+  // For bulk arrays (>= 16 rows), fuse string threat-scanning into the guard
+  // walk so we traverse the parsed tree once instead of twice.
   try {
-    assertSafeJsonObject(parsed, jsonGuardOptionsForPayload(parsed));
+    if (Array.isArray(parsed) && parsed.length >= 16 && locals.__jsonPayloadThreat === undefined) {
+      let bulkThreat: ThreatLevel = "none";
+      assertSafeJsonObject(parsed, {
+        ...jsonGuardOptionsForPayload(parsed),
+        maxStringDepth: 10,
+        onString: (str) => {
+          if (bulkThreat === "critical") return;
+          const next = scanPayload(str);
+          if (next !== "none") bulkThreat = higherThreatLevel(bulkThreat, next);
+        },
+      });
+      locals.__jsonPayloadThreat = bulkThreat;
+    } else {
+      assertSafeJsonObject(parsed, jsonGuardOptionsForPayload(parsed));
+    }
   } catch (err) {
     if (err instanceof JsonGuardError) {
       raise(400, err.message, err.code);

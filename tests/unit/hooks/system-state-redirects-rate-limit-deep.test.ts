@@ -160,29 +160,32 @@ vi.mock("@utils/rate-limit/system-pressure", () => ({
 }));
 
 import { handleSystemState, resetInitializationState } from "@src/hooks/handle-system-state";
-import { handleRedirects, invalidateRedirectCache } from "@src/hooks/handle-redirects";
+import { handleRedirects } from "@src/hooks/handle-redirects";
+import { invalidateRedirectCache } from "@src/services/cache/redirect-cache.server";
 import {
   bumpSecurityStamp,
   clearTurboAuthCache,
-  createFastHeaders,
   getSecurityStamp,
   getTurboAuthContext,
-  handleTurboGet,
   invalidateTurboAuthContext,
   invalidateTurboAuthForTenant,
   invalidateTurboAuthForUser,
   rememberTurboSessionSurface,
-  serveTurboCacheEntry,
   setTurboAuthContext,
   turboAuthCache,
+} from "@src/databases/auth/turbo-auth-cache";
+import {
+  createFastHeaders,
+  handleTurboGet,
+  serveTurboCacheEntry,
 } from "@src/hooks/handle-turbo-get";
 import {
   handleRateLimit,
   peekSessionUserSync,
-  RateLimiter,
   resetRateLimitBuckets,
   resolveAdaptiveUserTier,
 } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import {
   resetSystemState,
   setSystemState,

@@ -6,7 +6,7 @@ order: 5
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-163 files in the `databases` area.
+165 files in the `databases` area.
 
 | File | Description |
 | :--- | :--- |
@@ -29,6 +29,7 @@ tags:
 | `src/databases/auth/api-permissions.ts` | API endpoint permissions configuration for role-based access control |
 | `src/databases/auth/auth-hooks.server.ts` | Shared runner for plugin 'afterAuthenticate' hooks across every |
 | `src/databases/auth/auth-service.ts` | Quantum-resistant authentication and authorization service with multi-tenant support |
+| `src/databases/auth/authorization-cache.ts` | Tenant-scoped LRU + distributed cache coordination for user counts and role catalogs. |
 | `src/databases/auth/can.ts` | The single authorization decision function for SveltyCMS. |
 | `src/databases/auth/constants.ts` | Authentication constants that are safe to import on both client and server |
 | `src/databases/auth/core-permissions.ts` | Core permissions configuration for the authentication system |
@@ -58,6 +59,7 @@ tags:
 | `src/databases/auth/system-admin.ts` | Single decision point for master (system) administrator authority. |
 | `src/databases/auth/totp-replay-registry.ts` | TOTP Replay Attack Prevention Registry |
 | `src/databases/auth/totp.ts` | Time-based One-Time Password (TOTP) implementation for two-factor authentication |
+| `src/databases/auth/turbo-auth-cache.ts` | Bounded in-memory turbo auth context cache with security-stamp and distributed revocation checks. |
 | `src/databases/auth/two-factor-auth.ts` | Two-Factor Authentication service layer |
 | `src/databases/auth/types.ts` | Core types and enums for the authentication system |
 | `src/databases/auth/webauthn/attestation.ts` | WebAuthn attestation and signature verification engine. |

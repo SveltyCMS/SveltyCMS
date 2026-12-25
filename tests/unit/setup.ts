@@ -1410,25 +1410,25 @@ if (!includesSecurityResponseServiceTest && !isTestTarget("security-response-ser
   (globalThis as any).__SVELTY_SECURITY_INSTANCE__ = mockSecurityResponseService;
   setGlobal("securityResponseService", mockSecurityResponseService);
 }
-const HANDLE_AUTH_FILE_FORWARD = resolvePath(
+const AUTHZ_CACHE_FILE_FORWARD = resolvePath(
   process.cwd(),
-  "src/hooks/handle-authorization.ts",
+  "src/databases/auth/authorization-cache.ts",
 ).replace(/\\/g, "/");
 
-function wasHandleAuthLoaded(): boolean {
+function wasAuthzCacheLoaded(): boolean {
   if (isBun) return true;
   const evalMods = (globalThis as any).__vitest_worker__?.evaluatedModules;
   const fileMap: Map<string, Set<{ evaluated?: boolean; exports?: unknown }>> | undefined =
     evalMods?.fileToModulesMap;
   if (!fileMap) return false;
-  const direct = fileMap.get(HANDLE_AUTH_FILE_FORWARD);
+  const direct = fileMap.get(AUTHZ_CACHE_FILE_FORWARD);
   if (direct) {
     for (const node of direct) {
       if (node.evaluated && node.exports !== undefined) return true;
     }
   }
   for (const [key, nodes] of fileMap) {
-    if (key.replace(/\\/g, "/").endsWith("/src/hooks/handle-authorization.ts")) {
+    if (key.replace(/\\/g, "/").endsWith("/src/databases/auth/authorization-cache.ts")) {
       for (const node of nodes) {
         if (node.evaluated && node.exports !== undefined) return true;
       }
@@ -1476,12 +1476,12 @@ if (typeof (globalThis as any).beforeEach !== "undefined") {
       }
 
       // Only invalidate authorization caches in isolates that actually loaded
-      // `handle-authorization.ts`. Unconditionally calling dynamic import() here
+      // `authorization-cache.ts`. Unconditionally calling dynamic import() here
       // forced every isolated unit fork to load & instrument the entire hooks/auth
       // graph even for pure utility tests.
-      if (!wasHandleAuthLoaded()) return;
+      if (!wasAuthzCacheLoaded()) return;
 
-      return import("@src/hooks/handle-authorization")
+      return import("@src/databases/auth/authorization-cache")
         .then(async ({ invalidateUserCountCache, invalidateRolesCache }) => {
           await invalidateUserCountCache();
           await invalidateRolesCache();

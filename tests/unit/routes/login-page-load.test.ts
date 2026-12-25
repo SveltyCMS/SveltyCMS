@@ -159,7 +159,7 @@ vi.mock("@utils/auth/post-auth-landing.server", () => ({
 vi.mock("@utils/email.server", () => ({
   sendMail: vi.fn(async () => ({ success: true })),
 }));
-vi.mock("@src/hooks/handle-rate-limit", () => ({
+vi.mock("@utils/rate-limit/rate-limiter", () => ({
   RateLimiter: class {
     async isLimited(): Promise<boolean> {
       return mocks.isLimited();

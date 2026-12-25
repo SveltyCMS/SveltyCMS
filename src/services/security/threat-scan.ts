@@ -213,6 +213,90 @@ export function isCleanRequestSurface(s: string): boolean {
   return true;
 }
 
+/**
+ * Zero-allocation single-pass fast path for serialized JSON objects/arrays
+ * (`<= MAX_SCAN_LENGTH`). Allows only JSON structural delimiters and benign
+ * alphanumeric/date/slug characters while rejecting every character or token
+ * required by SQLi, XSS, template injection (`{{`, `${`, `<%`), traversal (`..`),
+ * prototype pollution (`__`), SQL comments (`--`, `/*`), percent/unicode escapes,
+ * event handlers (`=`), and URI schemes (`javascript:`, `vbscript:`, `data:`).
+ * Anything outside this strict subset falls through to `scanHaystack`.
+ */
+export function isCleanJsonSurface(s: string): boolean {
+  const n = s.length;
+  if (n < 2 || n > MAX_SCAN_LENGTH) return false;
+  const first = s.charCodeAt(0);
+  if (first !== 123 /* { */ && first !== 91 /* [ */) return false;
+
+  let i = 0;
+  while (i < n) {
+    const c = s.charCodeAt(i);
+    if ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57)) {
+      const start = i++;
+      while (i < n) {
+        const d = s.charCodeAt(i);
+        if ((d >= 97 && d <= 122) || (d >= 65 && d <= 90) || (d >= 48 && d <= 57)) {
+          i++;
+        } else {
+          break;
+        }
+      }
+      const len = i - start;
+      if (matchDangerousVerb(s, start, len)) return false;
+      if (i < n && s.charCodeAt(i) === 58 /* : */) {
+        if (
+          (len === 8 && eqI(s, start, 8, "vbscript")) ||
+          (len === 4 && eqI(s, start, 4, "data"))
+        ) {
+          return false;
+        }
+      }
+      continue;
+    }
+    if (
+      c === 34 /* " */ ||
+      c === 44 /* , */ ||
+      c === 58 /* : */ ||
+      c === 91 /* [ */ ||
+      c === 93 /* ] */ ||
+      c === 125 /* } */ ||
+      c === 32 /* space */ ||
+      c === 9 /* tab */ ||
+      c === 43 /* + */
+    ) {
+      i++;
+      continue;
+    }
+    if (c === 123 /* { */) {
+      if (i + 1 < n && s.charCodeAt(i + 1) === 123) return false;
+      i++;
+      continue;
+    }
+    if (c === 47 /* / */) {
+      if (i + 1 < n && s.charCodeAt(i + 1) === 42 /* * */) return false;
+      i++;
+      continue;
+    }
+    if (c === 45 /* - */) {
+      if (i + 1 < n && s.charCodeAt(i + 1) === 45) return false;
+      i++;
+      continue;
+    }
+    if (c === 46 /* . */) {
+      if (i + 1 < n && s.charCodeAt(i + 1) === 46) return false;
+      i++;
+      continue;
+    }
+    if (c === 95 /* _ */) {
+      if (i + 1 < n && s.charCodeAt(i + 1) === 95) return false;
+      i++;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
 function matchDangerousVerb(s: string, start: number, len: number): boolean {
   let c0 = s.charCodeAt(start);
   if (c0 >= 65 && c0 <= 90) c0 += 32;
@@ -645,7 +729,7 @@ function maxThreat(a: ThreatLevel, b: ThreatLevel): ThreatLevel {
  */
 export function scanPayload(value: string, checkLdap = false): ThreatLevel {
   if (!value || value.length > MAX_SCAN_LENGTH) return "none";
-  if (!checkLdap && isCleanRequestSurface(value)) return "none";
+  if (!checkLdap && (isCleanRequestSurface(value) || isCleanJsonSurface(value))) return "none";
   const primary = scanHaystack(value, checkLdap);
   if (primary === "critical") return primary;
   const decoded = decodeIfEncoded(value);

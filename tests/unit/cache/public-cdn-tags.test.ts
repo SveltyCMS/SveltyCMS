@@ -14,7 +14,7 @@ import {
   collectionEtagResponseHeaders,
   type PublicCdnTagParams,
 } from "@src/services/cache/collection-etag";
-import { buildPublicPageHeaders } from "@src/hooks/page-response-cache-policy";
+import { buildPublicPageHeaders } from "@src/services/cache/page-response-cache-policy";
 import { expandCdnPurgeTags } from "@src/databases/core/collection-name";
 
 describe("Public CDN Surrogate-Key and Cache-Tag headers", () => {

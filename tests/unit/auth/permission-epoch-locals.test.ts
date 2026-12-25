@@ -103,7 +103,7 @@ import {
   invalidateRoleBitsetsGlobally,
   isPermissionBitsetStale,
 } from "@src/databases/auth/permission-bitmask";
-import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
+import { clearTurboAuthCache, setTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 import { can, actorFromLocals } from "@src/databases/auth/can";
 import { handleAuthentication } from "@src/hooks/handle-authentication";
 import { clearAllSessionCaches } from "@src/databases/auth/session-cache";

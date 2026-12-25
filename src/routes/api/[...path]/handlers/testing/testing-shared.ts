@@ -25,7 +25,7 @@ const loadAuthConstantsModule = /* @__PURE__ */ lazyModule(
 );
 
 export const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-turbo-get"),
+  () => import("@src/databases/auth/turbo-auth-cache"),
 );
 
 export const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
@@ -132,7 +132,7 @@ export async function invalidateAllCaches(tenantId: DatabaseId) {
     securityResponseService.reset();
 
     const { invalidateUserCountCache, invalidateRolesCache } =
-      await import("@src/hooks/handle-authorization");
+      await import("@src/databases/auth/authorization-cache");
     await invalidateUserCountCache(tenantId);
     await invalidateRolesCache(tenantId);
 

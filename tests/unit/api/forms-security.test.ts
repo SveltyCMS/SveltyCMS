@@ -23,7 +23,7 @@ import {
   resetGuardCache,
 } from "@src/databases/crud-tenant-guard";
 import { resetSafeQueryCache } from "@src/utils/security/safe-query";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 
 vi.mock("@src/databases/config-state", () => ({
   getPrivateEnv: () => (globalThis as { __privateEnv?: unknown }).__privateEnv,

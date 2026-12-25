@@ -89,7 +89,11 @@ function getManifestPath(tenantId?: string | null): string {
   return resolved;
 }
 
-const manifestOrderCache = new Map<string, { mtime: number; order: Record<string, number> }>();
+const MANIFEST_STAT_TTL_MS = 5_000;
+const manifestOrderCache = new Map<
+  string,
+  { mtime: number; checkedAt: number; order: Record<string, number> }
+>();
 
 /** 🛡️ Hardened: Atomic Read with robust error handling for partial files */
 async function readManifest(filePath: string): Promise<ManifestData> {
@@ -120,13 +124,18 @@ export async function getCollectionOrder(
   tenantId?: string | null,
 ): Promise<Record<string, number>> {
   const manifestPath = getManifestPath(tenantId);
+  const now = Date.now();
+  const hit = manifestOrderCache.get(manifestPath);
+  if (hit && now - hit.checkedAt < MANIFEST_STAT_TTL_MS) return hit.order;
   try {
     const st = await fs.stat(manifestPath);
-    const hit = manifestOrderCache.get(manifestPath);
-    if (hit && hit.mtime === st.mtimeMs) return hit.order;
+    if (hit && hit.mtime === st.mtimeMs) {
+      hit.checkedAt = now;
+      return hit.order;
+    }
     const manifest = await readManifest(manifestPath);
     const order = manifest.collectionOrder ?? {};
-    manifestOrderCache.set(manifestPath, { mtime: st.mtimeMs, order });
+    manifestOrderCache.set(manifestPath, { mtime: st.mtimeMs, checkedAt: now, order });
     return order;
   } catch {
     return {};

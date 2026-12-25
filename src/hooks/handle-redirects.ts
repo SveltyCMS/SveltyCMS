@@ -12,16 +12,10 @@
  */
 
 import { getDb, isDbConnected } from "@src/databases/db";
-import type {
-  DatabaseAdapter,
-  DatabaseId,
-  DatabaseResult,
-  BaseEntity,
-} from "@src/databases/db-interface";
+import type { DatabaseAdapter, DatabaseId, BaseEntity } from "@src/databases/db-interface";
 import { isSystemReady } from "@src/stores/system/state.svelte.ts";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { logger } from "@utils/logger";
-import { getErrorMessage } from "@utils/error-handling";
 import { getTenantIdFromHostname } from "@utils/tenant";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
@@ -29,20 +23,10 @@ import { getRequestFlags } from "@utils/hook-utils";
 import { locales } from "@src/paraglide/runtime";
 import { canonicalRedirectPath, findRegexRedirect } from "@utils/redirects-utils";
 import { lazyModule } from "@utils/lazy-module";
-
-/** Pattern rules are cached in-process per tenant; saves invalidate the entry. */
-const REGEX_RULE_CACHE_TTL_MS = 60_000;
-
-/** A redirectsMV row (exact-path or pattern rule). */
-interface RedirectEntity extends BaseEntity {
-  source?: string;
-  from?: string;
-  target?: string;
-  to?: string;
-  type?: number;
-  isRegex?: boolean;
-  active?: boolean;
-}
+import {
+  redirectIndexService,
+  type RedirectEntity,
+} from "@src/services/cache/redirect-cache.server";
 
 /** A `404_logs` row. */
 interface RedirectLogEntity extends BaseEntity {
@@ -172,76 +156,6 @@ function scheduleFlush() {
     flush404Logs();
   }, LOG_FLUSH_INTERVAL_MS);
 }
-
-class RedirectIndexService {
-  /** Cached active pattern rules per tenant (bounded by rule count, not path count). */
-  private regexRules = new Map<string, { at: number; rows: RedirectEntity[] }>();
-
-  async getRedirects(tenantId: string, path: string): Promise<DatabaseResult<RedirectEntity[]>> {
-    const db = getDb();
-    if (!db)
-      return {
-        success: false,
-        message: "Database not connected",
-        error: { code: "NOT_CONNECTED", message: "Database not connected" },
-      };
-    try {
-      const results = await db.crud.findMany<RedirectEntity>(
-        "redirectsMV",
-        {
-          tenantId: tenantId as DatabaseId,
-          source: path,
-          active: true,
-        },
-        // The tenant guard checks the OPTIONS, not the filter: without a scope
-        // here the lookup is rejected under MULTI_TENANT and silently degrades
-        // to "no redirect" (plus a Security Violation on every request).
-        { tenantId: tenantId as DatabaseId },
-      );
-      return { success: true, data: results.success ? results.data || [] : [] };
-    } catch (err) {
-      const message = getErrorMessage(err);
-      return {
-        success: false,
-        message,
-        error: { code: "QUERY_FAILED", message },
-      };
-    }
-  }
-
-  /**
-   * Active `isRegex` rows for a tenant. Cached briefly because a miss on every
-   * unmatched URL would otherwise re-query the MV on each request.
-   */
-  async getRegexRules(tenantId: string): Promise<RedirectEntity[]> {
-    const cached = this.regexRules.get(tenantId);
-    if (cached && Date.now() - cached.at < REGEX_RULE_CACHE_TTL_MS) return cached.rows;
-
-    const db = getDb();
-    if (!db) return [];
-
-    try {
-      const result = await db.crud.findMany<RedirectEntity>(
-        "redirectsMV",
-        { tenantId: tenantId as DatabaseId, active: true, isRegex: true },
-        { tenantId: tenantId as DatabaseId },
-      );
-      const rows = result.success ? (result.data ?? []) : [];
-      this.regexRules.set(tenantId, { at: Date.now(), rows });
-      return rows;
-    } catch (err) {
-      logger.error("[Redirects] Pattern rule lookup failed:", err);
-      return [];
-    }
-  }
-
-  clearRegexRules(tenantId?: string): void {
-    if (tenantId) this.regexRules.delete(tenantId);
-    else this.regexRules.clear();
-  }
-}
-
-const redirectIndexService = new RedirectIndexService();
 
 export const handleRedirects: Handle = async ({ event, resolve }) => {
   const path = event.url.pathname;
@@ -447,9 +361,4 @@ function applyRedirect(requestUrl: URL, redirect: RedirectEntity) {
     status: redirect.type || 301,
     headers: { location: target as string },
   });
-}
-
-export function invalidateRedirectCache(tenantId: string) {
-  redirectIndexService.clearRegexRules(tenantId);
-  cacheService.clearByPattern("redirect:", tenantId);
 }

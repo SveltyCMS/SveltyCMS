@@ -24,19 +24,21 @@ import {
   FAST_LANE_ENTRY_MARKER,
   FAST_LANE_REGISTRY,
   getFastLaneLiveness,
-} from "@src/hooks/fast-lane-liveness";
+} from "@utils/server/fast-lane-liveness";
 import { isLaneServingAllowed } from "@src/hooks/lane-state-gate";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 import {
   handleTurboGet,
+  createFastHeaders,
+  serveTurboCacheEntry,
+} from "@src/hooks/handle-turbo-get";
+import {
   setTurboAuthContext,
   getTurboAuthContext,
   clearTurboAuthCache,
   getSecurityStamp,
   invalidateTurboAuthForUser,
-  createFastHeaders,
-  serveTurboCacheEntry,
-} from "@src/hooks/handle-turbo-get";
+} from "@src/databases/auth/turbo-auth-cache";
 import {
   responseCache,
   buildUserResponseCacheKey,

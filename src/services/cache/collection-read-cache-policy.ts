@@ -1,5 +1,5 @@
 /**
- * @file src/hooks/collection-read-cache-policy.ts
+ * @file src/services/cache/collection-read-cache-policy.ts
  * @description Response `Cache-Control` policy for collection reads served by the
  * warm read lane (and the dispatcher's anonymous turbo entries they share).
  *
@@ -11,7 +11,7 @@
  * policies a lane response carries, so the read lane, the dispatcher entries it
  * consumes, and the tests cannot drift.
  *
- * ### Features:
+ * Features:
  * - `applyAnonymousPublicReadPolicy()` — public, CDN-shareable policy for a
  *   cookie-less anonymous published read (200 or 304)
  * - `PRIVATE_READ_CACHE_CONTROL` — the credentialed policy, unchanged

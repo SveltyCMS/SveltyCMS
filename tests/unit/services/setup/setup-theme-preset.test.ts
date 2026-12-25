@@ -140,7 +140,7 @@ vi.mock("@src/databases/auth", () => ({
   },
 }));
 
-vi.mock("@src/hooks/handle-authorization", () => ({
+vi.mock("@src/databases/auth/authorization-cache", () => ({
   invalidateUserCountCache: mocks.invalidateUserCountCache,
 }));
 

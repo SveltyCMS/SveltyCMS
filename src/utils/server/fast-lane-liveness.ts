@@ -1,5 +1,5 @@
 /**
- * @file src/hooks/fast-lane-liveness.ts
+ * @file src/utils/server/fast-lane-liveness.ts
  * @description Runtime liveness probe for the opt-in fast lanes.
  *
  * The lanes need two runtime halves that no unit test can prove in place:
@@ -9,7 +9,7 @@
  * then serves every request through the full pipeline at a silent perf cost.
  * This module turns that into an operational signal on `/health`.
  *
- * ### Features:
+ * Features:
  * - shared `globalThis` keys, imported by the entry patch, the registrar and health
  * - `registry`: the app published a dispatcher (false when `SVELTY_FAST_LANE=0`)
  * - `entry`: the patched adapter entry intercepted at least one request

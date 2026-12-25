@@ -237,5 +237,15 @@ describe("applyAllSecurityHeaders", () => {
       expect(headers.get("X-Frame-Options")).toBe("DENY");
       expect(headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
     });
+
+    it("deduplicates Vary: Origin when already present and appends when missing", () => {
+      const alreadyHasOrigin = new Headers([["Vary", "Origin"]]);
+      applyAllSecurityHeaders(alreadyHasOrigin, false, "http://localhost:5173", "/api/collections");
+      expect(alreadyHasOrigin.get("Vary")).toBe("Origin");
+
+      const onlyEncoding = new Headers([["Vary", "Accept-Encoding"]]);
+      applyAllSecurityHeaders(onlyEncoding, false, "http://localhost:5173", "/api/collections");
+      expect(onlyEncoding.get("Vary")).toBe("Accept-Encoding, Origin");
+    });
   });
 });

@@ -399,3 +399,6 @@ tags:
 | `tests/unit/services/preview-service.test.ts` | `docs/reference/architecture/live-preview-architecture.mdx` (signed preview tokens) |
 | `tests/unit/utils/hmr-dispose.test.ts` | `AGENTS.md` (HMR-safe module timers), `docs/reference/architecture/server-hooks.mdx` (HMR-safe singletons) |
 | `tests/unit/utils/site-preview-bridge.test.ts` | `docs/reference/architecture/live-preview-architecture.mdx` (bridge origin resolution) |
+| `tests/unit/hooks/compression-and-turbo-precompress.test.ts` | `docs/reference/architecture/server-hooks.mdx` (`handleCompression` zero-clone `__fastBody`, `handleTurboGet` lazy pre-compressed L1 variants), `docs/reference/database/performance-architecture.mdx` |
+| `tests/unit/hooks/handle-token-resolution-fast-path.test.ts` | `docs/reference/architecture/server-hooks.mdx` (`handleTokenResolution` FLAC pre-check fast path), `docs/reference/security/field-level-access-control.mdx` |
+| `tests/unit/services/layout-cache-optimizations.test.ts` | `docs/reference/database/performance-architecture.mdx` (`listThemes` & `unreadCount` L1 caches), `docs/project/achievements-2026.mdx` |

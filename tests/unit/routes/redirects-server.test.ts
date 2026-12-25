@@ -38,7 +38,7 @@ vi.mock("@src/services/sdk", () => ({
   },
 }));
 
-vi.mock("@src/hooks/handle-redirects", () => ({
+vi.mock("@src/services/cache/redirect-cache.server", () => ({
   invalidateRedirectCache: vi.fn(),
 }));
 
@@ -48,7 +48,7 @@ import {
   listRedirects,
   normalizeRedirectRow,
 } from "../../../src/routes/(app)/config/redirects/redirects.server";
-import { invalidateRedirectCache } from "@src/hooks/handle-redirects";
+import { invalidateRedirectCache } from "@src/services/cache/redirect-cache.server";
 
 const adminLocals = {
   user: { _id: "u1", role: "admin" },

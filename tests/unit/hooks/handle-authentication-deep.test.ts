@@ -174,7 +174,7 @@ import {
   invalidateUserSessionCaches,
   primeSessionMemoryCache,
 } from "@src/databases/auth/session-cache";
-import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
+import { clearTurboAuthCache, setTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 import { resetMultiTenantCache } from "@utils/tenant-isolation.server";
 
 interface AuthEventOptions {

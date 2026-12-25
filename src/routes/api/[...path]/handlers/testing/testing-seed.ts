@@ -34,7 +34,7 @@ async function invalidateRoleGrantCaches(tenantId: DatabaseId): Promise<void> {
   invalidatePermissionCache();
   const [{ clearTurboAuthCache }, { invalidateRolesCache }] = await Promise.all([
     loadHandleTurboGetModule(),
-    import("@src/hooks/handle-authorization"),
+    import("@src/databases/auth/authorization-cache"),
   ]);
   clearTurboAuthCache();
   await invalidateRolesCache(tenantId);
@@ -150,7 +150,7 @@ export async function handleTestingSeedRoutes(ctx: TestingContext): Promise<Resp
     // Invalidate roles and user count caches so they are reloaded after seeding
     try {
       const { invalidateUserCountCache, invalidateRolesCache } =
-        await import("@src/hooks/handle-authorization");
+        await import("@src/databases/auth/authorization-cache");
       await invalidateUserCountCache(tenantId);
       await invalidateRolesCache(tenantId);
     } catch (err: any) {
@@ -396,7 +396,7 @@ export async function handleTestingSeedRoutes(ctx: TestingContext): Promise<Resp
       } as any);
 
       // Clear redirect cache
-      const { invalidateRedirectCache } = await import("@src/hooks/handle-redirects");
+      const { invalidateRedirectCache } = await import("@src/services/cache/redirect-cache.server");
       invalidateRedirectCache(tenantId);
 
       return rawResponse({ success: true });

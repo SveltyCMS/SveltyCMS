@@ -14,6 +14,7 @@ import {
   isAiOrScannerBot,
   isCleanRequestSurface,
   isHoneypotPath,
+  isCleanJsonSurface,
   scanPayload,
   scanUrl,
   scanUserAgent,
@@ -250,6 +251,62 @@ describe("scan-json-payload", () => {
       expect(oversized.length).toBeGreaterThan(MAX_SCAN_LENGTH);
       expect(scanJsonPayload({ oversized })).toBe("none");
       expect(scanJsonPayload({ oversized, small: XSS_PAYLOAD })).toBe("high");
+    });
+  });
+
+  describe("isCleanJsonSurface", () => {
+    it("accepts clean serialized JSON objects and arrays", () => {
+      const cleanObj = JSON.stringify({
+        title: "Quarterly Product Release 2026",
+        slug: "quarterly-product-release-2026",
+        status: "published",
+        views: 1420,
+        tags: ["cms", "performance"],
+        publishedAt: "2026-12-25T19:00:00Z",
+      });
+      const cleanArr = JSON.stringify([
+        { title: "Row 1", count: 1 },
+        { title: "Row 2", count: 2 },
+      ]);
+
+      expect(isCleanJsonSurface(cleanObj)).toBe(true);
+      expect(isCleanJsonSurface(cleanArr)).toBe(true);
+      expect(scanPayload(cleanObj)).toBe("none");
+      expect(scanPayload(cleanArr)).toBe("none");
+    });
+
+    it("rejects non-JSON strings and oversized strings", () => {
+      expect(isCleanJsonSurface("")).toBe(false);
+      expect(isCleanJsonSurface("plain text")).toBe(false);
+      expect(isCleanJsonSurface(`{"a":"${"x".repeat(MAX_SCAN_LENGTH)}"}`)).toBe(false);
+    });
+
+    it("falls through to full scan for every OWASP threat class wrapped in JSON", () => {
+      const threatCases: Array<[string, "high" | "critical"]> = [
+        [JSON.stringify({ html: XSS_PAYLOAD }), "high"],
+        [JSON.stringify({ href: "javascript:alert(1)" }), "high"],
+        [JSON.stringify({ href: "vbscript:msgbox(1)" }), "high"],
+        [JSON.stringify({ img: "onerror=alert(1)" }), "high"],
+        [JSON.stringify({ path: TRAVERSAL_PAYLOAD }), "high"],
+        [JSON.stringify({ name: "O'Brien" }), "critical"],
+        [JSON.stringify({ q: SQLI_PAYLOAD }), "critical"],
+        [JSON.stringify({ enc: "%3Cscript%3Ealert(1)%3C/script%3E" }), "high"],
+      ];
+
+      for (const [payload, expected] of threatCases) {
+        expect(isCleanJsonSurface(payload), payload).toBe(false);
+        expect(scanPayload(payload), payload).toBe(expected);
+      }
+
+      // Raw JSON unicode escapes, SQL comments, prototype keys, template markers,
+      // and data: URIs must also fall through instead of taking the clean fast path.
+      expect(isCleanJsonSurface('{"tpl":"{{7*7}}"}')).toBe(false);
+      expect(isCleanJsonSurface('{"tpl":"${process.env}"}')).toBe(false);
+      expect(isCleanJsonSurface('{"x":"\\u003cscript\\u003e"}')).toBe(false);
+      expect(isCleanJsonSurface('{"x":"-- comment"}')).toBe(false);
+      expect(isCleanJsonSurface('{"x":"/* comment */"}')).toBe(false);
+      expect(isCleanJsonSurface('{"__proto__":{}}')).toBe(false);
+      expect(isCleanJsonSurface('{"u":"data:text/html,hi"}')).toBe(false);
     });
   });
 });

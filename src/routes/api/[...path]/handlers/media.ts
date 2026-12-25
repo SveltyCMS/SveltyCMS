@@ -33,7 +33,7 @@ import { handleMediaTranscode } from "./media-transcode";
 import { getPrivateEnv } from "@src/databases/db";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { safeContentDispositionFilename } from "@utils/security/constants";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import {

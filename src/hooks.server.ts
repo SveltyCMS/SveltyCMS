@@ -100,7 +100,7 @@ import {
 import { generateUUID } from "@utils/native-utils";
 import { startCpuProfilerIfEnabled } from "@utils/cpu-profiler";
 import { installFastLanes } from "./hooks/fast-lane.server";
-import { getFastLaneLiveness } from "./hooks/fast-lane-liveness";
+import { getFastLaneLiveness } from "@utils/server/fast-lane-liveness";
 import { normalizeHttpMethod } from "@utils/http/method";
 import { Policy, hasPolicy } from "./hooks/policy";
 import { resolveRoutePolicy } from "./hooks/route-table";
@@ -1390,7 +1390,7 @@ export const handleError: HandleServerError = (input) => {
 export const getHealthMetrics = () => metricsService.getReport();
 
 // Re-export turbo-auth cache invalidation helper
-export { invalidateTurboAuthForUser } from "./hooks/handle-turbo-get";
+export { invalidateTurboAuthForUser } from "@src/databases/auth/turbo-auth-cache";
 
 import { TokenRegistry } from "@src/services/token/engine";
 import { lazyModule } from "@utils/lazy-module";

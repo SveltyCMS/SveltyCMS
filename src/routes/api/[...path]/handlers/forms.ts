@@ -36,7 +36,7 @@ import { isAdmin } from "@src/databases/auth/constants";
 import { validateRequiredFields } from "@src/widgets/widget-validation";
 import { successResponse, createdResponse } from "./base";
 import { createHash } from "node:crypto";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { resolveTestMode } from "@utils/hook-utils";
 
 const HONEYPOT_FIELDS = ["_hp", "_gotcha", "honeypot", "_honey"];

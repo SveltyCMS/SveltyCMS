@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
 import { handleAuthentication } from "@src/hooks/handle-authentication";
 import { clearAllSessionCaches, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
-import { clearTurboAuthCache, getTurboAuthContext } from "@src/hooks/handle-turbo-get";
+import { clearTurboAuthCache, getTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 
 const mockState = vi.hoisted(() => ({
   privateSettings: new Map<string, unknown>(),

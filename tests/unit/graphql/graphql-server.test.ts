@@ -74,6 +74,7 @@ const {
 
   const mockContentSystem = {
     version: 1,
+    isReloading: false,
     waitForReload: vi.fn().mockResolvedValue(undefined),
   };
 
@@ -1395,5 +1396,19 @@ describe("GraphQL tenantId override (?tenantId=)", () => {
     const ctx = capturedContexts.at(-1);
     expect(ctx.tenantId).toBe("tenant-a");
     expect(ctx.isTenantOverride).toBe(false);
+  });
+
+  it("awaits contentSystem.waitForReload when a reload is in progress", async () => {
+    mockContentSystem.isReloading = true;
+    mockContentSystem.waitForReload.mockClear();
+    try {
+      const user = createMockUser({ _id: "u1", role: "admin", isAdmin: true });
+      const event = tenantOverrideEvent({ user, roles: [TENANT_ADMIN_ROLE] });
+      const response = await graphqlPost(event as never);
+      expect(response.status).toBe(200);
+      expect(mockContentSystem.waitForReload).toHaveBeenCalledTimes(1);
+    } finally {
+      mockContentSystem.isReloading = false;
+    }
   });
 });

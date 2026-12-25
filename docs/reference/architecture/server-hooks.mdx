@@ -6,7 +6,7 @@ order: 4
 icon: "mdi:server-network"
 author: "SveltyCMS Team"
 created: "2025-10-12"
-updated: "2026-12-05"
+updated: "2026-12-25"
 tags:
   - "architecture"
   - "hooks"
@@ -617,6 +617,7 @@ Comparative overhead figures must be like-for-like: our own numbers above are **
 **Key Features**:
 
 - **ESM-Native**: Uses dynamic `await import()` for `node:zlib`, ensuring compatibility with SvelteKit's ESM-only production bundles.
+- **Zero-Clone `__fastBody` Sync Fast Path**: When `contentLength <= SYNC_MAX_SIZE` and `(response as { __fastBody?: unknown }).__fastBody` is a `string` or `Uint8Array` (`!response.bodyUsed`), compresses directly via `compressSync()` without `response.clone()`, `ReadableStream`, or `reader.read()`, falling back cleanly to stream reading when `__fastBody` is absent.
 - **Streaming-Safe**: Works with standard SvelteKit response streams.
 - **Lazy Initialization**: Modules are only loaded if the runtime supports them (Edge vs. Node).
 
@@ -648,6 +649,9 @@ The `handleAuthentication` hook also checks the turbo auth cache at its entry po
 **Cache Population**:
 The auth context (`{ user, roles, bitset, tenantId }`) is populated by `handleAuthorization` after successful role resolution. Both admin fast-path and non-admin role-loaded paths populate it.
 
+**Lazy Non-Blocking Pre-Compressed L1 Variants**:
+`resolveTurboCompressedVariant()` serves cached `resEntry.compressed[algo]` buffers directly when already populated. On the first compressed-client hit (payload `1024 B < size <= SYNC_MAX_SIZE`, non-`HEAD`/`OPTIONS`/`304`), it returns the uncompressed entry immediately so first-hit latency is never blocked and warms `resEntry.compressed[algo]` asynchronously via `queueMicrotask` (deduplicated per entry with a `WeakMap`). Cache invalidations and in-place entry patches clear `entry.compressed`.
+
 **Latency Tiers**:
 
 | Tier                                 | Latency | When                                |
@@ -675,7 +679,7 @@ The auth context (`{ user, roles, bitset, tenantId }`) is populated by `handleAu
 
 A warm admin session is served by `tryCollectionWriteLane` / `tryGraphqlWriteLane` on the SvelteKit `API_WRITE` path, before the ten-hook chain. A cold session falls through with the body unread. The socket twin is **on by default**; `SVELTY_FAST_LANE_WRITE=0` opts out (`src/hooks/fast-lane.server.ts:123-131`). Every lane decline — cold session, maintenance state, heap pressure, or a tripped registry guard — returns `null` with the body unread, so the full pipeline replays the untouched request.
 
-The lane admits `POST /api/collections/:id`, `PATCH`/`PUT /api/collections/:id/:entryId`, and the same collection's `batch`, `batch-clone`, `bulk`, `increment`, and `status` actions, plus `POST /api/graphql`. A non-admin on an extended action falls through before the body is read. The lane still applies the operational-state gate, the header and path scan, the declared body cap, CSRF once (GraphQL does not check the token a second time), the user-agent step-up, the admin check, and the mutation limiter. The transport reader shares `API_MAX_BODY_SIZE_BYTES` with the dispatcher (published at boot; a chunked body over the cap is answered with `413 PAYLOAD_TOO_LARGE`), so the lane cannot accept a body the pipeline would reject. `Prefer: return=minimal` skips the row read-back on create, update, increment, and status. With no `Prefer` header the response is the full document. The full-document PostgreSQL update stays dominated by the durable commit; this lane does not change that commit.
+The lane admits `POST /api/collections/:id`, `PATCH`/`PUT /api/collections/:id/:entryId`, and the same collection's `batch`, `batch-clone`, `bulk`, `increment`, and `status` actions, plus `POST /api/graphql`. A non-admin on an extended action falls through before the body is read. The lane still applies the operational-state gate, the header and path scan, the declared body cap, CSRF once (GraphQL does not check the token a second time), the user-agent step-up, the admin check, and the mutation limiter. For bulk JSON arrays (`length >= 16`), `readExtendedWriteBody` runs structure validation and string threat scanning in a single traversal via `assertSafeJsonObject`'s `onString` callback and memoizes `locals.__jsonPayloadThreat`, avoiding a second AST walk in `assertWarmJsonPayloadSafe`. The transport reader shares `API_MAX_BODY_SIZE_BYTES` with the dispatcher (published at boot; a chunked body over the cap is answered with `413 PAYLOAD_TOO_LARGE`), so the lane cannot accept a body the pipeline would reject. `Prefer: return=minimal` skips the row read-back on create, update, increment, and status. With no `Prefer` header the response is the full document. The full-document PostgreSQL update stays dominated by the durable commit; this lane does not change that commit.
 
 ### Collection Read Lane — bypass policy, gates & the WAF gap
 
@@ -1052,6 +1056,7 @@ export const handleAuthorization: Handle = async ({ event, resolve }) => {
 
 - **Status-Gated**: Only processes successful (2xx) responses.
 - **Size-Gated**: Skips payloads > 5MB to prevent memory spikes.
+- **FLAC Pre-Check Fast Path**: Before reading or cloning the response body, checks `getAllowedFieldSet(collection, role) !== null` (and whether any token/redaction rule applies). When no field-level access policy applies to the `(collection, role)` pair, returns the response untouched without `response.clone()` or `JSON.parse`.
 - **Internal Bypass**: Requests with `X-Svelty-Internal` headers bypass processing for zero-latency internal communication.
 - **RBAC-Aware**: Resolves tokens using the `locals.user` and `locals.roles` context.
 - **Selective Processing**: Only processes JSON responses from the `/api` namespace.

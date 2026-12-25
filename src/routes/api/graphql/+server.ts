@@ -59,7 +59,6 @@ import {
   createCleanTypeName,
 } from "./resolvers/collections";
 import { contentSystem } from "@src/content/index.server";
-import { contentStore } from "@stores/content-registry.svelte";
 import { ensureSchemaHotFlags } from "@src/services/sdk/namespaces/collections/schema-store";
 import { isAdmin, isTenantScoped } from "@src/databases/auth/constants";
 import { evaluateSystemAdmin, recordSystemAdminAudit } from "@src/databases/auth/system-admin";
@@ -185,7 +184,7 @@ function resolveGraphqlTargetCollection(
   fieldName: string,
   tenantId?: string | null,
 ): Schema | undefined {
-  const currentVersion = contentStore.contentVersion;
+  const currentVersion = contentSystem.version;
   if (currentVersion !== graphqlFieldCacheVersion) {
     graphqlFieldToSchemaIdCache.clear();
     graphqlFieldCacheVersion = currentVersion;
@@ -208,7 +207,7 @@ function resolveGraphqlTargetCollection(
   targetCollection = peekReadySchema(tenantId as DatabaseId, fieldName.toLowerCase());
 
   if (!targetCollection) {
-    const collections = contentStore.getCollections(tenantId);
+    const collections = contentSystem.getCollections(tenantId);
     for (const c of collections) {
       if (!c._id) continue;
       const cleanName = createCleanTypeName({ _id: c._id, name: c.name });
@@ -238,7 +237,7 @@ function resolveGraphqlTargetCollection(
   }
   if (targetCollection?._id) {
     graphqlFieldToSchemaIdCache.set(mapKey, String(targetCollection._id));
-  } else if (contentStore.getCollections(tenantId).length > 0) {
+  } else if (contentSystem.getCollections(tenantId).length > 0) {
     graphqlFieldToSchemaIdCache.set(mapKey, null);
   }
   return targetCollection;
@@ -251,7 +250,7 @@ function ensureGraphqlCollectionResolver(): void {
     const target = resolveGraphqlTargetCollection(rootField, tenantId);
     if (target?._id) return String(target._id);
     const prefix = `${tenantId || "global"}:`;
-    if (contentStore.getCollections(tenantId).length > 0) return null;
+    if (contentSystem.getCollections(tenantId).length > 0) return null;
     for (const [key] of schemaCacheEntries()) {
       if (key.startsWith(prefix)) return null;
     }
@@ -1441,14 +1440,10 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
   let published: CoalescedGraphqlRead | null = null;
   try {
     // ── CACHE MISS PATH: Load content system, DB adapter & Yoga app ──
-    if (contentStore.isReloading) {
-      if (PROFILE_WRITE_ENABLED) {
-        const reloadEnd = profileMark("gql:waitForReload");
-        await contentStore.waitForReload();
-        reloadEnd();
-      } else {
-        await contentStore.waitForReload();
-      }
+    if (contentSystem.isReloading) {
+      const reloadEnd = PROFILE_WRITE_ENABLED ? profileMark("gql:waitForReload") : null;
+      await contentSystem.waitForReload();
+      reloadEnd?.();
     }
 
     const tFast0 = STAMP_GQL_SPLIT ? performance.now() : 0;

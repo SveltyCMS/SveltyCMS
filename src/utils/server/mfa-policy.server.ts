@@ -12,12 +12,10 @@ import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId } from "@src/content/types";
 import { auth, dbAdapter } from "@src/databases/db";
 import { isMfaRequiredForUser } from "@src/databases/auth/permissions";
-import { hasInteractiveMfaAmr, requiresSecondFactorForLogin } from "@src/databases/auth/mfa-policy";
+import { requiresSecondFactorForLogin } from "@src/databases/auth/mfa-policy";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { logger } from "@utils/logger";
 import { AppError } from "@utils/error-handling";
-
-export { hasInteractiveMfaAmr };
 
 export interface RoleMfaRequirement {
   mfaRequired: boolean;

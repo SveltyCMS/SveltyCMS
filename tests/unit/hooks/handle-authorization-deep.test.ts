@@ -91,7 +91,7 @@ vi.mock("@src/databases/auth/default-roles", () => ({
   getDefaultRoles: mocks.getDefaultRoles,
 }));
 
-vi.mock("@src/hooks/handle-turbo-get", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   setTurboAuthContext: mocks.setTurboAuthContext,
   rememberTurboSessionSurface: mocks.rememberTurboSessionSurface,
 }));
@@ -195,7 +195,11 @@ async function loadAuthzModule(opts: { testMode: boolean; multiTenant?: boolean 
   }
   mocks.isMultiTenantEnabled.mockReturnValue(opts.multiTenant ?? false);
   vi.resetModules();
-  return import("@src/hooks/handle-authorization");
+  const [authzMod, cacheMod] = await Promise.all([
+    import("@src/hooks/handle-authorization"),
+    import("@src/databases/auth/authorization-cache"),
+  ]);
+  return { ...authzMod, ...cacheMod };
 }
 
 describe("handleAuthorization — deep behavioral coverage (production mode)", () => {

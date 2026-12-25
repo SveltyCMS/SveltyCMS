@@ -413,7 +413,7 @@ export function uniqueDbFieldName(base: string, existing: readonly string[]): st
  * those keys, label, db_fieldName, required and translated were dropped and the
  * field fell back to `unnamed_field` / "Unnamed Field".
  */
-export const COMMON_WIDGET_CONFIG_KEYS = [
+const COMMON_WIDGET_CONFIG_KEYS = [
   "label",
   "db_fieldName",
   "required",

@@ -26,7 +26,7 @@ vi.mock("@utils/server/layout-caches.server", () => ({
   invalidateLayoutUserCache: vi.fn(),
 }));
 
-vi.mock("@src/hooks/handle-turbo-get", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateTurboAuthForUser: vi.fn(),
 }));
 
