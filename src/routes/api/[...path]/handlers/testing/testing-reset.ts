@@ -10,6 +10,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { deepClone } from "@utils/native-utils";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
 import {
   isAutomatedTestHarness,
   resolvePrivateConfigFileName,
@@ -111,7 +112,10 @@ export async function handleTestingResetRoutes(ctx: TestingContext): Promise<Res
       // 4. Seed default theme and refresh ThemeManager
       const { DEFAULT_THEME, ThemeManager } = await import("@src/databases/theme-manager");
       const safeTheme = deepClone(DEFAULT_THEME);
-      await initializedAdapter.system.themes.ensure(safeTheme);
+      await initializedAdapter.system.themes.ensure(
+        safeTheme,
+        tenantId ? { tenantId } : withSystemScope("bootstrap"),
+      );
       const themeManager = ThemeManager.getInstance();
       if (themeManager.isInitialized()) {
         await themeManager.refresh();

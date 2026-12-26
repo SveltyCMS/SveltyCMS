@@ -118,7 +118,13 @@ export async function handleTestingSeedRoutes(ctx: TestingContext): Promise<Resp
 
     // 🚀 HARDENING: Ensure all DEFAULT_THEME properties are strings or null (no undefined)
     const safeTheme = deepClone(DEFAULT_THEME);
-    await initializedAdapter.system.themes.ensure(safeTheme);
+    // Explicit scope: a tenant-scoped seed uses its tenant, a tenantless seed
+    // writes the global layer. Without it the tenant guard (which reads the last
+    // argument as options) rejects the call in MULTI_TENANT mode.
+    await initializedAdapter.system.themes.ensure(
+      safeTheme,
+      tenantId ? { tenantId } : withSystemScope("bootstrap"),
+    );
 
     const { ThemeManager } = await import("@src/databases/theme-manager");
     const themeManager = ThemeManager.getInstance();

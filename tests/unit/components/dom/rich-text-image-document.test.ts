@@ -64,6 +64,26 @@ async function settleWithDelay(ms = 150): Promise<void> {
   await settle();
 }
 
+/**
+ * Wait until `selector` appears under `root` (bounded). The editor is created
+ * after an async `import('./tiptap')` in `onMount`, so under a loaded parallel
+ * suite a fixed sleep is a race: the module can take longer than the sleep.
+ */
+async function waitForSelector(
+  root: HTMLElement,
+  selector: string,
+  timeoutMs = 3000,
+): Promise<Element | null> {
+  const deadline = Date.now() + timeoutMs;
+  let found: Element | null = root.querySelector(selector);
+  while (!found && Date.now() < deadline) {
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    found = root.querySelector(selector);
+  }
+  return found;
+}
+
 describe("RichTextInput mounts image-bearing documents without a reactive loop", () => {
   afterEach(() => {
     collections.resetChanges();
@@ -79,7 +99,7 @@ describe("RichTextInput mounts image-bearing documents without a reactive loop",
 
         expect(tracker.errors).toEqual([]);
         // The TipTap document actually mounted and kept the image node.
-        const editorRoot = target.querySelector(".ProseMirror");
+        const editorRoot = await waitForSelector(target, ".ProseMirror");
         expect(editorRoot).not.toBeNull();
         expect(editorRoot?.querySelector("img")).not.toBeNull();
         // Mounting is not an edit — the form must not report unsaved changes.

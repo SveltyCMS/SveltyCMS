@@ -855,8 +855,12 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
     },
     install: async (
       theme: EntityCreate<Theme>,
-      _options?: BaseQueryOptions,
-    ): Promise<DatabaseResult<Theme>> => (await this._getMethods()).themes.install(theme),
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<Theme>> =>
+      (await this._getMethods()).themes.install({
+        ...theme,
+        tenantId: theme.tenantId ?? options?.tenantId ?? null,
+      }),
     uninstall: async (
       themeId: DatabaseId,
       _options?: BaseQueryOptions,
@@ -886,11 +890,23 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
       const r = await (await this._getMethods()).themes.getAllThemes(options);
       return r.success ? r.data : [];
     },
-    storeThemes: async (themes: Theme[], _options?: BaseQueryOptions): Promise<void> => {
-      await (await this._getMethods()).themes.storeThemes(themes);
+    storeThemes: async (themes: Theme[], options?: BaseQueryOptions): Promise<void> => {
+      await (
+        await this._getMethods()
+      ).themes.storeThemes(
+        themes.map((t) => ({
+          ...t,
+          tenantId: t.tenantId ?? options?.tenantId ?? null,
+        })),
+      );
     },
-    ensure: async (theme: EntityCreate<Theme>, _options?: BaseQueryOptions): Promise<Theme> => {
-      const r = await (await this._getMethods()).themes.ensure(theme);
+    ensure: async (theme: EntityCreate<Theme>, options?: BaseQueryOptions): Promise<Theme> => {
+      const r = await (
+        await this._getMethods()
+      ).themes.ensure({
+        ...theme,
+        tenantId: theme.tenantId ?? options?.tenantId ?? null,
+      });
       if (!r.success) throw r.error;
       return r.data;
     },

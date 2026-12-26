@@ -809,12 +809,17 @@ export class RelationalSystemModule implements ISystemAdapter {
       }, "SET_DEFAULT_THEME_FAILED");
     },
 
-    install: async (theme: EntityCreate<Theme>): Promise<DatabaseResult<Theme>> => {
+    install: async (
+      theme: EntityCreate<Theme>,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<Theme>> => {
+      assertTenantContext(options, "system.themes.install");
       return this.adapter.wrap(async () => {
         const id = generateId();
         const now = isoDateStringToDate(nowISODateString());
         const values = {
           ...theme,
+          tenantId: theme.tenantId ?? options?.tenantId ?? null,
           _id: id,
           createdAt: now,
           updatedAt: now,
@@ -926,18 +931,21 @@ export class RelationalSystemModule implements ISystemAdapter {
       }
     },
 
-    ensure: async (theme: EntityCreate<Theme>): Promise<Theme> => {
+    ensure: async (theme: EntityCreate<Theme>, options?: BaseQueryOptions): Promise<Theme> => {
+      assertTenantContext(options, "system.themes.ensure");
       try {
+        const conditions = [eq(this.schema.themes.name, theme.name)];
+        applyTenantFilter(conditions, this.schema.themes.tenantId, options);
         const [existing] = await this.db
           .select(this.adapter.getPhysicalSelection(this.schema.themes))
           .from(this.schema.themes)
-          .where(eq(this.schema.themes.name, theme.name))
+          .where(and(...conditions))
           .limit(1);
         if (existing) return convertDatesToISO(existing) as unknown as Theme;
       } catch (err: any) {
         logger.debug("[themes.ensure] Query failed, attempting install fallback:", err?.message);
       }
-      const res = await this.themes.install(theme);
+      const res = await this.themes.install(theme, options);
       if (!res.success) throw res.error;
       return res.data;
     },

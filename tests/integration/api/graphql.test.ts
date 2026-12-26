@@ -14,6 +14,7 @@
 
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getTenantIdFromHostname } from "@utils/tenant";
 import { getApiBaseUrl, loginAs, safeFetch, testingAction, waitForServer } from "../helpers/server";
 import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
@@ -526,12 +527,20 @@ describe("GraphQL API Endpoint", () => {
     it("rejects editor ?tenantId= spoof with 403 and excludes own-tenant rows for foreign admin tenantId", async () => {
       const editorEmail = `graphql-tenant-editor-${Date.now()}@example.com`;
       const editorPassword = "EditorPass456!";
-      await testingAction("seed", {
-        email: editorEmail,
-        password: editorPassword,
-        username: "graphql-tenant-editor",
-        role: "editor",
-      });
+      // In MULTI_TENANT the login boundary resolves the tenant from the host
+      // (localhost/127.0.0.1 -> "default"). Seed the tenant user into that same
+      // tenant — a tenantless (global) row is invisible to the tenant-scoped
+      // login lookup, which is the master's scope, not an editor's.
+      await testingAction(
+        "seed",
+        {
+          email: editorEmail,
+          password: editorPassword,
+          username: "graphql-tenant-editor",
+          role: "editor",
+        },
+        { tenantId: getTenantIdFromHostname(new URL(API_BASE_URL).hostname, true) ?? "default" },
+      );
 
       const editorLogin = await loginAs(editorEmail, editorPassword);
       expect(editorLogin.status).toBe(200);
