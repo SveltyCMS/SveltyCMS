@@ -141,7 +141,7 @@ vi.mock("@src/utils/egress-guard", () => ({
   validateEgressUrl: mocks.validateEgressUrl,
   safeFetch: mocks.safeFetch,
 }));
-vi.mock("@src/databases/auth/authorization-cache", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateUserCountCache: mocks.invalidateUserCountCache,
 }));
 vi.mock("@utils/server/setup-check", () => ({

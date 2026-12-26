@@ -27,7 +27,7 @@ import {
   TOTP_REPLAY_WINDOW_MS,
   resetTotpReplayRegistry,
   getTotpReplayRegistry,
-} from "@src/databases/auth/totp-replay-registry";
+} from "@src/databases/auth/totp";
 
 describe("totp-encryption", () => {
   const ENCRYPTION_KEY = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4";

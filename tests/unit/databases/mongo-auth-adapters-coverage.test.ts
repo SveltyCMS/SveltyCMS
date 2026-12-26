@@ -12,9 +12,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BaseQueryOptions, DatabaseId, ISODateString } from "@src/databases/db-interface";
-import { ApiKeyAdapter } from "@src/databases/mongodb/auth-api-key";
-import { SessionAdapter } from "@src/databases/mongodb/auth-session";
-import { TokenAdapter } from "@src/databases/mongodb/auth-token";
+import { ApiKeyAdapter, SessionAdapter, TokenAdapter } from "@src/databases/mongodb/auth-module";
 import { resetSafeQueryCache } from "@src/utils/security/safe-query";
 
 beforeEach(() => {

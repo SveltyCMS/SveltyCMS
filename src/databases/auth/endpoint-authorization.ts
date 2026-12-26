@@ -11,19 +11,27 @@
 
 import { AppError } from "@utils/error-handling";
 import { normalizeHttpMethod } from "@utils/http/method";
-import { hasPermissionWithRoles, isMfaRequiredForUser } from "@src/databases/auth/permissions";
 import {
+  DASHBOARD_READ_PERMISSION,
+  hasPermissionWithRoles,
+  isMfaRequiredForUser,
+  SYSTEM_DASHBOARD_PERMISSION,
+} from "@src/databases/auth/permissions";
+import {
+  getPermissionBit,
   getStaticPermissionBit,
   hasPermissionBitmask,
+  isDerivedWorkflowPermissionId,
+  isPermissionBitsetStale,
+  normalizePermMask,
 } from "@src/databases/auth/permission-bitmask";
 import {
   AUTHENTICATED_ENDPOINT_PERMISSION,
   resolvePermissionId,
 } from "@src/databases/auth/permission-catalog";
-import {
-  DASHBOARD_READ_PERMISSION,
-  SYSTEM_DASHBOARD_PERMISSION,
-} from "@src/databases/auth/dashboard-access";
+import { isSessionRevoked } from "./revocation-epoch";
+import type { Role, User } from "./types";
+import { Trie } from "@utils/trie";
 import { isAdmin } from "@src/databases/auth/constants";
 import { ENDPOINT_PERMISSIONS } from "@src/routes/api/[...path]/endpoint-permissions";
 import { isPublicRoute } from "@utils/hook-utils";
@@ -358,4 +366,404 @@ export function checkEndpointPermission(
 
   if (hasPermissionWithRoles(user, requiredPermission, roles)) return true;
   return dashboardAccess && hasPermissionWithRoles(user, SYSTEM_DASHBOARD_PERMISSION, roles);
+}
+
+// ─── API Permissions (merged from api-permissions.ts) ──────────────────────
+
+export const API_PERMISSIONS: Record<string, string[]> = {
+  "api:config": ["admin"],
+  "api:token": ["admin"],
+  "api:permission": ["admin"],
+  "api:settings": ["admin"],
+  "api:system-preferences": ["*"],
+  "api:system-settings": ["admin"],
+  "api:config-sync": ["admin"],
+  "api:export": ["admin"],
+  "api:import": ["admin"],
+  "api:export-data": ["admin"],
+  "api:system": ["admin", "editor"],
+  "api:system/health": ["*"],
+  "api:system/prewarm-route": ["*"],
+  "api:system/penalize-bounce": ["*"],
+  "api:system/license-status": ["*"],
+  "api:telemetry": ["admin", "developer", "editor"],
+  "api:admin": ["admin"],
+  "api:website-tokens": ["admin"],
+  "api:api-keys": ["admin"],
+  "api:auth": ["*"],
+  "api:events": ["*"],
+  "api:gdpr": ["*"],
+  "api:user": ["admin", "editor"],
+  "api:user/me": ["*"],
+  "api:user/update-user-attributes": ["*"],
+  "api:user/save-avatar": ["*"],
+  "api:user/delete-avatar": ["*"],
+  "api:user/verify-password": ["*"],
+  "api:user/sessions": ["*"],
+  "api:user/2fa": ["*"],
+  "api:workflows": ["admin", "developer", "editor", "reviewer"],
+  "api:collections": ["admin", "editor", "reviewer"],
+  "api:media": ["admin", "editor", "reviewer"],
+  "api:system-virtual-folder": ["admin", "editor", "reviewer", "guest"],
+  "api:dashboard": ["admin", "developer", "editor", "reviewer"],
+  "api:security": ["admin"],
+  "api:search": ["admin", "editor"],
+  "api:index": ["admin", "editor"],
+  "api:metrics": ["admin"],
+  "api:cache": ["admin"],
+  "api:version-check": ["admin"],
+  "api:content-structure": ["admin", "editor"],
+  "api:content": ["admin", "editor"],
+  "api:seo": ["admin", "editor"],
+  "api:ai": ["admin", "editor"],
+  "api:chat": ["admin", "editor"],
+  "api:theme": ["admin", "editor"],
+  "api:video": ["admin", "editor"],
+  "api:graphql": ["admin", "editor"],
+  "api:widgets": ["admin", "developer"],
+  "api:marketplace": ["admin"],
+  "api:testing": ["*"],
+  "api:settings/public": ["*"],
+  "api:send-mail": ["admin"],
+  "api:get-tokens-provided": ["admin"],
+};
+
+interface CompiledApiPermission {
+  readonly wildcard: boolean;
+  readonly roles: readonly string[];
+  hasSubroutes: boolean;
+}
+
+const PERMISSION_TRIE = new Trie<CompiledApiPermission>();
+const TRIE_FALLBACK_OPTS = { fallback: true } as const;
+const DIRECT_PERMISSIONS = new Map<string, CompiledApiPermission>();
+const SUBROUTE_NAMESPACES = new Set<string>();
+let hasDeepSubroutes = false;
+
+for (const [endpoint, roles] of Object.entries(API_PERMISSIONS)) {
+  const compiled: CompiledApiPermission = {
+    wildcard: roles.includes("*"),
+    roles,
+    hasSubroutes: false,
+  };
+  const path = endpoint.replace(":", "/").split("/");
+  PERMISSION_TRIE.insert(path, compiled);
+
+  if (endpoint.startsWith("api:")) {
+    const rel = endpoint.slice(4);
+    DIRECT_PERMISSIONS.set(rel, compiled);
+    const firstSlash = rel.indexOf("/");
+    if (firstSlash !== -1) {
+      SUBROUTE_NAMESPACES.add(rel.slice(0, firstSlash));
+      if (rel.indexOf("/", firstSlash + 1) !== -1) {
+        hasDeepSubroutes = true;
+      }
+    }
+  }
+}
+for (const ns of SUBROUTE_NAMESPACES) {
+  const parent = DIRECT_PERMISSIONS.get(ns);
+  if (parent) parent.hasSubroutes = true;
+}
+
+function matchesCompiledPermission(
+  entry: CompiledApiPermission | undefined | null,
+  userRoles: string | string[],
+): boolean {
+  if (!entry) return false;
+  if (entry.wildcard) return true;
+  const roles = entry.roles;
+  if (typeof userRoles === "string") {
+    return roles.includes(userRoles);
+  }
+  for (let i = 0; i < userRoles.length; i++) {
+    if (roles.includes(userRoles[i])) return true;
+  }
+  return false;
+}
+
+export function hasApiPermission(
+  userRoles: string | string[],
+  apiEndpoint: string,
+  isAdmin = false,
+): boolean {
+  if (isAdmin) return true;
+
+  if (typeof userRoles === "string") {
+    if (userRoles === "admin") return true;
+  } else if (Array.isArray(userRoles) && userRoles.includes("admin")) {
+    return true;
+  }
+
+  const firstSlash = apiEndpoint.indexOf("/");
+  if (firstSlash === -1) {
+    return matchesCompiledPermission(DIRECT_PERMISSIONS.get(apiEndpoint), userRoles);
+  }
+
+  const ns = apiEndpoint.slice(0, firstSlash);
+  const rootEntry = DIRECT_PERMISSIONS.get(ns);
+  if (rootEntry !== undefined && !rootEntry.hasSubroutes) {
+    return matchesCompiledPermission(rootEntry, userRoles);
+  }
+  if (rootEntry === undefined && !SUBROUTE_NAMESPACES.has(ns)) {
+    return false;
+  }
+
+  if (!hasDeepSubroutes) {
+    const secondSlash = apiEndpoint.indexOf("/", firstSlash + 1);
+    const twoSeg = secondSlash === -1 ? apiEndpoint : apiEndpoint.slice(0, secondSlash);
+    return matchesCompiledPermission(DIRECT_PERMISSIONS.get(twoSeg) ?? rootEntry, userRoles);
+  }
+
+  const path = ["api", ...apiEndpoint.split("/")];
+  return matchesCompiledPermission(PERMISSION_TRIE.find(path, TRIE_FALLBACK_OPTS), userRoles);
+}
+
+// ─── Unified `can()` Decision Function (merged from can.ts) ─────────────────
+
+export type PermissionScope = "any" | "own" | `section:${string}`;
+
+export interface CanSubject {
+  scope?: PermissionScope;
+  ownerId?: string | null;
+  sectionId?: string | null;
+  tenantId?: string | null;
+}
+
+export interface CanActor {
+  user?: User | null;
+  roles?: Role[];
+  permMask?: bigint | string | null;
+  permRev?: number;
+  sessionIssuedAt?: number;
+  isAdmin?: boolean;
+  tenantId?: string | null;
+  grants?: readonly string[];
+}
+
+interface Grant {
+  id: string;
+  scope: PermissionScope;
+}
+
+const DEFAULT_ROLE_NAMES: Record<string, string> = {
+  admin: "Administrator",
+  developer: "Developer",
+  editor: "Editor",
+  author: "Author",
+};
+
+const OWN_SUFFIX = "!own";
+const SECTION_PREFIX = "!section:";
+
+function actorIdOf(actor: CanActor): string | null {
+  const id = actor.user?._id;
+  if (id === undefined || id === null || id === "") return null;
+  return String(id);
+}
+
+function tenantIdOf(actor: CanActor): string | null {
+  const tenant = actor.tenantId ?? actor.user?.tenantId;
+  if (tenant === undefined || tenant === null || tenant === "") return null;
+  return String(tenant);
+}
+
+function coerceMask(mask: CanActor["permMask"]): bigint | undefined {
+  if (mask === undefined || mask === null) return undefined;
+  if (typeof mask === "bigint") return normalizePermMask(mask);
+  const trimmed = mask.trim();
+  if (trimmed === "") return undefined;
+  try {
+    return normalizePermMask(BigInt(trimmed));
+  } catch {
+    return undefined;
+  }
+}
+
+function parseGrant(raw: string): Grant | null {
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  let id = raw;
+  let scope: PermissionScope = "any";
+
+  if (id.endsWith(OWN_SUFFIX)) {
+    id = id.slice(0, -OWN_SUFFIX.length);
+    scope = "own";
+  } else {
+    const sectionAt = id.indexOf(SECTION_PREFIX);
+    if (sectionAt > 0) {
+      const sectionId = id.slice(sectionAt + SECTION_PREFIX.length);
+      id = id.slice(0, sectionAt);
+      scope = `section:${sectionId}`;
+    }
+  }
+
+  if (id.length === 0) return null;
+  return { id: resolvePermissionId(id), scope };
+}
+
+function roleMatchesUser(role: Role, user: User): boolean {
+  if (role._id !== undefined && String(role._id) === String(user.role)) return true;
+  const userRoleLower = (user.role || "").toLowerCase();
+  if (!userRoleLower) return false;
+  const defaultName = DEFAULT_ROLE_NAMES[userRoleLower];
+  if (defaultName && role.name === defaultName) return true;
+  return typeof role.name === "string" && role.name.toLowerCase() === userRoleLower;
+}
+
+export function resolveGrants(actor: CanActor | null | undefined): Grant[] | null {
+  if (!actor) return [];
+  if (actor.grants !== undefined) {
+    const parsed: Grant[] = [];
+    for (const raw of actor.grants) {
+      const grant = parseGrant(raw);
+      if (grant) parsed.push(grant);
+    }
+    return parsed;
+  }
+
+  const user = actor.user;
+  if (!user) return [];
+
+  const out: Grant[] = [];
+  const push = (raw: string | undefined | null): void => {
+    if (!raw) return;
+    const grant = parseGrant(raw);
+    if (grant) out.push(grant);
+  };
+
+  if (Array.isArray(user.permissions)) {
+    for (const raw of user.permissions) push(String(raw));
+  }
+
+  for (const role of actor.roles ?? []) {
+    if (!role || !roleMatchesUser(role, user)) continue;
+    if (role.isAdmin) return null;
+    for (const raw of role.permissions ?? []) push(String(raw));
+  }
+
+  return out;
+}
+
+function candidateIds(canonicalId: string): string[] {
+  const candidates = [canonicalId];
+  if (isDerivedWorkflowPermissionId(canonicalId)) {
+    const [, workflowId] = canonicalId.split(":");
+    candidates.push(`workflow:${workflowId}:*`);
+  }
+  return candidates;
+}
+
+function grantSatisfies(
+  grant: Grant,
+  candidates: string[],
+  scope: PermissionScope,
+  actorId: string | null,
+  subject: CanSubject,
+): boolean {
+  if (!candidates.includes(grant.id)) return false;
+  if (grant.scope === "any") return true;
+  if (scope === "any") return false;
+
+  if (grant.scope === "own") {
+    if (scope !== "own" || actorId === null || subject.ownerId === null) return false;
+    if (subject.ownerId === undefined) return false;
+    return String(subject.ownerId) === actorId;
+  }
+
+  if (scope === "own") return false;
+
+  const grantedSection = grant.scope.slice("section:".length);
+  const requestedSection = scope.startsWith("section:")
+    ? scope.slice("section:".length)
+    : subject.sectionId;
+  if (!requestedSection) return false;
+  return grantedSection === "*" || grantedSection === String(requestedSection);
+}
+
+function scopeCovers(grantScope: PermissionScope, requested: PermissionScope): boolean {
+  if (grantScope === "any") return true;
+  if (grantScope === "own") return requested === "own";
+  if (!requested.startsWith("section:")) return false;
+  const granted = grantScope.slice("section:".length);
+  return granted === "*" || granted === requested.slice("section:".length);
+}
+
+export function holdsScopedGrant(
+  actor: CanActor | null | undefined,
+  permissionId: string,
+  scope: PermissionScope = "own",
+): boolean {
+  if (!actor || !permissionId) return false;
+  const grants = resolveGrants(actor);
+  if (grants === null) return true;
+  const candidates = candidateIds(resolvePermissionId(permissionId));
+  return grants.some((grant) => candidates.includes(grant.id) && scopeCovers(grant.scope, scope));
+}
+
+export function can(
+  actor: CanActor | null | undefined,
+  permissionId: string,
+  subject?: CanSubject,
+): boolean {
+  if (!actor || typeof permissionId !== "string" || permissionId.length === 0) return false;
+
+  const scope: PermissionScope = subject?.scope ?? "any";
+
+  const actorTenant = tenantIdOf(actor);
+  if (subject?.tenantId && actorTenant && String(subject.tenantId) !== actorTenant) {
+    return false;
+  }
+
+  if (actor.isAdmin === true || isAdmin(actor.user as Parameters<typeof isAdmin>[0])) {
+    return true;
+  }
+
+  const actorId = actorIdOf(actor);
+
+  if (actor.sessionIssuedAt !== undefined) {
+    if (isSessionRevoked(actor.sessionIssuedAt, actorId ?? undefined, actorTenant)) {
+      return false;
+    }
+  }
+
+  const canonicalId = resolvePermissionId(permissionId);
+  const mask = coerceMask(actor.permMask);
+
+  if (scope === "any" && mask !== undefined && mask !== 0n) {
+    const maskFresh = !isPermissionBitsetStale(actor.permRev);
+    const bit = getPermissionBit(canonicalId);
+    if (maskFresh && bit !== 0n) {
+      return hasPermissionBitmask(mask, bit);
+    }
+  }
+
+  const grants = resolveGrants(actor);
+  if (grants === null) return true;
+  if (grants.length === 0) return false;
+
+  const candidates = candidateIds(canonicalId);
+  return grants.some((grant) => grantSatisfies(grant, candidates, scope, actorId, subject ?? {}));
+}
+
+export interface CanLocals {
+  user?: User | null;
+  roles?: Role[];
+  permMask?: bigint | string | null;
+  permRev?: number;
+  isAdmin?: boolean;
+  tenantId?: string | null;
+  sessionIssuedAt?: number;
+}
+
+export function actorFromLocals(locals: CanLocals | null | undefined): CanActor {
+  if (!locals) return {};
+  return {
+    user: locals.user ?? null,
+    roles: locals.roles ?? [],
+    permMask: locals.permMask,
+    permRev: locals.permRev,
+    isAdmin: locals.isAdmin,
+    tenantId: locals.tenantId,
+    sessionIssuedAt: locals.sessionIssuedAt,
+  };
 }

@@ -45,7 +45,7 @@ import {
   buildPublishedListIndexDdl,
   jsonPathSegments,
   quoteSqlIdentifierList,
-} from "@databases/shared/sql-adapter-helpers";
+} from "@databases/core/sql-adapter-helpers";
 import { isDefaultListSort } from "../core/page-utils";
 import { PostgresWireStreamEngine } from "./postgresql-wire-stream";
 import { parseJsonDataBlob } from "../core/query-primitives";

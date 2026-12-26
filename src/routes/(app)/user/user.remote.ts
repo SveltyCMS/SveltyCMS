@@ -279,7 +279,7 @@ export const getPasskeyRegisterOptions = command(optionalEmptySchema, async () =
       buildRegistrationOptions,
       resolveRpId,
       storeWebAuthnChallenge,
-    } = await import("@src/databases/auth/webauthn/webauthn-service");
+    } = await import("@src/databases/auth/webauthn");
 
     // Require UV when the user is enrolled in 2FA or their role mandates MFA
     // (a passkey is MFA-grade); ordinary users may register a presence-only
@@ -326,7 +326,7 @@ export const verifyPasskeyRegister = command(verifyPasskeyRegisterSchema, async 
       Buffer.from(data.attestation.response.clientDataJSON, "base64url").toString("utf8"),
     );
     const { consumeWebAuthnChallenge, verifyRegistrationResponse, resolveRpId } =
-      await import("@src/databases/auth/webauthn/webauthn-service");
+      await import("@src/databases/auth/webauthn");
 
     const challengePayload = await consumeWebAuthnChallenge(clientData.challenge, "registration");
     if (!challengePayload || challengePayload.userId !== String(user._id)) {

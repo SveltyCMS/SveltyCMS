@@ -53,7 +53,7 @@ const loadWidgetStoreModule = /* @__PURE__ */ lazyModule(
 
 /** Cached lazy handle to the credential auth cache (website-token invalidation). */
 const loadCredentialAuthCache = /* @__PURE__ */ lazyModule(
-  () => import("@src/databases/auth/credential-auth-cache"),
+  () => import("@src/databases/auth/turbo-auth-cache"),
 );
 
 /** Cached lazy handle to the email module. */

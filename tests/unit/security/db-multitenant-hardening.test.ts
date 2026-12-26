@@ -33,12 +33,10 @@ import { TransactionModule as PostgresTransactionModule } from "@src/databases/p
 import { PostgresAdapterCore } from "@src/databases/postgresql/adapter-core";
 import { AdapterCore as MariaDbAdapterCore } from "@src/databases/mariadb/adapter-core";
 import { sanitizeAggregationPipeline } from "@src/utils/security/mongo-sanitize";
-import { MongoCrudMethods } from "@src/databases/mongodb/crud-methods";
+import { MongoCrudMethods } from "@src/databases/mongodb/crud-module";
 import { MongoMediaModule } from "@src/databases/mongodb/media-module";
 import { MongoContentModule } from "@src/databases/mongodb/content-module";
-import { ApiKeyAdapter } from "@src/databases/mongodb/auth-api-key";
-import { SessionAdapter } from "@src/databases/mongodb/auth-session";
-import { TokenAdapter } from "@src/databases/mongodb/auth-token";
+import { ApiKeyAdapter, SessionAdapter, TokenAdapter } from "@src/databases/mongodb/auth-module";
 import { RelationalContentModule } from "@src/databases/core/relational-content";
 import { RelationalSystemModule } from "@src/databases/core/relational-system";
 import { RelationalAuthModule } from "@src/databases/core/relational-auth";

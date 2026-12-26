@@ -26,7 +26,7 @@
 import { BaseAdapter } from "./base-adapter";
 import { hasTenantBypass } from "../system-tenant-scope";
 import { isTenantRlsEnforced, maybeRefreshTenantRlsMode } from "../tenant-rls";
-import { quoteSqlIdentifier } from "@databases/shared/sql-adapter-helpers";
+import { quoteSqlIdentifier } from "./sql-adapter-helpers";
 import { logger } from "@utils/logger";
 import type {
   BaseEntity,

@@ -126,7 +126,7 @@ export const CRITICAL_API_DOMAINS: CriticalTestEntry[] = [
     description:
       "Enrolled and role-mandated MFA users receive a pending-2FA challenge with no session cookie across password/token/magic-link/passkey/API login; only an interactive mfa/webauthn AMR satisfies the guard",
     requiredReferences: [
-      "@src/databases/auth/mfa-policy",
+      "@src/databases/auth/two-factor-auth",
       "@src/hooks/handle-authorization",
       "@src/routes/login/auth.remote",
       "resolveLoginMfaPolicy",

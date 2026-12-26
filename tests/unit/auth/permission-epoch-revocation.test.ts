@@ -28,8 +28,8 @@ import {
   getPermissionEpochSync,
   publishPermissionEpoch,
   resetPermissionEpochMemoForTests,
-} from "@src/databases/auth/permission-epoch.server";
-import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
+} from "@src/databases/auth/revocation-publish.server";
+import { resolveSessionPermissions } from "@src/databases/auth/session-user";
 import { cacheService } from "@src/databases/cache/cache-service";
 import type { Role, User } from "@src/databases/auth/types";
 

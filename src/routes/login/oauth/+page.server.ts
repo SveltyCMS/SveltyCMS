@@ -21,7 +21,7 @@ import {
 //Db
 import { auth, dbInitPromise } from "@src/databases/db";
 // Cache invalidation
-import { invalidateUserCountCache } from "@src/databases/auth/authorization-cache";
+import { invalidateUserCountCache } from "@src/databases/auth/turbo-auth-cache";
 import type { Locale } from "@src/paraglide/runtime";
 // Stores
 import { getPrivateSettingSync } from "@src/services/core/settings-service";

@@ -112,6 +112,27 @@ describe("createRlsScopedCrud", () => {
     expect(adapter.transaction.mock.calls[0][1]).toMatchObject({ isWrite: true });
   });
 
+  it("never binds a transaction for non-plain-object options", async () => {
+    mode.enforced = true;
+    const { crud, calls } = makeCrud();
+    const adapter = makeAdapter();
+    const wrapped = createRlsScopedCrud(crud as never, adapter as never, () => mode.enforced);
+
+    // Only a plain object is an options bag. An array or a function that happens
+    // to carry a `tenantId` must be forwarded untouched — even though
+    // `typeof [] === "object"` and a function has properties.
+    const arrayOptions = Object.assign([] as unknown[], { tenantId: "tenant-a" });
+    const functionOptions = Object.assign(() => undefined, { tenantId: "tenant-a" });
+
+    await (wrapped as any).findMany("posts", {}, arrayOptions);
+    await (wrapped as any).findMany("posts", {}, functionOptions);
+
+    expect(adapter.transaction).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(2);
+    expect(calls[0].args[2]).toBe(arrayOptions);
+    expect(calls[1].args[2]).toBe(functionOptions);
+  });
+
   it("passes through when the caller already supplies a transaction", async () => {
     mode.enforced = true;
     const { crud, calls } = makeCrud();

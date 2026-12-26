@@ -27,7 +27,7 @@ import { getSessionCookieName, isSecureCookieContext } from "./constants";
 import { sanitizeUserForClient } from "./session-user";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";
 import { getClientIp } from "@utils/hook-utils";
-import { resolveExistingRoleWithWarning } from "./role-resolution";
+import { resolveExistingRoleWithWarning } from "./default-roles";
 import { resolveLoginMfaPolicy } from "@utils/server/mfa-policy.server";
 import { AUTH_HOOK_DENIED_MESSAGE, runAfterAuthenticateHooks } from "./auth-hooks.server";
 import { generateSecureToken } from "@utils/native-utils";

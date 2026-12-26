@@ -138,7 +138,7 @@ const webauthnMocks = vi.hoisted(() => ({
   ),
 }));
 
-vi.mock("@src/databases/auth/webauthn/webauthn-service", () => webauthnMocks);
+vi.mock("@src/databases/auth/webauthn", () => webauthnMocks);
 
 import {
   updateProfile,

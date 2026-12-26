@@ -22,8 +22,12 @@ vi.mock("mongoose", () => {
   const mongooseStub = {
     mongo: { MongoServerError },
     Types: { ObjectId: class ObjectId {} },
-    Schema: class Schema {},
+    Schema: class Schema {
+      static Types = { Mixed: Object };
+      index() {}
+    },
     model: vi.fn(),
+    models: {},
     connection: {},
   };
 
@@ -67,7 +71,7 @@ describe("Soft Delete Engine", () => {
 
   beforeAll(async () => {
     // Dynamic import after mongoose mock is registered
-    const mod = await import("@src/databases/mongodb/crud-methods");
+    const mod = await import("@src/databases/mongodb/crud-module");
     MongoCrudMethods = mod.MongoCrudMethods;
   });
 

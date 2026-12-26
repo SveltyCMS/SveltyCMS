@@ -28,7 +28,7 @@ import {
   buildAuthenticationOptions,
   generateWebAuthnChallenge,
   storeWebAuthnChallenge,
-} from "@src/databases/auth/webauthn/webauthn-service";
+} from "@src/databases/auth/webauthn";
 
 const state = vi.hoisted(() => ({
   demo: false,
@@ -101,7 +101,7 @@ vi.mock("@src/plugins", () => ({
   pluginRegistry: { runAuthHooks: vi.fn().mockResolvedValue(null) },
 }));
 
-vi.mock("@src/databases/auth/webauthn/webauthn-service", () => ({
+vi.mock("@src/databases/auth/webauthn", () => ({
   generateWebAuthnChallenge: vi.fn(() => new Uint8Array([1, 2, 3, 4])),
   buildAuthenticationOptions: vi.fn(() => ({
     challenge: new Uint8Array([5, 6]),
@@ -120,7 +120,7 @@ vi.mock("@src/services/core/tenant-service", () => ({
   tenantService: { createTenant: vi.fn().mockResolvedValue(undefined) },
 }));
 
-vi.mock("@src/databases/auth/authorization-cache", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateUserCountCache: vi.fn(),
 }));
 

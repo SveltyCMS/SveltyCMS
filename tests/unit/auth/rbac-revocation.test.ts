@@ -21,7 +21,12 @@ import {
   permissionBit,
   toPersistablePermMask,
 } from "@src/databases/auth/permission-bitmask";
-import { actorFromLocals, can, holdsScopedGrant, resolveGrants } from "@src/databases/auth/can";
+import {
+  actorFromLocals,
+  can,
+  holdsScopedGrant,
+  resolveGrants,
+} from "@src/databases/auth/endpoint-authorization";
 import {
   resetRevocationEpochs,
   revokeAllSessions,

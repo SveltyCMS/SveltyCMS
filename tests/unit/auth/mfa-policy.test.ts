@@ -14,7 +14,7 @@ import {
   hasInteractiveMfaAmr,
   requiresSecondFactorForLogin,
   roleMfaRejectsSessionAmr,
-} from "@src/databases/auth/mfa-policy";
+} from "@src/databases/auth/two-factor-auth";
 import { validateSessionMfaRequirement } from "@src/databases/auth/permissions";
 import type { Role, User } from "@src/databases/auth/types";
 

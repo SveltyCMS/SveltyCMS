@@ -397,7 +397,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
   },
   {
     id: "auth-totp-replay-detect",
-    file: "src/databases/auth/totp-replay-registry.ts",
+    file: "src/databases/auth/totp.ts",
     description: "tryInsert: an already-consumed code is accepted again (replay allowed)",
     find: "      return false; // replay detected",
     replace: "      return true; // replay detected",
@@ -405,7 +405,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
   },
   {
     id: "auth-totp-replay-fail-closed",
-    file: "src/databases/auth/totp-replay-registry.ts",
+    file: "src/databases/auth/totp.ts",
     description: "consumeCode: a registry error fails open instead of rejecting the code",
     find: [
       '      logger.error("TOTP replay registry error — rejecting code (fail-closed)", err);',

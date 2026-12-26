@@ -11,7 +11,7 @@
  * - Safe header mutation via `withMutableHeaders` (immutable Response safety)
  */
 
-import { hasApiPermission } from "@src/databases/auth/api-permissions";
+import { hasApiPermission } from "@src/databases/auth/endpoint-authorization";
 import { hasPermissionWithRoles, resolveCallerRoles } from "@src/databases/auth/permissions";
 import {
   checkEndpointPermission,

@@ -13,7 +13,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MongoCrudMethods } from "@src/databases/mongodb/crud-methods";
+import { MongoCrudMethods } from "@src/databases/mongodb/crud-module";
 import type { BaseQueryOptions, DatabaseResult } from "@src/databases/db-interface";
 import { encodePageCursor } from "@src/databases/core/page-utils";
 import type { DatabaseId } from "@src/content/types";

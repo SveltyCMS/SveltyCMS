@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 import { RelationalAuthModule } from "@src/databases/core/relational-auth";
-import { TokenAdapter } from "@src/databases/mongodb/auth-token";
+import { TokenAdapter } from "@src/databases/mongodb/auth-module";
 
 const authTokens = sqliteTable("auth_tokens", {
   _id: text("_id").primaryKey(),

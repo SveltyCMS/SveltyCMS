@@ -53,11 +53,13 @@ const dbAdapter = {
 };
 
 vi.mock("@src/databases/db", () => ({
-  dbAdapter,
+  get dbAdapter() {
+    return dbAdapter;
+  },
   getDbInitPromise: vi.fn().mockResolvedValue(undefined),
-  getDb: vi.fn().mockReturnValue(dbAdapter),
+  getDb: vi.fn(() => dbAdapter),
   isDbConnected: vi.fn().mockReturnValue(true),
-  getAuth: vi.fn().mockReturnValue(dbAdapter.auth),
+  getAuth: vi.fn(() => dbAdapter.auth),
 }));
 
 vi.mock("@src/services/security/audit-service", () => ({

@@ -19,7 +19,7 @@ import {
   AUTH_HOOK_DENIED_MESSAGE,
   runAfterAuthenticateHooks,
 } from "@src/databases/auth/auth-hooks.server";
-import { resolveExistingRoleWithWarning } from "@src/databases/auth/role-resolution";
+import { resolveExistingRoleWithWarning } from "@src/databases/auth/default-roles";
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { bindCsrfToSession } from "@utils/security/csrf-utils";

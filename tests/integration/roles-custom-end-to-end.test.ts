@@ -40,7 +40,7 @@ import {
   getRoleBitsetVersion,
   hasPermissionBitmask,
 } from "@src/databases/auth/permission-bitmask";
-import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
+import { resolveSessionPermissions } from "@src/databases/auth/session-user";
 
 const GLOBAL_ADAPTER_KEY = "__DB_ADAPTER_INSTANCE__";
 const GLOBAL_BOOT_PHASE_KEY = "__BOOT_PHASE__";

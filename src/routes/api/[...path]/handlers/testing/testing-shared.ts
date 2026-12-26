@@ -132,7 +132,7 @@ export async function invalidateAllCaches(tenantId: DatabaseId) {
     securityResponseService.reset();
 
     const { invalidateUserCountCache, invalidateRolesCache } =
-      await import("@src/databases/auth/authorization-cache");
+      await import("@src/databases/auth/turbo-auth-cache");
     await invalidateUserCountCache(tenantId);
     await invalidateRolesCache(tenantId);
 

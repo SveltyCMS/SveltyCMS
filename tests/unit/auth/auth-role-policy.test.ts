@@ -8,12 +8,12 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { hasApiPermission } from "@src/databases/auth/api-permissions";
+import { hasApiPermission } from "@src/databases/auth/endpoint-authorization";
 import {
   resolveExistingRole,
   resolveExistingRoleWithWarning,
   userRoleMatches,
-} from "@src/databases/auth/role-resolution";
+} from "@src/databases/auth/default-roles";
 import { defaultRoles } from "@src/databases/auth/default-roles";
 import { logger } from "@utils/logger";
 import type { Role } from "@src/databases/auth/types";

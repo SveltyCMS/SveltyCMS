@@ -846,7 +846,7 @@ export const systemVirtualFolderSchema = new Schema<SystemVirtualFolder>(
 // 12. Media Item Schema
 // ============================================================================
 
-export { mediaSchema, type IMedia } from "./media";
+export { mediaSchema, type IMedia } from "./media-module";
 
 // ============================================================================
 // 13. Media Folder Schema

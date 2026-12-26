@@ -27,7 +27,7 @@ vi.mock("@src/databases/auth", () => ({
 vi.mock("@src/databases/auth/session-manager", () => ({
   getDefaultSessionStore: vi.fn(() => ({})),
 }));
-vi.mock("@src/databases/auth/role-permissions-reconcile", () => ({
+vi.mock("@src/databases/auth/core-permissions", () => ({
   ensureBuiltinRoleSet: vi.fn(async () => {}),
   reconcileBuiltinRolePermissions: vi.fn(async () => {}),
 }));

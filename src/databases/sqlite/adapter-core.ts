@@ -27,7 +27,7 @@ import {
   buildDynamicColumnAdditions,
   buildJsonDataReadSql,
   buildPublishedListIndexDdl,
-} from "@databases/shared/sql-adapter-helpers";
+} from "@databases/core/sql-adapter-helpers";
 import type {
   BaseEntity,
   BaseQueryOptions,

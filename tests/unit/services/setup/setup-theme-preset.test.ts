@@ -140,7 +140,7 @@ vi.mock("@src/databases/auth", () => ({
   },
 }));
 
-vi.mock("@src/databases/auth/authorization-cache", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateUserCountCache: mocks.invalidateUserCountCache,
 }));
 

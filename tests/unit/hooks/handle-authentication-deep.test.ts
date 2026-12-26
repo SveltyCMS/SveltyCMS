@@ -19,7 +19,7 @@ import type { DatabaseId, ISODateString } from "@src/content/types";
 import type { Role, User } from "@src/databases/auth/types";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
 import { generateApiKey } from "@src/databases/auth/api-keys";
-import { resetApiKeyUsageAccumulator } from "@src/databases/auth/api-key-usage-accumulator";
+import { resetApiKeyUsageAccumulator } from "@src/databases/auth/api-keys";
 import {
   resetRevocationEpochs,
   revokeAllSessions,
@@ -123,18 +123,13 @@ vi.mock("@src/databases/auth/revocation-publish.server", () => ({
   ),
   isDistributedSessionRevokedSync: vi.fn(() => false),
   registerTurboCacheEvictHooks: vi.fn(),
+  getPermissionEpoch: async () => 1,
+  publishPermissionEpoch: async () => 1,
+  resetPermissionEpochMemoForTests: () => {},
 }));
 
 vi.mock("@src/databases/auth/session-manager", () => ({
   getDefaultSessionStore: () => mocks.sessionStore,
-}));
-
-// The permission epoch is fixed so a session record can be pinned to it; the
-// refresh path is exercised by its own suite (permission-epoch-revocation).
-vi.mock("@src/databases/auth/permission-epoch.server", () => ({
-  getPermissionEpoch: async () => 1,
-  publishPermissionEpoch: async () => 1,
-  resetPermissionEpochMemoForTests: () => {},
 }));
 
 vi.mock("@src/services/setup/seed", () => ({

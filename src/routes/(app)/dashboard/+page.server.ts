@@ -14,7 +14,7 @@ import { error, fail } from "@sveltejs/kit";
 import { dbAdapter } from "@src/databases/db";
 import { LocalCMS } from "@src/services/sdk";
 import { isAdmin } from "@src/databases/auth/constants";
-import { rolesGrantDashboardAccess } from "@src/databases/auth/dashboard-access";
+import { rolesGrantDashboardAccess } from "@src/databases/auth/permissions";
 import type { DashboardWidgetConfig } from "@src/content/types";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { logger } from "@utils/logger";

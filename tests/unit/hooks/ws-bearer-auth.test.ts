@@ -5,7 +5,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateApiKey } from "@src/databases/auth/api-keys";
-import { resetApiKeyUsageAccumulator } from "@src/databases/auth/api-key-usage-accumulator";
+import { resetApiKeyUsageAccumulator } from "@src/databases/auth/api-keys";
 import { dbAdapter } from "@src/databases/db";
 import { resolveBearerTokenForWebSocket } from "@src/hooks/handle-authentication";
 import { clearAllSessionCaches } from "@src/databases/auth/session-cache";

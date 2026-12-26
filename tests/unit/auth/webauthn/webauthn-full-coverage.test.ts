@@ -15,8 +15,8 @@
 
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeCBOR, decodeCBORPartial } from "@src/databases/auth/webauthn/cbor-decoder";
-import { parseAuthData, verifyAssertionSignature } from "@src/databases/auth/webauthn/attestation";
+import { decodeCBOR, decodeCBORPartial } from "@src/databases/auth/webauthn";
+import { parseAuthData, verifyAssertionSignature } from "@src/databases/auth/webauthn";
 import { CacheCategory } from "@src/databases/cache/types";
 import type { Authenticator, User } from "@src/databases/auth/types";
 import type { DatabaseId } from "@src/databases/db-interface";
@@ -60,7 +60,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
   verifyRpIdHash,
-} from "@src/databases/auth/webauthn/webauthn-service";
+} from "@src/databases/auth/webauthn";
 
 // Minimal deterministic CBOR encoder used solely to build valid WebAuthn COSE/attestation fixtures.
 function encodeCborHeader(majorType: number, length: number): Buffer {

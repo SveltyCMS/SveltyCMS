@@ -16,7 +16,10 @@
 import type { User, Role } from "@src/databases/auth/types";
 import type { DatabaseId } from "@src/content/types";
 import { isAdmin } from "@src/databases/auth/constants";
-import { getRoleBitsetVersion } from "@src/databases/auth/permission-bitmask";
+import {
+  getRoleBitsetVersion,
+  invalidateRoleBitsetsGlobally,
+} from "@src/databases/auth/permission-bitmask";
 import { getCallerRoles, validateSessionMfaRequirement } from "@src/databases/auth/permissions";
 import { isSessionRevoked } from "@src/databases/auth/revocation-epoch";
 import {
@@ -24,6 +27,21 @@ import {
   registerTurboCacheEvictHooks,
 } from "@src/databases/auth/revocation-publish.server";
 import type { SessionRiskAction } from "@src/databases/auth/session-user";
+import {
+  cacheService,
+  USER_COUNT_CACHE_TTL_MS,
+  USER_COUNT_CACHE_TTL_S,
+  USER_PERM_CACHE_TTL_MS,
+  USER_PERM_CACHE_TTL_S,
+} from "@src/databases/cache/cache-service";
+import { CacheCategory } from "@src/databases/cache/types";
+import { auth, dbAdapter } from "@src/databases/db";
+import { getErrorMessage } from "@utils/error-handling";
+import { logger } from "@utils/logger";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
+import { testWorkerContext } from "@utils/test-worker-context";
+import { seedRoleTiers } from "@utils/rate-limit/role-tiers";
+import { FastLRU } from "@utils/native-utils";
 
 export interface TurboAuthContext {
   user: User;
@@ -242,3 +260,275 @@ registerTurboCacheEvictHooks({
   evictUser: invalidateTurboAuthForUser,
   evictTenant: invalidateTurboAuthForTenant,
 });
+
+// ─── Authorization Cache (merged from authorization-cache.ts) ───────────────
+
+const IS_BUN_TEST = Boolean(process?.env?.BUN_TEST);
+const MAX_CACHE_ENTRIES = 5000;
+
+const userCountCache = new FastLRU<string, { count: number; timestamp: number }>({
+  max: MAX_CACHE_ENTRIES,
+});
+const rolesCache = new FastLRU<string, { data: Role[]; timestamp: number }>({
+  max: MAX_CACHE_ENTRIES,
+});
+
+const inflightUserCounts = new Map<string, Promise<number>>();
+const inflightRoles = new Map<string, Promise<Role[]>>();
+
+function getCacheKey(tenantId?: DatabaseId | null | string): string {
+  const workerIndex = testWorkerContext.getStore();
+  const base = tenantId ? String(tenantId) : "global";
+  return workerIndex ? `${workerIndex}:${base}` : base;
+}
+
+export async function getCachedUserCount(
+  tenantId?: DatabaseId | null,
+  multiTenant?: boolean,
+): Promise<number> {
+  const now = Date.now();
+  const key = getCacheKey(tenantId);
+
+  const cached = userCountCache.get(key);
+  if (!IS_BUN_TEST && cached && now - cached.timestamp < USER_COUNT_CACHE_TTL_MS) {
+    return cached.count;
+  }
+
+  if (inflightUserCounts.has(key)) return inflightUserCounts.get(key)!;
+
+  const workPromise = (async () => {
+    try {
+      const cachedDist = await cacheService.get<{
+        count: number;
+        timestamp: number;
+      }>(`userCount:${key}`, tenantId ?? undefined);
+      if (cachedDist && now - cachedDist.timestamp < USER_COUNT_CACHE_TTL_MS) {
+        userCountCache.set(key, cachedDist);
+        return cachedDist.count;
+      }
+
+      if (!auth) return -1;
+      const filter = multiTenant && tenantId ? { tenantId: tenantId as DatabaseId } : {};
+      const bypassOpts = !tenantId
+        ? withSystemScope("auth-bootstrap")
+        : { tenantId: tenantId as DatabaseId };
+      if (typeof auth.getUserCount !== "function") return -1;
+      const count = await auth.getUserCount(filter, bypassOpts);
+      if (count < 0) return count;
+      const cacheData = { count, timestamp: now };
+      userCountCache.set(key, cacheData);
+      await cacheService.set(
+        `userCount:${key}`,
+        cacheData,
+        USER_COUNT_CACHE_TTL_S,
+        tenantId ?? undefined,
+      );
+      void cacheService.set(
+        `layout:userCount:${key}`,
+        count,
+        USER_COUNT_CACHE_TTL_S,
+        tenantId ?? undefined,
+      );
+      return count;
+    } catch (err) {
+      logger.warn(`User count failed: ${getErrorMessage(err)}`);
+      return -1;
+    } finally {
+      inflightUserCounts.delete(key);
+    }
+  })();
+  inflightUserCounts.set(key, workPromise);
+  return workPromise;
+}
+
+export async function getCachedRoles(tenantId?: DatabaseId | null): Promise<Role[]> {
+  const now = Date.now();
+  const key = getCacheKey(tenantId);
+  const cached = rolesCache.get(key);
+  if (cached && now - cached.timestamp < USER_PERM_CACHE_TTL_MS) return cached.data;
+  if (inflightRoles.has(key)) return inflightRoles.get(key)!;
+
+  const workPromise = (async () => {
+    try {
+      const adapterRoles = (dbAdapter as { auth?: typeof auth } | null)?.auth;
+      const roleSource =
+        typeof auth?.getAllRoles === "function"
+          ? auth
+          : typeof adapterRoles?.getAllRoles === "function"
+            ? adapterRoles
+            : null;
+      if (!roleSource) return [];
+      const bypassOpts =
+        !tenantId || tenantId === "global"
+          ? withSystemScope("auth-bootstrap")
+          : { tenantId: tenantId as DatabaseId };
+      const data = await roleSource.getAllRoles(bypassOpts);
+      if (!data?.length) return [];
+      seedRoleTiers(data);
+      const cacheData = { data, timestamp: now };
+      rolesCache.set(key, cacheData);
+      await cacheService.set(
+        `roles:${key}`,
+        cacheData,
+        USER_PERM_CACHE_TTL_S,
+        tenantId ?? undefined,
+      );
+      return data;
+    } catch (err) {
+      logger.error(`Roles fetch failed: ${getErrorMessage(err)}`);
+      return [];
+    } finally {
+      inflightRoles.delete(key);
+    }
+  })();
+  inflightRoles.set(key, workPromise);
+  return workPromise;
+}
+
+export async function invalidateUserCountCache(tenantId?: string | null): Promise<void> {
+  const key = getCacheKey(tenantId);
+  userCountCache.delete(key);
+  cacheService.delete(`userCount:${key}`, tenantId ?? undefined).catch((err) => {
+    logger.debug("[authorization-cache] userCount delete failed", err);
+  });
+}
+
+export async function invalidateRolesCache(tenantId?: string | null): Promise<void> {
+  const key = getCacheKey(tenantId);
+  const cached = rolesCache.get(key);
+  if (cached?.data) {
+    invalidateRoleBitsetsGlobally();
+  }
+  rolesCache.delete(key);
+  cacheService.delete(`roles:${key}`, tenantId ?? undefined).catch((err) => {
+    logger.debug("[authorization-cache] roles delete failed", err);
+  });
+}
+
+// ─── Credential Auth Cache (merged from credential-auth-cache.ts) ───────────
+
+export const CREDENTIAL_AUTH_CACHE_TTL_S = 60;
+
+export interface CredentialAuthCacheEntry {
+  user: Record<string, unknown>;
+  tenantId: string;
+  expiresAt?: string | null;
+  revoked?: boolean;
+}
+
+export function websiteTokenCacheKey(tokenHash: string): string {
+  return `apitoken:${tokenHash}`;
+}
+
+export function apiKeyCacheKey(keyHash: string): string {
+  return `apikey:${keyHash}`;
+}
+
+export function websiteTokenAuthTags(tokenId: string): string[] {
+  return ["auth", "auth:credential", "website-token", `website-token:${tokenId}`];
+}
+
+export function apiKeyAuthTags(apiKeyId: string): string[] {
+  return ["auth", "auth:credential", "api-key", `api-key:${apiKeyId}`];
+}
+
+export function getWebsiteTokenAuthCacheSync(
+  tokenHash: string,
+  tenantId?: DatabaseId | string | null,
+): CredentialAuthCacheEntry | null {
+  return cacheService.getSync<CredentialAuthCacheEntry>(
+    websiteTokenCacheKey(tokenHash),
+    tenantId as DatabaseId,
+  );
+}
+
+export function getApiKeyAuthCacheSync(
+  keyHash: string,
+  tenantId?: DatabaseId | string | null,
+): CredentialAuthCacheEntry | null {
+  return cacheService.getSync<CredentialAuthCacheEntry>(
+    apiKeyCacheKey(keyHash),
+    tenantId as DatabaseId,
+  );
+}
+
+export function isWebsiteTokenAuthNegativeHit(
+  tokenHash: string,
+  tenantId?: DatabaseId | string | null,
+): boolean {
+  return cacheService.isNegativeHit(websiteTokenCacheKey(tokenHash), tenantId as DatabaseId);
+}
+
+export function isApiKeyAuthNegativeHit(
+  keyHash: string,
+  tenantId?: DatabaseId | string | null,
+): boolean {
+  return cacheService.isNegativeHit(apiKeyCacheKey(keyHash), tenantId as DatabaseId);
+}
+
+export async function setWebsiteTokenAuthCache(
+  tokenHash: string,
+  entry: CredentialAuthCacheEntry,
+  tokenId: string,
+  tenantId?: DatabaseId | string | null,
+): Promise<void> {
+  await cacheService.set(
+    websiteTokenCacheKey(tokenHash),
+    entry,
+    CREDENTIAL_AUTH_CACHE_TTL_S,
+    tenantId as DatabaseId,
+    CacheCategory.SESSION,
+    websiteTokenAuthTags(tokenId),
+  );
+}
+
+export async function setApiKeyAuthCache(
+  keyHash: string,
+  entry: CredentialAuthCacheEntry,
+  apiKeyId: string,
+  tenantId?: DatabaseId | string | null,
+): Promise<void> {
+  await cacheService.set(
+    apiKeyCacheKey(keyHash),
+    entry,
+    CREDENTIAL_AUTH_CACHE_TTL_S,
+    tenantId as DatabaseId,
+    CacheCategory.SESSION,
+    apiKeyAuthTags(apiKeyId),
+  );
+}
+
+export function recordWebsiteTokenAuthMiss(
+  tokenHash: string,
+  tenantId?: DatabaseId | string | null,
+): void {
+  cacheService.recordMiss(websiteTokenCacheKey(tokenHash), tenantId as DatabaseId);
+}
+
+export function recordApiKeyAuthMiss(keyHash: string, tenantId?: DatabaseId | string | null): void {
+  cacheService.recordMiss(apiKeyCacheKey(keyHash), tenantId as DatabaseId);
+}
+
+export async function invalidateWebsiteTokenAuth(
+  tokenId: string,
+  tenantId?: DatabaseId | string | null,
+  storedTokenHash?: string | null,
+): Promise<void> {
+  const tid = tenantId ?? "*";
+  await cacheService.clearByTags([`website-token:${tokenId}`], tid);
+  if (storedTokenHash) {
+    await cacheService.delete(websiteTokenCacheKey(storedTokenHash), tenantId);
+  }
+}
+
+export async function invalidateApiKeyAuth(
+  apiKeyId: string,
+  tenantId?: DatabaseId | string | null,
+  storedKeyHash?: string | null,
+): Promise<void> {
+  const tid = tenantId ?? "*";
+  await cacheService.clearByTags([`api-key:${apiKeyId}`], tid);
+  if (storedKeyHash) {
+    await cacheService.delete(apiKeyCacheKey(storedKeyHash), tenantId);
+  }
+}

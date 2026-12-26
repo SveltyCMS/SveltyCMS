@@ -26,7 +26,7 @@ import {
   isAdmin,
   sessionTtlMs,
 } from "@src/databases/auth/constants";
-import { can, type CanActor } from "@src/databases/auth/can";
+import { can, type CanActor } from "@src/databases/auth/endpoint-authorization";
 import {
   hasPermissionWithRoles,
   invalidatePermissionCache,
@@ -37,7 +37,7 @@ import {
   hasInteractiveMfaAmr,
   requiresSecondFactorForLogin,
   roleMfaRejectsSessionAmr,
-} from "@src/databases/auth/mfa-policy";
+} from "@src/databases/auth/two-factor-auth";
 import { PERMISSION_CATALOG, resolvePermissionId } from "@src/databases/auth/permission-catalog";
 import { resetRevocationEpochs, revokeUserSessions } from "@src/databases/auth/revocation-epoch";
 import { checkMfaRequirement } from "@src/hooks/handle-authorization";

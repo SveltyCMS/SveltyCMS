@@ -7,6 +7,10 @@
 
 import type { DatabaseId } from "@src/content/types";
 import { logger } from "@src/utils/logger";
+import { CacheCategory } from "@src/databases/cache/types";
+import { cacheMetrics } from "@src/databases/cache/cache-metrics";
+import { cacheService } from "@src/databases/cache/cache-service";
+import { buildCollectionCacheTags } from "@src/databases/core/collection-name";
 import { generateUUID } from "@utils/native-utils";
 import { normalizeCollectionTableName } from "../core/collection-name";
 import type { DatabaseError, PaginatedResult, PaginationOptions } from "../db-interface";
@@ -442,4 +446,172 @@ export function getOrCreateModel<T>(
 
   // Fallback: Create it on the specific connection.
   return (connection as any).model(modelName, schema);
+}
+
+// --- Merged from mongodb-cache-utils.ts ---
+
+// Re-export for convenience
+export { CacheCategory };
+
+//Options for cache operations
+export interface CacheWrapperOptions {
+  category: CacheCategory;
+  forceRefresh?: boolean; // Bypass cache and force DB query
+  tenantId?: string | null;
+  ttl?: number; // Override default TTL (uses category-based TTL from settings if not provided)
+}
+
+/**
+ * Wraps a database query with intelligent caching logic
+ *
+ * Features:
+ * - Automatic cache hit/miss tracking
+ * - Multi-tenant isolation via CacheService
+ * - Category-based TTL from database settings (dynamically configurable)
+ * - Resilient fallback on cache failure
+ * - Performance monitoring
+ *
+ * @param cacheKey Unique key for this query
+ * @param queryFn Function that executes the actual database query
+ * @param options Caching options (category, tenantId, ttl)
+ * @returns Query result (from cache or fresh from DB)
+ *
+ * @example
+ * ```typescript
+ * const widgets = await withCache(
+ *   'widgets:active',
+ *   () => this.widgetRepo.findMany({ isActive: true }),
+ *   { category: CacheCategory.WIDGET, tenantId: 'acme_corp' }
+ * );
+ * ```
+ */
+export async function withCache<T>(
+  cacheKey: string,
+  queryFn: () => Promise<T>,
+  options: CacheWrapperOptions,
+): Promise<T> {
+  const startTime = performance.now();
+  const { category, tenantId, ttl, forceRefresh = false } = options;
+  const isBootstrapping = cacheService.isBootstrapping();
+
+  try {
+    // Force refresh bypasses cache
+    if (forceRefresh) {
+      if (!isBootstrapping) {
+        logger.debug(`Cache FORCE REFRESH: ${cacheKey}`, {
+          category,
+          tenantId,
+        });
+      }
+      const result = await queryFn();
+
+      // Update cache with fresh data
+      await cacheService.set(cacheKey, result, ttl ?? 0, tenantId, category);
+
+      if (!isBootstrapping) {
+        cacheMetrics.recordSet(cacheKey, category, ttl || 0, tenantId);
+      }
+
+      return result;
+    }
+
+    // Try to get from cache first
+    const cached = await cacheService.get<T>(cacheKey, tenantId, category);
+
+    if (cached !== null && cached !== undefined) {
+      // Cache HIT
+      if (!isBootstrapping) {
+        const responseTime = performance.now() - startTime;
+        cacheMetrics.recordHit(cacheKey, category, tenantId, responseTime);
+        logger.debug(`Cache HIT: ${cacheKey}`, {
+          category,
+          tenantId,
+          responseTime: `${responseTime.toFixed(2)}ms`,
+        });
+      }
+      return cached as T;
+    }
+
+    // Cache MISS - execute query
+    const result = await queryFn();
+
+    if (!isBootstrapping) {
+      const missTime = performance.now() - startTime;
+      cacheMetrics.recordMiss(cacheKey, category, tenantId, missTime);
+      logger.debug(`Cache MISS: ${cacheKey}`, {
+        category,
+        tenantId,
+        responseTime: `${missTime.toFixed(2)}ms`,
+      });
+    }
+
+    // Store in cache
+    await cacheService.set(cacheKey, result, ttl ?? 0, tenantId, category);
+
+    if (!isBootstrapping) {
+      cacheMetrics.recordSet(cacheKey, category, ttl || 0, tenantId);
+    }
+
+    return result;
+  } catch (error: any) {
+    logger.warn(`Cache wrapper error for ${cacheKey}, falling back to direct query:`, {
+      error: error.message,
+      category,
+      tenantId,
+    });
+    return queryFn();
+  }
+}
+
+/**
+ * Invalidates cache for a specific collection using tag-based O(1) invalidation
+ */
+export async function invalidateCollectionCache(
+  collection: string,
+  tenantId?: string | null,
+): Promise<void> {
+  if (cacheService.isBootstrapping()) {
+    return;
+  }
+
+  try {
+    const tid = tenantId || "default";
+    const tags = buildCollectionCacheTags(collection);
+    await cacheService.clearByTags(tags, tid);
+    cacheMetrics.recordClear(tags.join(","), CacheCategory.CONTENT, tid);
+    logger.debug(`Cache invalidated for collection: ${collection} via tags`, {
+      tenantId: tid,
+      tags,
+    });
+  } catch (error) {
+    logger.warn(`Failed to invalidate cache for collection ${collection}:`, error);
+  }
+}
+
+/**
+ * Invalidates cache by category
+ */
+export async function invalidateCategoryCache(
+  category: CacheCategory,
+  tenantId?: string | null,
+): Promise<void> {
+  if (cacheService.isBootstrapping()) {
+    return;
+  }
+
+  try {
+    const tenantScope = tenantId ?? "*";
+    const patterns = [`${category}:*`, `*:${category}:*`];
+
+    for (const pattern of patterns) {
+      await cacheService.clearByPattern(pattern, tenantScope);
+      cacheMetrics.recordClear(pattern, category, tenantId);
+    }
+
+    logger.debug(`Cache invalidated for category: ${category}`, {
+      tenantId: tenantId ?? "all-tenants",
+    });
+  } catch (error) {
+    logger.warn(`Failed to invalidate cache for category ${category}:`, error);
+  }
 }

@@ -54,7 +54,7 @@ import {
   jsonPathSegments,
   quoteSqlIdentifier,
   quoteSqlIdentifierList,
-} from "@src/databases/shared/sql-adapter-helpers";
+} from "@src/databases/core/sql-adapter-helpers";
 
 describe("sql-adapter-cache-reset", () => {
   interface InspectableSqlCaches {

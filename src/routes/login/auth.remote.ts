@@ -29,7 +29,7 @@ import { isAdmin } from "@utils/hook-utils";
 import { isAutomatedTestHarness, resolvePrivateConfigFileName } from "@utils/private-config-policy";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { tenantService } from "@src/services/core/tenant-service";
-import { invalidateUserCountCache } from "@src/databases/auth/authorization-cache";
+import { invalidateUserCountCache } from "@src/databases/auth/turbo-auth-cache";
 import { logger } from "@utils/logger";
 import { sendMail } from "@utils/email.server";
 import { isRedirect } from "@sveltejs/kit";
@@ -1217,7 +1217,7 @@ export const getPasskeyAuthOptions = command(passkeyEmailSchema, async (data) =>
     buildAuthenticationOptions,
     resolveRpId,
     storeWebAuthnChallenge,
-  } = await import("@src/databases/auth/webauthn/webauthn-service");
+  } = await import("@src/databases/auth/webauthn");
 
   // Role-mandated MFA or enrolled 2FA demands UV; ordinary passkey logins use
   // `preferred` so security keys without PIN/biometric are not locked out.
@@ -1283,7 +1283,7 @@ export const verifyPasskeyAuth = command(verifyPasskeyAuthSchema, async (data) =
       verifyAuthenticationResponse,
       findAuthenticatorByCredentialId,
       resolveRpId,
-    } = await import("@src/databases/auth/webauthn/webauthn-service");
+    } = await import("@src/databases/auth/webauthn");
 
     const challengePayload = await consumeWebAuthnChallenge(clientData.challenge, "authentication");
     if (!challengePayload || challengePayload.userId !== String(user._id)) {

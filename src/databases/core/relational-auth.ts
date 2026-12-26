@@ -37,7 +37,7 @@ import {
 } from "./relational-utils";
 import type { ISODateString } from "@src/content/types";
 import { assertTenantContext } from "@src/utils/security/safe-query";
-import { publishPermissionEpoch } from "@src/databases/auth/permission-epoch.server";
+import { publishPermissionEpoch } from "@src/databases/auth/revocation-publish.server";
 import { RAW_DECLINED, rowsAffected } from "./drizzle-sql-helpers";
 import type { SqlDialect } from "./sql-query-builder";
 

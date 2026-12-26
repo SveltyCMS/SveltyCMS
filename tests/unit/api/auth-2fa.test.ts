@@ -57,22 +57,27 @@ vi.mock("@src/databases/db", () => {
   };
 });
 
-vi.mock("@src/databases/auth/two-factor-auth", () => {
-  const twoFactorAuthService = {
-    verify2FA: vi.fn(),
-    initiate2FASetup: vi.fn(),
-    complete2FASetup: vi.fn(),
-    disable2FA: vi.fn(),
-    get2FAStatus: vi.fn(),
-    regenerateBackupCodes: vi.fn(),
-  };
-  return {
-    getDefaultTwoFactorAuthService: vi.fn(() => twoFactorAuthService),
-    TwoFactorAuthService: vi.fn().mockImplementation(function () {
-      return twoFactorAuthService;
-    }),
-  };
-});
+vi.mock(
+  "@src/databases/auth/two-factor-auth",
+  async (importOriginal: () => Promise<Record<string, unknown>>) => {
+    const actual = await importOriginal();
+    const twoFactorAuthService = {
+      verify2FA: vi.fn(),
+      initiate2FASetup: vi.fn(),
+      complete2FASetup: vi.fn(),
+      disable2FA: vi.fn(),
+      get2FAStatus: vi.fn(),
+      regenerateBackupCodes: vi.fn(),
+    };
+    return {
+      ...actual,
+      getDefaultTwoFactorAuthService: vi.fn(() => twoFactorAuthService),
+      TwoFactorAuthService: vi.fn().mockImplementation(function () {
+        return twoFactorAuthService;
+      }),
+    };
+  },
+);
 
 vi.mock("@utils/tenant", () => ({
   getTenantIdFromHostname: vi.fn().mockReturnValue(null),

@@ -155,19 +155,18 @@ vi.mock("@src/databases/db", () => ({
 }));
 
 // Mock role/permission cache invalidation modules (dynamically imported by performImport)
-vi.mock("@src/databases/auth/authorization-cache", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@src/databases/auth/turbo-auth-cache")>()),
   invalidateRolesCache: mockInvalidateRolesCache,
+  clearTurboAuthCache: mockClearTurboAuthCache,
 }));
 
 vi.mock("@src/databases/auth/permissions", () => ({
   invalidatePermissionCache: mockInvalidatePermissionCache,
 }));
 
-vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
-  clearTurboAuthCache: mockClearTurboAuthCache,
-}));
-
-vi.mock("@src/databases/auth/revocation-publish.server", () => ({
+vi.mock("@src/databases/auth/revocation-publish.server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@src/databases/auth/revocation-publish.server")>()),
   publishGlobalRevocation: mockPublishGlobalRevocation,
 }));
 

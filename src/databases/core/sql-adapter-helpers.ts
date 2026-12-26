@@ -1,5 +1,5 @@
 /**
- * @file src/databases/shared/sql-adapter-helpers.ts
+ * @file src/databases/core/sql-adapter-helpers.ts
  * @description
  * Pure, dialect-parameterized SQL helpers shared by the MariaDB and PostgreSQL
  * adapter cores. Everything here is side-effect free and typed narrowly so a

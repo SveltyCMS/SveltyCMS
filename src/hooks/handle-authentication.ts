@@ -38,10 +38,10 @@ import {
 import { Policy, hasPolicy } from "./policy";
 import type { Role, User, ApiKey } from "@src/databases/auth/types";
 import { isValidApiKeyFormat, hashApiKey } from "@src/databases/auth/api-keys";
-import { recordApiKeyUsage } from "@src/databases/auth/api-key-usage-accumulator";
+import { recordApiKeyUsage } from "@src/databases/auth/api-keys";
 import { getCallerRoles, validateSessionMfaRequirement } from "@src/databases/auth/permissions";
-import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
-import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/two-factor-auth";
+import { resolveSessionPermissions } from "@src/databases/auth/session-user";
 import { isSessionRevoked } from "@src/databases/auth/revocation-epoch";
 import { isDistributedSessionRevoked as isRevokedDistributed } from "@src/databases/auth/revocation-publish.server";
 import {
@@ -54,7 +54,7 @@ import {
   recordWebsiteTokenAuthMiss,
   setApiKeyAuthCache,
   setWebsiteTokenAuthCache,
-} from "@src/databases/auth/credential-auth-cache";
+} from "@src/databases/auth/turbo-auth-cache";
 import { hashCredentialSha256HexSync } from "@src/utils/security/credential-hash";
 import type { DatabaseId } from "../content/types";
 import {

@@ -18,7 +18,7 @@
  */
 
 import type { DatabaseId, ISODateString } from "@src/content/types";
-import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/two-factor-auth";
 import { toSafeSessionUser } from "@src/databases/auth/session-user";
 import type { Role, User } from "@src/databases/auth/types";
 import { nowISODateString } from "@utils/date";

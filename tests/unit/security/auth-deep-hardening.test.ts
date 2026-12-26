@@ -47,13 +47,17 @@ const mocks = vi.hoisted(() => ({
   auditQueryLogs: vi.fn(async () => ({ success: true, data: [] })),
 }));
 
-vi.mock("@src/databases/auth/credential-auth-cache", () => ({
-  invalidateWebsiteTokenAuth: mocks.invalidateWebsiteTokenAuth,
-  getWebsiteTokenAuthCacheSync: vi.fn(() => null),
-  setWebsiteTokenAuthCache: vi.fn(async () => undefined),
-  isWebsiteTokenAuthNegativeHit: vi.fn(() => false),
-  recordWebsiteTokenAuthMiss: vi.fn(),
-}));
+vi.mock("@src/databases/auth/turbo-auth-cache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/auth/turbo-auth-cache")>();
+  return {
+    ...actual,
+    invalidateWebsiteTokenAuth: mocks.invalidateWebsiteTokenAuth,
+    getWebsiteTokenAuthCacheSync: vi.fn(() => null),
+    setWebsiteTokenAuthCache: vi.fn(async () => undefined),
+    isWebsiteTokenAuthNegativeHit: vi.fn(() => false),
+    recordWebsiteTokenAuthMiss: vi.fn(),
+  };
+});
 
 vi.mock("@src/databases/auth/revocation-publish.server", async (importOriginal) => {
   const actual =
@@ -133,7 +137,7 @@ vi.mock("@src/databases/auth", () => ({
 
 import { TwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
 import { encryptTotpSecret, getCurrentTOTPCode, hashBackupCode } from "@src/databases/auth/totp";
-import { resetTotpReplayRegistry } from "@src/databases/auth/totp-replay-registry";
+import { resetTotpReplayRegistry } from "@src/databases/auth/totp";
 import { handle2FARoutes } from "@src/routes/api/[...path]/handlers/auth-2fa";
 import { handleSessionsRoutes } from "@src/routes/api/[...path]/handlers/auth-session";
 import {

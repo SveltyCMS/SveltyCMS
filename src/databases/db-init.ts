@@ -342,7 +342,7 @@ export async function initializeDatabase(adapter: IDBAdapter): Promise<void> {
     dependencies: ["base"],
     initialize: async (adapter) => {
       const { ensureBuiltinRoleSet, reconcileBuiltinRolePermissions } =
-        await import("./auth/role-permissions-reconcile");
+        await import("./auth/core-permissions");
       await ensureBuiltinRoleSet(adapter.auth);
       await reconcileBuiltinRolePermissions(adapter.auth);
     },

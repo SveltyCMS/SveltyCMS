@@ -27,7 +27,7 @@ vi.mock("mongoose", () => {
   return { default: mongooseStub, ...mongooseStub };
 });
 
-vi.mock("@src/databases/mongodb/mongodb-cache-utils", () => ({
+vi.mock("@src/databases/mongodb/mongodb-utils", () => ({
   CacheCategory: { SCHEMA: "schema" },
   invalidateCollectionCache: vi.fn().mockResolvedValue(undefined),
   invalidateCategoryCache: vi.fn().mockResolvedValue(undefined),

@@ -25,7 +25,7 @@ import { prepareCollectionFields } from "@src/content/content-write-prep.server"
 import { collectionTableName, buildCollectionCacheTags } from "@src/databases/core/collection-name";
 import { assertIncrementableField } from "@src/content/increment-field";
 import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
-import { can, actorFromLocals, holdsScopedGrant } from "@src/databases/auth/can";
+import { can, actorFromLocals, holdsScopedGrant } from "@src/databases/auth/endpoint-authorization";
 import { isAdmin } from "@src/databases/auth/constants";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import {

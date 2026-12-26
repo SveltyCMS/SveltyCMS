@@ -61,7 +61,7 @@ import type {
 import type { SystemTenantScope } from "../system-tenant-scope";
 import { AppError } from "@utils/error-handling";
 import { assertTenantContext } from "@src/utils/security/safe-query";
-import { quoteSqlIdentifier } from "@databases/shared/sql-adapter-helpers";
+import { quoteSqlIdentifier } from "@databases/core/sql-adapter-helpers";
 import { normalizeSortDirection } from "./page-utils";
 import { coerceDateColumnValue } from "./drizzle-sql-helpers";
 import {

@@ -17,7 +17,7 @@ import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId } from "../content/types";
-import { getCachedRoles, getCachedUserCount } from "@src/databases/auth/authorization-cache";
+import { getCachedRoles, getCachedUserCount } from "@src/databases/auth/turbo-auth-cache";
 import { error, redirect, type RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { AppError, handleApiError, raise } from "@utils/error-handling";
@@ -28,7 +28,7 @@ import {
   setTurboAuthContext,
 } from "@src/databases/auth/turbo-auth-cache";
 import { getCallerRoles } from "@src/databases/auth/permissions";
-import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/two-factor-auth";
 import { lazyModule } from "@utils/lazy-module";
 
 // 🛡️ `IS_TEST_MODE` is imported from `hook-utils` — the single source of truth that

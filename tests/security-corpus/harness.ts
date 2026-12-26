@@ -26,7 +26,7 @@ import { isValidDashboardEndpoint } from "@src/routes/(app)/dashboard/widget-san
 import {
   requiresSecondFactorForLogin,
   roleMfaRejectsSessionAmr,
-} from "@src/databases/auth/mfa-policy";
+} from "@src/databases/auth/two-factor-auth";
 import type { Role, User } from "@src/databases/auth/types";
 import { sanitizeSvg } from "@src/utils/media/media-service.server";
 import { containsXssVector, sanitizeObject } from "@utils/security/input-sanitizer";

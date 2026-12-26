@@ -19,7 +19,7 @@ import type {
   ICrudAdapter,
 } from "../db-interface";
 import type { MongoAdapterCore } from "./adapter-core";
-import { CacheCategory, invalidateCollectionCache, withCache } from "./mongodb-cache-utils";
+import { CacheCategory, invalidateCollectionCache, withCache } from "./mongodb-utils";
 
 type MongoQueryFilter<T> = mongoose.QueryFilter<T>;
 

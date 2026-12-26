@@ -73,7 +73,7 @@ vi.mock("@utils/hook-utils", () => ({
   isAdmin: vi.fn().mockReturnValue(false),
 }));
 
-vi.mock("@src/databases/auth/authorization-cache", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateUserCountCache: vi.fn(),
 }));
 

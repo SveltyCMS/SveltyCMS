@@ -639,7 +639,7 @@ export class ConfigService {
     if (touchedRoles) {
       try {
         const [{ invalidateRolesCache }, { clearTurboAuthCache }] = await Promise.all([
-          import("@src/databases/auth/authorization-cache"),
+          import("@src/databases/auth/turbo-auth-cache"),
           loadHandleTurboGetModule(),
         ]);
         await invalidateRolesCache(tenantId);

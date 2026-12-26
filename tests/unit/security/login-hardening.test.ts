@@ -37,7 +37,7 @@ vi.mock("@src/services/core/settings-service", () => ({
 }));
 
 // AuthNamespace imports invalidateRolesCache (heavy hooks graph) — stub the boundary.
-vi.mock("@src/databases/auth/authorization-cache", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateRolesCache: vi.fn(),
 }));
 

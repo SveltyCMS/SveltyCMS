@@ -19,7 +19,10 @@ const redirectCacheMocks = vi.hoisted(() => ({
   invalidateRedirectCache: vi.fn(),
 }));
 
-vi.mock("@src/databases/auth/authorization-cache", () => authCacheMocks);
+vi.mock("@src/databases/auth/turbo-auth-cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@src/databases/auth/turbo-auth-cache")>()),
+  ...authCacheMocks,
+}));
 vi.mock("@src/services/cache/redirect-cache.server", () => redirectCacheMocks);
 vi.mock("@src/utils/server/setup-check", () => ({
   invalidateSetupCache: vi.fn(),

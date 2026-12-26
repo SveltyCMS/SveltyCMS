@@ -36,7 +36,7 @@ vi.mock("@src/services/core/settings-service", () => ({
   getPublicSetting: vi.fn(async () => null),
 }));
 
-vi.mock("@src/databases/auth/authorization-cache", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateRolesCache: vi.fn(),
 }));
 

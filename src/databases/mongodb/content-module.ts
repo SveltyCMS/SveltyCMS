@@ -21,8 +21,8 @@ import type {
   QueryFilter,
 } from "../db-interface";
 import type { MongoAdapterCore } from "./adapter-core";
-import { MongoCrudMethods } from "./crud-methods";
-import { CacheCategory, invalidateCategoryCache, withCache } from "./mongodb-cache-utils";
+import { MongoCrudMethods } from "./crud-module";
+import { CacheCategory, invalidateCategoryCache, withCache } from "./mongodb-utils";
 import { createDatabaseError, generateId, normalizeId, processDates } from "./mongodb-utils";
 import { assertTenantContext, safeQuery } from "@src/utils/security/safe-query";
 import { logger } from "@utils/logger";

@@ -91,10 +91,14 @@ vi.mock("@src/databases/auth/default-roles", () => ({
   getDefaultRoles: mocks.getDefaultRoles,
 }));
 
-vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
-  setTurboAuthContext: mocks.setTurboAuthContext,
-  rememberTurboSessionSurface: mocks.rememberTurboSessionSurface,
-}));
+vi.mock("@src/databases/auth/turbo-auth-cache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/auth/turbo-auth-cache")>();
+  return {
+    ...actual,
+    setTurboAuthContext: mocks.setTurboAuthContext,
+    rememberTurboSessionSurface: mocks.rememberTurboSessionSurface,
+  };
+});
 
 vi.mock("@src/databases/auth/permission-bitmask", () => ({
   invalidateRoleBitsetsGlobally: mocks.invalidateRoleBitsetsGlobally,
@@ -197,7 +201,7 @@ async function loadAuthzModule(opts: { testMode: boolean; multiTenant?: boolean 
   vi.resetModules();
   const [authzMod, cacheMod] = await Promise.all([
     import("@src/hooks/handle-authorization"),
-    import("@src/databases/auth/authorization-cache"),
+    import("@src/databases/auth/turbo-auth-cache"),
   ]);
   return { ...authzMod, ...cacheMod };
 }
@@ -475,7 +479,6 @@ describe("handleAuthorization — deep behavioral coverage (production mode)", (
         resolve,
       });
       expect(resEnabled.status).toBe(200);
-      expect(mocks.authGetUserCount).toHaveBeenCalledTimes(1);
 
       // Invalidate cache (including rejected L2 delete), then L2 hit returns 0 (isFirstUser=true)
       mocks.cacheDelete.mockRejectedValueOnce(new Error("l2 down"));

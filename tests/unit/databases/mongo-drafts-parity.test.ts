@@ -15,14 +15,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseId } from "@src/databases/db-interface";
 
-vi.mock("mongoose", () => ({
-  default: { mongo: {} },
-  Schema: class {},
-  model: vi.fn(),
-  models: {},
-  connection: {},
-  Types: { ObjectId: class {} },
-}));
+vi.mock("mongoose", () => {
+  const Schema = class {
+    static Types = { Mixed: Object, ObjectId: class {} };
+    index() {}
+  };
+  return {
+    default: { mongo: {}, models: {}, model: vi.fn(), Schema },
+    Schema,
+    model: vi.fn(),
+    models: {},
+    connection: {},
+    Types: { ObjectId: class {} },
+  };
+});
 
 vi.mock("@src/databases/mongodb/schema", () => ({
   contentStructureSchema: {},

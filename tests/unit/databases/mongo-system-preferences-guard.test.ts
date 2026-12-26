@@ -12,10 +12,6 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  registerSystemModels: vi.fn().mockResolvedValue(undefined),
-}));
-
 vi.mock("mongoose", () => {
   class Schema {
     static Types = { Mixed: {}, ObjectId: class ObjectId {} };
@@ -32,10 +28,6 @@ vi.mock("mongoose", () => {
   };
   return { default: mongooseStub, ...mongooseStub };
 });
-
-vi.mock("@src/databases/mongodb/model-registration", () => ({
-  registerSystemModels: mocks.registerSystemModels,
-}));
 
 import { MongoAdapterCore } from "@src/databases/mongodb/adapter-core";
 import type { IBatchAdapter, ICrudAdapter } from "@src/databases/db-interface";

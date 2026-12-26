@@ -42,7 +42,7 @@ import {
   computeRowChunkSize,
   quoteSqlIdentifier,
   quoteSqlIdentifierList,
-} from "@databases/shared/sql-adapter-helpers";
+} from "@databases/core/sql-adapter-helpers";
 import { PROFILE_WRITE_ENABLED, profileMark } from "@utils/write-profiler";
 import {
   getJsonDataPatch,

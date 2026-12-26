@@ -17,7 +17,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { buildPublishedListIndexDdl } from "@databases/shared/sql-adapter-helpers";
+import { buildPublishedListIndexDdl } from "@databases/core/sql-adapter-helpers";
 import { pgSafeIndexName } from "@src/databases/postgresql/postgres-utils";
 import { boundedSqlIndexName } from "@src/databases/core/sql-adapter-core";
 

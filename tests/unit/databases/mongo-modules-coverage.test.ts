@@ -10,11 +10,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import type { BaseEntity, DatabaseId, ISODateString } from "@src/databases/db-interface";
 import { MongoBatchModule } from "@src/databases/mongodb/batch-module";
-import { SessionAdapter } from "@src/databases/mongodb/auth-session";
+import { SessionAdapter } from "@src/databases/mongodb/auth-module";
 import { MongoAuthModule } from "@src/databases/mongodb/auth-module";
 import { MongoDBAdapter } from "@src/databases/mongodb/mongo-db-adapter";
 import { normalizeCollectionName } from "@src/databases/mongodb/mongodb-utils";
-import "@src/databases/mongodb/theme";
+import "@src/databases/mongodb/system-entities";
 
 const originalMongoWriteConcern = process.env.MONGO_WRITE_CONCERN;
 const originalMongoDbWriteConcern = process.env.MONGODB_WRITE_CONCERN;

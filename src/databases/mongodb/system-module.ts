@@ -25,7 +25,7 @@ import { withSystemScope } from "../system-tenant-scope";
 import { logger } from "@utils/logger";
 import type { Model } from "mongoose";
 import type { MongoAdapterCore } from "./adapter-core";
-import { MongoCrudMethods } from "./crud-methods";
+import { MongoCrudMethods } from "./crud-module";
 import { createDatabaseError } from "./mongodb-utils";
 import {
   systemSettingSchema,
@@ -39,10 +39,13 @@ import {
   tenantSchema,
   jobSchema,
 } from "./schema";
-import { MongoThemeMethods } from "./theme";
-import { MongoSystemVirtualFolderMethods } from "./system-virtual-folder";
-import { MongoWidgetMethods, widgetSchema } from "./widget";
-import { MongoWebsiteTokenMethods } from "./website-token";
+import {
+  MongoThemeMethods,
+  MongoSystemVirtualFolderMethods,
+  MongoWidgetMethods,
+  widgetSchema,
+  MongoWebsiteTokenMethods,
+} from "./system-entities";
 import { nowISODateString } from "@utils/date";
 
 /** Dual-shape tenant parameter accepted by legacy and options-bag callers. */

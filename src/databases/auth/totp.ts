@@ -561,3 +561,122 @@ export function isValidTOTPSecret(secret: string): boolean {
   const base32Regex = /^[A-Z2-7]+=*$/;
   return typeof secret === "string" && secret.length >= 16 && base32Regex.test(secret);
 }
+
+// ---------------------------------------------------------------------------
+// TOTP Replay Attack Prevention Registry (merged from totp-replay-registry.ts)
+// ---------------------------------------------------------------------------
+
+/** Full validity window for a TOTP code including clock-skew tolerance. */
+export const TOTP_REPLAY_WINDOW_MS = 90_000; // 90 seconds
+
+/** How often to run cleanup (every N insert attempts). */
+const CLEANUP_INTERVAL = 100;
+
+export interface TotpRegistryAdapter {
+  /**
+   * Attempt to atomically insert a consumed code.
+   * @returns `true` if the code was NOT previously consumed (first use).
+   *          `false` if the code was already in the registry (replay attack).
+   */
+  tryInsert(userId: string, code: string, expiresAt: number): Promise<boolean>;
+
+  /**
+   * Delete all expired entries. Called periodically by the registry.
+   */
+  deleteExpired(): Promise<void>;
+}
+
+export class InMemoryTotpRegistryAdapter implements TotpRegistryAdapter {
+  private _store = new Map<string, number>();
+  private static readonly MAX_ENTRIES = 10_000;
+
+  async tryInsert(userId: string, code: string, expiresAt: number): Promise<boolean> {
+    const key = `${userId}:${code}`;
+
+    // Check for existing non-expired entry (atomic at the JS level since
+    // this runs in a single-threaded event loop)
+    const existingExpiresAt = this._store.get(key);
+    if (existingExpiresAt !== undefined && existingExpiresAt > Date.now()) {
+      return false; // replay detected
+    }
+
+    if (this._store.size >= InMemoryTotpRegistryAdapter.MAX_ENTRIES) {
+      await this.deleteExpired();
+    }
+
+    this._store.set(key, expiresAt);
+    return true;
+  }
+
+  async deleteExpired(): Promise<void> {
+    const now = Date.now();
+    for (const [key, expiresAt] of this._store) {
+      if (expiresAt <= now) {
+        this._store.delete(key);
+      }
+    }
+  }
+}
+
+/**
+ * High-level registry that wraps a TotpRegistryAdapter and handles
+ * amortised cleanup and error resilience.
+ */
+export class UsedTotpCodeRegistry {
+  private _adapter: TotpRegistryAdapter;
+  private _writeCount = 0;
+
+  constructor(adapter: TotpRegistryAdapter) {
+    this._adapter = adapter;
+  }
+
+  /**
+   * Check whether a code has been consumed. If not, record it.
+   *
+   * @returns `true` if the code is accepted (first use).
+   *          `false` if it was a replay or an error occurred.
+   */
+  async consumeCode(userId: string, code: string): Promise<boolean> {
+    const expiresAt = Date.now() + TOTP_REPLAY_WINDOW_MS;
+
+    try {
+      const accepted = await this._adapter.tryInsert(userId, code, expiresAt);
+
+      // Amortised cleanup: every CLEANUP_INTERVAL writes, purge expired entries
+      this._writeCount++;
+      if (this._writeCount >= CLEANUP_INTERVAL) {
+        this._writeCount = 0;
+        this._adapter.deleteExpired().catch((err) => {
+          logger.warn("TOTP replay registry cleanup failed (non-fatal)", err);
+        });
+      }
+
+      return accepted;
+    } catch (err) {
+      // Fail-closed: if the registry is unavailable, reject the code.
+      // A transient DB error should not disable replay protection.
+      logger.error("TOTP replay registry error — rejecting code (fail-closed)", err);
+      return false;
+    }
+  }
+}
+
+let _defaultRegistry: UsedTotpCodeRegistry | null = null;
+
+/**
+ * Get or create the default registry instance.
+ * Currently uses in-memory adapter. Swap to Redis/SQLite for multi-instance.
+ */
+export function getTotpReplayRegistry(): UsedTotpCodeRegistry {
+  if (!_defaultRegistry) {
+    _defaultRegistry = new UsedTotpCodeRegistry(new InMemoryTotpRegistryAdapter());
+  }
+  return _defaultRegistry;
+}
+
+/**
+ * Reset the singleton (useful for testing).
+ */
+export function resetTotpReplayRegistry(): void {
+  _defaultRegistry = null;
+}

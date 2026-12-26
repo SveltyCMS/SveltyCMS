@@ -18,7 +18,7 @@ import {
   DASHBOARD_ACCESS_PERMISSION_IDS,
   isDashboardAccessPermission,
   rolesGrantDashboardAccess,
-} from "@src/databases/auth/dashboard-access";
+} from "@src/databases/auth/permissions";
 
 describe("dashboard-access vocabulary", () => {
   it("treats both catalog ids as the dashboard grant", () => {

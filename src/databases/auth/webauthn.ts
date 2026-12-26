@@ -1,22 +1,306 @@
 /**
- * @file src/databases/auth/webauthn/webauthn-service.ts
- * @description Minimal WebAuthn ceremony helpers (challenge, registration, authentication).
+ * @file src/databases/auth/webauthn.ts
+ * @description WebAuthn CBOR decoder, attestation/signature verification, and ceremony helpers.
+ *
+ * Consolidated from `webauthn/{cbor-decoder.ts,attestation.ts,webauthn-service.ts}`.
  *
  * ### Features:
- * - CSPRNG challenges
- * - RP ID hash validation
- * - Registration parsing via attestation.ts
- * - Assertion verification via native crypto
+ * - Minimalist recursive-descent CBOR decoder (zero external dependencies)
+ * - authData parser & COSE-to-JWK translator
+ * - Cryptographic assertion signature verification via native node:crypto (P-256 / RS256)
+ * - CSPRNG challenges, RP ID hash validation, registration & authentication verification
  */
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
 import type { Authenticator, User } from "@src/databases/auth/types";
-import { parseJsonArrayField } from "@src/databases/core/relational-utils";
-import { nowISODateString } from "@utils/date";
-import { parseAuthData, verifyAssertionSignature } from "./attestation";
-import { decodeCBOR } from "./cbor-decoder";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { CacheCategory } from "@src/databases/cache/types";
+import { parseJsonArrayField } from "@src/databases/core/relational-utils";
+import { nowISODateString } from "@utils/date";
+
+// ---------------------------------------------------------------------------
+// CBOR decoder (merged from webauthn/cbor-decoder.ts)
+// ---------------------------------------------------------------------------
+
+const UTF8_DECODER = new TextDecoder();
+
+export function decodeCBORPartial(
+  buffer: Uint8Array | Buffer,
+  startOffset = 0,
+): { value: any; bytesRead: number } {
+  let offset = startOffset;
+  const data = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+
+  function readByte(): number {
+    if (offset >= data.length) {
+      throw new Error("Unexpected end of CBOR data");
+    }
+    return data[offset++];
+  }
+
+  function readBytes(length: number): Uint8Array {
+    if (offset + length > data.length) {
+      throw new Error("Unexpected end of CBOR data while reading bytes");
+    }
+    const result = data.subarray(offset, offset + length);
+    offset += length;
+    return result;
+  }
+
+  function parseUint(val: number): number | bigint {
+    if (val < 24) {
+      return val;
+    } else if (val === 24) {
+      return readByte();
+    } else if (val === 25) {
+      const b1 = readByte();
+      const b2 = readByte();
+      return (b1 << 8) | b2;
+    } else if (val === 26) {
+      const b1 = readByte();
+      const b2 = readByte();
+      const b3 = readByte();
+      const b4 = readByte();
+      return (b1 << 24) | (b2 << 16) | (b3 << 8) | b4;
+    } else if (val === 27) {
+      const b1 = readByte();
+      const b2 = readByte();
+      const b3 = readByte();
+      const b4 = readByte();
+      const b5 = readByte();
+      const b6 = readByte();
+      const b7 = readByte();
+      const b8 = readByte();
+      const value =
+        (BigInt(b1) << 56n) |
+        (BigInt(b2) << 48n) |
+        (BigInt(b3) << 40n) |
+        (BigInt(b4) << 32n) |
+        (BigInt(b5) << 24n) |
+        (BigInt(b6) << 16n) |
+        (BigInt(b7) << 8n) |
+        BigInt(b8);
+      if (value <= BigInt(Number.MAX_SAFE_INTEGER)) {
+        return Number(value);
+      }
+      return value;
+    } else {
+      throw new Error(`Invalid CBOR integer length identifier: ${val}`);
+    }
+  }
+
+  function parseValue(): any {
+    const initialByte = readByte();
+    const majorType = initialByte >> 5;
+    const additionalInfo = initialByte & 0x1f;
+
+    switch (majorType) {
+      case 0:
+        return parseUint(additionalInfo);
+      case 1: {
+        const uint = parseUint(additionalInfo);
+        if (typeof uint === "bigint") {
+          return -1n - uint;
+        }
+        return -1 - uint;
+      }
+      case 2: {
+        const length = Number(parseUint(additionalInfo));
+        const bytes = readBytes(length);
+        return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      }
+      case 3: {
+        const length = Number(parseUint(additionalInfo));
+        const bytes = readBytes(length);
+        return UTF8_DECODER.decode(bytes);
+      }
+      case 4: {
+        const length = Number(parseUint(additionalInfo));
+        const arr = [];
+        for (let i = 0; i < length; i++) {
+          arr.push(parseValue());
+        }
+        return arr;
+      }
+      case 5: {
+        const length = Number(parseUint(additionalInfo));
+        const map = new Map<any, any>();
+        let allKeysStringOrNumber = true;
+        for (let i = 0; i < length; i++) {
+          const key = parseValue();
+          const val = parseValue();
+          map.set(key, val);
+          if (typeof key !== "string" && typeof key !== "number") {
+            allKeysStringOrNumber = false;
+          }
+        }
+        if (allKeysStringOrNumber) {
+          const obj: Record<string | number, any> = {};
+          for (const [k, v] of map.entries()) {
+            obj[k] = v;
+          }
+          return obj;
+        }
+        return map;
+      }
+      case 6: {
+        parseUint(additionalInfo);
+        return parseValue();
+      }
+      case 7: {
+        if (additionalInfo < 20) {
+          return additionalInfo;
+        }
+        switch (additionalInfo) {
+          case 20:
+            return false;
+          case 21:
+            return true;
+          case 22:
+            return null;
+          case 23:
+            return undefined;
+          case 26: {
+            const bytes = readBytes(4);
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            return view.getFloat32(0, false);
+          }
+          case 27: {
+            const bytes = readBytes(8);
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            return view.getFloat64(0, false);
+          }
+          default:
+            throw new Error(`Unsupported simple/float value: ${additionalInfo}`);
+        }
+      }
+      default:
+        throw new Error(`Unsupported CBOR major type: ${majorType}`);
+    }
+  }
+
+  const value = parseValue();
+  return { value, bytesRead: offset - startOffset };
+}
+
+export function decodeCBOR(buffer: Uint8Array | Buffer): any {
+  return decodeCBORPartial(buffer, 0).value;
+}
+
+// ---------------------------------------------------------------------------
+// Attestation & signature verification (merged from webauthn/attestation.ts)
+// ---------------------------------------------------------------------------
+
+export interface ParsedAuthData {
+  rpIdHash: Buffer;
+  flags: number;
+  signCount: number;
+  aaguid?: Buffer;
+  credentialID?: Buffer;
+  credentialPublicKey?: Buffer;
+  credentialPublicKeyJWK?: any;
+}
+
+/**
+ * Parses the authenticatorData (authData) byte array from a WebAuthn response.
+ */
+export function parseAuthData(authDataBuffer: Buffer | Uint8Array): ParsedAuthData {
+  const buffer = Buffer.from(authDataBuffer);
+  if (buffer.length < 37) {
+    throw new Error("authData buffer is too short");
+  }
+
+  const rpIdHash = buffer.subarray(0, 32);
+  const flags = buffer[32];
+  const signCount = buffer.readUInt32BE(33);
+
+  const parsed: ParsedAuthData = {
+    rpIdHash,
+    flags,
+    signCount,
+  };
+
+  // Flag bit 6: Attested credential data present
+  const hasAttestedCredentialData = !!(flags & 0x40);
+
+  if (hasAttestedCredentialData) {
+    if (buffer.length < 55) {
+      throw new Error("authData with attested credential data is too short");
+    }
+
+    const aaguid = buffer.subarray(37, 53);
+    const credentialIdLength = buffer.readUInt16BE(53);
+
+    if (buffer.length < 55 + credentialIdLength) {
+      throw new Error("authData is too short for the credential ID length specified");
+    }
+
+    const credentialID = buffer.subarray(55, 55 + credentialIdLength);
+    const cosePublicKeyBuffer = buffer.subarray(55 + credentialIdLength);
+
+    // Decode the COSE public key from the start of the remaining buffer
+    const { value: coseKey, bytesRead } = decodeCBORPartial(cosePublicKeyBuffer);
+
+    // Translate COSE public key map to JWK format
+    const jwk: any = {};
+    const kty = coseKey[1]; // Label 1: Key Type (kty)
+
+    if (kty === 2) {
+      // EC2 Key Type
+      jwk.kty = "EC";
+      if (coseKey[-1] === 1) {
+        jwk.crv = "P-256";
+      } else {
+        throw new Error(`Unsupported EC curve: ${coseKey[-1]}`);
+      }
+      jwk.x = coseKey[-2].toString("base64url");
+      jwk.y = coseKey[-3].toString("base64url");
+    } else if (kty === 3) {
+      // RSA Key Type
+      jwk.kty = "RSA";
+      jwk.n = coseKey[-1].toString("base64url");
+      jwk.e = coseKey[-2].toString("base64url");
+    } else {
+      throw new Error(`Unsupported COSE key type: ${kty}`);
+    }
+
+    parsed.aaguid = aaguid;
+    parsed.credentialID = credentialID;
+    parsed.credentialPublicKey = cosePublicKeyBuffer.subarray(0, bytesRead);
+    parsed.credentialPublicKeyJWK = jwk;
+  }
+
+  return parsed;
+}
+
+/**
+ * Verifies a WebAuthn assertion (login) signature using a stored JWK.
+ */
+export function verifyAssertionSignature(options: {
+  authenticatorData: Buffer | Uint8Array;
+  clientDataJSON: string | Buffer | Uint8Array;
+  signature: Buffer | Uint8Array;
+  publicKeyJWK: any;
+}): boolean {
+  // 1. Hash the clientDataJSON
+  const clientDataHash = createHash("sha256").update(Buffer.from(options.clientDataJSON)).digest();
+
+  // 2. Concatenate authData and clientDataHash to form verification data
+  const verifyData = Buffer.concat([Buffer.from(options.authenticatorData), clientDataHash]);
+
+  // 3. Import public key from JWK format
+  const publicKey = createPublicKey({
+    key: options.publicKeyJWK,
+    format: "jwk",
+  });
+
+  // 4. Verify signature with SHA-256
+  return verify("sha256", verifyData, publicKey, Buffer.from(options.signature));
+}
+
+// ---------------------------------------------------------------------------
+// Ceremony helpers (merged from webauthn/webauthn-service.ts)
+// ---------------------------------------------------------------------------
 
 export const WEBAUTHN_CHALLENGE_TTL_S = 300;
 export const WEBAUTHN_CHALLENGE_PREFIX = "webauthn:challenge:";

@@ -32,7 +32,7 @@ import {
   verifyBackupCode,
   verifyTrustedDeviceToken,
 } from "@src/databases/auth/totp";
-import { resetTotpReplayRegistry } from "@src/databases/auth/totp-replay-registry";
+import { resetTotpReplayRegistry } from "@src/databases/auth/totp";
 
 const USER_ID = "user-1" as DatabaseId;
 const ENCRYPTION_KEY = "0123456789abcdef".repeat(4); // 64 hex chars = 32 bytes

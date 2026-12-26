@@ -12,7 +12,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   ensureBuiltinRoleSet,
   reconcileBuiltinRolePermissions,
-} from "@src/databases/auth/role-permissions-reconcile";
+} from "@src/databases/auth/core-permissions";
 import { defaultRoles } from "@src/databases/auth/default-roles";
 import { getAllPermissions } from "@src/databases/auth/permissions";
 import { logger } from "@utils/logger";

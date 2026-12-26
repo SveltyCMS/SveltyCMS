@@ -21,11 +21,11 @@ import { isAcceptablePermissionId } from "@src/databases/auth/permissions";
 import { corePermissions } from "@src/databases/auth/core-permissions";
 import { CORE_CAPABILITIES } from "@src/services/security/capability-registry";
 import { defaultRoles } from "@src/databases/auth/default-roles";
-import { API_PERMISSIONS } from "@src/databases/auth/api-permissions";
+import { API_PERMISSIONS } from "@src/databases/auth/endpoint-authorization";
 import { _ENDPOINT_PERMISSIONS, _checkEndpointPermission } from "@src/routes/api/[...path]/+server";
 import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId, ISODateString } from "@src/content/types";
-import { reconcileBuiltinRolePermissions } from "@src/databases/auth/role-permissions-reconcile";
+import { reconcileBuiltinRolePermissions } from "@src/databases/auth/core-permissions";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 

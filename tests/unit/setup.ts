@@ -1481,7 +1481,7 @@ if (typeof (globalThis as any).beforeEach !== "undefined") {
       // graph even for pure utility tests.
       if (!wasAuthzCacheLoaded()) return;
 
-      return import("@src/databases/auth/authorization-cache")
+      return import("@src/databases/auth/turbo-auth-cache")
         .then(async ({ invalidateUserCountCache, invalidateRolesCache }) => {
           await invalidateUserCountCache();
           await invalidateRolesCache();
