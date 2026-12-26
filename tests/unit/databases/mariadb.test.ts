@@ -40,7 +40,7 @@ import {
   provisionMariadbTable,
   type MariadbSchemaSyncContext,
 } from "@src/databases/mariadb/schema-sync";
-import type { SchemaData } from "@src/databases/core/schema-data";
+import type { SchemaData } from "@src/databases/db-interface";
 import type { Table } from "drizzle-orm";
 
 describe("mariadb-clear-database", () => {

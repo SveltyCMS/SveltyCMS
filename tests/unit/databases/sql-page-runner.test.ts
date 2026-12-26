@@ -13,7 +13,7 @@ import {
   estimateSqlTableRows,
   executeSqlFindPage,
   type SqlPageRunnerContext,
-} from "@src/databases/core/sql-page-runner";
+} from "@src/databases/core/sql-crud";
 
 const dummyTable = sqliteTable("test_users", {
   _id: text("_id"),

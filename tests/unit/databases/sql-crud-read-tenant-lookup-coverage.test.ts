@@ -13,7 +13,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { BaseEntity, DatabaseId, FindOptions } from "@src/databases/db-interface";
-import { executeSqlFindOne, type SqlCrudReadContext } from "@src/databases/core/sql-crud-read";
+import { executeSqlFindOne, type SqlCrudReadContext } from "@src/databases/core/sql-crud";
 
 type WrapEnvelope<T> =
   | { success: true; data: T }

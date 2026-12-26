@@ -56,7 +56,7 @@ flowchart TD
 | Self-healing adapter proxy                | ✅     | `createSelfHealingProxy` in `db.ts`                              |
 | Init promise locking                      | ✅     | `INIT_PROMISE_KEY` double-check in `db.ts`                       |
 | SQL migrations                            | ✅     | `runMigrations()` per Drizzle adapter                            |
-| Network DB connection queue gate          | ✅     | `NetworkDbQueueGate` (`core/network-db-queue-gate.ts`)           |
+| Network DB connection queue gate          | ✅     | `NetworkDbQueueGate` (`core/write-scheduling.ts`)                |
 | Read-replica splitting & RYW consistency  | ✅     | `ReplicaRouterAdapter` (`core/replica-router.ts`)                |
 
 | Dashboard pool widget | ✅ | `database-pool-diagnostics.svelte` |
@@ -118,7 +118,7 @@ const status = await getSystemStatus();
 
 For network-attached databases (PostgreSQL and MariaDB), sudden concurrent traffic spikes can saturate physical connection pools, resulting in OS socket drops, connection resets, and worker thread starvation.
 
-`NetworkDbQueueGate` (`src/databases/core/network-db-queue-gate.ts`) provides in-app bounded concurrency ahead of driver pools:
+`NetworkDbQueueGate` (`src/databases/core/write-scheduling.ts`) provides in-app bounded concurrency ahead of driver pools:
 
 - **Bounded In-App Concurrency**: Caps simultaneous active queries dispatched to the driver pool, buffering excess requests in a low-overhead queue rather than thrashing TCP sockets.
 - **AsyncLocalStorage Re-entrancy**: Transaction contexts bypass outer concurrency gates automatically via `AsyncLocalStorage` context tracking, eliminating nested-query deadlocks.

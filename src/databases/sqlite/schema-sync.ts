@@ -26,8 +26,7 @@ import {
 } from "../core/collection-module";
 import { assertSafeSqlIdentifier, registerTableSchema } from "../core/relational-utils";
 import { normalizeCollectionTableName } from "../core/collection-name";
-import type { DatabaseResult } from "../db-interface";
-import type { SchemaData } from "../core/schema-data";
+import type { DatabaseResult, SchemaData } from "../db-interface";
 
 /**
  * `SVELTY_SQLITE_CI_INDEX=0` keeps the binary index only. The NOCASE tree makes

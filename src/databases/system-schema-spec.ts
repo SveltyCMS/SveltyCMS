@@ -270,6 +270,8 @@ export const SYSTEM_SCHEMA: SchemaItem[] = [
       { name: "role", type: varchar(50), notNull: true, default: dStr("user") },
       { name: "isRegistered", type: boolCol(), notNull: pgMaria, default: dFalse() },
       { name: "is2FAEnabled", type: boolCol(), notNull: pgMaria, default: dFalse() },
+      // 2FA enrollment in progress (secret persisted, first TOTP not verified yet)
+      { name: "twoFactorPending", type: boolCol(), notNull: pgMaria, default: dFalse() },
       {
         name: "totpSecret",
         type: { sqlite: "TEXT", postgresql: "TEXT", mariadb: "VARCHAR(255)" },

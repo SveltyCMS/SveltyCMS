@@ -133,18 +133,27 @@ export function safeQuery<T extends Record<string, any>>(
   let secureQuery: T = query;
   let hasChanges = false;
 
+  // SQL/Mongo parity: the legacy `"global"` sentinel means "no tenant predicate"
+  // (see `getEffectiveTenantId` — `"global"` → undefined). It is still a valid
+  // scope decision for the fail-closed gate above, but it must not be stamped as
+  // a literal `tenantId: "global"` filter — rows created under the global layer
+  // carry `tenantId: null`/missing, so a literal filter matched nothing (Mongo
+  // GDPR lookups failed while SQL found the same user).
+  const effectiveTenantId = tenantId === "global" ? undefined : tenantId;
+  const hasTenantPredicate = effectiveTenantId !== undefined;
+
   const queryTenant = (query as { tenantId?: unknown }).tenantId;
   if (
     // Cheapest identity check first: an already-scoped query exits before
     // any further inspection.
-    queryTenant !== tenantId &&
-    tenantScope &&
+    queryTenant !== effectiveTenantId &&
+    hasTenantPredicate &&
     !tenantBypass &&
     // The global scope must not widen a narrower explicit filter on the query.
-    !(tenantId === null && queryTenant !== undefined && queryTenant !== "")
+    !(effectiveTenantId === null && queryTenant !== undefined && queryTenant !== "")
   ) {
     secureQuery = { ...query };
-    (secureQuery as Record<string, unknown>).tenantId = tenantId;
+    (secureQuery as Record<string, unknown>).tenantId = effectiveTenantId;
     hasChanges = true;
   }
 

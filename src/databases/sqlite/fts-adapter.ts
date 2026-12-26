@@ -27,7 +27,7 @@ import {
   resolveHasIsDeletedColumn,
   unwrapFtsQueryResults,
   type FtsCountRow,
-} from "../core/sql-fts-helpers";
+} from "../core/sql-query-builder";
 
 type FtsSearchOptions = NonNullable<Parameters<IFtsAdapter["search"]>[2]> & {
   includeDeleted?: boolean;

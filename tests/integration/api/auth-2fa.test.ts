@@ -11,6 +11,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getCurrentTOTPCode } from "@src/databases/auth/totp";
 import {
   authGet,
   authJson,
@@ -132,13 +133,14 @@ describe("2FA Authentication API - Verify Setup", () => {
       }),
     });
 
-    // Without a server-side pending setup, completing 2FA fails closed with
-    // TWO_FA_NOT_PENDING (client error) and ignores the client-supplied code.
+    // The setup call above persisted a pending enrollment (encrypted TOTP secret),
+    // so verification runs strictly against that pending state: a body with only an
+    // arbitrary `code` reaches the TOTP verify step and is rejected as invalid.
     const body = await response.json();
     expect(response.status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.code).toBe("TWO_FA_NOT_PENDING");
-    expect(body.message).toBe("No pending 2FA setup found");
+    expect(body.code).toBe("INVALID_CODE");
+    expect(body.message).toBe("Invalid verification code");
   });
 
   it("should reject setup verification without authentication", async () => {
@@ -390,5 +392,40 @@ describe("2FA Authentication API - Disable", () => {
     expect(body.success).toBe(false);
     expect(body.code).toBe("INTERNAL_ERROR");
     expect(body.message).toBe("Invalid password");
+  });
+});
+
+describe("2FA Authentication API - Full enrollment round-trip", () => {
+  it("enrolls with the setup secret, verifies the TOTP code, and reports 2FA enabled", async () => {
+    // E2E coverage-100 enroll path: setup returns the secret and persists a
+    // pending enrollment; verify-setup must find it (pending flag + stored
+    // encrypted secret round-trip through the adapter) and promote it to active.
+    const setupRes = await safeFetch(`${BASE_URL}/api/auth/2fa/setup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: authCookie },
+    });
+    expect(setupRes.status).toBe(200);
+    const setupBody = await setupRes.json();
+    const secret = String(setupBody.data?.secret ?? "");
+    expect(secret.length).toBeGreaterThan(8);
+
+    const code = await getCurrentTOTPCode(secret);
+    const verifyRes = await safeFetch(`${BASE_URL}/api/auth/2fa/verify-setup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: authCookie },
+      body: JSON.stringify({ code }),
+    });
+    expect(verifyRes.status).toBe(200);
+    const verifyBody = await verifyRes.json();
+    expect(verifyBody.success).toBe(true);
+    expect(verifyBody.data?.success).toBe(true);
+
+    const statusRes = await safeFetch(`${BASE_URL}/api/auth/2fa/status`, {
+      headers: { Cookie: authCookie },
+    });
+    expect(statusRes.status).toBe(200);
+    const statusBody = await statusRes.json();
+    expect(statusBody.data?.enabled).toBe(true);
+    expect(statusBody.data?.pending).toBe(false);
   });
 });

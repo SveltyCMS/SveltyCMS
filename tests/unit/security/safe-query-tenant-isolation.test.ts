@@ -147,6 +147,32 @@ describe("safe-query-manual", () => {
       expect(isMultiTenantMode()).toBe(false);
       expect(() => assertTenantContext(undefined)).not.toThrow();
     });
+
+    it('treats the legacy "global" sentinel as no tenant predicate (SQL parity)', () => {
+      // SQL's getEffectiveTenantId maps "global" → undefined (no tenant filter);
+      // the same sentinel must not stamp a literal `tenantId: "global"` filter on
+      // Mongo — rows in the global layer carry tenantId null/missing, so the
+      // literal filter matched nothing (GDPR lookups failed on Mongo only).
+      (globalThis as any).__privateEnv = { MULTI_TENANT: true };
+      resetSafeQueryCache();
+
+      const scoped = safeQuery({ _id: "user-1" }, "global") as Record<string, unknown>;
+      expect(scoped.tenantId).toBeUndefined();
+      expect(scoped._id).toBe("user-1");
+      expect(scoped.isDeleted).toEqual({ $ne: true });
+
+      // Still a valid scope decision for the fail-closed gate (never throws)
+      expect(() => safeQuery({ _id: "user-1" }, "global")).not.toThrow();
+      // The missing-scope contract is unaffected
+      expect(() => safeQuery({ _id: "user-1" }, undefined)).toThrow(/Security Violation/);
+
+      // A narrower explicit query filter is never widened
+      const narrow = safeQuery({ _id: "x", tenantId: "tenant-a" }, "global") as Record<
+        string,
+        unknown
+      >;
+      expect(narrow.tenantId).toBe("tenant-a");
+    });
   });
 });
 

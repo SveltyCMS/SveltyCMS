@@ -36,7 +36,7 @@ import {
   type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { POSTGRES_DIALECT, type SqlDialect } from "../core/sql-query-builder";
-import { executeSqlAtomicIncrement } from "../core/sql-atomic-increment";
+import { executeSqlAtomicIncrement } from "../core/sql-write";
 import {
   buildDynamicColumnAdditions,
   buildJsonDataReadSql,
@@ -60,8 +60,8 @@ import type {
   DatabaseTransaction,
   EntityCreate,
   IDBAdapter,
+  SchemaData,
 } from "../db-interface";
-import type { SchemaData } from "../core/schema-data";
 import { provisionPostgresTable } from "./schema-sync";
 import {
   bindPgParam,
@@ -178,7 +178,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     supportsTransactions: true,
     supportsIndexing: true,
     supportsFullTextSearch: true,
-    // The documented pipeline subset runs through `core/aggregation-translator.ts`;
+    // The documented pipeline subset runs through `core/aggregation.ts`;
     // stages SQL cannot express fail closed with `NOT_SUPPORTED`.
     supportsAggregation: true,
     supportsStreaming: true,
@@ -1263,7 +1263,23 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   }
 
   protected isMissingTableError(err: unknown): boolean {
-    return (err as { code?: string } | null)?.code === "42P01";
+    // drizzle-orm/postgres-js wraps the postgres.js error in a DrizzleQueryError
+    // whose `.cause` carries the SQLSTATE — checking only the top level meant
+    // auto-provision (insert) and empty-result fallbacks never fired on
+    // PostgreSQL (`collection_migration_ledger`,
+    // `collection_content_sync_channels` failed instead of being provisioned).
+    let current = err as { code?: string; message?: string; cause?: unknown } | null | undefined;
+    for (let depth = 0; current && depth < 4; depth++) {
+      if (current.code === "42P01") return true;
+      if (
+        typeof current.message === "string" &&
+        /relation "[^"]+" does not exist/i.test(current.message)
+      ) {
+        return true;
+      }
+      current = current.cause as typeof current;
+    }
+    return false;
   }
 
   public readonly schema = schema;
@@ -2289,7 +2305,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     amount: number,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<Record<string, unknown>>> {
-    const buildPgQuery = (plan: import("../core/sql-atomic-increment").SqlAtomicIncrementPlan) => {
+    const buildPgQuery = (plan: import("../core/sql-write").SqlAtomicIncrementPlan) => {
       const useJson = !plan.fieldIsColumn && plan.hasDataCol;
       const params = useJson
         ? [plan.idStr, plan.amountNum, plan.safeField, ...plan.tenantParams]

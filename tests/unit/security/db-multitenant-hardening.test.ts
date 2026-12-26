@@ -42,14 +42,14 @@ import { TokenAdapter } from "@src/databases/mongodb/auth-token";
 import { RelationalContentModule } from "@src/databases/core/relational-content";
 import { RelationalSystemModule } from "@src/databases/core/relational-system";
 import { RelationalAuthModule } from "@src/databases/core/relational-auth";
-import { buildFtsFilterSql } from "@src/databases/core/sql-fts-helpers";
+import { buildFtsFilterSql } from "@src/databases/core/sql-query-builder";
 import { createTenantGuardedNamespace, resetGuardCache } from "@src/databases/crud-tenant-guard";
 import { shouldUseEstimateCount } from "@src/databases/core/page-utils";
 import {
   executeSqlCount,
   executeSqlFindOne,
   type SqlCrudReadContext,
-} from "@src/databases/core/sql-crud-read";
+} from "@src/databases/core/sql-crud";
 import { resetSafeQueryCache } from "@src/utils/security/safe-query";
 
 type TestGlobal = typeof globalThis & {

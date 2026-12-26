@@ -90,7 +90,7 @@ Key SQLite highlights:
 - **Zero-Allocation Dates**: Optimized `relational-utils` with dirty-bit check.
 - **Atomic Versioning**: Native `getVersion` and `incrementVersion` support.
 - **Targeted partial UPDATE**: shared `prepareUpdateValues()` omits empty `data` columns and never writes `createdAt` on UPDATE — `SET` is modified fields + `updatedAt` only. Raw `UPDATE…RETURNING` stays one prepared statement.
-- **`crud.aggregate()`**: MongoDB-style pipelines compile to one statement via `core/aggregation-translator.ts` — `$match`, `$group` (scalar `_id` plus `$sum`/`$avg`/`$min`/`$max`/`$count`), `$sort`, `$skip`, `$limit`, `$count` and include-only `$project`. Stages SQL cannot express (`$lookup`, `$unwind`, compound `$group._id`, reordered stages) fail closed with `error.code === "NOT_SUPPORTED"`; `$min`/`$max` stay type-correct here because `json_extract` keeps numbers as numbers.
+- **`crud.aggregate()`**: MongoDB-style pipelines compile to one statement via `core/aggregation.ts` — `$match`, `$group` (scalar `_id` plus `$sum`/`$avg`/`$min`/`$max`/`$count`), `$sort`, `$skip`, `$limit`, `$count` and include-only `$project`. Stages SQL cannot express (`$lookup`, `$unwind`, compound `$group._id`, reordered stages) fail closed with `error.code === "NOT_SUPPORTED"`; `$min`/`$max` stay type-correct here because `json_extract` keeps numbers as numbers.
 
 ## 📂 Storage & File Management
 

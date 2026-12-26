@@ -56,6 +56,7 @@ export const authUsers = sqliteTable(
     isAdmin: integer("isAdmin", { mode: "boolean" }).notNull().default(false),
     isRegistered: integer("isRegistered", { mode: "boolean" }).notNull().default(false),
     is2FAEnabled: integer("is2FAEnabled", { mode: "boolean" }).notNull().default(false),
+    twoFactorPending: integer("twoFactorPending", { mode: "boolean" }).notNull().default(false),
     totpSecret: text("totpSecret"),
     backupCodes: text("backupCodes", { mode: "json" }).$type<string[]>(),
     last2FAVerification: integer("last2FAVerification", {

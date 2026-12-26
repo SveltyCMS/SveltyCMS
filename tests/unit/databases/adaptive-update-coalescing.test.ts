@@ -16,7 +16,7 @@ const ORIGINAL_ENV = { ...process.env };
 
 async function freshGate() {
   // The env is read in the constructor; import per test so module state is clean.
-  const { NetworkDbQueueGate } = await import("@src/databases/core/network-db-queue-gate");
+  const { NetworkDbQueueGate } = await import("@src/databases/core/write-scheduling");
   return new NetworkDbQueueGate({
     maxConcurrency: 4,
     maxQueue: 16,

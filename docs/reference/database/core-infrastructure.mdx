@@ -112,7 +112,7 @@ What `core` provides:
 
 - **Shared Relational Modules**: `relational-auth.ts`, `relational-content.ts`, `relational-media.ts`, `relational-system.ts`, `relational-crud.ts` — implement `IAuthAdapter`, `IContentAdapter`, etc. for Drizzle-based engines. Each SQL adapter (PostgreSQL, MariaDB, SQLite) composes these modules. `relational-media.ts` includes high-performance JSON path extraction for media references, and `relational-system.ts` owns `websiteTokens.*` (hash-at-rest, tenant-scoped list/lookup, parallel `getAll`).
 - **Query Primitives**: `query-primitives.ts` — consolidates string/UUID ID contracts (`isNumericIdString`, `isCanonicalUuid`), lookup extraction, and RFC 7396 partial JSON patch directives (`replaceData`, `skipReturning`).
-- **Network DB Queue Gate**: `network-db-queue-gate.ts` — in-app bounded queue gate with `AsyncLocalStorage` re-entrancy for PostgreSQL and MariaDB, preventing pool blowout and socket exhaustion during burst concurrency.
+- **Network DB Queue Gate**: `write-scheduling.ts` — in-app bounded queue gate with `AsyncLocalStorage` re-entrancy for PostgreSQL and MariaDB, preventing pool blowout and socket exhaustion during burst concurrency.
 - **Cache Module**: `cache-module.ts` — query cache invalidation and short-lived tenant count caching (`createCountCachedCrud`).
 - **Credential Hashing Utility**: `src/utils/security/credential-hash.ts` — `hashCredentialSha256Hex()` shared by SQL and Mongo website-token adapters (Web Crypto, hex output for indexed equality lookups).
 - **Drizzle SQL Helpers**: `drizzle-sql-helpers.ts` — centralized table aliases, physical column selection maps (defeating minifier ghost columns), and Drizzle condition builders.
@@ -574,7 +574,7 @@ export interface DatabaseCapabilities {
   supportsTransactions: true,
   supportsIndexing: true,
   supportsFullTextSearch: true,
-  supportsAggregation: true,         // Documented pipeline subset (aggregation-translator.ts)
+  supportsAggregation: true,         // Documented pipeline subset (aggregation.ts)
   supportsStreaming: false,          // No streaming
   supportsPartitioning: false,
   supportsReplication: false,        // No replication

@@ -130,12 +130,53 @@ export function generateId(): DatabaseId {
  *
  * `media_folders` is deliberately absent: it is registered under exactly that
  * name (`media-module.ts`) and already resolves through the `media_` pass-through.
+ *
+ * The remaining aliases mirror SQL's `SQL_TABLE_ALIASES`: the generic `crud.*`
+ * layer addresses these system stores by their logical/table name, which on SQL
+ * collapses onto the real table but on MongoDB must resolve to the registered
+ * model (whose physical collection differs: `content_drafts`, `auth_roles`,
+ * `system_content_structure`, `Tenant`, `WebsiteToken`, …). Without the alias
+ * `_getRepo` prefixed the name (`collection_content_drafts`,
+ * `collection_roles`, `collection_content_nodes`), built a phantom empty
+ * collection, and every generic CRUD read answered "not found" for rows the
+ * domain module had written.
  */
 const MODEL_NAME_ALIASES: Record<string, string> = {
   media: "media",
   MediaItem: "media",
   mediaItems: "media",
   media_items: "media",
+  // Auth stores (registered under `auth_*`)
+  users: "auth_users",
+  authUsers: "auth_users",
+  system_users: "auth_users",
+  sessions: "auth_sessions",
+  authSessions: "auth_sessions",
+  tokens: "auth_tokens",
+  authTokens: "auth_tokens",
+  api_keys: "auth_api_keys",
+  authApiKeys: "auth_api_keys",
+  roles: "auth_roles",
+  system_roles: "auth_roles",
+  // Content stores (`content_drafts`, `content_revisions`, `content_relations`,
+  // nodes are persisted in the discriminator-backed `system_content_structure`)
+  content_nodes: "system_content_structure",
+  contentNodes: "system_content_structure",
+  systemContentStructure: "system_content_structure",
+  content_drafts: "content_drafts",
+  contentDrafts: "content_drafts",
+  content_revisions: "content_revisions",
+  contentRevisions: "content_revisions",
+  content_relations: "content_relations",
+  contentRelations: "content_relations",
+  // System stores
+  themes: "system_theme",
+  system_themes: "system_theme",
+  widgets: "system_widgets",
+  tenants: "Tenant",
+  system_tenants: "Tenant",
+  website_tokens: "WebsiteToken",
+  websiteTokens: "WebsiteToken",
 };
 
 /**

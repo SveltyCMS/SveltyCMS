@@ -181,7 +181,14 @@ export class TenantService {
         error: { code: "INTERNAL_SERVER_ERROR", message: "Database adapter not available" },
       };
     }
-    return db.system.tenants.list(options);
+    // The tenant registry is the system-level cross-tenant list (super-admin only,
+    // enforced by the route gate). Carry a branded system scope so the recursive
+    // tenant guard's options check (MULTI_TENANT) does not fail closed on a
+    // sort-only options bag.
+    return db.system.tenants.list({
+      ...options,
+      ...withSystemScope("bootstrap"),
+    } as unknown as Parameters<typeof db.system.tenants.list>[0]);
   }
 
   /**

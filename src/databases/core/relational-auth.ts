@@ -210,6 +210,10 @@ export class RelationalAuthModule implements IAuthAdapter {
       blocked: !!dbUser.blocked,
       isAdmin: !!dbUser.isAdmin,
       emailVerified: !!dbUser.emailVerified,
+      // Raw-SQLite fast-path rows carry integer flags (0/1); the 2FA flow compares
+      // these with `=== true`, so normalise to real booleans (parity with Mongo).
+      is2FAEnabled: !!dbUser.is2FAEnabled,
+      twoFactorPending: !!dbUser.twoFactorPending,
       permissions: (converted as any).permissions || [],
       tenantId: converted.tenantId as DatabaseId | null,
       createdAt: converted.createdAt as unknown as ISODateString,

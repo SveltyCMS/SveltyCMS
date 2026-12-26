@@ -21,8 +21,7 @@ import {
 } from "../core/collection-module";
 import { assertSafeSqlIdentifier, registerTableSchema } from "../core/relational-utils";
 import { normalizeCollectionTableName } from "../core/collection-name";
-import type { DatabaseResult } from "../db-interface";
-import type { SchemaData } from "../core/schema-data";
+import type { DatabaseResult, SchemaData } from "../db-interface";
 
 export interface MariadbSchemaSyncContext {
   getTable(collection: string): Table;
@@ -34,7 +33,7 @@ export interface MariadbSchemaSyncContext {
     op: () => Promise<T>,
     errorCode: string,
     metricName?: string,
-    opts?: { isWrite?: boolean; operation?: import("../core/write-coalescer").WriteOperationKind },
+    opts?: { isWrite?: boolean; operation?: import("../core/write-scheduling").WriteOperationKind },
   ): Promise<DatabaseResult<T>>;
 }
 

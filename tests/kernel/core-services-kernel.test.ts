@@ -13,7 +13,7 @@
  * - `executeSqlAggregate` / `adapter.crud.aggregate` (`$match`, `$group` with scalar, dotted JSON,
  *   and `$dateToString` `%Y-%m` month buckets, `$sum`/`$avg`/`$min`/`$max`/`$count`, `$sort`/`$skip`/`$limit`,
  *   `$project`, soft-delete & tenant clamping, and fail-closed refusal of unsupported stages)
- * - `sql-json-patch.ts` (`canMergeJsonPatchInOneStatement`, `mergeJsonPatchShallow`, `assertTopLevelJsonPatchKey`,
+ * - `sql-write.ts` (`canMergeJsonPatchInOneStatement`, `mergeJsonPatchShallow`, `assertTopLevelJsonPatchKey`,
  *   scalar/array one-statement `json_patch` vs nested-object/explicit-`null` JS-hydration shallow merge,
  *   and concurrent lost-update-free key-level JSON patching via `media.files.updateMetadata`)
  * - `SqlQueryBuilder` fluent API (`where`, `orWhere`, `whereIn`/`whereNotIn`, `whereBetween`, `whereNull`/
@@ -40,8 +40,8 @@ import {
   canMergeJsonPatchInOneStatement,
   mergeJsonPatchShallow,
   serializeJsonPatchValue,
-} from "@src/databases/core/sql-json-patch";
-import { dateMonthExpression } from "@src/databases/core/sql-aggregate";
+} from "@src/databases/core/sql-write";
+import { dateMonthExpression } from "@src/databases/core/aggregation";
 import { settingsService, type PrivateEnv } from "@src/services/core/settings-service";
 import { contentSyncService } from "@src/services/core/content-sync-service";
 import { HistoryService } from "@src/services/content/history-service";
@@ -979,7 +979,7 @@ describe("Kernel: SQL JSON Patching, Shallow Merge Semantics & Lost-Update-Free 
   });
 
   it("enforces sql-json-patch unit contracts and preserves untouched JSON keys across scalar, nested-object, and explicit-null partial updates in SQLite", async () => {
-    // 1. Direct sql-json-patch contract assertions
+    // 1. Direct sql-write contract assertions
     expect(canMergeJsonPatchInOneStatement("subset", { count: 1, tags: ["a"] })).toBe(true);
     expect(canMergeJsonPatchInOneStatement("subset", { nested: { a: 1 } })).toBe(false);
     expect(canMergeJsonPatchInOneStatement("subset", { cleared: null })).toBe(false);

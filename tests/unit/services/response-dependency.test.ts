@@ -21,7 +21,7 @@ import {
   rowMatchesEquality,
   type ListBodyDependency,
   type WriteChange,
-} from "@src/databases/core/response-dependency";
+} from "@src/databases/core/page-utils";
 
 /** Parse a list-request query string into a dependency. */
 function dependency(params: Record<string, string>): ListBodyDependency {

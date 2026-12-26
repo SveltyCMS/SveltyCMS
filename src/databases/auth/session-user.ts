@@ -37,6 +37,9 @@ const CLIENT_HIDDEN_SET = new Set<string>([
   ...SESSION_USER_SENSITIVE_FIELDS,
   "failedAttempts",
   "lockoutUntil",
+  // Pending-2FA setup state is server-side enrollment bookkeeping — never
+  // part of a client-facing user payload.
+  "twoFactorPending",
 ]);
 
 function stripFields<T extends object>(user: T, blocked: Set<string>): T {

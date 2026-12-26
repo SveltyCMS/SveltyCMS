@@ -33,7 +33,7 @@ import {
 } from "../core/sql-adapter-core";
 import { MariadbWireStreamEngine } from "./mariadb-wire-stream";
 import { MARIADB_DIALECT, type SqlDialect } from "../core/sql-query-builder";
-import { executeSqlAtomicIncrement } from "../core/sql-atomic-increment";
+import { executeSqlAtomicIncrement } from "../core/sql-write";
 import {
   buildDynamicColumnAdditions,
   buildJsonDataReadSql,
@@ -61,8 +61,8 @@ import type {
   EntityCreate,
   EntityUpdate,
   QueryFilter,
+  SchemaData,
 } from "../db-interface";
-import type { SchemaData } from "../core/schema-data";
 import { provisionMariadbTable } from "./schema-sync";
 import { getTableName, type Table } from "drizzle-orm";
 // Namespace import on purpose: exposed as `adapter.schema` (public surface, see the class field).
@@ -257,7 +257,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     supportsTransactions: true,
     supportsIndexing: true,
     supportsFullTextSearch: true,
-    // The documented pipeline subset runs through `core/aggregation-translator.ts`;
+    // The documented pipeline subset runs through `core/aggregation.ts`;
     // stages SQL cannot express fail closed with `NOT_SUPPORTED`.
     supportsAggregation: true,
     supportsStreaming: true,
@@ -2084,9 +2084,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     amount: number,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<Record<string, unknown>>> {
-    const execMariaUpdate = async (
-      plan: import("../core/sql-atomic-increment").SqlAtomicIncrementPlan,
-    ) => {
+    const execMariaUpdate = async (plan: import("../core/sql-write").SqlAtomicIncrementPlan) => {
       if (plan.hasDataCol && !plan.fieldIsColumn) {
         return this.mariaExecJsonIncrement(
           (token) =>

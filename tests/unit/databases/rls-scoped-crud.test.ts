@@ -18,7 +18,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createRlsScopedCrud } from "@src/databases/core/rls-scoped-crud";
+import { createRlsScopedCrud } from "@src/databases/core/sql-adapter-core";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 
 interface Call {

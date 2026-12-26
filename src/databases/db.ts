@@ -272,7 +272,7 @@ async function applyTenantIsolationGuards(adapter: IDBAdapter): Promise<void> {
     ] = await Promise.all([
       import("./crud-tenant-guard"),
       import("./core/cache-module"),
-      isPostgres ? import("./core/rls-scoped-crud") : Promise.resolve(null),
+      isPostgres ? import("./core/sql-adapter-core") : Promise.resolve(null),
     ]);
     const originalCrud = adapter.crud;
     // Tenant guard first (fail-closed), then short-lived count cache (equal on all DBs).

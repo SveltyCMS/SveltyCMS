@@ -1,5 +1,5 @@
 /**
- * @file tests/unit/core/network-db-queue-gate.test.ts
+ * @file tests/unit/core/write-scheduling.test.ts
  * @description
  * Unit tests for NetworkDbQueueGate bounded in-app queue concurrency.
  *
@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { NetworkDbQueueGate } from "@src/databases/core/network-db-queue-gate";
+import { NetworkDbQueueGate } from "@src/databases/core/write-scheduling";
 
 describe("NetworkDbQueueGate", () => {
   it("executes operations immediately when under concurrency capacity", async () => {

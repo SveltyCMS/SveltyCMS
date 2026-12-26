@@ -14,7 +14,7 @@ import {
   executeSqlDelete,
   executeSqlRestore,
   type SqlCrudDeleteContext,
-} from "@src/databases/core/sql-crud-delete";
+} from "@src/databases/core/sql-crud";
 import {
   executeSqlCount,
   executeSqlExists,
@@ -23,7 +23,7 @@ import {
   executeSqlFindOne,
   executeSqlStreamMany,
   type SqlCrudReadContext,
-} from "@src/databases/core/sql-crud-read";
+} from "@src/databases/core/sql-crud";
 import { SQLITE_DIALECT } from "@src/databases/core/sql-query-builder";
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 

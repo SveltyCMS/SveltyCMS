@@ -54,6 +54,7 @@ export const UserSchema = new Schema(
     resetToken: String,
     lockoutUntil: { type: Date },
     is2FAEnabled: Boolean,
+    twoFactorPending: Boolean,
     totpSecret: String,
     backupCodes: [String],
     last2FAVerification: { type: Date },

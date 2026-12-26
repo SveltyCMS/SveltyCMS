@@ -17,6 +17,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AppError } from "@utils/error-handling";
 import { createMockUser } from "../utils/mock-factories";
 import { invokeApi } from "../utils/mock-event";
+import {
+  checkEndpointPermission,
+  isMappedEndpointNamespace,
+} from "@src/databases/auth/endpoint-authorization";
 
 const aiBuilder = vi.hoisted(() => ({
   designCollection: vi.fn(),
@@ -68,6 +72,14 @@ describe("AI Builder API (POST /api/ai-builder)", () => {
   });
 
   describe("Defense-in-depth gates", () => {
+    it("checkEndpointPermission fails closed for an unmapped API namespace", () => {
+      // Non-admin user so the admin fast-path does not short-circuit the map
+      // lookup: an unmapped namespace must never be pre-authorized.
+      expect(isMappedEndpointNamespace("unmapped-canary")).toBe(false);
+      expect(
+        checkEndpointPermission(editor, [], "GET", "unmapped-canary", ["unmapped-canary"]),
+      ).toBe(false);
+    });
     it("rejects unauthenticated requests with 401 before touching the service", async () => {
       const response = await invokeApi("POST", {
         path: "ai-builder/design-collection",

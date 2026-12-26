@@ -1,13 +1,18 @@
 /**
- * @file src/databases/core/sql-crud-read.ts
- * @description SQL CRUD read pipeline implementations (findOne, findMany, streamMany, findById, exists, count).
+ * @file src/databases/core/sql-crud.ts
+ * @description SQL CRUD pipelines shared by the SQLite, MariaDB and PostgreSQL
+ * adapters: point/list reads, streaming, counts, soft/permanent deletes,
+ * restores, and keyset-paginated page execution.
  *
- * Features:
+ * ### Features:
  * - Ultra-fast point lookup paths for {_id} and {_id, tenantId}
- * - Pre-compiled query template execution
- * - Dynamic SQL generation with column list caching
- * - Soft-delete filtering clamping
- * - Direct cursor streaming with configurable batch sizes
+ * - Pre-compiled query template execution and column-list caching
+ * - Soft-delete filtering clamping and streaming with configurable batch sizes
+ * - Single/bulk soft or permanent delete with audit stamping and guarded confirmWipe
+ * - Safe record restoration clearing audit stamps and enforcing tenant boundaries
+ * - Keyset-stable pagination (`findPage`) with deterministic `_id` tiebreakers
+ * - Parallel data fetch and engine-native row estimation (pg_class.reltuples,
+ *   information_schema, sqlite_stat1)
  */
 
 import {
@@ -17,18 +22,31 @@ import {
   type DatabaseId,
   type DatabaseResult,
   type FindOptions,
+  type FindPageOptions,
+  type FindPageResult,
   type QueryFilter,
 } from "../db-interface";
-import { isSystemTable, RAW_DECLINED } from "./drizzle-sql-helpers";
+import { isSystemTable, RAW_DECLINED, rowsAffected } from "./drizzle-sql-helpers";
 import {
   applyTenantFilter,
+  assertFilteredDelete,
   assertSafeSqlIdentifier,
   convertArrayDatesToISO,
   convertDatesToISO,
 } from "./relational-utils";
 import { applyLookupStatus, isSoftDeletedRow, parseIdLookup } from "./query-primitives";
-import { shouldUseEstimateCount } from "./page-utils";
+import {
+  buildFindPageResult,
+  DEFAULT_PAGE_SIZE,
+  decodePageCursor,
+  defaultPageSortOption,
+  mergeKeysetFilter,
+  resolvePageSort,
+  shouldUseEstimateCount,
+  withIdTiebreaker,
+} from "./page-utils";
 import { assertTenantContext } from "@src/utils/security/safe-query";
+import { nowISODateString, isoDateStringToDate } from "@src/utils/date";
 import {
   SqlQueryBuilder,
   type SqlDialect,
@@ -47,6 +65,7 @@ import {
   type Column,
 } from "drizzle-orm";
 
+// ─── SQL read pipeline ───
 /**
  * Structural view of the Drizzle select chain the read pipeline drives.
  * `getDrizzleInstance` is opaque on the adapter contract, so the chain is
@@ -860,4 +879,384 @@ export async function executeSqlCount<T extends BaseEntity>(
     undefined,
     { skipMeta: options.skipMeta, bypassSafeQuery: options.bypassSafeQuery },
   );
+}
+
+// ─── SQL delete / restore pipelines ───
+/**
+ * Structural contract required by the delete pipeline.
+ */
+export interface SqlCrudDeleteContext {
+  hooks: unknown[];
+  getTable(collection: string): Table;
+  getColumn(table: unknown, name: string): Column | undefined;
+  getDrizzleInstance(options?: BaseQueryOptions): {
+    delete: (table: unknown) => { where: (wh: unknown) => Promise<unknown> };
+    update: (table: unknown) => {
+      set: (s: unknown) => { where: (wh: unknown) => Promise<unknown> };
+    };
+  };
+  mapQuery(table: unknown, query: unknown, options?: unknown): SQL | undefined;
+  runHooks(
+    stage: "before" | "after",
+    operation: string,
+    collection: string,
+    payload: unknown,
+    options?: unknown,
+  ): Promise<unknown>;
+  wrap<T>(
+    operation: () => Promise<T>,
+    errorCode: string,
+    metricName?: string,
+    options?: BaseQueryOptions,
+  ): Promise<DatabaseResult<T>>;
+  buildSoftDeleteSet(table: unknown, userId?: DatabaseId | null): Record<string, unknown>;
+}
+
+/**
+ * Builds the soft-delete SET payload with timestamps and optional userId.
+ */
+export function buildDefaultSoftDeleteSet(
+  ctx: Pick<SqlCrudDeleteContext, "getColumn">,
+  table: unknown,
+  userId?: DatabaseId | null,
+): Record<string, unknown> {
+  const now = isoDateStringToDate(nowISODateString());
+  const set: Record<string, unknown> = { isDeleted: true, updatedAt: now };
+  if (ctx.getColumn(table, "deletedAt")) set.deletedAt = now;
+  if (ctx.getColumn(table, "deletedBy") && userId != null) set.deletedBy = userId;
+  return set;
+}
+
+/**
+ * Single-record delete execution (soft or permanent).
+ */
+export async function executeSqlDelete(
+  ctx: SqlCrudDeleteContext,
+  collection: string,
+  id: DatabaseId,
+  options: BaseQueryOptions & {
+    permanent?: boolean;
+    userId?: DatabaseId;
+  } = {},
+): Promise<DatabaseResult<void>> {
+  if (typeof collection !== "string") {
+    return {
+      success: false,
+      message: `Invalid collection: expected string, got ${typeof collection}`,
+      error: {
+        code: "INVALID_COLLECTION",
+        message: "Collection name must be a string",
+      },
+    };
+  }
+  if (id === undefined || id === null) {
+    return {
+      success: false,
+      message: `Delete failed: ID is ${id}`,
+      error: {
+        code: "INVALID_ID",
+        message: `Cannot delete from ${collection} with ${id} ID`,
+      },
+    };
+  }
+  return ctx.wrap(
+    async () => {
+      if (ctx.hooks.length > 0)
+        await ctx.runHooks("before", "delete", collection, { _id: id }, options);
+      const table = ctx.getTable(collection);
+      if (!table) throw new Error(`Collection table not found: ${collection}`);
+      const idCol = ctx.getColumn(table, "_id") || ctx.getColumn(table, "id");
+      if (!idCol) throw new Error("ID column not found");
+
+      const conditions: SQL[] = [eq(idCol as Column, id as string)];
+      const tenantCol = ctx.getColumn(table, "tenantId");
+      applyTenantFilter(conditions, tenantCol, options);
+
+      const hasIsDeleted = !!ctx.getColumn(table, "isDeleted");
+      if (options.permanent || !hasIsDeleted) {
+        await ctx
+          .getDrizzleInstance(options)
+          .delete(table)
+          .where(and(...conditions));
+      } else {
+        await ctx
+          .getDrizzleInstance(options)
+          .update(table)
+          .set(ctx.buildSoftDeleteSet(table, options.userId))
+          .where(and(...conditions));
+      }
+      if (ctx.hooks.length > 0)
+        await ctx.runHooks("after", "delete", collection, { _id: id }, options);
+    },
+    "DELETE_FAILED",
+    undefined,
+    { ...options, isWrite: true },
+  );
+}
+
+/**
+ * Bulk-delete execution (soft or permanent).
+ */
+export async function executeSqlDeleteMany<T extends BaseEntity>(
+  ctx: SqlCrudDeleteContext,
+  collection: string,
+  query: QueryFilter<T>,
+  options: BaseQueryOptions & {
+    permanent?: boolean;
+    userId?: DatabaseId;
+  } = {},
+): Promise<DatabaseResult<{ deletedCount: number }>> {
+  return ctx.wrap(
+    async () => {
+      const table = ctx.getTable(collection);
+      if (!table) throw new Error(`Collection table not found: ${collection}`);
+      const execWrite = async (builder: { run?: () => Promise<unknown> }) =>
+        typeof builder.run === "function" ? builder.run() : builder;
+
+      // A missing filter must not compile to DELETE/UPDATE with no WHERE.
+      // mapQuery still adds a tenant predicate when one applies; confirmWipe
+      // is the only way to affect every row.
+      const whereCondition = ctx.mapQuery(table, query, options);
+      const hasIsDeleted = !!ctx.getColumn(table, "isDeleted");
+      const db = ctx.getDrizzleInstance(options);
+      if (!whereCondition) {
+        assertFilteredDelete(false, options.confirmWipe);
+        if (options.permanent || !hasIsDeleted) {
+          const wiped = await execWrite(db.delete(table) as { run?: () => Promise<unknown> });
+          return { deletedCount: rowsAffected(wiped) ?? -1 };
+        }
+        const wiped = await execWrite(
+          db.update(table).set(ctx.buildSoftDeleteSet(table, options.userId)) as {
+            run?: () => Promise<unknown>;
+          },
+        );
+        return { deletedCount: rowsAffected(wiped) ?? -1 };
+      }
+      // 🚀 Single-statement soft/hard delete instead of findMany + N deletes.
+      if (options.permanent || !hasIsDeleted) {
+        const hardDeleted = await execWrite(
+          db.delete(table).where(whereCondition) as { run?: () => Promise<unknown> },
+        );
+        return { deletedCount: rowsAffected(hardDeleted) ?? -1 };
+      }
+      const res = await execWrite(
+        db
+          .update(table)
+          .set(ctx.buildSoftDeleteSet(table, options.userId))
+          .where(whereCondition) as {
+          run?: () => Promise<unknown>;
+        },
+      );
+      const affected = rowsAffected(res) ?? -1;
+      return { deletedCount: affected };
+    },
+    "DELETE_MANY_FAILED",
+    undefined,
+    { ...options, isWrite: true },
+  );
+}
+
+/**
+ * Record restore execution clearing deletion markers.
+ */
+export async function executeSqlRestore(
+  ctx: SqlCrudDeleteContext,
+  collection: string,
+  id: DatabaseId,
+  options: BaseQueryOptions = {},
+): Promise<DatabaseResult<void>> {
+  if (id === undefined || id === null) {
+    return {
+      success: false,
+      message: `Restore failed: ID is ${id}`,
+      error: {
+        code: "INVALID_ID",
+        message: `Cannot restore in ${collection} with ${id} ID`,
+      },
+    };
+  }
+  return ctx.wrap(
+    async () => {
+      const table = ctx.getTable(collection);
+      const idCol = ctx.getColumn(table, "_id") || ctx.getColumn(table, "id");
+      if (!idCol) throw new Error("ID column not found");
+      const conditions: SQL[] = [eq(idCol as Column, id as string)];
+      applyTenantFilter(conditions, ctx.getColumn(table, "tenantId"), options);
+      const restoreSet: Record<string, unknown> = { isDeleted: false, updatedAt: new Date() };
+      if (ctx.getColumn(table, "deletedAt")) restoreSet.deletedAt = null;
+      if (ctx.getColumn(table, "deletedBy")) restoreSet.deletedBy = null;
+      await ctx
+        .getDrizzleInstance(options)
+        .update(table)
+        .set(restoreSet)
+        .where(and(...conditions));
+    },
+    "RESTORE_FAILED",
+    undefined,
+    { ...options, isWrite: true },
+  );
+}
+
+// ─── SQL page runner ───
+/**
+ * Structural contract required by the page runner from the SQL adapter.
+ */
+export interface SqlPageRunnerContext {
+  readonly type: string;
+  readonly raw: {
+    execute(sql: string, params?: any[]): Promise<any>;
+  };
+  findMany<T extends BaseEntity>(
+    collection: string,
+    query?: QueryFilter<T>,
+    options?: FindOptions<T>,
+  ): Promise<DatabaseResult<T[]>>;
+  count<T extends BaseEntity>(
+    collection: string,
+    query?: QueryFilter<T>,
+    options?: CountOptions,
+  ): Promise<DatabaseResult<number>>;
+}
+
+/**
+ * Normalize raw.execute / driver rows into a non-negative integer estimate.
+ */
+export function extractEstimateNumber(rows: unknown, field: string): number | null {
+  if (rows == null) return null;
+  let row: any;
+  if (Array.isArray(rows)) {
+    row = rows[0];
+  } else if (typeof rows === "object" && rows !== null && "rows" in (rows as object)) {
+    row = (rows as any).rows?.[0];
+  } else if (typeof rows === "object") {
+    row = rows;
+  }
+  if (!row) return null;
+  const raw = row[field] ?? row[0];
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.floor(n);
+}
+
+/**
+ * Fast table row estimation via engine metadata.
+ */
+export async function estimateSqlTableRows(
+  ctx: SqlPageRunnerContext,
+  table: any,
+  _collection: string,
+): Promise<number | null> {
+  const tableName = getTableName(table);
+  if (!tableName) return null;
+
+  try {
+    const dbType = (ctx.type || "").toLowerCase();
+
+    if (dbType === "postgresql" || dbType === "postgres") {
+      // pg_class.reltuples — planner estimate; free vs sequential COUNT(*)
+      const rows = await ctx.raw.execute(
+        `SELECT GREATEST(reltuples::bigint, 0) AS n FROM pg_class WHERE relname = $1 LIMIT 1`,
+        [tableName],
+      );
+      return extractEstimateNumber(rows, "n");
+    }
+
+    if (dbType === "mariadb") {
+      const rows = await ctx.raw.execute(
+        `SELECT TABLE_ROWS AS n FROM information_schema.TABLES
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1`,
+        [tableName],
+      );
+      return extractEstimateNumber(rows, "n");
+    }
+
+    if (dbType === "sqlite") {
+      // sqlite_stat1 after ANALYZE; if missing, exact COUNT is already sub-ms
+      const rows = await ctx.raw.execute(
+        `SELECT SUM(CAST(substr(stat, 1, instr(stat || ' ', ' ') - 1) AS INTEGER)) AS n
+         FROM sqlite_stat1 WHERE tbl = ?`,
+        [tableName],
+      );
+      const n = extractEstimateNumber(rows, "n");
+      if (n === null || n === 0) return null;
+      return n;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Executes a paginated query on a collection table with optional total count.
+ */
+export async function executeSqlFindPage<T extends BaseEntity>(
+  ctx: SqlPageRunnerContext,
+  collection: string,
+  query: QueryFilter<T> = {},
+  options: FindPageOptions<T> = {},
+): Promise<DatabaseResult<FindPageResult<T>>> {
+  const pageSize = options.limit && options.limit > 0 ? options.limit : DEFAULT_PAGE_SIZE;
+  // Keyset-stable ordering: append the _id tiebreaker in the same direction
+  // as the primary sort (matches mergeKeysetFilter's compound (field, _id)
+  // cursor).
+  const sortOpt = withIdTiebreaker(
+    options.sort ?? defaultPageSortOption(),
+  ) as FindOptions<T>["sort"];
+  const resolvedSort = resolvePageSort(sortOpt);
+  const cursor = decodePageCursor(options.cursor);
+  const pageQuery = cursor
+    ? (mergeKeysetFilter(query as Record<string, unknown>, cursor) as QueryFilter<T>)
+    : query;
+
+  const fetchOpts: FindOptions<T> = {
+    ...options,
+    sort: sortOpt,
+    limit: pageSize + 1,
+    offset: cursor ? 0 : options.offset,
+  };
+
+  const totalMode = options.total ?? "none";
+  // Parallel: page fetch + optional total
+  const countPromise =
+    totalMode !== "none"
+      ? ctx.count(collection, query, {
+          tenantId: options.tenantId,
+          systemScope: options.systemScope,
+          includeDeleted: options.includeDeleted,
+          bypassSafeQuery: options.bypassSafeQuery,
+          skipMeta: true,
+          mode: totalMode,
+        })
+      : null;
+
+  const [rowsRes, countRes] = await Promise.all([
+    ctx.findMany<T>(collection, pageQuery, fetchOpts),
+    countPromise ?? Promise.resolve(null),
+  ]);
+
+  if (!rowsRes.success) {
+    return {
+      success: false,
+      message: rowsRes.message,
+      error: rowsRes.error,
+    };
+  }
+
+  let totalMeta: { total: number; estimated: boolean } | undefined;
+  if (countRes && countRes.success && typeof countRes.data === "number") {
+    totalMeta = {
+      total: countRes.data,
+      estimated: shouldUseEstimateCount(query, {
+        mode: totalMode === "none" ? "auto" : totalMode,
+        tenantId: options.tenantId,
+        includeDeleted: options.includeDeleted,
+      }),
+    };
+  }
+
+  return {
+    success: true,
+    data: buildFindPageResult(rowsRes.data ?? [], pageSize, totalMeta, resolvedSort),
+  };
 }

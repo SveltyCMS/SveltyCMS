@@ -15,6 +15,8 @@ import {
   printTruthTable,
   exportResult,
 } from "./modules/benchmark-utils";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import "../unit/bun-preload.ts";
 import { vi } from "vitest";
 
@@ -38,13 +40,42 @@ async function runVirtualFederationBenchmark() {
   const CONNECTOR_ID = "bench-conn";
   const COLLECTION_ID = "bench-vc";
 
+  const mockPosts = Array.from({ length: 25 }, (_, i) => ({
+    id: i + 1,
+    title: `Post ${i}`,
+    slug: `post-${i}`,
+    status: "publish",
+    content: "x",
+    excerpt: "y",
+    date: "2026-07-08",
+    modified: "2026-07-08",
+    author: 1,
+    featured_media: 0,
+  }));
+  const mockPayload = JSON.stringify(mockPosts);
+
+  // The connector now fetches through `safeFetch` (DNS-pinned `node:http`
+  // transport under Bun), which deliberately bypasses `globalThis.fetch` — a
+  // mocked global fetch no longer intercepts the REST read. Serve the fixture
+  // from a real loopback HTTP server instead: same contract, real wire path.
+  const server = createServer((_req, res) => {
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "X-WP-Total": "512",
+      "Content-Length": Buffer.byteLength(mockPayload),
+    });
+    res.end(mockPayload);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
   const connector = {
     _id: CONNECTOR_ID,
     tenantId: TENANT,
     name: "Bench REST",
     type: "rest" as const,
     enabled: true,
-    config: { baseUrl: "http://127.0.0.1:45678" },
+    config: { baseUrl: `http://127.0.0.1:${port}` },
     allowedHosts: ["127.0.0.1"],
     capabilities: {
       filterPushdown: false,
@@ -86,29 +117,6 @@ async function runVirtualFederationBenchmark() {
     },
   } as any;
 
-  const mockPosts = Array.from({ length: 25 }, (_, i) => ({
-    id: i + 1,
-    title: `Post ${i}`,
-    slug: `post-${i}`,
-    status: "publish",
-    content: "x",
-    excerpt: "y",
-    date: "2026-07-08",
-    modified: "2026-07-08",
-    author: 1,
-    featured_media: 0,
-  }));
-  const mockPayload = JSON.stringify(mockPosts);
-
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = vi.fn(
-    async () =>
-      new Response(mockPayload, {
-        status: 200,
-        headers: { "Content-Type": "application/json", "X-WP-Total": "512" },
-      }),
-  ) as any;
-
   const opts = {
     tenantId: TENANT,
     user: { isAdmin: true, role: "admin" },
@@ -119,28 +127,30 @@ async function runVirtualFederationBenchmark() {
   const ITERATIONS = 200;
   const WARMUP = 20;
 
-  const result = await runBenchmark({
-    name: "Virtual Read Passthrough (mock REST)",
-    iterations: ITERATIONS,
-    warmupIterations: WARMUP,
-    runs: 3,
-    concurrency: 1,
-    silent: true,
-    onIteration: async () => {
-      const r = await executeVirtualRead(db, "wp-articles", opts);
-      if (!r.data?.length) throw new Error("empty result");
-    },
-  });
+  try {
+    const result = await runBenchmark({
+      name: "Virtual Read Passthrough (mock REST)",
+      iterations: ITERATIONS,
+      warmupIterations: WARMUP,
+      runs: 3,
+      concurrency: 1,
+      silent: true,
+      onIteration: async () => {
+        const r = await executeVirtualRead(db, "wp-articles", opts);
+        if (!r.data?.length) throw new Error("empty result");
+      },
+    });
 
-  printTruthTable({
-    title: "Virtual Query Federation (Mock REST)",
-    results: [{ ...result, layer: "Federation", shortLabel: "Passthrough" }],
-  });
-  await exportResult(result);
-  console.log("\n✅ Phase 0 benchmark baseline recorded (mock REST connector).");
-  console.log("   Target v1.0: p95 < 50ms LocalCMS + local DB; < 500ms with external REST.\n");
-
-  globalThis.fetch = originalFetch;
+    printTruthTable({
+      title: "Virtual Query Federation (Mock REST)",
+      results: [{ ...result, layer: "Federation", shortLabel: "Passthrough" }],
+    });
+    await exportResult(result);
+    console.log("\n✅ Phase 0 benchmark baseline recorded (mock REST connector).");
+    console.log("   Target v1.0: p95 < 50ms LocalCMS + local DB; < 500ms with external REST.\n");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 }
 
 async function runLivePostgresFederationBenchmark() {
