@@ -25,6 +25,7 @@ import {
   convertScriptCoverage,
   formatSummary,
   isIncludedSourcePath,
+  isRuntimeStubChunk,
   mergeIstanbulFileCoverage,
   mergeReportLayers,
   mergeV8FunctionCoverage,
@@ -609,6 +610,39 @@ describe("report merge and summary math", () => {
   });
 });
 
+describe("isRuntimeStubChunk", () => {
+  it("accepts the real Rollup remote-function re-export shell", () => {
+    // Verified against the CI build artifact's chunk (56 bytes, no .map).
+    expect(isRuntimeStubChunk('import{n as t}from"./CIXGwYqK.js";export{t as default};\n')).toBe(
+      true,
+    );
+  });
+
+  it("accepts re-export shells with multiple specifiers and multiple clauses", () => {
+    expect(isRuntimeStubChunk('import{a,b}from"./x.js";export{a as default,b};')).toBe(true);
+    expect(isRuntimeStubChunk('import{a}from"./x.js";import{b}from"./y.js";export{a,b};')).toBe(
+      true,
+    );
+  });
+
+  it("rejects a shell-shaped chunk that also computes anything", () => {
+    expect(
+      isRuntimeStubChunk('import{n as t}from"./app.js";const x=t();export{x as default};'),
+    ).toBe(false);
+    expect(isRuntimeStubChunk('import{n as t}from"./app.js";export{t as default};const z=1;')).toBe(
+      false,
+    );
+  });
+
+  it("never tolerates a re-export shell that declares a sourceMappingURL", () => {
+    expect(
+      isRuntimeStubChunk(
+        'import{n as t}from"./app.js";export{t as default};\n//# sourceMappingURL=shell.js.map\n',
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("CLI behavior", () => {
   it("parses options and rejects invalid --min-lines", () => {
     const parsed = parseCliArgs([
@@ -716,6 +750,102 @@ describe("CLI behavior", () => {
     ) as { scriptsSkipped: number; files: number };
     expect(summary.scriptsSkipped).toBe(1);
     expect(summary.files).toBe(1);
+  });
+
+  it("tolerates a pure re-export shell chunk (Rollup remote-function wrapper) and names it as skipped", async () => {
+    const root = makeTempDir();
+    const chunkDir = join(root, "build", "client", "_app", "immutable", "chunks");
+    mkdirSync(chunkDir, { recursive: true });
+    writeFileSync(join(chunkDir, "app.js"), CODE);
+    writeFileSync(join(chunkDir, "app.js.map"), JSON.stringify(syntheticSourceMap()));
+    // Exactly the shape Rollup emits for a lazily imported remote function:
+    // no statements of its own, so there is nothing to map.
+    const shell = 'import{n as t}from"./CIXGwYqK.js";export{t as default};';
+    writeFileSync(join(chunkDir, "shell.js"), shell);
+    const rawDir = join(root, "coverage-e2e", "raw");
+    mkdirSync(rawDir, { recursive: true });
+    writeFileSync(
+      join(rawDir, "test.json"),
+      JSON.stringify(
+        makeRawFile([
+          {
+            url: "http://127.0.0.1:4173/_app/immutable/chunks/app.js",
+            functions: syntheticFunctions(),
+          },
+          { url: "http://127.0.0.1:4173/_app/immutable/chunks/shell.js", functions: [] },
+        ]),
+      ),
+    );
+    const captured = makeIo();
+    expect(await runCli(["--root", root], captured.io)).toBe(0);
+    expect(captured.stdout.join("\n")).toContain("Skipped 1 map-less runtime-stub app chunk(s)");
+    expect(captured.stdout.join("\n")).toContain("shell.js");
+    const summary = JSON.parse(
+      readFileSync(join(root, "coverage-e2e", "coverage-summary.json"), "utf8"),
+    ) as { scriptsSkipped: number; files: number };
+    expect(summary.scriptsSkipped).toBe(1);
+    expect(summary.files).toBe(1);
+  });
+
+  it("keeps a small chunk with its own statements fatal (only a pure re-export shell is a stub)", async () => {
+    const root = makeTempDir();
+    const chunkDir = join(root, "build", "client", "_app", "immutable", "chunks");
+    mkdirSync(chunkDir, { recursive: true });
+    writeFileSync(join(chunkDir, "app.js"), CODE);
+    writeFileSync(join(chunkDir, "app.js.map"), JSON.stringify(syntheticSourceMap()));
+    // Tiny, under the byte cap, but it runs real code -> must stay fatal.
+    writeFileSync(
+      join(chunkDir, "real.js"),
+      'import{n as t}from"./app.js";const x=t();export{x as default};',
+    );
+    const rawDir = join(root, "coverage-e2e", "raw");
+    mkdirSync(rawDir, { recursive: true });
+    writeFileSync(
+      join(rawDir, "test.json"),
+      JSON.stringify(
+        makeRawFile([
+          {
+            url: "http://127.0.0.1:4173/_app/immutable/chunks/app.js",
+            functions: syntheticFunctions(),
+          },
+          { url: "http://127.0.0.1:4173/_app/immutable/chunks/real.js", functions: [] },
+        ]),
+      ),
+    );
+    const captured = makeIo();
+    expect(await runCli(["--root", root], captured.io)).toBe(1);
+    const stderr = captured.stderr.join("\n");
+    expect(stderr).toContain("Missing source maps for 1 built app chunk(s)");
+    expect(stderr).toContain("_app/immutable/chunks/real.js");
+  });
+
+  it("does not tolerate a re-export shell that also declares a sourceMappingURL", async () => {
+    const root = makeTempDir();
+    const chunkDir = join(root, "build", "client", "_app", "immutable", "chunks");
+    mkdirSync(chunkDir, { recursive: true });
+    writeFileSync(join(chunkDir, "app.js"), CODE);
+    writeFileSync(join(chunkDir, "app.js.map"), JSON.stringify(syntheticSourceMap()));
+    writeFileSync(
+      join(chunkDir, "shell.js"),
+      'import{n as t}from"./app.js";export{t as default};\n//# sourceMappingURL=shell.js.map\n',
+    );
+    const rawDir = join(root, "coverage-e2e", "raw");
+    mkdirSync(rawDir, { recursive: true });
+    writeFileSync(
+      join(rawDir, "test.json"),
+      JSON.stringify(
+        makeRawFile([
+          {
+            url: "http://127.0.0.1:4173/_app/immutable/chunks/app.js",
+            functions: syntheticFunctions(),
+          },
+          { url: "http://127.0.0.1:4173/_app/immutable/chunks/shell.js", functions: [] },
+        ]),
+      ),
+    );
+    const captured = makeIo();
+    expect(await runCli(["--root", root], captured.io)).toBe(1);
+    expect(captured.stderr.join("\n")).toContain("_app/immutable/chunks/shell.js");
   });
 
   it("still fails when a chunk declares a sourceMappingURL but the map is missing", async () => {
