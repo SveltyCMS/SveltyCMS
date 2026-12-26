@@ -11,7 +11,7 @@ import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { AppError, raise } from "@utils/error-handling";
 import { verifyPassword as verifyPasswordHash } from "@src/databases/auth";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { resolveTestMode } from "@utils/hook-utils";
 import { isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";

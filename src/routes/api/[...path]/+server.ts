@@ -46,20 +46,18 @@ import {
 } from "@src/services/cache/response-cache";
 import { assertTenantRequired } from "@utils/security/tenant-required.server";
 
-// Static ESM binding for hot domain handlers (collections, content, auth, system, media)
-// eliminates dynamic import resolution overhead entirely on 95%+ of API traffic.
+// Static ESM binding for hot domain handlers (collections, content, auth)
+// eliminates dynamic import resolution overhead on the highest-frequency API traffic.
 import { isChunkedExportResponse, isStreamingResponse } from "./handlers/streaming";
 // Namespace imports on purpose: each handler module is registered wholesale as a dispatcher
 // surface in `LOADED_HANDLERS` below. Converting these to named imports would mean listing
-// every export of five modules for no runtime or bundle benefit (server-only route).
+// every export of three modules for no runtime or bundle benefit (server-only route).
 import * as collectionsHandler from "./handlers/collections";
 import * as contentHandler from "./handlers/content";
 import * as authHandler from "./handlers/auth";
-import * as systemHandler from "./handlers/system";
-import * as mediaHandler from "./handlers/media";
 import { responseRequiresFieldRedaction } from "./field-redaction-gate";
 import { ENDPOINT_PERMISSIONS } from "./endpoint-permissions";
-import { API_ROUTE_TABLE, buildNamespaceConfig } from "./route-table";
+import { API_ROUTE_TABLE, buildCacheableNamespaces, buildNamespaceConfig } from "./route-table";
 import { resolvePluginTenantKey } from "@src/plugins/tenant-key";
 
 /** Shared dispatcher signature every handler module exposes by config `fn` name. */
@@ -73,8 +71,11 @@ type ApiHandler = (
 /** Handler module namespace, resolved by export name after a dynamic import. */
 type ApiHandlerModule = Record<string, unknown>;
 
-// Dynamic handlers map for lower-frequency/cold domains to keep initial memory footprint lean.
+// Dynamic handlers map for heavier/lower-frequency domains to keep the static route closure lean.
+// First call caches the resolved module into `LOADED_HANDLERS`, so repeat calls pay zero import cost.
 const DYNAMIC_HANDLERS: Record<string, () => Promise<ApiHandlerModule>> = {
+  system: () => import("./handlers/system"),
+  media: () => import("./handlers/media"),
   "auth-users": () => import("./handlers/auth-users"),
   tokens: () => import("./handlers/tokens"),
   dashboard: () => import("./handlers/dashboard"),
@@ -96,8 +97,6 @@ const LOADED_HANDLERS: Record<string, ApiHandlerModule> = {
   collections: collectionsHandler,
   content: contentHandler,
   auth: authHandler,
-  system: systemHandler,
-  media: mediaHandler,
 };
 
 // Derived from the single declarative `API_ROUTE_TABLE` (see `./route-table.ts`).
@@ -118,17 +117,9 @@ export { _checkEndpointPermission };
 // ✨ CACHED SDK: Reusable instance to prevent object churn
 let sharedCMS: LocalCMS | null = null;
 
-// Cacheable top-level API namespaces for GET turbo-cache warming (O(1) Set lookup).
-const CACHEABLE_GET_NAMESPACES = new Set([
-  "collections",
-  "content",
-  "settings",
-  "system",
-  "schema",
-  "navigation",
-  "themes",
-  "config",
-]);
+// Cacheable top-level API namespaces for GET turbo-cache warming (O(1) Set lookup),
+// derived from the single declarative `API_ROUTE_TABLE` (see `./route-table.ts`).
+const CACHEABLE_GET_NAMESPACES = buildCacheableNamespaces(API_ROUTE_TABLE);
 
 /** Populate L1 turbo cache with tag indexing, reusing already-parsed route segments. */
 function warmDispatcherTurboCache(

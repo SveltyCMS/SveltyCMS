@@ -33,7 +33,7 @@ import { handleMediaTranscode } from "./media-transcode";
 import { getPrivateEnv } from "@src/databases/db";
 import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { safeContentDispositionFilename } from "@utils/security/constants";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import {
@@ -673,6 +673,7 @@ export async function handleMediaUpload(
   cms: LocalCMS,
   tenantId: DatabaseId,
   user: MediaActor,
+  parsedFormData?: FormData,
 ) {
   if (!hasMediaPermission(event, user, "media:write")) {
     throw new AppError("Insufficient permissions for asset upload", 403, "FORBIDDEN");
@@ -683,7 +684,7 @@ export async function handleMediaUpload(
     throw new AppError("Invalid payload wrapper context structure", 400);
   }
 
-  const formData = await event.request.formData();
+  const formData = parsedFormData ?? (await event.request.formData());
   const files = formData.getAll("files") as File[];
   const singleFile = formData.get("file");
 
@@ -775,7 +776,7 @@ export async function handleMediaProcess(
       return successResponse(event, await cms.media.getMetadata(file));
     }
     case "save":
-      return handleMediaUpload(event, cms, tenantId, user);
+      return handleMediaUpload(event, cms, tenantId, user, formData);
     case "delete": {
       if (!hasMediaPermission(event, user, "media:delete")) {
         throw new AppError("Insufficient permissions for target deletion", 403, "FORBIDDEN");

@@ -148,7 +148,8 @@ describe("User API Unit Tests", () => {
       dbAdapter,
       bypass: true,
     });
-    expect([200, 405]).toContain(response.status);
+    expect(response.status).toBe(200);
+    expect((await response.json()).success).toBe(true);
   });
 
   it("should reject unauthenticated attribute update", async () => {
@@ -164,11 +165,15 @@ describe("User API Unit Tests", () => {
         dbAdapter,
         bypass: false,
       },
-      [401, 403],
+      401,
     );
   });
 
   it("should batch delete users via POST /user/batch", async () => {
+    (dbAdapter as any).auth.getUserById = vi.fn().mockResolvedValue({
+      success: true,
+      data: editorUser,
+    });
     const response = await invokeHandler(handleAuthUserRoutes, {
       method: "POST",
       path: "user/batch",
@@ -179,11 +184,9 @@ describe("User API Unit Tests", () => {
       dbAdapter,
       bypass: true,
     });
-    expect([200, 400, 500]).toContain(response.status);
-    if (response.status === 200) {
-      const result = await response.json();
-      expect(result.success).toBe(true);
-    }
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.success).toBe(true);
   });
 
   it("should reject batch with empty userIds", async () => {
@@ -199,7 +202,7 @@ describe("User API Unit Tests", () => {
         dbAdapter,
         bypass: true,
       },
-      [400, 422],
+      400,
     );
   });
 
@@ -224,7 +227,7 @@ describe("User API Unit Tests", () => {
       dbAdapter,
       bypass: true,
     });
-    expect([200, 403]).toContain(response.status);
+    expect(response.status).toBe(200);
   });
 
   it("rejects editor POST /user/update-roles even with user:write", async () => {
@@ -476,18 +479,13 @@ describe("User API Unit Tests", () => {
       bypass: true,
     });
 
-    // Self update may succeed with stripped fields
-    if (response.status === 200) {
-      expect(updateSpy).toHaveBeenCalled();
-      const [, attrs, opts] = updateSpy.mock.calls[0];
-      expect(attrs).not.toHaveProperty("role");
-      expect(attrs).not.toHaveProperty("isAdmin");
-      expect(attrs.username).toBe("still-editor");
-      expect(opts?.allowPrivilegeEscalation).toBeFalsy();
-    } else {
-      // Some dispatch shapes return 403/404 for /user/:id — still not escalated
-      expect([400, 403, 404]).toContain(response.status);
-    }
+    expect(response.status).toBe(200);
+    expect(updateSpy).toHaveBeenCalled();
+    const [, attrs, opts] = updateSpy.mock.calls[0];
+    expect(attrs).not.toHaveProperty("role");
+    expect(attrs).not.toHaveProperty("isAdmin");
+    expect(attrs.username).toBe("still-editor");
+    expect(opts?.allowPrivilegeEscalation).toBeFalsy();
   });
 
   describe("POST /user account-creation gate (privilege-escalation regression)", () => {

@@ -11,9 +11,13 @@
  * - Cancels SSE probe bodies instead of buffering a long-lived stream
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, loginAs, safeFetch, testingAction, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext, testFixtures } from "../helpers/test-setup";
+import {
+  cleanupTestDatabase,
+  prepareAuthenticatedContext,
+  testFixtures,
+} from "../helpers/test-setup";
 import {
   API_NAMESPACE_COVERAGE,
   type HttpProbe,
@@ -173,6 +177,10 @@ beforeAll(async () => {
   expect(editorLogin.cookie, "editor session cookie").not.toBe("");
   editorCookie = editorLogin.cookie;
 }, 180_000);
+
+afterAll(async () => {
+  await cleanupTestDatabase();
+});
 
 describe("API namespace coverage (every API_ROUTE_TABLE key + alias)", () => {
   for (const [namespace, coverage] of Object.entries(API_NAMESPACE_COVERAGE)) {

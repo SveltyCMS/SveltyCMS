@@ -150,7 +150,7 @@ export interface VersioningRecord {
 }
 
 /** Build a historical version snapshot from the currently active media record. */
-export function buildVersionSnapshot(
+function buildVersionSnapshot(
   existing: VersioningRecord,
   version: number,
   userId: string,

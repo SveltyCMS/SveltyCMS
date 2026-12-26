@@ -41,10 +41,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@src/content/index.server", () => ({
-  contentSystem: { initialize: mocks.initializeContent },
-}));
-vi.mock("@stores/content-registry.svelte", () => ({
-  contentStore: mocks.contentStore,
+  contentSystem: {
+    get isInitialized() {
+      return mocks.contentStore.initState === "initialized";
+    },
+    initialize: mocks.initializeContent,
+  },
 }));
 vi.mock("@src/databases/db", () => ({
   auth: { getUserCount: mocks.getUserCount },

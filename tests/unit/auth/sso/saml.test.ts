@@ -503,4 +503,70 @@ describe("SAML Authentication Service", () => {
     });
     expect(getUserByEmail).not.toHaveBeenCalled();
   });
+
+  it("propagates the client IP from handleSAMLResponse to runAfterAuthenticateHooks", async () => {
+    const cookieJar = new Map<string, string>([
+      ["saml_state", "state-ip-1"],
+      ["saml_request_id", "req-ip-1"],
+    ]);
+    const form = new FormData();
+    form.set("SAMLResponse", encodeSAMLResponse("req-ip-1"));
+    form.set("RelayState", "state-ip-1");
+
+    const response = await samlModule.handleSAMLResponse({
+      request: new Request("https://cms.example.com/api/auth/saml/acs", {
+        method: "POST",
+        headers: { "user-agent": "saml-ip-test/1.0" },
+        body: form,
+      }),
+      cookies: {
+        get: (name: string) => cookieJar.get(name),
+        set: (name: string, value: string) => cookieJar.set(name, value),
+        delete: (name: string) => cookieJar.delete(name),
+      },
+      url: new URL("https://cms.example.com/api/auth/saml/acs"),
+      locals: {},
+      getClientAddress: () => "203.0.113.42",
+    });
+
+    expect(response.status).toBe(200);
+    expect(pluginRegistry.runAuthHooks).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "saml",
+        ip: "203.0.113.42",
+        userAgent: "saml-ip-test/1.0",
+      }),
+    );
+  });
+
+  it("handles handleSAMLResponse events without getClientAddress cleanly", async () => {
+    const cookieJar = new Map<string, string>([
+      ["saml_state", "state-ip-2"],
+      ["saml_request_id", "req-ip-2"],
+    ]);
+    const form = new FormData();
+    form.set("SAMLResponse", encodeSAMLResponse("req-ip-2"));
+    form.set("RelayState", "state-ip-2");
+
+    const response = await samlModule.handleSAMLResponse({
+      request: new Request("https://cms.example.com/api/auth/saml/acs", {
+        method: "POST",
+        body: form,
+      }),
+      cookies: {
+        get: (name: string) => cookieJar.get(name),
+        set: (name: string, value: string) => cookieJar.set(name, value),
+        delete: (name: string) => cookieJar.delete(name),
+      },
+      locals: {},
+    });
+
+    expect(response.status).toBe(200);
+    expect(pluginRegistry.runAuthHooks).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "saml",
+        ip: "0.0.0.0",
+      }),
+    );
+  });
 });

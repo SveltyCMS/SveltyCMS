@@ -1,9 +1,26 @@
 /**
  * @vitest-environment node
  * @file tests/unit/plugins/smart-importer.test.ts
- * @description Smart Importer v2.1 tests — 30+ parser, AI, and plugin tests.
+ * @description Smart Importer v2.1 tests — 30+ parser, AI, and plugin tests,
+ * plus advanced features, CLI parsing, completion summary, JSON detection,
+ * schema-aware normalisation, regressions, and WordPress WXR parsing.
  */
 import { describe, it, expect } from "vitest";
+import type { Schema } from "@src/content/types";
+import { parseCLIArgs } from "@plugins/smart-importer/cli";
+import { describeImportCompletion } from "@src/plugins/smart-importer/ui/migration-form-actions";
+import { detectJsonFormat } from "@src/plugins/smart-importer/json-detect";
+import {
+  extractSchemaFieldMeta,
+  isRichtextWidget,
+  normalizePayloadForSchema,
+} from "@plugins/smart-importer/schema-aware";
+import { parseWordPressWXR } from "@src/plugins/smart-importer/parsers/wordpress";
+import { parseDrupalCSV } from "@src/plugins/smart-importer/parsers/drupal";
+import { parseJSONDatabase, parseSpreadsheet } from "@src/plugins/smart-importer/parsers/universal";
+import { executeUCPIngestion } from "@src/plugins/smart-importer/index.server";
+import { detectCsv } from "@src/plugins/smart-importer/csv-detect";
+import { createMockDB, type SmartImporterMockRow } from "./helpers/smart-importer-mock-db";
 
 describe("WordPress WXR Parser", () => {
   it("rejects malformed JSON with an actionable message (PREVIEW-MIG-16)", async () => {
@@ -525,5 +542,747 @@ describe("Plugin Registration", () => {
       | undefined;
     expect(supportedFormats?.free).toHaveLength(5);
     expect(supportedFormats?.pro.length).toBeGreaterThan(30);
+  });
+});
+
+describe("smart-importer-advanced", () => {
+  describe("Advanced Features", () => {
+    it("resolves deep JSONPath with dot notation", async () => {
+      const { resolveDeepJsonPath } = await import("@plugins/smart-importer/advanced-features");
+      expect(resolveDeepJsonPath({ a: { b: { c: 42 } } }, "a.b.c")).toBe(42);
+    });
+
+    it("resolves deep JSONPath with bracket notation", async () => {
+      const { resolveDeepJsonPath } = await import("@plugins/smart-importer/advanced-features");
+      const obj = { items: [{ name: "A" }, { name: "B" }] };
+      expect(resolveDeepJsonPath(obj, "items[0].name")).toBe("A");
+      expect(resolveDeepJsonPath(obj, "items[1].name")).toBe("B");
+    });
+
+    it("returns fallback for missing paths", async () => {
+      const { resolveDeepJsonPath } = await import("@plugins/smart-importer/advanced-features");
+      expect(resolveDeepJsonPath({}, "x.y.z", "default")).toBe("default");
+    });
+
+    it("generates schema diff with additions", async () => {
+      const { generateSchemaDiff } = await import("@plugins/smart-importer/advanced-features");
+      const diff = generateSchemaDiff(
+        { title: { type: "text" } },
+        { title: { type: "text" }, body: { type: "richtext" } },
+      );
+      expect(diff.isCompatible).toBe(true);
+      expect(diff.additions).toHaveLength(1);
+      expect(diff.additions[0].fieldName).toBe("body");
+    });
+
+    it("detects dangerous type conversions", async () => {
+      const { generateSchemaDiff } = await import("@plugins/smart-importer/advanced-features");
+      const diff = generateSchemaDiff({ body: { type: "richtext" } }, { body: { type: "number" } });
+      expect(diff.isCompatible).toBe(false);
+      expect(diff.modifications[0].warning).toBe(true);
+    });
+
+    it("detects cyclic dependencies in a graph", async () => {
+      const { resolveCyclicDependencies } =
+        await import("@plugins/smart-importer/advanced-features");
+      const graph = { A: ["B"], B: ["C"], C: ["A"], D: [] };
+      const result = resolveCyclicDependencies(graph);
+      expect(result.cyclesDetected.length).toBeGreaterThan(0);
+      expect(result.orderedCollections).toContain("D");
+    });
+  });
+});
+
+describe("smart-importer-cli", () => {
+  describe("smart-importer CLI", () => {
+    it("parseCLIArgs extracts command and flags", () => {
+      const args = parseCLIArgs([
+        "import",
+        "--file=export.xml",
+        "--format=wordpress",
+        "--collection=posts",
+        "--import-media",
+        "--batch-size=50",
+      ]);
+
+      expect(args.command).toBe("import");
+      expect(args.file).toBe("export.xml");
+      expect(args.format).toBe("wordpress");
+      expect(args.collection).toBe("posts");
+      expect(args.importMedia).toBe(true);
+      expect(args.batchSize).toBe(50);
+    });
+
+    it("defaults command to help when empty", () => {
+      expect(parseCLIArgs([]).command).toBe("help");
+    });
+  });
+});
+
+describe("smart-importer-completion", () => {
+  describe("describeImportCompletion", () => {
+    it("keeps the success heading when nothing failed", () => {
+      expect(describeImportCompletion({ failed: 0 })).toEqual({
+        heading: "Migration Complete",
+        failed: 0,
+        reasons: [],
+      });
+    });
+
+    it("names failures and includes entry-level reasons", () => {
+      const summary = describeImportCompletion({
+        failed: 2,
+        failures: [
+          { externalId: "10", title: "First post", reason: "updateOne is not a function" },
+          { externalId: "11", title: "Second post", reason: "Validation failed" },
+        ],
+      });
+
+      expect(summary.heading).toBe("Completed with errors");
+      expect(summary.failed).toBe(2);
+      expect(summary.reasons).toEqual([
+        "First post: updateOne is not a function",
+        "Second post: Validation failed",
+      ]);
+    });
+
+    it("falls back to the external id when a title is missing", () => {
+      const summary = describeImportCompletion({
+        failed: 1,
+        failures: [{ externalId: "wp-42", reason: "Rejected" }],
+      });
+      expect(summary.reasons).toEqual(["wp-42: Rejected"]);
+    });
+  });
+});
+
+describe("smart-importer-json-detect", () => {
+  describe("detectJsonFormat", () => {
+    it("treats a plain array as generic JSON and derives fields from its keys", () => {
+      const result = detectJsonFormat([
+        { title: "Hello", body: "<p>Text</p>", slug: "hello", author: "Ada" },
+      ]);
+
+      expect(result.format).toBe("json");
+      expect(result.fieldMappings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ source: "title", target: "title" }),
+          expect.objectContaining({ source: "body", target: "content" }),
+          expect.objectContaining({ source: "slug", target: "slug" }),
+          expect.objectContaining({ source: "author", target: "author" }),
+        ]),
+      );
+    });
+
+    it("treats a plain { data: [...] } wrapper as generic JSON", () => {
+      const result = detectJsonFormat({ data: [{ title: "Hello", content: "Text" }] });
+
+      expect(result.format).toBe("json");
+      expect(result.fieldMappings.some((mapping) => mapping.target === "title")).toBe(true);
+    });
+
+    it("keeps Sanity only when its NDJSON markers are present", () => {
+      const result = detectJsonFormat([{ _id: "doc-1", _type: "post", title: "Hello" }]);
+      expect(result.format).toBe("sanity");
+    });
+
+    it("keeps Strapi only when its wrapper markers are present", () => {
+      const result = detectJsonFormat({
+        data: [{ id: 1, attributes: { title: "Hello", content: "Text" } }],
+        meta: { pagination: { page: 1 } },
+      });
+      expect(result.format).toBe("strapi");
+    });
+  });
+});
+
+describe("smart-importer-schema-aware", () => {
+  /** Mirrors the website-starter `pages` schema: `body` richtext + `content` Svedit textarea. */
+  function pagesSchema(): Schema {
+    return {
+      fields: [
+        { db_fieldName: "title", type: "input", widget: "text", required: true },
+        { db_fieldName: "slug", type: "slug", widget: "slug", required: true },
+        {
+          db_fieldName: "pageType",
+          type: "select",
+          widget: "select",
+          required: true,
+          default: "static",
+          options: ["static", "template"],
+        },
+        {
+          db_fieldName: "template",
+          type: "select",
+          widget: "select",
+          required: false,
+          default: "default",
+          options: ["homepage", "default", "search", "product-detail"],
+        },
+        { db_fieldName: "body", type: "richtext", widget: "richtext", required: false },
+        { db_fieldName: "content", type: "textarea", widget: "text", required: false },
+      ],
+    };
+  }
+
+  describe("normalizePayloadForSchema", () => {
+    it("moves compiled HTML from `content` onto the schema's richtext `body` field", () => {
+      const result = normalizePayloadForSchema(
+        { title: "About", slug: "about", content: "<p>Hello</p>" },
+        pagesSchema(),
+        [],
+      );
+
+      expect(result.body).toBe("<p>Hello</p>");
+      // The Svedit `content` field must not receive raw HTML.
+      expect(result.content).toBeUndefined();
+    });
+
+    it("backfills a required select default (pageType static) when no mapping supplies it", () => {
+      const result = normalizePayloadForSchema(
+        { title: "About", slug: "about", body: "<p>Hello</p>" },
+        pagesSchema(),
+        [],
+      );
+
+      expect(result.pageType).toBe("static");
+    });
+
+    it("does not overwrite a value already supplied for a required field", () => {
+      const result = normalizePayloadForSchema(
+        { title: "About", slug: "about", pageType: "template" },
+        pagesSchema(),
+        [],
+      );
+
+      expect(result.pageType).toBe("template");
+    });
+
+    it("leaves a declared richtext `body` value untouched", () => {
+      const result = normalizePayloadForSchema(
+        { title: "About", slug: "about", body: "<p>Body</p>" },
+        pagesSchema(),
+        [],
+      );
+
+      expect(result.body).toBe("<p>Body</p>");
+      expect(result.content).toBeUndefined();
+    });
+
+    it("returns the original object when no schema is available", () => {
+      const payload = { title: "About", content: "<p>Hello</p>" };
+      const result = normalizePayloadForSchema(payload, null, []);
+      expect(result).toBe(payload);
+    });
+  });
+
+  describe("extractSchemaFieldMeta / isRichtextWidget", () => {
+    it("detects richtext by widget name and type token", () => {
+      expect(isRichtextWidget("RichText")).toBe(true);
+      expect(isRichtextWidget("richtext")).toBe(true);
+      expect(isRichtextWidget("html")).toBe(true);
+      expect(isRichtextWidget("textarea")).toBe(false);
+    });
+
+    it("extracts field meta including required + default", () => {
+      const meta = extractSchemaFieldMeta(pagesSchema());
+      expect(meta.get("body")?.widgetName).toBe("richtext");
+      expect(meta.get("pageType")?.required).toBe(true);
+      expect(meta.get("pageType")?.hasDefault).toBe(true);
+      expect(meta.get("pageType")?.defaultValue).toBe("static");
+      expect(meta.get("template")?.required).toBe(false);
+    });
+
+    it("returns an empty map for a missing or fieldless schema", () => {
+      expect(extractSchemaFieldMeta(null)).toEqual(new Map());
+      expect(extractSchemaFieldMeta(undefined)).toEqual(new Map());
+      expect(extractSchemaFieldMeta({ fields: [] })).toEqual(new Map());
+    });
+  });
+});
+
+describe("smart-importer-regressions", () => {
+  const WP_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+  <item>
+    <title>Dangerous</title>
+    <wp:post_id>101</wp:post_id>
+    <wp:post_name>dangerous</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_date>2020-01-02 03:04:05</wp:post_date>
+    <wp:post_date_gmt>2020-01-02 01:04:05</wp:post_date_gmt>
+    <wp:post_modified>2020-01-03 03:04:05</wp:post_modified>
+    <wp:post_modified_gmt>2020-01-03 01:04:05</wp:post_modified_gmt>
+    <content:encoded><![CDATA[<p>Safe</p><script>alert(1)</script><img src="x" onerror="alert(2)">]]></content:encoded>
+  </item>
+</channel>
+</rss>`;
+
+  const WXR_STATUS_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+  <item>
+    <title>Published summer</title>
+    <wp:post_id>201</wp:post_id>
+    <wp:post_name>published-summer</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_date>2026-06-08 11:00:00</wp:post_date>
+    <wp:post_date_gmt>2026-06-08 07:00:00</wp:post_date_gmt>
+  </item>
+  <item>
+    <title>Draft summer</title>
+    <wp:post_id>202</wp:post_id>
+    <wp:post_name>draft-summer</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>draft</wp:status>
+    <wp:post_date>2026-06-08 11:00:00</wp:post_date>
+    <wp:post_date_gmt>0000-00-00 00:00:00</wp:post_date_gmt>
+  </item>
+  <item>
+    <title>Pending summer</title>
+    <wp:post_id>203</wp:post_id>
+    <wp:post_name>pending-summer</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>pending</wp:status>
+    <wp:post_date>2026-06-08 11:00:00</wp:post_date>
+    <wp:post_date_gmt>0000-00-00 00:00:00</wp:post_date_gmt>
+  </item>
+  <item>
+    <title>Published winter</title>
+    <wp:post_id>204</wp:post_id>
+    <wp:post_name>published-winter</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_date>2026-01-15 11:00:00</wp:post_date>
+    <wp:post_date_gmt>2026-01-15 10:00:00</wp:post_date_gmt>
+  </item>
+  <item>
+    <title>Draft winter</title>
+    <wp:post_id>205</wp:post_id>
+    <wp:post_name>draft-winter</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>draft</wp:status>
+    <wp:post_date>2026-01-15 11:00:00</wp:post_date>
+    <wp:post_date_gmt>0000-00-00 00:00:00</wp:post_date_gmt>
+  </item>
+</channel>
+</rss>`;
+
+  describe("Smart Importer regressions", () => {
+    const ingestOptions = {
+      importMedia: false,
+      overwrite: false,
+      batchSize: 100,
+      enrol: async () => undefined,
+    };
+
+    it("imports WordPress dates from the GMT field as UTC", () => {
+      const envelope = parseWordPressWXR(WP_FIXTURE, "txn");
+      expect(envelope?.entries[0]?.createdAt).toBe("2020-01-02T01:04:05Z");
+      expect(envelope?.entries[0]?.updatedAt).toBe("2020-01-03T01:04:05Z");
+    });
+
+    it("keeps the source status of imported entries and leaves the draft airgap opt-in", async () => {
+      const envelope = parseWordPressWXR(WXR_STATUS_FIXTURE, "txn");
+      expect(envelope).not.toBeNull();
+      expect(envelope!.entries.map((entry) => entry.status)).toEqual([
+        "published",
+        "draft",
+        "pending",
+        "published",
+        "draft",
+      ]);
+
+      const db = createMockDB();
+      await executeUCPIngestion(db as never, envelope!, [], "posts", ingestOptions);
+      expect(db.rows("posts").map((row: SmartImporterMockRow) => row.status)).toEqual([
+        "publish",
+        "draft",
+        "draft",
+        "publish",
+        "draft",
+      ]);
+
+      const airgap = createMockDB();
+      await executeUCPIngestion(airgap as never, envelope!, [], "posts", {
+        ...ingestOptions,
+        preserveStatus: false,
+      });
+      expect(airgap.rows("posts").map((row: SmartImporterMockRow) => row.status)).toEqual([
+        "draft",
+        "draft",
+        "draft",
+        "draft",
+        "draft",
+      ]);
+    });
+
+    it("converts draft wall-clock dates with the site offset learned from stamped items", () => {
+      const envelope = parseWordPressWXR(WXR_STATUS_FIXTURE, "txn");
+      expect(envelope).not.toBeNull();
+
+      // June: the site was UTC+4; January: UTC+1. Drafts carry no GMT stamp and
+      // used to be read verbatim as UTC, moving them by the site offset.
+      expect(envelope!.entries.map((entry) => entry.createdAt)).toEqual([
+        "2026-06-08T07:00:00Z",
+        "2026-06-08T07:00:00Z",
+        "2026-06-08T07:00:00Z",
+        "2026-01-15T10:00:00Z",
+        "2026-01-15T10:00:00Z",
+      ]);
+    });
+
+    it("sanitizes WordPress rich text through the shared HTML allowlist", async () => {
+      const db = createMockDB();
+      const envelope = parseWordPressWXR(WP_FIXTURE, "txn");
+      expect(envelope).not.toBeNull();
+
+      await executeUCPIngestion(db as never, envelope!, [], "posts", ingestOptions);
+
+      const stored = db.rows("posts")[0] as Record<string, unknown>;
+      const content = String(stored.content ?? "");
+      expect(content).toContain("<p>Safe</p>");
+      expect(content).not.toContain("<script");
+      expect(content).not.toContain("onerror");
+    });
+
+    it("sanitizes generic JSON rich text through the shared HTML allowlist", async () => {
+      const db = createMockDB();
+      const envelope = parseJSONDatabase(
+        JSON.stringify([
+          {
+            title: "Dangerous JSON",
+            slug: "dangerous-json",
+            content: '<p>Safe</p><script>alert(1)</script><img src="x" onerror="alert(2)">',
+          },
+        ]),
+        "txn",
+        "json",
+      );
+      expect(envelope).not.toBeNull();
+
+      await executeUCPIngestion(db as never, envelope!, [], "posts", ingestOptions);
+
+      const stored = db.rows("posts")[0] as Record<string, unknown>;
+      const content = String(stored.content ?? "");
+      expect(content).toContain("<p>Safe</p>");
+      expect(content).not.toContain("<script");
+      expect(content).not.toContain("onerror");
+    });
+
+    it("derives stable CSV external ids across separate import runs", () => {
+      const csv = "title,slug,body\nAlpha,alpha,<p>a</p>\nBeta,beta,<p>b</p>";
+      const first = parseSpreadsheet(csv, "txn-run-one");
+      const second = parseSpreadsheet(csv, "txn-run-two");
+      expect(first?.entries.map((entry) => entry.externalId)).toEqual(
+        second?.entries.map((entry) => entry.externalId),
+      );
+      expect(new Set(first?.entries.map((entry) => entry.externalId)).size).toBe(2);
+    });
+
+    it("uses a deterministic WXR fallback id when post_id and guid are absent", () => {
+      const wxr =
+        '<?xml version="1.0"?><rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/"><channel><item><title>No Id</title><wp:post_name>no-id</wp:post_name><wp:post_type>post</wp:post_type><wp:status>publish</wp:status></item></channel></rss>';
+      const first = parseWordPressWXR(wxr, "txn-one");
+      const second = parseWordPressWXR(wxr, "txn-two");
+      expect(first?.entries[0]?.externalId).toBe(second?.entries[0]?.externalId);
+      expect(first?.entries[0]?.externalId).toMatch(/^wp_/);
+    });
+
+    it("uses a deterministic Drupal CSV fallback id when the row has no id column", () => {
+      const csv = "title,path\nHello,/hello\nWorld,/world";
+      const first = parseDrupalCSV(csv, "txn-one");
+      const second = parseDrupalCSV(csv, "txn-two");
+      expect(first?.entries.map((entry) => entry.externalId)).toEqual(
+        second?.entries.map((entry) => entry.externalId),
+      );
+      expect(first?.entries[0]?.externalId).toMatch(/^drupal_/);
+    });
+
+    it("flags malformed CSV rows instead of importing them as garbage", () => {
+      const csv = 'title,body\nGood,<p>ok</p>\n"Broken,row\n';
+      const envelope = parseSpreadsheet(csv, "txn");
+
+      expect(envelope).not.toBeNull();
+      expect(envelope!.entries).toHaveLength(1);
+      expect(envelope!.importReport).toMatchObject({
+        totalRows: 2,
+        acceptedRows: 1,
+        rejectedRows: 1,
+      });
+      expect(envelope!.importReport?.errors[0]?.row).toBe(3);
+
+      // The upload step counts the same valid rows the dry run will import.
+      expect(detectCsv(csv)?.estimatedCount).toBe(1);
+    });
+  });
+});
+
+describe("smart-importer-wxr", () => {
+  /** Two items: one post carrying a category + tag, one bare page. */
+  const FULL_WXR = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/">
+<channel>
+  <wp:category><wp:cat_name>Technology</wp:cat_name><wp:category_nicename>technology</wp:category_nicename></wp:category>
+  <wp:tag><wp:tag_slug>tutorial</wp:tag_slug><wp:tag_name>Tutorial</wp:tag_name></wp:tag>
+  <item>
+    <title>Hello World</title>
+    <wp:post_id>1</wp:post_id>
+    <wp:post_name>hello-world</wp:post_name>
+    <wp:status>publish</wp:status>
+    <wp:post_type>post</wp:post_type>
+    <wp:post_date>2024-01-01 12:00:00</wp:post_date>
+    <content:encoded><![CDATA[<p>Welcome to the first post.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[A short excerpt.]]></excerpt:encoded>
+    <dc:creator>admin</dc:creator>
+    <category domain="category" nicename="technology">Technology</category>
+    <category domain="post_tag" nicename="tutorial">Tutorial</category>
+  </item>
+  <item>
+    <title>About Us</title>
+    <wp:post_id>2</wp:post_id>
+    <wp:post_name>about-us</wp:post_name>
+    <wp:status>publish</wp:status>
+    <wp:post_type>page</wp:post_type>
+    <wp:post_date>2024-02-01 10:00:00</wp:post_date>
+    <content:encoded><![CDATA[<p>About our company.</p>]]></content:encoded>
+  </item>
+</channel>
+</rss>`;
+
+  /** Same export cut off before the channel/rss close tags. */
+  const TRUNCATED_WXR = FULL_WXR.slice(0, FULL_WXR.lastIndexOf("</channel>"));
+
+  /** Root elements are closed, but the single `<item>` never closes. */
+  const UNCLOSED_ITEM_WXR = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <item><title>Broken</title><wp:post_id>9</wp:post_id><wp:post_type>post</wp:post_type>
+</channel>
+</rss>`;
+
+  type StoredRecord = Record<string, unknown>;
+
+  const INVALID_WXR_PATTERN = /Invalid or incomplete WXR file/;
+
+  describe("WordPress WXR taxonomy extraction", () => {
+    it("extracts categories and tags into entry.taxonomies.terms", async () => {
+      const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+
+      const envelope = parseWordPressWXR(FULL_WXR, "txn_wxr_taxonomy");
+      expect(envelope).not.toBeNull();
+
+      const post = envelope!.entries.find((entry) => entry.slug === "hello-world");
+      expect(post).toBeDefined();
+      expect(post!.taxonomies.terms.categories).toEqual(["Technology"]);
+      expect(post!.taxonomies.terms.tags).toEqual(["Tutorial"]);
+      expect(post!.taxonomies.vocabularies).toEqual(expect.arrayContaining(["categories", "tags"]));
+    });
+  });
+
+  describe("WordPress WXR taxonomy mapping", () => {
+    it("writes mapped categories and tags to the target fields as string arrays", async () => {
+      const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+      const { executeUCPIngestion, wizardMappingsToFieldMappings } =
+        await import("@plugins/smart-importer/index.server");
+
+      const envelope = parseWordPressWXR(FULL_WXR, "txn_wxr_map");
+      const mappings = wizardMappingsToFieldMappings([
+        { source: "category", target: "categories", confidence: 85, type: "taxonomy" },
+        { source: "post_tag", target: "tags", confidence: 85, type: "taxonomy" },
+      ]);
+
+      const db = createMockDB();
+      const result = await executeUCPIngestion(db, envelope!, mappings, "posts", {
+        importMedia: false,
+        overwrite: false,
+        batchSize: 50,
+        enrol: async () => undefined,
+      });
+
+      expect(result.imported).toBe(2);
+
+      const stored = await db.crud.findMany("posts", {});
+      const docs = stored.data as StoredRecord[];
+      const post = docs.find((doc) => doc.slug === "hello-world");
+      expect(post).toBeDefined();
+      expect(post!.categories).toEqual(["Technology"]);
+      expect(post!.tags).toEqual(["Tutorial"]);
+
+      // Existing behaviour stays intact: rich text is preserved and the source
+      // status (publish) is written instead of a forced draft.
+      expect(String(post!.content)).toContain("Welcome to the first post.");
+      expect(post!.status).toBe("publish");
+    });
+
+    it("does not invent taxonomy values when no mapping targets them", async () => {
+      const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+      const { executeUCPIngestion, wizardMappingsToFieldMappings } =
+        await import("@plugins/smart-importer/index.server");
+
+      const envelope = parseWordPressWXR(FULL_WXR, "txn_wxr_unmapped");
+      const mappings = wizardMappingsToFieldMappings([
+        { source: "post_title", target: "headline", confidence: 95, type: "text" },
+      ]);
+
+      const db = createMockDB();
+      await executeUCPIngestion(db, envelope!, mappings, "posts", {
+        importMedia: false,
+        overwrite: false,
+        batchSize: 50,
+        enrol: async () => undefined,
+      });
+
+      const stored = await db.crud.findMany("posts", {});
+      const docs = stored.data as StoredRecord[];
+      const post = docs.find((doc) => doc.slug === "hello-world");
+      expect(post).toBeDefined();
+      expect(post!.headline).toBe("Hello World");
+      expect(post!.categories).toBeUndefined();
+      expect(post!.tags).toBeUndefined();
+    });
+  });
+
+  describe("WordPress WXR truncated-file detection", () => {
+    it("rejects an export cut off before </channel></rss>", async () => {
+      const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+      expect(() => parseWordPressWXR(TRUNCATED_WXR, "txn_wxr_truncated")).toThrow(
+        INVALID_WXR_PATTERN,
+      );
+    });
+
+    it("rejects a file with <item> markup but zero parsed items", async () => {
+      const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+      expect(() => parseWordPressWXR(UNCLOSED_ITEM_WXR, "txn_wxr_unclosed_item")).toThrow(
+        INVALID_WXR_PATTERN,
+      );
+    });
+
+    it("rejects input that is not a WXR document at all", async () => {
+      const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+      expect(() => parseWordPressWXR("this is not xml", "txn_wxr_garbage")).toThrow(
+        INVALID_WXR_PATTERN,
+      );
+    });
+  });
+
+  describe("WordPress WXR full-file regression", () => {
+    it("parses every entry from a complete export", async () => {
+      const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+
+      const envelope = parseWordPressWXR(FULL_WXR, "txn_wxr_regression");
+      expect(envelope).not.toBeNull();
+      expect(envelope!.entries).toHaveLength(2);
+      expect(envelope!.entries.map((entry) => entry.title)).toEqual(["Hello World", "About Us"]);
+      expect(envelope!.entries[0].content).toContain("Welcome to the first post.");
+      // No `wp:post_date_gmt` in the fixture, so the raw `wp:post_date` is kept.
+      expect(envelope!.entries[0].createdAt).toBe("2024-01-01 12:00:00");
+    });
+  });
+
+  /**
+   * Export shaped like a real WordPress download: every value wrapped in CDATA,
+   * attachments among the items and one navigation menu entry.
+   * Two posts (11 with featured image 101), one page (13), two attachments
+   * (101, 102) and a nav_menu_item (90).
+   */
+  const CDATA_WXR = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/">
+<channel>
+  <item>
+    <title><![CDATA[First Post]]></title>
+    <wp:post_id><![CDATA[11]]></wp:post_id>
+    <wp:post_name><![CDATA[first-post]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_date><![CDATA[2024-03-01 08:00:00]]></wp:post_date>
+    <content:encoded><![CDATA[<p>First body.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key>
+      <wp:meta_value><![CDATA[101]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+  <item>
+    <title><![CDATA[Second Post]]></title>
+    <wp:post_id><![CDATA[12]]></wp:post_id>
+    <wp:post_name><![CDATA[second-post]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_date><![CDATA[2024-03-02 08:00:00]]></wp:post_date>
+    <content:encoded><![CDATA[<p>Second body.</p>]]></content:encoded>
+  </item>
+  <item>
+    <title><![CDATA[Landing Page]]></title>
+    <wp:post_id><![CDATA[13]]></wp:post_id>
+    <wp:post_name><![CDATA[landing-page]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_type><![CDATA[page]]></wp:post_type>
+    <wp:post_date><![CDATA[2024-03-03 08:00:00]]></wp:post_date>
+    <content:encoded><![CDATA[<p>Landing page body.</p>]]></content:encoded>
+  </item>
+  <item>
+    <title><![CDATA[Hero Image]]></title>
+    <wp:post_id><![CDATA[101]]></wp:post_id>
+    <wp:post_type><![CDATA[attachment]]></wp:post_type>
+    <wp:attachment_url><![CDATA[https://example.com/wp-content/uploads/hero.jpg]]></wp:attachment_url>
+  </item>
+  <item>
+    <title><![CDATA[Unused Image]]></title>
+    <wp:post_id><![CDATA[102]]></wp:post_id>
+    <wp:post_type><![CDATA[attachment]]></wp:post_type>
+    <wp:attachment_url><![CDATA[https://example.com/wp-content/uploads/unused.jpg]]></wp:attachment_url>
+  </item>
+  <item>
+    <title><![CDATA[Home]]></title>
+    <wp:post_id><![CDATA[90]]></wp:post_id>
+    <wp:post_type><![CDATA[nav_menu_item]]></wp:post_type>
+  </item>
+</channel>
+</rss>`;
+
+  describe("WordPress WXR content-type detection", () => {
+    it("reads CDATA-wrapped post types and reports media + skipped items separately", async () => {
+      const { detectWordPressContentTypes } =
+        await import("@plugins/smart-importer/parsers/wordpress");
+
+      const detection = detectWordPressContentTypes(CDATA_WXR);
+      expect(detection.contentTypes).toEqual([
+        { type: "post", count: 2 },
+        { type: "page", count: 1 },
+      ]);
+      expect(detection.entryCount).toBe(3);
+      expect(detection.mediaCount).toBe(2);
+      expect(detection.skippedCount).toBe(1);
+    });
+  });
+
+  describe("WordPress WXR attachment handling", () => {
+    it("never turns an attachment into an entry but still resolves the featured image", async () => {
+      const { parseWordPressWXR } = await import("@plugins/smart-importer/parsers/wordpress");
+
+      const envelope = parseWordPressWXR(CDATA_WXR, "txn_wxr_cdata_attachments");
+      expect(envelope).not.toBeNull();
+      expect(envelope!.entries.map((entry) => entry.slug)).toEqual([
+        "first-post",
+        "second-post",
+        "landing-page",
+      ]);
+      expect(envelope!.entries.some((entry) => entry.rawCustomFields.type === "attachment")).toBe(
+        false,
+      );
+
+      const first = envelope!.entries.find((entry) => entry.slug === "first-post");
+      expect(first).toBeDefined();
+      expect(first!.assetsToMirror).toHaveLength(1);
+      expect(first!.assetsToMirror[0]).toMatchObject({
+        externalUrl: "https://example.com/wp-content/uploads/hero.jpg",
+        originalId: "101",
+        fieldTarget: "featuredImage",
+        altText: "Hero Image",
+      });
+    });
   });
 });

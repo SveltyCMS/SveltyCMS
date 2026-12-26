@@ -8,12 +8,16 @@
  * `export const handle` is broken and E2E mass-fails on redirects).
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 import { RequestLane } from "../../../src/hooks/handle-request-classifier";
 
 const API_BASE_URL = getApiBaseUrl();
+
+afterAll(async () => {
+  await cleanupTestDatabase();
+});
 
 describe("Request Lane Router HTTP headers", () => {
   let authCookie: string;

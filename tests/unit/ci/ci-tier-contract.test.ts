@@ -175,6 +175,95 @@ describe("ci.yml two-tier contract", () => {
     expect(whitebox!).toContain("if: matrix.task == '01-policy' || matrix.task == '01-deploy'");
   });
 
+  it("splits extension certification and the SQLite kernel onto their own whitebox runners", () => {
+    const whitebox = jobs.get("whitebox");
+    expect(whitebox, "missing whitebox job").toBeDefined();
+    expect(whitebox!).toContain("task: 04-extensions");
+    expect(whitebox!).toContain("task: 04-kernel");
+
+    const extensionsStep = whitebox!.slice(
+      whitebox!.indexOf("- name: Extension certification & sandbox tests"),
+      whitebox!.indexOf("- name: SQLite kernel & property-fuzz tests"),
+    );
+    expect(extensionsStep).toContain("if: matrix.task == '04-extensions'");
+    expect(extensionsStep).toContain("bun run test:extensions");
+    expect(extensionsStep).toContain("/tmp/unit-extensions.log");
+
+    const kernelStep = whitebox!.slice(
+      whitebox!.indexOf("- name: SQLite kernel & property-fuzz tests"),
+      whitebox!.indexOf("- name: Mutation harness"),
+    );
+    expect(kernelStep).toContain("if: matrix.task == '04-kernel'");
+    expect(kernelStep).toContain("bun run test:kernel");
+    expect(kernelStep).toContain("/tmp/unit-kernel.log");
+
+    // 04-unit no longer serially runs either suite.
+    const unitMatrixEntry = whitebox!.slice(
+      whitebox!.indexOf("task: 04-unit"),
+      whitebox!.indexOf("task: 04-components"),
+    );
+    expect(unitMatrixEntry).not.toContain("test:extensions");
+    expect(unitMatrixEntry).not.toContain("test:kernel");
+
+    // The failure annotation covers both new runners and their logs.
+    const annotate = whitebox!.slice(
+      whitebox!.indexOf("- name: Annotate unit failure"),
+      whitebox!.indexOf("- name: CVE Audit Summary"),
+    );
+    expect(annotate).toContain("matrix.task == '04-extensions'");
+    expect(annotate).toContain("matrix.task == '04-kernel'");
+    expect(annotate).toContain("/tmp/unit-extensions.log");
+    expect(annotate).toContain("/tmp/unit-kernel.log");
+  });
+
+  it("forks 04-unit coverage by tier while keeping patch coverage and the upload gated", () => {
+    const whitebox = jobs.get("whitebox");
+    expect(whitebox, "missing whitebox job").toBeDefined();
+
+    const fastUnit = whitebox!.slice(
+      whitebox!.indexOf("- name: Unit tests (fast tier)"),
+      whitebox!.indexOf("- name: Unit + coverage (full tier)"),
+    );
+    expect(fastUnit).toContain("if: matrix.task == '04-unit' && needs.plan.outputs.tier != 'full'");
+    expect(fastUnit).toContain("bun run test:unit 2>&1");
+    expect(fastUnit).not.toContain("test:unit:coverage");
+
+    const fullUnit = whitebox!.slice(
+      whitebox!.indexOf("- name: Unit + coverage (full tier)"),
+      whitebox!.indexOf("- name: Coverage budget (per-area ratchet)"),
+    );
+    expect(fullUnit).toContain("if: matrix.task == '04-unit' && needs.plan.outputs.tier == 'full'");
+    expect(fullUnit).toContain("bun run test:unit:coverage 2>&1");
+
+    const budget = whitebox!.slice(
+      whitebox!.indexOf("- name: Coverage budget (per-area ratchet)"),
+      whitebox!.indexOf("- name: Patch coverage (80% added statements)"),
+    );
+    expect(budget).toContain("if: matrix.task == '04-unit' && needs.plan.outputs.tier == 'full'");
+    expect(budget).toContain("bun run test:coverage:budget");
+
+    // Patch coverage stays on every PR/merge_group event, unchanged.
+    expect(whitebox!).toContain(
+      "if: matrix.task == '04-unit' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')",
+    );
+    expect(whitebox!).toContain("PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}");
+    expect(whitebox!).toContain("MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}");
+    expect(whitebox!).toContain("fetch-depth: 0");
+
+    // The Codecov unit upload belongs to the full-tier coverage run.
+    const upload = whitebox!.slice(
+      whitebox!.indexOf("- name: Upload coverage"),
+      whitebox!.indexOf("- name: Upload component coverage"),
+    );
+    expect(upload).toContain(
+      "if: matrix.task == '04-unit' && needs.plan.outputs.tier == 'full' && success()",
+    );
+    // Redis stays wired to the unit entry only.
+    expect(whitebox!).toContain(
+      "TEST_REDIS_URL: ${{ matrix.task == '04-unit' && 'redis://127.0.0.1:6379' || '' }}",
+    );
+  });
+
   it("wires the contract, chaos-soak and upgrade-snapshot harnesses", () => {
     expect(CI_YML + POLICY_RUNNER).toContain("bun run test:contract");
     expect(CI_YML).toContain("bun run test:chaos-soak");
@@ -197,10 +286,10 @@ describe("ci.yml two-tier contract", () => {
     expect(whitebox!).toContain("task: 01-deploy");
     expect(whitebox!).toContain("bun run scripts/probe/probe-deploy-testing-api.ts");
     expect(POLICY_RUNNER).toContain("bun run scripts/check/run-fast-checks.ts");
-    // Always-on: no tier gate, no job-level `if:`, and no extra dependency beyond
-    // bootstrap — adding a tier/path condition would silently skip the fast checks.
-    expect(whitebox!).toMatch(/^ {4}needs: bootstrap\s*$/m);
-    expect(whitebox!).not.toContain("needs.plan.outputs.tier");
+    // Always-on: no job-level `if:`. It needs `plan` only so the internal 04-unit
+    // steps can fork fast (plain suite) vs full (coverage + budget) — never to gate
+    // the job itself, which would silently skip the fast checks.
+    expect(needsOf(whitebox!)).toEqual(["plan", "bootstrap"]);
     expect(whitebox!).not.toMatch(/^ {4}if:/m);
   });
 
@@ -265,6 +354,7 @@ describe("ci.yml two-tier contract", () => {
       "docker compose -f tests/docker-compose.yml --profile redis up -d --wait",
     );
     expect(dbTests!).toContain("tests/integration/rate-limit-redis.test.ts");
+    expect(dbTests!).toContain("tests/integration/multi-node-redis-revocation.test.ts");
     expect(dbTests!).toContain('USE_REDIS: "true"');
     expect(dbTests!).toContain('MULTI_TENANT: "true"');
     for (const path of [

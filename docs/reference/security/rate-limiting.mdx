@@ -166,12 +166,12 @@ if (!decision.allowed) {
 npx vitest run tests/unit/rate-limit
 ```
 
-- `token-bucket.test.ts` — pure bucket math (refill, burst, denial).
+- `memory-store.test.ts` — pure bucket math (refill, burst, denial).
 - `adaptive.test.ts` — tier/plan/pressure → capacity mapping.
 - `redis-client.test.ts` — connection detector (unreachable endpoint → unavailable).
 - `engine-fallback.test.ts` — Redis down → memory fallback, limits keep applying.
 - `system-pressure.test.ts` — EWMA scaling and the rejection threshold.
-- `system-pressure-ram.test.ts` — effective-memory RAM denominator (no false throttle on macOS).
+- `system-pressure.test.ts` — effective-memory RAM denominator (no false throttle on macOS).
 - `request-clock.test.ts` / `request-velocity.test.ts` — predictive pressure and velocity tax.
 - `endpoint-cost.test.ts` — cost mapping per path.
 

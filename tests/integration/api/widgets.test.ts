@@ -3,9 +3,9 @@
  * @description Integration tests for Widget Management API endpoints (Action-oriented)
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const BASE_URL = getApiBaseUrl();
 let authCookie: string;
@@ -13,6 +13,10 @@ let authCookie: string;
 beforeAll(async () => {
   await waitForServer();
   authCookie = await prepareAuthenticatedContext();
+});
+
+afterAll(async () => {
+  await cleanupTestDatabase();
 });
 
 describe("Widget API - List Widgets", () => {
@@ -46,7 +50,9 @@ describe("Widget API - List Widgets", () => {
   });
 
   it("should require authentication", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/widgets/list`);
+    const response = await safeFetch(`${BASE_URL}/api/widgets/list`, {
+      skipTestSecret: true,
+    });
     expect(response.status).toBe(401);
   });
 });
@@ -105,6 +111,7 @@ describe("Widget API - Install Widget", () => {
     const response = await safeFetch(`${BASE_URL}/api/widgets/install`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      skipTestSecret: true,
       body: JSON.stringify({ widgetId: "test" }),
     });
 

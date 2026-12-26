@@ -10,9 +10,22 @@
  * - POST /api/auth/2fa/backup-codes - Generate backup codes
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
-import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext, testFixtures } from "../helpers/test-setup";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  authGet,
+  authJson,
+  getApiBaseUrl,
+  loginAs,
+  safeFetch,
+  testingAction,
+  waitForServer,
+} from "../helpers/server";
+import { expectErrorEnvelope, expectErrorResult } from "../helpers/negative-assertions";
+import {
+  cleanupTestDatabase,
+  prepareAuthenticatedContext,
+  testFixtures,
+} from "../helpers/test-setup";
 
 const BASE_URL = getApiBaseUrl();
 let authCookie: string;
@@ -36,6 +49,10 @@ beforeAll(async () => {
   // leave `userId` undefined so the 2FA-verify tests quietly return.
   expect(Array.isArray(userData.data) && userData.data.length > 0).toBe(true);
   userId = userData.data[0]._id;
+});
+
+afterAll(async () => {
+  await cleanupTestDatabase();
 });
 
 describe("2FA Authentication API - Setup", () => {
@@ -204,6 +221,76 @@ describe("2FA Authentication API - Verify Code", () => {
     const result = await response.json();
     expect(result).toHaveProperty("message");
   });
+
+  it("should reject a forged pending-2FA token with 401", async () => {
+    if (!userId) throw new Error("Admin user id missing — seeded install must expose a user");
+
+    const response = await safeFetch(`${BASE_URL}/api/auth/2fa/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      skipTestSecret: true,
+      body: JSON.stringify({
+        userId,
+        code: "123456",
+        pending2faToken: "0.forged-other-user-token",
+      }),
+    });
+
+    await expectErrorEnvelope(
+      response,
+      {
+        status: 401,
+        code: "UNAUTHORIZED",
+        message: "Authentication required",
+      },
+      "POST /api/auth/2fa/verify with forged pending2faToken",
+    );
+  });
+});
+
+describe("2FA Authentication API - Cross-Tenant Override Guard", () => {
+  let editorCookie: string;
+
+  beforeAll(async () => {
+    await testingAction("seed", {
+      email: testFixtures.editorUser.email,
+      password: testFixtures.editorUser.password,
+      username: testFixtures.editorUser.username,
+      role: "editor",
+    });
+    const login = await loginAs(testFixtures.editorUser.email, testFixtures.editorUser.password);
+    expect(login.status).toBe(200);
+    expect(login.cookie.length).toBeGreaterThan(0);
+    editorCookie = login.cookie;
+  });
+
+  it("should reject ?tenantId=other-tenant on GET /api/auth/2fa/status for editor (403)", async () => {
+    const res = await authGet("/api/auth/2fa/status?tenantId=other-tenant", editorCookie, {
+      skipTestSecret: true,
+    });
+    expectErrorResult(
+      res,
+      {
+        status: 403,
+        code: "FORBIDDEN",
+        message: "Forbidden: Cannot override tenantId",
+      },
+      "editor GET /api/auth/2fa/status?tenantId=other-tenant",
+    );
+  });
+
+  it("should reject ?tenantId=other-tenant on POST /api/auth/2fa/setup for editor (403)", async () => {
+    const res = await authJson("POST", "/api/auth/2fa/setup?tenantId=other-tenant", editorCookie);
+    expectErrorResult(
+      res,
+      {
+        status: 403,
+        code: "FORBIDDEN",
+        message: "Forbidden: Cannot override tenantId",
+      },
+      "editor POST /api/auth/2fa/setup?tenantId=other-tenant",
+    );
+  });
 });
 
 describe("2FA Authentication API - Backup Codes", () => {
@@ -217,7 +304,7 @@ describe("2FA Authentication API - Backup Codes", () => {
     expect(response.status).toBe(401);
   });
 
-  it("should handle backup code generation request", async () => {
+  it("should reject backup code generation when 2FA is not enabled", async () => {
     const response = await safeFetch(`${BASE_URL}/api/auth/2fa/backup-codes`, {
       method: "POST",
       headers: {
@@ -226,15 +313,11 @@ describe("2FA Authentication API - Backup Codes", () => {
       },
     });
 
-    // May require 2FA to be enabled first - check response
-    if (response.ok) {
-      const data = await response.json();
-      expect(data).toHaveProperty("backupCodes");
-      expect(Array.isArray(data.backupCodes)).toBe(true);
-    } else {
-      // Should return 400 if 2FA not enabled
-      expect(response.status).toBe(400);
-    }
+    // regenerateBackupCodes explicitly throws when is2FAEnabled is false → 400.
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.success).toBe(false);
+    expect(String(body.message)).toContain("2FA is not enabled");
   });
 });
 
@@ -264,13 +347,10 @@ describe("2FA Authentication API - Disable", () => {
       }),
     });
 
-    // Should return 400 if 2FA not enabled, or 200 if it somehow is
-    if (response.ok) {
-      const data = await response.json();
-      expect(data.success).toBe(true);
-    } else {
-      expect(response.status).toBe(400);
-    }
+    // disable2FA clears 2FA/pending fields idempotently without checking is2FAEnabled → 200.
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.success).toBe(true);
   });
 
   it("should reject wrong password", async () => {

@@ -17,7 +17,7 @@ import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { readPending2faMethod } from "@src/utils/server/pending-2fa-token.server";
 import { getClientIp } from "@utils/hook-utils";
 import { nowISODateString } from "@utils/date";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { successResponse } from "./base";
 import {
   enforceRateLimit,

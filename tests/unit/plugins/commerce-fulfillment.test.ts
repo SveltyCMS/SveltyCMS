@@ -1,7 +1,8 @@
 /**
  * @file tests/unit/plugins/commerce-fulfillment.test.ts
  * @description Paid UPS/FedEx/DHL + TaxJar plugins: live quote when licensed,
- * table-rate fallback when the add-on is off.
+ * table-rate fallback when the add-on is off, and the fulfillment readiness
+ * gate (enabled plugin plus active entitlement).
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import type { CartView } from "@src/plugins/commerce/cart-service";
 import { quoteCart } from "@src/plugins/commerce/quotes";
 import type { CommerceStore } from "@src/plugins/commerce/store";
 import {
+  isFulfillmentPluginReady,
   registerShippingRateProvider,
   registerTaxProvider,
   resetFulfillmentProviders,
@@ -17,6 +19,19 @@ import {
 } from "@src/plugins/commerce/fulfillment";
 import { createShippingLiveProvider } from "@src/plugins/shipping-live/providers";
 import { createTaxjarProvider } from "@src/plugins/taxjar/provider";
+
+const mocks = vi.hoisted(() => ({
+  checkEntitlement: vi.fn(),
+  pluginRegistry: {
+    get: vi.fn(),
+    getPluginState: vi.fn(),
+  },
+}));
+
+vi.mock("@src/utils/entitlement-registry", () => ({
+  checkEntitlement: mocks.checkEntitlement,
+}));
+vi.mock("@src/plugins/registry", () => ({ pluginRegistry: mocks.pluginRegistry }));
 
 function memoryStore(tenantId: string): CommerceStore {
   const rows = new Map<string, any[]>([
@@ -151,5 +166,35 @@ describe("paid fulfillment plugins", () => {
     registerTaxProvider(on);
     const breakdown = await quoteCart(memoryStore("t1"), cart, { country: "DE" });
     expect(breakdown.adjustments.find((a) => a.type === "tax")?.label).toBe("TaxJar");
+  });
+});
+
+describe("commerce-fulfillment-entitlement", () => {
+  describe("isFulfillmentPluginReady", () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mocks.pluginRegistry.get.mockReturnValue({ metadata: { enabled: true } });
+      mocks.pluginRegistry.getPluginState.mockResolvedValue({
+        enabled: true,
+        settings: { apiKey: "k" },
+      });
+    });
+
+    it("is unready when the entitlement is inactive", async () => {
+      mocks.checkEntitlement.mockResolvedValue({ entitled: false });
+      await expect(isFulfillmentPluginReady("shipping-live", "t1")).resolves.toEqual({
+        ready: false,
+        settings: {},
+      });
+      expect(mocks.checkEntitlement).toHaveBeenCalledWith("plugin", "shipping-live");
+    });
+
+    it("returns the tenant settings when enabled and entitled", async () => {
+      mocks.checkEntitlement.mockResolvedValue({ entitled: true });
+      await expect(isFulfillmentPluginReady("shipping-live", "t1")).resolves.toEqual({
+        ready: true,
+        settings: { apiKey: "k" },
+      });
+    });
   });
 });

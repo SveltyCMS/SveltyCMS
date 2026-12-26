@@ -14,9 +14,9 @@ import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { loadSeoHeadForPage } from "@src/services/content/seo/seo-head.server";
 import type { SeoHeadResult } from "@src/services/content/seo/seo-head";
 import { logger } from "@utils/logger";
-import { isAdminAppPathname } from "@src/hooks/handle-request-classifier";
+import { isAdminAppPathname } from "@utils/http/admin-paths";
 import { rethrow } from "@utils/error-handling";
-import { applyPublicPageHeaders } from "@src/hooks/page-response-cache-policy";
+import { applyPublicPageHeaders } from "@src/services/cache/page-response-cache-policy";
 import type { PageServerLoad } from "./$types";
 
 interface SlugPageData {

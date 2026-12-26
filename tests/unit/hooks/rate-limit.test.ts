@@ -63,7 +63,8 @@ vi.mock("@utils/tenant-isolation.server", () => ({
   resetMultiTenantCache: vi.fn(),
 }));
 
-import { handleRateLimit, resetRateLimitBuckets, RateLimiter } from "@src/hooks/handle-rate-limit";
+import { handleRateLimit, resetRateLimitBuckets } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { getPressureScale, shouldRejectMutations } from "@utils/rate-limit/system-pressure";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { createMockEvent, mockResolve } from "./hooks-fixtures";
@@ -439,5 +440,29 @@ describe("Token-Bucket Algorithm, Adaptive Throttling & Redis Fallback", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("X-RateLimit-Limit")).toBe("1000");
     expect(res.headers.get("X-RateLimit-Remaining")).toBe("999");
+  });
+
+  it("evicts oldest memory bucket when RateLimiter exceeds MAX_TRACKED_BUCKETS", async () => {
+    const { RateLimiter } = await import("@utils/rate-limit/rate-limiter");
+    const limiter = new RateLimiter({ maxRequests: 1, windowMs: 60_000 });
+    for (let i = 0; i <= 10_005; i++) {
+      const limited = await limiter.isLimited({
+        request: new Request("http://localhost/api/test", {
+          headers: { "user-agent": `ua-${i}` },
+        }),
+        getClientAddress: () => `10.0.${(i >> 8) & 255}.${i & 255}`,
+        locals: {} as App.Locals,
+      } as never);
+      expect(limited).toBe(false);
+    }
+    // First key was evicted, so it is allowed again rather than rate-limited
+    const evictedRetry = await limiter.isLimited({
+      request: new Request("http://localhost/api/test", {
+        headers: { "user-agent": "ua-0" },
+      }),
+      getClientAddress: () => "10.0.0.0",
+      locals: {} as App.Locals,
+    } as never);
+    expect(evictedRetry).toBe(false);
   });
 });

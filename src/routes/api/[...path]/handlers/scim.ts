@@ -172,13 +172,16 @@ async function handleScimUsers(
       }
     }
 
-    const newUser = await dbAuth.createUser({
-      email: body.userName,
-      username: body.displayName || body.name?.givenName || body.userName.split("@")[0],
-      lastName: body.name?.familyName || "",
-      role: "user", // SCIM provisions regular users; RBAC grants roles separately
-      tenantId,
-    });
+    const newUser = await dbAuth.createUser(
+      {
+        email: body.userName,
+        username: body.displayName || body.name?.givenName || body.userName.split("@")[0],
+        lastName: body.name?.familyName || "",
+        role: "user", // SCIM provisions regular users; RBAC grants roles separately
+        tenantId,
+      },
+      true,
+    );
     if (!createActive) {
       await dbAuth.updateUser(
         newUser._id as DatabaseId,

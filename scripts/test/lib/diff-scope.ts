@@ -30,11 +30,23 @@ const GIT_MAX_BUFFER_BYTES = 128 * 1024 * 1024;
 
 /** Run `git` in `cwd` (defaults to the repo root) without a shell. */
 export function git(args: readonly string[], cwd: string = ROOT): GitResult {
+  // A git hook (pre-commit/pre-push) exports GIT_DIR/GIT_INDEX_FILE/GIT_WORK_TREE.
+  // Those override `cwd`, so a diff-scope query aimed at another directory would
+  // silently read the hook's own repository instead. Scrub them: `cwd` is the
+  // only authority for which repo a call targets.
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_INDEX_FILE;
+  delete env.GIT_WORK_TREE;
+  delete env.GIT_COMMON_DIR;
+  delete env.GIT_OBJECT_DIRECTORY;
+  delete env.GIT_ALTERNATE_OBJECT_DIRECTORIES;
   const result = spawnSync("git", [...args], {
     cwd,
     encoding: "utf8",
     shell: false,
     maxBuffer: GIT_MAX_BUFFER_BYTES,
+    env,
   });
   const stderr = result.stderr?.trim() || (result.error ? String(result.error) : "");
   return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr };

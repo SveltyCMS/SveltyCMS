@@ -20,7 +20,11 @@ import type { RequestEvent } from "@sveltejs/kit";
 import { raise } from "@utils/error-handling";
 import { logger } from "@utils/logger";
 import { hashCredentialSha256HexSync } from "@utils/security/credential-hash";
-import { assertSafeJsonObject, JsonGuardError } from "@utils/security/json-guard";
+import {
+  assertSafeJsonObject,
+  JsonGuardError,
+  jsonGuardOptionsForPayload,
+} from "@utils/security/json-guard";
 
 /** Default 24-hour idempotency replay window in seconds. */
 export const IDEMPOTENCY_TTL_SECONDS = 86_400;
@@ -152,7 +156,7 @@ export async function readAndCacheSafeIdempotentBody(event: RequestEvent): Promi
     raise(400, "Invalid JSON body in request", "BAD_REQUEST");
   }
   try {
-    assertSafeJsonObject(body);
+    assertSafeJsonObject(body, jsonGuardOptionsForPayload(body));
   } catch (err) {
     if (err instanceof JsonGuardError) {
       raise(400, err.message, err.code);

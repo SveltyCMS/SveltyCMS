@@ -16,7 +16,11 @@
 
 import path from "node:path";
 import { sveltyContext, requireTenantId } from "./context.ts";
-import { resolvePrivateConfigFileName, isAutomatedTestHarness } from "./private-config-policy.ts";
+import {
+  resolvePrivateConfigFileName,
+  isAutomatedTestHarness,
+  resolveTestShardId,
+} from "./private-config-policy.ts";
 
 /** Always resolve from live process.cwd() so tests/chdir and tooling stay correct. */
 function cwd(): string {
@@ -52,13 +56,20 @@ export const paths = {
   getCollections: (): string => {
     const customDir = process.env.COLLECTIONS_DIR;
     const isTestHarness = isAutomatedTestHarness();
+    const shardId = isTestHarness ? resolveTestShardId() : null;
 
     const tenantId = sveltyContext.getStore()?.tenantId;
     if (tenantId) {
+      if (isTestHarness && shardId) {
+        return path.join(cwd(), "config", tenantId, "test-collections", shardId);
+      }
       const collName = isTestHarness ? "test-collections" : "collections";
       return path.join(cwd(), "config", tenantId, collName);
     }
     if (customDir) return path.resolve(cwd(), customDir);
+    if (isTestHarness && shardId) {
+      return path.join(cwd(), "config", "test-collections", shardId);
+    }
     return path.join(cwd(), "config", isTestHarness ? "test-collections" : "collections");
   },
 
@@ -93,9 +104,11 @@ export const paths = {
    */
   getCompiledCollections: (): string => {
     const isTestHarness = isAutomatedTestHarness();
-    return isTestHarness
-      ? path.join(cwd(), ".compiledCollections", "test-collections")
-      : path.join(cwd(), ".compiledCollections");
+    if (!isTestHarness) return path.join(cwd(), ".compiledCollections");
+    const shardId = resolveTestShardId();
+    return shardId
+      ? path.join(cwd(), ".compiledCollections", "test-collections", shardId)
+      : path.join(cwd(), ".compiledCollections", "test-collections");
   },
 
   /** Database directory */

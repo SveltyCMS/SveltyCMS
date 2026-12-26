@@ -35,7 +35,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { E2E_MEDIA_FOLDER } from "./tests/e2e/harness-paths";
+import { E2E_AUTH_DIR, E2E_MEDIA_FOLDER } from "./tests/e2e/harness-paths";
 
 // Every process this config starts (webServer, globalSetup, workers) writes test
 // uploads to the harness-owned root. Never leave this unset: globalSetup empties
@@ -44,7 +44,7 @@ import { E2E_MEDIA_FOLDER } from "./tests/e2e/harness-paths";
 process.env.MEDIA_FOLDER = E2E_MEDIA_FOLDER;
 
 // Ensure .auth directory exists for secret sync
-const authDir = join(process.cwd(), "tests/e2e/.auth");
+const authDir = E2E_AUTH_DIR;
 if (!existsSync(authDir)) {
   mkdirSync(authDir, { recursive: true });
 }
@@ -68,7 +68,7 @@ process.env.TEST_API_SECRET = TEST_API_SECRET;
 export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: "**/*.{test,spec}.ts",
-  outputDir: "./tests/test-results",
+  outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR || "./tests/test-results",
   timeout: 90_000,
   expect: {
     timeout: 10 * 1000,
@@ -92,14 +92,32 @@ export default defineConfig({
     ? [
         ["dot"],
         ["github"], // inline annotations on the PR check
-        ["html", { outputFolder: "tests/playwright-report", open: "never" }],
+        [
+          "html",
+          {
+            outputFolder: process.env.PLAYWRIGHT_HTML_REPORT || "tests/playwright-report",
+            open: "never",
+          },
+        ],
         // Machine-readable for scripts/ci/ci-report-playwright.ts → GITHUB_STEP_SUMMARY
-        ["json", { outputFile: "tests/playwright-results.json" }],
+        [
+          "json",
+          { outputFile: process.env.PLAYWRIGHT_JSON_OUTPUT || "tests/playwright-results.json" },
+        ],
       ]
     : [
         ["list"],
-        ["html", { outputFolder: "tests/playwright-report", open: "never" }],
-        ["json", { outputFile: "tests/playwright-results.json" }],
+        [
+          "html",
+          {
+            outputFolder: process.env.PLAYWRIGHT_HTML_REPORT || "tests/playwright-report",
+            open: "never",
+          },
+        ],
+        [
+          "json",
+          { outputFile: process.env.PLAYWRIGHT_JSON_OUTPUT || "tests/playwright-results.json" },
+        ],
       ],
 
   use: {

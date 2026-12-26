@@ -154,7 +154,7 @@ vi.mock("@src/databases/db", () => ({
 }));
 
 // Mock role/permission cache invalidation modules (dynamically imported by performImport)
-vi.mock("@src/hooks/handle-authorization", () => ({
+vi.mock("@src/databases/auth/authorization-cache", () => ({
   invalidateRolesCache: mockInvalidateRolesCache,
 }));
 
@@ -162,7 +162,7 @@ vi.mock("@src/databases/auth/permissions", () => ({
   invalidatePermissionCache: mockInvalidatePermissionCache,
 }));
 
-vi.mock("@src/hooks/handle-turbo-get", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   clearTurboAuthCache: mockClearTurboAuthCache,
 }));
 

@@ -29,7 +29,7 @@ import {
   rememberTurboSessionSurface,
   setTurboAuthContext,
   turboAuthCache,
-} from "@src/hooks/handle-turbo-get";
+} from "@src/databases/auth/turbo-auth-cache";
 import { lazyModule } from "@utils/lazy-module";
 import { logger } from "@utils/logger";
 import { bindHotTimerDispose } from "@utils/hmr-dispose";

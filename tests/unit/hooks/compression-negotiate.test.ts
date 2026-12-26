@@ -20,6 +20,7 @@ import {
   compressSync,
   compressZstd,
   getCmsZstdDictionary,
+  handleCompression,
   hasAsyncZstd,
   hasNativeCompression,
   isCompressibleContentType,
@@ -82,10 +83,27 @@ vi.mock("node:zlib", async (importOriginal) => {
 });
 
 async function waitForNativeCompression(): Promise<boolean> {
-  for (let i = 0; i < 30; i++) {
-    if (hasNativeCompression()) return true;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  if (hasNativeCompression()) return true;
+  // `handleCompression` awaits the module's lazy initNativeModules() before
+  // resolving, so one trivial request deterministically settles the eager init
+  // without polling timers.
+  const event = {
+    url: new URL("http://localhost/api/articles"),
+    request: new Request("http://localhost/api/articles", { method: "GET" }),
+    locals: {
+      __flags: {
+        isStatic: false,
+        isApi: true,
+        isBootstrap: false,
+        isPublic: false,
+        isTestMode: false,
+      },
+    },
+  } as unknown as Parameters<typeof handleCompression>[0]["event"];
+  await handleCompression({
+    event,
+    resolve: async () => new Response(null, { status: 204 }),
+  });
   return hasNativeCompression();
 }
 

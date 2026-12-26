@@ -21,13 +21,16 @@
  * - SHA-256 checksums for tamper detection
  */
 
-import type { Schema } from "@content/types";
+import type { ContentNode, Schema } from "@content/types";
+import type { BaseQueryOptions, DatabaseId } from "@src/databases/db-interface";
 import { dbAdapter } from "@src/databases/db";
 import { logger } from "@utils/logger";
 import { generateUUID } from "@utils/native-utils";
 import { compareSchemas, type SchemaChange } from "@utils/schema/comparison";
 import { withMigrationLock } from "@src/databases/migration-lock";
 import { declaredFieldRenames } from "@src/databases/core/collection-module";
+import { getSchemaPath } from "@src/content/first-collection";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -269,6 +272,73 @@ function buildPostconditions(collectionId: string, changes: SchemaChange[]): str
 }
 
 /**
+ * Persists the migrated schema definition in `content_nodes` so `getSchema()`
+ * and `verifyMigration()` observe the applied change (the physical table update
+ * alone leaves the stored collectionDef stale).
+ */
+async function persistMigrationSchemaMetadata(
+  codeSchema: Schema,
+  tenantId?: string,
+): Promise<void> {
+  if (!dbAdapter?.content?.nodes?.upsertContentStructureNode) return;
+  const collectionName = String(codeSchema.name || codeSchema._id || "");
+  if (!collectionName) return;
+  const scopedTenantId =
+    tenantId && tenantId !== "global" ? (tenantId as unknown as DatabaseId) : null;
+  const scopeOptions = (
+    scopedTenantId ? { tenantId: scopedTenantId } : withSystemScope("migration")
+  ) as BaseQueryOptions;
+
+  const nodePath = getSchemaPath(codeSchema);
+  const existingResult = await dbAdapter.content.nodes.getStructure("flat", {
+    filter: { path: nodePath },
+    ...scopeOptions,
+  });
+  let existing =
+    existingResult.success && Array.isArray(existingResult.data) ? existingResult.data[0] : null;
+  if (!existing) {
+    const byNameResult = await dbAdapter.content.nodes.getStructure("flat", {
+      filter: { nodeType: "collection", name: collectionName },
+      ...scopeOptions,
+    });
+    existing =
+      byNameResult.success && Array.isArray(byNameResult.data) ? byNameResult.data[0] : null;
+  }
+  const collectionId = String(codeSchema._id || existing?._id || codeSchema.slug || collectionName);
+  const now = nowISODateString();
+  const node = {
+    ...existing,
+    _id: collectionId,
+    path: nodePath,
+    name: collectionName,
+    icon: codeSchema.icon ?? existing?.icon ?? "bi:file",
+    nodeType: "collection",
+    collectionDef: { ...codeSchema, _id: collectionId },
+    tenantId: (existing?.tenantId ?? scopedTenantId ?? undefined) as ContentNode["tenantId"],
+    order: codeSchema.order ?? existing?.order ?? 999,
+    translations: codeSchema.translations ?? existing?.translations ?? [],
+    source: existing?.source ?? "api",
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  } as ContentNode;
+
+  // Existing nodes go through bulkUpdate: SQLite/Postgres treat NULLs as distinct
+  // in the (path, tenantId) unique index, so an upsert with a null tenant would
+  // attempt a duplicate insert instead of updating the row.
+  const persisted = existing
+    ? await dbAdapter.content.nodes.bulkUpdate(
+        [{ path: nodePath, id: collectionId, changes: node }],
+        scopeOptions,
+      )
+    : await dbAdapter.content.nodes.upsertContentStructureNode(node, scopeOptions);
+  if (!persisted.success) {
+    throw new Error(
+      `Failed to persist migrated schema metadata for "${collectionName}": ${persisted.message ?? "unknown error"}`,
+    );
+  }
+}
+
+/**
  * Retrieves the next version number for a collection's migration ledger.
  */
 async function getNextVersion(collectionId: string): Promise<number> {
@@ -463,12 +533,13 @@ export class MigrationEngine {
    * @param options - Optional overrides.
    * @param options.confirmed - Set to true to bypass the confirmation gate for destructive plans.
    * @param options.appliedBy - User ID of the person triggering the migration.
+   * @param options.tenantId - Tenant ID for emitted lifecycle events.
    * @returns Result indicating success, skip, or failure.
    */
   static async applyMigration(
     plan: MigrationPlan,
     codeSchema: Schema,
-    options?: { confirmed?: boolean; appliedBy?: string },
+    options?: { confirmed?: boolean; appliedBy?: string; tenantId?: string },
   ): Promise<{ success: boolean; message: string; migrationId?: string }> {
     const ledger = logger.channel("MigrationEngine");
 
@@ -551,8 +622,11 @@ export class MigrationEngine {
       ledger.info(`[MigrationLock acquired] Applying migration ${migrationId}...`);
 
       try {
-        // Apply the schema update
+        // Apply the physical schema update, then persist the new collectionDef in
+        // content_nodes — `collection.getSchema()` (and therefore verifyMigration)
+        // reads the stored node definition, not the physical table columns.
         await dbAdapter.collection.updateModel(codeSchema);
+        await persistMigrationSchemaMetadata(codeSchema, options?.tenantId);
 
         // Record success
         record.status = "applied";
@@ -566,7 +640,7 @@ export class MigrationEngine {
         try {
           const { eventBus } = await loadEventBusModule();
           eventBus.emit("migration.applied", {
-            tenantId: plan.collectionId,
+            tenantId: options?.tenantId ?? "global",
             data: {
               collectionId: plan.collectionId,
               planId: plan.planId,
@@ -590,7 +664,7 @@ export class MigrationEngine {
         try {
           const { eventBus } = await loadEventBusModule();
           eventBus.emit("migration.failed", {
-            tenantId: plan.collectionId,
+            tenantId: options?.tenantId ?? "global",
             data: {
               collectionId: plan.collectionId,
               planId: plan.planId,
@@ -646,11 +720,13 @@ export class MigrationEngine {
    *
    * @param codeSchema - The target code schema to verify against.
    * @param planOrId - Either a MigrationPlan or a migrationId string.
+   * @param options - Optional settings including tenantId for emitted events.
    * @returns Verification result with pass/fail and per-change details.
    */
   static async verifyMigration(
     codeSchema: Schema,
     planOrId: MigrationPlan | string,
+    options?: { tenantId?: string },
   ): Promise<VerifyResult> {
     const ledger = logger.channel("MigrationEngine");
 
@@ -829,7 +905,7 @@ export class MigrationEngine {
     try {
       const { eventBus } = await loadEventBusModule();
       eventBus.emit("migration.verified", {
-        tenantId: plan.collectionId,
+        tenantId: options?.tenantId ?? "global",
         data: {
           collectionId: plan.collectionId,
           planId: plan.planId,

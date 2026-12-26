@@ -9,9 +9,9 @@
  * without mocking internal dependencies.
  */
 
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const API_BASE_URL = getApiBaseUrl();
 
@@ -20,6 +20,10 @@ describe("Token API Endpoints", () => {
 
   beforeAll(async () => {
     await waitForServer();
+  });
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
   });
 
   // Per-test reset is load-bearing here: it also resets the rate limiters, and
@@ -56,6 +60,7 @@ describe("Token API Endpoints", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/token/create-token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        skipTestSecret: true,
         body: JSON.stringify({
           email: "unauth-test@example.com",
           role: "editor",
@@ -105,6 +110,7 @@ describe("Token API Endpoints", () => {
       it("should validate an existing and valid token", async () => {
         const response = await safeFetch(
           `${API_BASE_URL}/api/token/validate-token/${invitationToken}`,
+          { skipTestSecret: true },
         );
         const result = await response.json();
 
@@ -120,6 +126,7 @@ describe("Token API Endpoints", () => {
       it("should return 404 for a non-existent token", async () => {
         const response = await safeFetch(
           `${API_BASE_URL}/api/token/validate-token/non-existent-token`,
+          { skipTestSecret: true },
         );
         expect(response.status).toBe(404);
       });
@@ -136,6 +143,7 @@ describe("Token API Endpoints", () => {
         // Verify the token is actually deleted
         const checkResponse = await safeFetch(
           `${API_BASE_URL}/api/token/validate-token/${invitationToken}`,
+          { skipTestSecret: true },
         );
         expect(checkResponse.status).toBe(404);
       });
@@ -143,6 +151,7 @@ describe("Token API Endpoints", () => {
       it("should reject deletion without authentication", async () => {
         const response = await safeFetch(`${API_BASE_URL}/api/token/${invitationToken}`, {
           method: "DELETE",
+          skipTestSecret: true,
         });
         expect(response.status).toBe(401);
       });
@@ -175,10 +184,10 @@ describe("Token API Endpoints", () => {
     });
 
     it("should reject listing tokens without authentication", async () => {
-      const response = await safeFetch(`${API_BASE_URL}/api/token`);
-      // Returns 401 or 403 depending on auth state
-      expect(response.status).toBeGreaterThanOrEqual(401);
-      expect(response.status).toBeLessThanOrEqual(403);
+      const response = await safeFetch(`${API_BASE_URL}/api/token`, {
+        skipTestSecret: true,
+      });
+      expect(response.status).toBe(401);
     });
 
     it("should return token list with pagination", async () => {
@@ -212,10 +221,10 @@ describe("Token API Endpoints", () => {
     });
 
     it("should reject the request without authentication", async () => {
-      const response = await safeFetch(`${API_BASE_URL}/api/get-tokens-provided`);
-      // Returns 401 or 403 depending on auth state
-      expect(response.status).toBeGreaterThanOrEqual(401);
-      expect(response.status).toBeLessThanOrEqual(403);
+      const response = await safeFetch(`${API_BASE_URL}/api/get-tokens-provided`, {
+        skipTestSecret: true,
+      });
+      expect(response.status).toBe(401);
     });
   });
 
@@ -260,6 +269,7 @@ describe("Token API Endpoints", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/token/${invitationToken}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        skipTestSecret: true,
         body: JSON.stringify({
           newTokenData: { role: "developer" },
         }),
@@ -457,6 +467,7 @@ describe("Token API Endpoints", () => {
         const response = await safeFetch(`${API_BASE_URL}/api/token/batch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          skipTestSecret: true,
           body: JSON.stringify({
             tokenIds: [token1],
             action: "delete",

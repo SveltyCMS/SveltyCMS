@@ -1,14 +1,21 @@
 /**
- * @file tests/bun/api/graphql.test.ts
+ * @file tests/integration/api/graphql.test.ts
  * @description
  * Integration test suite for GraphQL API endpoint.
- * Tests dynamic schema generation, queries, mutations, and subscriptions
- * for collections, users, and media.
+ * Tests dynamic schema generation, queries, error handling, APQ tenant
+ * isolation, and cross-tenant scoping for collections, users, and media.
+ *
+ * Features:
+ * - Auth gate and RBAC/password-field redaction checks
+ * - User, media, pagination, alias, fragment, and introspection queries
+ * - APQ (Automatic Persisted Queries) cross-tenant isolation
+ * - Cross-tenant ?tenantId= override rejection and row exclusion
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
-import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { createHash } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getApiBaseUrl, loginAs, safeFetch, testingAction, waitForServer } from "../helpers/server";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const API_BASE_URL = getApiBaseUrl();
 
@@ -19,28 +26,43 @@ const MULTI_TENANT = process.env.MULTI_TENANT === "true";
  * Helper to execute GraphQL queries
  */
 async function executeGraphQL(
-  query: string,
+  query: string | undefined,
   variables: Record<string, unknown> = {},
   authCookie?: string,
-  options?: { skipTestSecret?: boolean },
+  options?: {
+    skipTestSecret?: boolean;
+    queryString?: string;
+    headers?: Record<string, string>;
+    extensions?: Record<string, unknown>;
+  },
 ) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    ...options?.headers,
   };
 
   if (authCookie) {
     headers.Cookie = authCookie;
   }
 
-  const response = await safeFetch(`${API_BASE_URL}/api/graphql`, {
+  const payload: Record<string, unknown> = { variables };
+  if (query !== undefined) payload.query = query;
+  if (options?.extensions) payload.extensions = options.extensions;
+
+  const qs = options?.queryString ?? "";
+  const response = await safeFetch(`${API_BASE_URL}/api/graphql${qs}`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ query, variables }),
+    body: JSON.stringify(payload),
     skipTestSecret: options?.skipTestSecret ?? !authCookie,
   });
 
   return response;
 }
+
+afterAll(async () => {
+  await cleanupTestDatabase();
+});
 
 describe("GraphQL API Endpoint", () => {
   let authCookie: string;
@@ -79,8 +101,8 @@ describe("GraphQL API Endpoint", () => {
       expect(response.status).toBe(200);
 
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data).toBeDefined();
-      // GraphQL may include null errors array, just check data exists
     });
   });
 
@@ -99,6 +121,7 @@ describe("GraphQL API Endpoint", () => {
       expect(response.status).toBe(200);
 
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       // Debug: log response if test fails
       if (!result.data?.users) {
         console.log("GraphQL Response:", JSON.stringify(result, null, 2));
@@ -133,6 +156,7 @@ describe("GraphQL API Endpoint", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data).toBeDefined();
       expect(result.data.users).toBeDefined();
       expect(Array.isArray(result.data.users)).toBe(true);
@@ -143,21 +167,17 @@ describe("GraphQL API Endpoint", () => {
 				query {
 					users {
 						_id
-						email
+						password
 					}
 				}
 			`;
 
       const response = await executeGraphQL(query, {}, authCookie);
-      expect(response.status).toBe(200);
-
       const result = await response.json();
-      expect(result.data).toBeDefined();
-      if (result.data.users && result.data.users.length > 0) {
-        const user = result.data.users[0];
-        // Password should never be in GraphQL response
-        expect(user.password).toBeUndefined();
-      }
+      expect(Array.isArray(result.errors)).toBe(true);
+      expect(result.errors.length).toBeGreaterThan(0);
+      expect(result.data?.users).toBeUndefined();
+      expect(JSON.stringify(result.data ?? {})).not.toContain("password");
     });
   });
 
@@ -176,8 +196,8 @@ describe("GraphQL API Endpoint", () => {
       expect(response.status).toBe(200);
 
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data).toBeDefined();
-      expect(result.data.mediaImages).toBeDefined();
       expect(Array.isArray(result.data.mediaImages)).toBe(true);
     });
 
@@ -196,8 +216,9 @@ describe("GraphQL API Endpoint", () => {
       expect(response.status).toBe(200);
 
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data).toBeDefined();
-      expect(result.data.mediaDocuments).toBeDefined();
+      expect(Array.isArray(result.data.mediaDocuments)).toBe(true);
     });
 
     it("should fetch media with pagination", async () => {
@@ -223,6 +244,7 @@ describe("GraphQL API Endpoint", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data.mediaImages).toBeDefined();
     });
 
@@ -241,6 +263,7 @@ describe("GraphQL API Endpoint", () => {
       expect(response.status).toBe(200);
 
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data).toBeDefined();
       expect(result.data.mediaImages).toBeDefined();
       expect(result.data.mediaDocuments).toBeDefined();
@@ -386,6 +409,7 @@ describe("GraphQL API Endpoint", () => {
       expect(response.status).toBe(200);
 
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data).toBeDefined();
       expect(result.data.users).toBeDefined();
       expect(result.data.mediaImages).toBeDefined();
@@ -407,6 +431,7 @@ describe("GraphQL API Endpoint", () => {
       expect(response.status).toBe(200);
 
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data.firstUsers).toBeDefined();
       expect(result.data.secondUsers).toBeDefined();
     });
@@ -430,6 +455,7 @@ describe("GraphQL API Endpoint", () => {
       expect(response.status).toBe(200);
 
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data.users).toBeDefined();
     });
   });
@@ -455,6 +481,95 @@ describe("GraphQL API Endpoint", () => {
       const users = result.data?.users;
       expect(Array.isArray(users)).toBe(true);
       expect(users.length).toBeGreaterThan(0);
+    });
+
+    it("isolates APQ persisted query hashes across tenants", async () => {
+      const stamp = Date.now();
+      const tenantA = `graphql-apq-a-${stamp}`;
+      const tenantB = `graphql-apq-b-${stamp}`;
+      const query = "query { users { _id } }";
+      const sha256Hash = createHash("sha256").update(query, "utf8").digest("hex");
+
+      const registerRes = await executeGraphQL(query, {}, authCookie, {
+        skipTestSecret: true,
+        headers: { "x-test-tenant-id": tenantA },
+        extensions: { persistedQuery: { version: 1, sha256Hash } },
+      });
+      expect(registerRes.status).toBe(200);
+      const registerBody = await registerRes.json();
+      expect(registerBody.errors).toBeUndefined();
+      expect(Array.isArray(registerBody.data?.users)).toBe(true);
+
+      // Same tenant resolves the hash-only lookup.
+      const hitRes = await executeGraphQL(undefined, {}, authCookie, {
+        skipTestSecret: true,
+        headers: { "x-test-tenant-id": tenantA },
+        extensions: { persistedQuery: { version: 1, sha256Hash } },
+      });
+      expect(hitRes.status).toBe(200);
+      const hitBody = await hitRes.json();
+      expect(hitBody.errors).toBeUndefined();
+      expect(Array.isArray(hitBody.data?.users)).toBe(true);
+
+      // Foreign tenant must not resolve Tenant A's registered query hash.
+      const missRes = await executeGraphQL(undefined, {}, authCookie, {
+        skipTestSecret: true,
+        headers: { "x-test-tenant-id": tenantB },
+        extensions: { persistedQuery: { version: 1, sha256Hash } },
+      });
+      expect(missRes.status).toBe(200);
+      const missBody = await missRes.json();
+      expect(missBody.data).toBeUndefined();
+      expect(missBody.errors?.[0]?.extensions?.code).toBe("PERSISTED_QUERY_NOT_FOUND");
+    });
+
+    it("rejects editor ?tenantId= spoof with 403 and excludes own-tenant rows for foreign admin tenantId", async () => {
+      const editorEmail = `graphql-tenant-editor-${Date.now()}@example.com`;
+      const editorPassword = "EditorPass456!";
+      await testingAction("seed", {
+        email: editorEmail,
+        password: editorPassword,
+        username: "graphql-tenant-editor",
+        role: "editor",
+      });
+
+      const editorLogin = await loginAs(editorEmail, editorPassword);
+      expect(editorLogin.status).toBe(200);
+      expect(editorLogin.cookie).toMatch(/auth_sessions/i);
+
+      const query = "query { users { _id email } }";
+
+      // Non-master editor attempting ?tenantId= override must be rejected with 403
+      // (parity with REST dispatcher evaluateSystemAdmin gate).
+      const editorSpoofRes = await executeGraphQL(query, {}, editorLogin.cookie, {
+        skipTestSecret: true,
+        queryString: "?tenantId=other-tenant",
+      });
+      expect(editorSpoofRes.status).toBe(403);
+
+      // Master admin querying a foreign tenant with no seeded rows must see zero own-tenant rows.
+      const adminOwnRes = await executeGraphQL(query, {}, authCookie, {
+        skipTestSecret: true,
+      });
+      expect(adminOwnRes.status).toBe(200);
+      const adminOwnBody = await adminOwnRes.json();
+      expect(adminOwnBody.errors).toBeUndefined();
+      const ownIds = new Set(
+        ((adminOwnBody.data?.users ?? []) as Array<{ _id?: string }>)
+          .map((u) => String(u._id ?? ""))
+          .filter(Boolean),
+      );
+      expect(ownIds.size).toBeGreaterThan(0);
+
+      const adminForeignRes = await executeGraphQL(query, {}, authCookie, {
+        skipTestSecret: true,
+        queryString: "?tenantId=other-tenant",
+      });
+      expect(adminForeignRes.status).toBe(200);
+      const adminForeignBody = await adminForeignRes.json();
+      expect(adminForeignBody.errors).toBeUndefined();
+      const foreignUsers = (adminForeignBody.data?.users ?? []) as Array<{ _id?: string }>;
+      expect(foreignUsers.filter((u) => ownIds.has(String(u._id ?? "")))).toEqual([]);
     });
   });
 
@@ -482,6 +597,7 @@ describe("GraphQL API Endpoint", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
+      expect(result.errors).toBeUndefined();
       expect(result.data.users).toBeDefined();
     });
 

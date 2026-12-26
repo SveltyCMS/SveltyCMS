@@ -21,7 +21,7 @@ import {
 //Db
 import { auth, dbInitPromise } from "@src/databases/db";
 // Cache invalidation
-import { invalidateUserCountCache } from "@src/hooks/handle-authorization";
+import { invalidateUserCountCache } from "@src/databases/auth/authorization-cache";
 import type { Locale } from "@src/paraglide/runtime";
 // Stores
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
@@ -548,29 +548,27 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, getCl
     // If no code is present, handle initial OAuth flow
     if (!code) {
       const provider = url.searchParams.get("provider") || "google";
-      // For first user (no existing users), redirect directly to OAuth
-      if (!hasAdminUser) {
-        const statePayload = issueOAuthStatePayload(token);
-        const authUrl =
-          provider === "github"
-            ? await generateGithubAuthUrl(statePayload, "consent")
-            : await generateGoogleAuthUrl(statePayload, "consent");
-        redirect(302, authUrl, { external: true });
-      }
-
       // For non-first users without a token, show token input form
       if (hasAdminUser && !token) {
         return { isFirstUser: !hasAdminUser, requiresToken: true };
       }
 
-      // For non-first users with a token, redirect to OAuth with the token
-      if (hasAdminUser && token) {
+      // First user (no existing users) or invited user with a token: redirect directly to OAuth
+      try {
         const statePayload = issueOAuthStatePayload(token);
         const authUrl =
           provider === "github"
             ? await generateGithubAuthUrl(statePayload, "consent")
             : await generateGoogleAuthUrl(statePayload, "consent");
         redirect(302, authUrl, { external: true });
+      } catch (err) {
+        if (isRedirect(err) || isHttpError(err)) throw err;
+        const message = err instanceof Error ? err.message : "OAuth is not configured";
+        if (message.includes("not initialized") || message.includes("requires JWT_SECRET_KEY")) {
+          logger.warn("OAuth provider is not configured", { provider, message });
+          throw error(503, "OAuth authentication is not configured on this server.");
+        }
+        throw err;
       }
     }
 
@@ -604,7 +602,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, getCl
         });
 
         const tokenData = await tokenResponse.json();
-        if (!tokenData.access_token) {
+        if (typeof tokenData?.access_token !== "string" || tokenData.access_token.length === 0) {
           throw error(500, "Failed to authenticate with GitHub");
         }
 
@@ -663,7 +661,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, getCl
           redirectUri,
         );
         const { tokens } = await googleAuthClient.getToken(code);
-        if (!tokens?.access_token) {
+        if (typeof tokens?.access_token !== "string" || tokens.access_token.length === 0) {
           throw error(500, "Failed to authenticate with Google");
         }
 

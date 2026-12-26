@@ -152,10 +152,17 @@ describe("Export/Import API Security - Tenant Isolation", () => {
         cookies: { get: vi.fn() },
       } as any;
 
+      let response: Response | undefined;
+      let caught: unknown;
       try {
-        await dispatcherPOST(event);
-      } catch (error: any) {
-        expect(error.status).toBe(403);
+        response = await dispatcherPOST(event);
+      } catch (error) {
+        caught = error;
+      }
+      if (caught) {
+        expect((caught as { status?: number }).status).toBe(403);
+      } else {
+        expect(response?.status).toBe(403);
       }
       expect(getAllUsers).not.toHaveBeenCalled();
     });
@@ -204,10 +211,17 @@ describe("Export/Import API Security - Tenant Isolation", () => {
         cookies: { get: vi.fn() },
       } as any;
 
+      let response: Response | undefined;
+      let caught: unknown;
       try {
-        await dispatcherPOST(event);
-      } catch (error: any) {
-        expect(error.status).toBe(403);
+        response = await dispatcherPOST(event);
+      } catch (error) {
+        caught = error;
+      }
+      if (caught) {
+        expect((caught as { status?: number }).status).toBe(403);
+      } else {
+        expect(response?.status).toBe(403);
       }
     });
   });

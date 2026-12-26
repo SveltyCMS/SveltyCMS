@@ -14,6 +14,7 @@
 import { processTokensInResponse } from "@src/services/token/helper";
 import {
   applyFieldPermissionsToBody,
+  getAllowedFieldSet,
   getCollectionFromPath,
 } from "@src/services/security/field-permission-service";
 import { classifyTurboKey } from "@src/services/cache/response-cache";
@@ -79,6 +80,18 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
       if (!isNaN(contentLength) && contentLength > MAX_JSON_SIZE) return response;
     }
 
+    const collectionName = getCollectionFromPath(pathname);
+    const isAdminUser = event.locals.isAdmin === true;
+    // FLAC redaction is independent of {{token}} replacement, but when no
+    // FIELD_PERMISSIONS policy exists for this collection+role we skip reading
+    // and parsing the JSON body completely.
+    const needsFlacCheck =
+      !isAdminUser &&
+      collectionName !== null &&
+      getAllowedFieldSet(collectionName, event.locals.user?.role) !== null;
+
+    if (skipTokenScan && !needsFlacCheck) return response;
+
     // 🚀 Avoid a second response.clone().text() on the hot path. buildJsonResponse
     // (routes/api/[...path]/handlers/base.ts) already stashes BOTH the serialized
     // body (`apiBody`) and the raw payload (`apiData`) into locals for every
@@ -101,11 +114,6 @@ export const handleTokenResolution: Handle = async ({ event, resolve }) => {
     if (responseText.length > MAX_JSON_SIZE) return response;
 
     const hasTokens = !skipTokenScan && responseText.includes("{{");
-    const collectionName = getCollectionFromPath(pathname);
-    const isAdminUser = event.locals.isAdmin === true;
-    // FLAC redaction is independent of {{token}} replacement: a non-admin
-    // response with no tokens must still have restricted fields stripped.
-    const needsFlacCheck = !isAdminUser && Boolean(collectionName);
 
     if (!hasTokens && !needsFlacCheck) return response;
 

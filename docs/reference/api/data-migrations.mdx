@@ -236,13 +236,16 @@ Validates that an applied migration achieved the expected result. Compares the a
 
 ```json
 {
-  "migrations": ["20260710_add_author_bio"]
+  "migrationId": "01a2ad90-12f5-71fb-b177-62580131d13f",
+  "codeSchema": { "_id": "posts", "fields": [] }
 }
 ```
 
-| Field        | Type       | Required | Description             |
-| :----------- | :--------- | :------- | :---------------------- |
-| `migrations` | `string[]` | ✅       | Migration IDs to verify |
+| Field         | Type     | Required | Description                                                                                 |
+| :------------ | :------- | :------- | :------------------------------------------------------------------------------------------ |
+| `migrationId` | `string` | ✅       | Ledger id returned by `POST /api/migrations/apply`                                          |
+| `planId`      | `string` | —        | Legacy alias accepted while the in-memory plan is still cached (before apply)               |
+| `codeSchema`  | `Schema` | —        | Target code schema; may be omitted when `collectionName` resolves it from the content store |
 
 **Response**:
 

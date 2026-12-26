@@ -4,9 +4,13 @@
  * ownership/abort behaviour against the real preview server.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch } from "../helpers/server";
-import { initializeTestEnvironment, prepareAuthenticatedContext } from "../helpers/test-setup";
+import {
+  cleanupTestDatabase,
+  initializeTestEnvironment,
+  prepareAuthenticatedContext,
+} from "../helpers/test-setup";
 
 const API_BASE_URL = getApiBaseUrl();
 const TEST_API_SECRET =
@@ -27,6 +31,10 @@ function metadata(fields: Record<string, string>): string {
     .map(([key, value]) => `${key} ${Buffer.from(value, "utf8").toString("base64")}`)
     .join(",");
 }
+
+afterAll(async () => {
+  await cleanupTestDatabase();
+});
 
 describe("Media TUS resumable upload", () => {
   let adminCookie: string;

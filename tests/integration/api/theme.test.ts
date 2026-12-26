@@ -5,9 +5,9 @@
  * Aligned with consolidated routes: get-current-theme, update-theme, set-default.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const API_BASE_URL = getApiBaseUrl();
 const DEFAULT_THEME_ID = "670e8b8c4d123456789abcde";
@@ -20,6 +20,10 @@ describe("Theme API Endpoints", () => {
     await waitForServer();
     authCookie = await prepareAuthenticatedContext();
   }, 120_000);
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
+  });
 
   describe("GET /api/theme/get-current-theme", () => {
     it("should return current theme for authenticated user", async () => {

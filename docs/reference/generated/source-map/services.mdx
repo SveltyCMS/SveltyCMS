@@ -6,7 +6,7 @@ order: 11
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-196 files in the `services` area.
+199 files in the `services` area.
 
 | File | Description |
 | :--- | :--- |
@@ -69,6 +69,9 @@ tags:
 | `src/services/background/workflow-service.ts` | Service for managing Review Stage workflows (FSM). |
 | `src/services/boot/deferred-boot.ts` | Defer background-service startup until after the boot promise resolves. |
 | `src/services/cache/collection-etag.ts` | Weak ETags for collection GET endpoints ('/api/collections/&#123;id&#125;'). |
+| `src/services/cache/collection-read-cache-policy.ts` | Response 'Cache-Control' policy for collection reads served by the |
+| `src/services/cache/page-response-cache-policy.ts` | Response 'Cache-Control' + CDN tag policy for public HTML SSR pages. |
+| `src/services/cache/redirect-cache.server.ts` | Tenant-scoped redirect index lookup and cache invalidation service. |
 | `src/services/cache/response-cache.ts` | High-performance pre-stringified API Response Cache service. |
 | `src/services/cache/stale-window.ts` | Pure stale-while-revalidate policy for cached list and GraphQL |
 | `src/services/cdn/cdn-service.ts` | High-performance CDN invalidation bridge for SveltyCMS. |

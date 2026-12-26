@@ -60,7 +60,9 @@ describe("RTC (SSE) Integration", () => {
     }, 15_000);
 
     it("should reject unauthenticated requests", async () => {
-      const response = await safeFetch(`${API_BASE_URL}/api/events`);
+      const response = await safeFetch(`${API_BASE_URL}/api/events`, {
+        skipTestSecret: true,
+      });
       expect(response.status).toBe(401);
     });
   });

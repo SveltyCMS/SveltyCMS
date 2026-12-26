@@ -9,6 +9,7 @@ import {
   RequestLane,
   CACHEABLE_PREFIXES,
 } from "@src/hooks/handle-request-classifier";
+import { isAdminAppPathname } from "@utils/http/admin-paths";
 import { normalizeHttpMethod } from "@utils/http/method";
 import {
   responseCache,
@@ -163,6 +164,17 @@ describe("Request Classifier Lane Router", () => {
     expect(Array.isArray(CACHEABLE_PREFIXES)).toBe(true);
     expect(CACHEABLE_PREFIXES).toContain("/api/collections");
     expect(CACHEABLE_PREFIXES).toContain("/api/graphql");
+  });
+
+  test("isAdminAppPathname matches first segment without splitting", () => {
+    expect(isAdminAppPathname("/dashboard")).toBe(true);
+    expect(isAdminAppPathname("/dashboard/widgets")).toBe(true);
+    expect(isAdminAppPathname("/config/system")).toBe(true);
+    expect(isAdminAppPathname("/about")).toBe(false);
+    expect(isAdminAppPathname("/")).toBe(false);
+    expect(isAdminAppPathname("")).toBe(false);
+    expect(isAdminAppPathname("dashboard")).toBe(false);
+    expect(isAdminAppPathname("//dashboard")).toBe(false);
   });
 
   test("classifies every RequestLane enum member at least once (hooks contract)", () => {

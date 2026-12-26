@@ -92,16 +92,7 @@ bulk actions, and predictive preloading.
 	import { ui } from '@src/stores/ui-store.svelte.ts';
 	import Sanitize from '@src/utils/sanitize.svelte';
 	// Utils
-	// Utils
-	import { getEntry, invalidateCollectionCache, updateEntryStatus } from '@utils/api';
 	import { formatDisplayDate } from '@utils/date';
-	import {
-		bulkEditEntries,
-		cloneEntries,
-		deleteEntries,
-		setEntriesStatus
-	} from '@utils/entry-actions';
-	import { loadEntryFormValues } from '@utils/entry-values';
 	// Using iconify-icon web component
 	import { logger } from '@utils/logger';
 	// Native UI Components
@@ -109,7 +100,6 @@ bulk actions, and predictive preloading.
 	import { reflectModeInURL } from '@utils/navigation';
 	import { toast } from '@src/stores/toast.svelte.ts';
 	import { getFieldName } from '@utils/schema/field-utils';
-	import { meta_data } from '@utils/entry-actions';
 	import { untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { browser } from '$app/env';
@@ -148,6 +138,14 @@ bulk actions, and predictive preloading.
 	import { decodeBooleanFilterParam, serializeBooleanFilterGroup } from '@utils/boolean-filter';
 	import { generateUUID } from '@utils/native-utils';
 	import type { AdvancedFilterClause } from './advanced-filter-modal.svelte';
+	let entryActionsLoaded = false;
+	const loadApi = memoizeLazyLoader(() => import('@utils/api'));
+	const loadEntryValues = memoizeLazyLoader(() => import('@utils/entry-values'));
+	const loadEntryActions = memoizeLazyLoader(async () => {
+		const mod = await import('@utils/entry-actions');
+		entryActionsLoaded = true;
+		return mod;
+	});
 	const loadBulkFieldEditModal = memoizeLazyLoader(() => import('./bulk-field-edit-modal.svelte'));
 	const loadAdvancedFilterModal = memoizeLazyLoader(() => import('./advanced-filter-modal.svelte'));
 	// User-triggered only (column customisation panel), so it stays out of the
@@ -512,6 +510,7 @@ bulk actions, and predictive preloading.
 					try {
 						const collId = collections.active?._id;
 						if (!collId) return;
+						const { updateEntryStatus } = await loadApi();
 						const result = await updateEntryStatus(collId, entry._id as string, String(nextStatus));
 						if (result.success) {
 							toast.success(`Entry status updated to ${nextStatus}`);
@@ -1015,14 +1014,20 @@ bulk actions, and predictive preloading.
 	$effect(() => {
 		if (currentMode === 'view') {
 			untrack(() => {
-				meta_data.clear();
+				if (entryActionsLoaded) {
+					void loadEntryActions()
+						.then(({ meta_data }) => meta_data.clear())
+						.catch((err) => logger.debug('[EntryList] Failed to clear entry metadata:', err));
+				}
 				const currentValue = collections.activeValue;
 				if (currentValue && Object.keys(currentValue).length > 0) {
 					setCollectionValue({});
 				}
 				const currentCollId = collections.active?._id;
 				if (currentCollId) {
-					invalidateCollectionCache(currentCollId);
+					void loadApi()
+						.then(({ invalidateCollectionCache }) => invalidateCollectionCache(currentCollId))
+						.catch((err) => logger.debug('[EntryList] Failed to invalidate cache:', err));
 				}
 			});
 		}
@@ -1046,6 +1051,7 @@ bulk actions, and predictive preloading.
 			status: String(status ?? ''),
 			count: selectedIds.length,
 			onConfirm: async () => {
+				const { setEntriesStatus } = await loadEntryActions();
 				await setEntriesStatus(selectedIds, status as StatusType, onActionSuccess);
 			}
 		});
@@ -1097,10 +1103,18 @@ bulk actions, and predictive preloading.
 		logger.debug('[Create] INSTANT - New entry mode');
 	};
 
-	const onPublish = () => setEntriesStatus(getSelectedIds(), StatusTypes.publish, onActionSuccess);
-	const onUnpublish = () =>
-		setEntriesStatus(getSelectedIds(), StatusTypes.unpublish, onActionSuccess);
-	const onDraft = () => setEntriesStatus(getSelectedIds(), StatusTypes.draft, onActionSuccess);
+	const onPublish = async () => {
+		const { setEntriesStatus } = await loadEntryActions();
+		await setEntriesStatus(getSelectedIds(), StatusTypes.publish, onActionSuccess);
+	};
+	const onUnpublish = async () => {
+		const { setEntriesStatus } = await loadEntryActions();
+		await setEntriesStatus(getSelectedIds(), StatusTypes.unpublish, onActionSuccess);
+	};
+	const onDraft = async () => {
+		const { setEntriesStatus } = await loadEntryActions();
+		await setEntriesStatus(getSelectedIds(), StatusTypes.draft, onActionSuccess);
+	};
 	// Delete = move to the Trash (soft delete), which is the only restorable-delete path the
 	// app implements (Config → Trash + /api/trash/restore). It used to send
 	// `status: "archive"`, so nothing ever reached the Trash and the dialog offered to
@@ -1133,12 +1147,16 @@ bulk actions, and predictive preloading.
 				? 'This cannot be undone.'
 				: 'The entries move to the Trash and can be restored from Config → Trash.',
 			onConfirm: async () => {
+				const { deleteEntries } = await loadEntryActions();
 				await deleteEntries(selectedIds, permanent, onActionSuccess);
 			}
 		});
 	};
 
-	const onClone = () => cloneEntries(getSelectedRawEntries(), onActionSuccess);
+	const onClone = async () => {
+		const { cloneEntries } = await loadEntryActions();
+		await cloneEntries(getSelectedRawEntries(), onActionSuccess);
+	};
 
 	let isBulkEditOpen = $state(false);
 
@@ -1153,12 +1171,14 @@ bulk actions, and predictive preloading.
 
 	const handleApplyBulkEdit = async (updates: Record<string, unknown>) => {
 		const selectedIds = getSelectedIds();
+		const { bulkEditEntries } = await loadEntryActions();
 		await bulkEditEntries(selectedIds, updates, onActionSuccess);
 	};
 
-	const onSchedule = (date: string) => {
+	const onSchedule = async (date: string) => {
 		const payload = { _scheduled: new Date(date).getTime() };
-		setEntriesStatus(getSelectedIds(), StatusTypes.draft, onActionSuccess, payload);
+		const { setEntriesStatus } = await loadEntryActions();
+		await setEntriesStatus(getSelectedIds(), StatusTypes.draft, onActionSuccess, payload);
 	};
 
 	// Advanced Filters State & Handler
@@ -1345,6 +1365,10 @@ bulk actions, and predictive preloading.
 			// "-" in every empty cell and wrote that projection back over the stored
 			// document on save (blocker B2). So the form is filled from the stored
 			// document: exactly one point read per activation, none per row.
+			const [{ getEntry }, { loadEntryFormValues }] = await Promise.all([
+				loadApi(),
+				loadEntryValues()
+			]);
 			const loaded = await loadEntryFormValues({
 				collectionId,
 				entryId,

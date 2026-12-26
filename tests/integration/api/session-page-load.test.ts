@@ -10,9 +10,10 @@
  * Adapter-agnostic: uses public HTTP + session cookie only.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch } from "../helpers/server";
 import {
+  cleanupTestDatabase,
   initializeTestEnvironment,
   prepareAuthenticatedContext,
   testingAction,
@@ -113,6 +114,10 @@ describe("Session → page load contracts (agnostic headless + admin)", () => {
     expect(adminCookie.length).toBeGreaterThan(0);
     expect(adminCookie.toLowerCase()).toMatch(/auth_sessions/);
   }, 120_000);
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
+  });
 
   it("API /api/user accepts the same session cookie as page loads", async () => {
     const res = await safeFetch(`${API_BASE_URL}/api/user`, {

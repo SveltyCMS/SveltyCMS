@@ -18,7 +18,6 @@ Features:
 	import { hydration } from '@src/stores/hydration.svelte';
 	import { isAdmin } from '@src/databases/auth/constants';
 	import { setCollection } from '@src/stores/collection-store.svelte';
-	import { globalSearch } from '@utils/global-search-index.svelte';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 	import { onMount } from 'svelte';
 	import TabIdentity from './components/tab-identity.svelte';
@@ -121,7 +120,9 @@ Features:
 			: [])
 	]);
 
-	function executeActions() {
+	function executeActions(
+		globalSearch: typeof import('@utils/global-search-index.svelte').globalSearch
+	) {
 		const actions = globalSearch.triggerActions;
 		if (actions.length === 1) {
 			actions[0]();
@@ -132,8 +133,15 @@ Features:
 	}
 
 	onMount(() => {
-		if (globalSearch.triggerActions.length > 0) executeActions();
 		setCollection(null);
+		void import('@utils/global-search-index.svelte')
+			.then(({ globalSearch }) => {
+				if (globalSearch.triggerActions.length > 0) executeActions(globalSearch);
+			})
+			.catch((err) => {
+				// Non-critical: command-palette trigger queue only exists if palette was opened.
+				console.debug('[user/+page] Failed to load global search index:', err);
+			});
 	});
 </script>
 

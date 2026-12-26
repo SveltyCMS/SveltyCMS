@@ -1,17 +1,17 @@
 /**
  * @file tests/unit/media/media-access.test.ts
- * @description Decision table for private-media enforcement on `/files/**`.
+ * @description Private-media access decision table and free-text search read-surface classification.
  *
- * The route used to authorize on the tenant path prefix alone, so a stored
- * `access: "private"` was advisory. `decideMediaAccess()` is the pure decision the
- * route applies when `MEDIA_ENFORCE_PRIVATE_ACCESS` is enabled; this file pins every
- * branch, including the "legacy unmarked row" and "global tenant is not a master key"
- * cases that the earlier design got wrong.
+ * Features:
+ * - media-access: original suite (kept verbatim)
+ * - media-search-waf: merged suite preserved verbatim under its stem describe
  */
 
 import { describe, expect, it } from "vitest";
 import { decideMediaAccess, isPrivateAccessEnforced } from "../../../src/utils/media/media-access";
 import { isPublicRoute, isStaticOrInternalRequest } from "@utils/hook-utils";
+import { scanPayload } from "@src/services/security/threat-scan";
+import { scanReadSurface } from "@utils/security/read-surface";
 
 const base = { pathTenant: "tenant-a", authenticated: true, callerTenantId: "tenant-a" } as const;
 
@@ -120,5 +120,28 @@ describe("/files/** middleware classification", () => {
 
   it("also classifies an extensionless storage path", () => {
     expect(isStaticOrInternalRequest("/files/tenant-a/abc123/variants/thumbnail-200")).toBe(true);
+  });
+});
+
+describe("media-search-waf", () => {
+  describe("scanReadSurface — free-text search", () => {
+    it("documents the raw payload scanner's apostrophe false positive", () => {
+      expect(scanPayload("O'Neil")).toBe("critical");
+    });
+
+    it("allows an apostrophe in the gallery search query", () => {
+      expect(scanReadSurface("/mediagallery", "?q=O'Neil")).toBe("none");
+      expect(scanReadSurface("/mediagallery", "?q=O%27Neil")).toBe("none");
+      expect(scanReadSurface("/api/media/search", "?filename=D%27Angelo.pdf")).toBe("none");
+    });
+
+    it("does not run SQL-keyword heuristics on free-text search", () => {
+      expect(scanReadSurface("/mediagallery", "?q=union%20select%20from")).toBe("none");
+    });
+
+    it("still flags a dangerous pathname and traversal", () => {
+      expect(scanReadSurface("/api/media/../../etc/passwd", "")).not.toBe("none");
+      expect(scanReadSurface("/api/media/<script>alert(1)</script>", "")).not.toBe("none");
+    });
   });
 });

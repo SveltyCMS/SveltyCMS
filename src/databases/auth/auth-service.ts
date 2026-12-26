@@ -24,7 +24,7 @@ import type {
 import { invalidateSessionCache } from "./session-cache";
 
 const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-turbo-get"),
+  () => import("@src/databases/auth/turbo-auth-cache"),
 );
 
 /**

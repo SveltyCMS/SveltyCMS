@@ -14,6 +14,8 @@
  *   bun run scripts/runs/run-integration.ts --no-build       # reuse harness-enabled build/
  *   bun run scripts/runs/run-integration.ts --diff           # run only tests for changed files
  *   bun run scripts/runs/run-integration.ts --retry          # retry failed tests up to 2 times
+ *   bun run scripts/runs/run-integration.ts --shards=4       # run SQLite integration across 4 isolated shards
+ *   bun run scripts/runs/run-integration.ts --shards=auto    # auto-select shard count from CPU count
  *   bun run scripts/runs/run-integration.ts --diff --retry   # combine flags
  *   DB_TYPE=postgresql bun run scripts/runs/run-integration.ts
  *
@@ -23,7 +25,14 @@
  * build is auto-rebuilt locally (CI fails closed so artifact bugs surface).
  */
 import { spawn, execSync, type ChildProcess } from "node:child_process";
-import { existsSync, createWriteStream, readdirSync, statSync, type WriteStream } from "node:fs";
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  type WriteStream,
+} from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as v from "valibot";
@@ -40,6 +49,7 @@ import {
   writePrivateTestConfig,
   type IntegrationRunContext,
 } from "./integration-harness.ts";
+import { parseShardCount, partitionItemsRoundRobin } from "./shard-utils.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const entryPoint = join(ROOT, "build", "index.js");
@@ -66,6 +76,7 @@ const ParsedArgsSchema = v.object({
   diff: v.optional(v.boolean(), false),
   diffBase: v.optional(v.pipe(v.string(), v.minLength(1)), "HEAD"),
   retryCount: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(5)), 0),
+  shards: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(16)), 1),
   summary: v.optional(v.boolean(), false),
   testPaths: v.optional(v.array(v.string()), []),
   bunFlags: v.optional(v.array(v.string()), []),
@@ -197,14 +208,48 @@ function parseArgs(): ParsedArgs {
     bunFlags: [] as string[],
   };
 
-  for (const a of raw) {
+  const parseShardsArg = (rawVal: string | undefined): number => {
+    const trimmed = rawVal?.trim();
+    if (!trimmed) {
+      console.error("  ❌ Missing value for --shards (expected positive integer 1–16 or 'auto')");
+      process.exit(2);
+    }
+    if (trimmed.toLowerCase() !== "auto") {
+      if (!/^\d+$/.test(trimmed) || Number(trimmed) < 1) {
+        console.error(
+          `  ❌ Invalid --shards value "${trimmed}" (expected positive integer 1–16 or 'auto')`,
+        );
+        process.exit(2);
+      }
+    }
+    try {
+      return parseShardCount(trimmed, { maxShards: 16 });
+    } catch (err) {
+      console.error(
+        `  ❌ Invalid --shards value "${trimmed}": ${err instanceof Error ? err.message : String(err)}`,
+      );
+      process.exit(2);
+    }
+  };
+
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[i]!;
     if (a === "--no-build") parsed.noBuild = true;
     else if (a === "--strict-no-build") {
       parsed.noBuild = true;
       parsed.strictNoBuild = true;
     } else if (a === "--diff" || a === "--changed") parsed.diff = true;
     else if (a.startsWith("--diff-base=")) parsed.diffBase = a.slice("--diff-base=".length);
-    else if (a === "--retry") {
+    else if (a === "--shards") {
+      const next = raw[i + 1];
+      if (!next || next.startsWith("-")) {
+        parseShardsArg(undefined);
+      }
+      parsed.shards = parseShardsArg(next);
+      i++;
+    } else if (a.startsWith("--shards=")) {
+      parsed.shards = parseShardsArg(a.slice("--shards=".length));
+    } else if (a === "--retry") {
       parsed.retryCount = 2;
       parsed.summary = true;
     } else if (a.startsWith("--retry=")) {
@@ -286,7 +331,8 @@ const COLLECTION_INTEGRATION_TESTS = [
   "tests/integration/api/collections.test.ts",
   "tests/integration/api/collections-mutations.test.ts",
   "tests/integration/api/collections-keyset-cursor.test.ts",
-  "tests/integration/api/collection-structure.test.ts",
+  "tests/integration/api/drafts-security.test.ts",
+  "tests/integration/api/collections-export-trash-security.test.ts",
   "tests/integration/api/optimistic-lock.test.ts",
   "tests/integration/api/workflow-enterprise-parity.test.ts",
   "tests/integration/routes/collection-page-load.test.ts",
@@ -513,7 +559,7 @@ export function mapChangedFileToIntegrationPaths(file: string): string[] {
   if (n.startsWith("src/content/")) {
     matched.add("tests/integration/collectionbuilder/");
     matched.add("tests/integration/api/collections.test.ts");
-    matched.add("tests/integration/api/collection-structure.test.ts");
+    matched.add("tests/integration/api/drafts-security.test.ts");
     matched.add("tests/integration/databases/collection-schema-contract.test.ts");
   }
   if (n.startsWith("src/services/") || n.startsWith("src/utils/")) {
@@ -1111,6 +1157,503 @@ async function phaseCleanup(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// §8b — Sharded SQLite Integration Runner
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const SHARD_MAX_LOG_LINES = 40;
+const SHARD_FAILURE_MAX_LINES = 200;
+
+interface ShardHandle {
+  index: number;
+  id: string;
+  ctx: ValidatedContext;
+  serverEnv: Record<string, string>;
+  testEnv: Record<string, string>;
+  server: ChildProcess | null;
+  logStream: WriteStream | null;
+  logPath: string;
+  logTail: string[];
+  exit: { code: number | null; at: number | null; expected: boolean };
+  files: string[];
+}
+
+interface ShardRunOutcome {
+  shardIndex: number;
+  exitCode: number;
+  serverDied: boolean;
+  results: TestResult[];
+  flaky: FlakyResult[];
+  pass: number;
+  fail: number;
+  sawTally: boolean;
+}
+
+function killPidTreeSync(pid: number): void {
+  try {
+    if (process.platform === "win32") {
+      execSync(`taskkill /pid ${pid} /T /F`, { stdio: "ignore" });
+    } else {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        process.kill(pid, "SIGKILL");
+      }
+    }
+  } catch {
+    /* catch-allow: process may already have exited during sync shutdown */
+  }
+}
+
+function dumpShardLogTail(handle: ShardHandle, headline: string): void {
+  if (handle.logTail.length === 0) return;
+  const interesting = handle.logTail.filter((l) =>
+    /error|fail|warn|exception|crash|ECONN|ENOENT|FATAL/i.test(l),
+  );
+  const dump = (interesting.length > 0 ? interesting : handle.logTail).slice(-25);
+  console.error(headline);
+  for (const line of dump) console.error(`  [srv-${handle.index}] ${line}`);
+  console.error(`── end ${handle.id} log (full log: preview-shard-${handle.index}.log) ──\n`);
+}
+
+function printShardFailureOutput(
+  shardIndex: number,
+  effectiveShards: number,
+  file: string,
+  stdout: string,
+  stderr: string,
+): void {
+  const combined = `${stdout}${stdout && stderr ? "\n" : ""}${stderr}`.trim();
+  if (!combined) return;
+  const lines = combined.split(/\r?\n/);
+  const truncated = lines.length > SHARD_FAILURE_MAX_LINES;
+  const visible = truncated ? lines.slice(-SHARD_FAILURE_MAX_LINES) : lines;
+  console.error(`── [shard ${shardIndex}/${effectiveShards}] failure output: ${file} ──`);
+  if (truncated) {
+    console.error(
+      `  … (${lines.length - SHARD_FAILURE_MAX_LINES} earlier line(s) omitted; showing last ${SHARD_FAILURE_MAX_LINES})`,
+    );
+  }
+  for (const line of visible) {
+    console.error(`  | ${line}`);
+  }
+  console.error(`── end failure output (${file}) ──`);
+}
+
+async function waitForShardHealth(handle: ShardHandle, totalShards: number): Promise<void> {
+  const server = handle.server;
+  if (!server) throw new Error(`Shard ${handle.id} server was not spawned`);
+  await Promise.race([
+    waitForIntegrationHealth(handle.ctx.apiBaseUrl, {
+      testApiSecret: handle.ctx.secrets.testApiSecret,
+      logPrefix: `[shard ${handle.index}/${totalShards}] `,
+    }),
+    new Promise<never>((_, reject) => {
+      server.once("exit", (code) =>
+        reject(
+          new Error(`Shard ${handle.id} server exited with code ${code} before becoming healthy`),
+        ),
+      );
+    }),
+  ]);
+}
+
+async function runSingleShard(
+  handle: ShardHandle,
+  effectiveShards: number,
+  args: ParsedArgs,
+): Promise<ShardRunOutcome> {
+  const quietBunFlags = isCIQuiet ? ["--only-failures"] : [];
+  const reporterAlreadySet =
+    hasBunFlag(args.bunFlags, "--dots") ||
+    hasBunFlag(args.bunFlags, "--only-failures") ||
+    hasBunFlag(args.bunFlags, "--reporter");
+
+  const results: TestResult[] = [];
+  let pass = 0;
+  let fail = 0;
+  let sawTally = false;
+  let exitCode = 0;
+  let serverDied = false;
+
+  for (let k = 0; k < handle.files.length; k++) {
+    if (handle.exit.at !== null && (handle.exit.code ?? 0) !== 0 && !handle.exit.expected) {
+      serverDied = true;
+      exitCode = 1;
+      console.error(
+        `❌ [shard ${handle.index}/${effectiveShards}] Server exited unexpectedly (code ${handle.exit.code}) — aborting remaining ${handle.files.length - k} file(s).`,
+      );
+      dumpShardLogTail(handle, `── ${handle.id} preview log (crash tail) ──`);
+      break;
+    }
+
+    const file = handle.files[k]!;
+    const fileStart = performance.now();
+    const run = await Exec.run({
+      cmd: "bun",
+      args: [
+        "test",
+        "--timeout",
+        "300000",
+        ...serialIntegrationBunFlags(args.bunFlags),
+        ...(reporterAlreadySet ? [] : quietBunFlags),
+        file,
+      ],
+      env: handle.testEnv,
+      capture: true,
+      tee: false,
+      okCodes: [0, 1],
+    });
+    const durationMs = Math.round(performance.now() - fileStart);
+    const out = `${run.stdout}\n${run.stderr}`;
+    const fileResults = parseTestOutput(out, file);
+    results.push(...fileResults);
+    const fileTally = parseBunTally(out);
+    let filePass = 0;
+    let fileFail = 0;
+    if (fileTally) {
+      sawTally = true;
+      filePass = fileTally.pass;
+      fileFail = fileTally.fail;
+      pass += fileTally.pass;
+      fail += fileTally.fail;
+    } else {
+      filePass = fileResults.filter((r) => r.status === "pass").length;
+      fileFail = fileResults.filter((r) => r.status === "fail").length;
+    }
+
+    console.log(
+      `[shard ${handle.index}/${effectiveShards}] [${k + 1}/${handle.files.length}] ${file} → ${filePass} pass, ${fileFail} fail (${durationMs}ms)`,
+    );
+
+    if (run.exitCode !== 0) {
+      exitCode = 1;
+      printShardFailureOutput(handle.index, effectiveShards, file, run.stdout, run.stderr);
+    }
+
+    if (handle.exit.at !== null && (handle.exit.code ?? 0) !== 0 && !handle.exit.expected) {
+      serverDied = true;
+      exitCode = 1;
+      console.error(
+        `❌ [shard ${handle.index}/${effectiveShards}] Server exited during ${file} (code ${handle.exit.code}).`,
+      );
+      dumpShardLogTail(handle, `── ${handle.id} preview log (crash tail) ──`);
+      break;
+    }
+  }
+
+  const flaky: FlakyResult[] = [];
+  const failures = results.filter((r) => r.status === "fail");
+  if (args.retryCount > 0 && failures.length > 0 && !serverDied) {
+    console.log(
+      `\n🔍 [shard ${handle.index}/${effectiveShards}] Flaky detection: ${failures.length} failed — retrying up to ${args.retryCount}x...\n`,
+    );
+    const retried = await retryFailedTests(
+      failures,
+      handle.files,
+      args.bunFlags,
+      handle.testEnv,
+      args.retryCount,
+    );
+    flaky.push(...retried);
+    const persistent = flaky.filter((f) => f.finalStatus === "fail");
+    const recovered = flaky.filter((f) => f.finalStatus === "pass").length;
+    if (persistent.length === 0 && recovered > 0) {
+      console.log(
+        `\n♻️  [shard ${handle.index}/${effectiveShards}] All ${recovered} failed test(s) recovered — treating shard as pass.`,
+      );
+      exitCode = 0;
+    }
+  }
+
+  return {
+    shardIndex: handle.index,
+    exitCode,
+    serverDied,
+    results,
+    flaky,
+    pass,
+    fail,
+    sawTally,
+  };
+}
+
+async function runShardedIntegration(
+  args: ParsedArgs,
+  ctx: ValidatedContext,
+  targets: string[],
+  effectiveShards: number,
+  totalStart: number,
+): Promise<number> {
+  // 1. Build ONCE
+  await phaseBuild(args);
+
+  // 2. Clean artifacts, write private.test.ts, detect Docker hints ONCE
+  cleanupTestArtifacts(ctx.root);
+  writePrivateTestConfig(ctx);
+
+  const { available: dockerHints, detail: dockerDetail } = detectDockerAdapterHints();
+  console.log(`🐳 Docker: ${dockerHints.join(", ")}`);
+  console.log(`   ${dockerDetail}`);
+  console.log(
+    `📌 CMS: DB_TYPE=${ctx.dbType} | Shards: ${effectiveShards} | Files: ${targets.length}`,
+  );
+
+  // 3. Partition test files round-robin across shards
+  const partitions = partitionItemsRoundRobin(targets, effectiveShards).filter(
+    (part) => part.length > 0,
+  );
+  const shardCount = partitions.length;
+
+  // 4. Allocate consecutive distinct ports and verify availability
+  const basePort = Number(ctx.port);
+  if (!Number.isInteger(basePort) || basePort < 1 || basePort + shardCount - 1 > 65535) {
+    throw new Error(`Cannot allocate ${shardCount} consecutive ports starting at ${ctx.port}`);
+  }
+
+  const handles: ShardHandle[] = partitions.map((files, idx) => {
+    const i = idx + 1;
+    const shardPort = basePort + idx;
+    const shardApiBaseUrl = `http://127.0.0.1:${shardPort}`;
+    const shardCtx: ValidatedContext = {
+      ...ctx,
+      port: String(shardPort),
+      apiBaseUrl: shardApiBaseUrl,
+      dbName: `${ctx.dbName}_shard_${i}`,
+    };
+    const shardId = `shard-${i}`;
+    const shardMedia = join(ctx.root, "tests", "integration", ".media", shardId);
+    const shardSync = join("test-config-sync", shardId);
+    const serverEnv = buildIntegrationServerEnv(shardCtx, {
+      TEST_SHARD_ID: shardId,
+      MEDIA_FOLDER: shardMedia,
+      SVELTY_CONFIG_SYNC_DIR: shardSync,
+    });
+    const testEnv: Record<string, string> = {
+      ...serverEnv,
+      BUN_TEST_MOCKS: "false",
+      SVELTY_DOCKER_ADAPTERS: dockerHints.join(","),
+    };
+    return {
+      index: i,
+      id: shardId,
+      ctx: shardCtx,
+      serverEnv,
+      testEnv,
+      server: null,
+      logStream: null,
+      logPath: join(ctx.root, `preview-shard-${i}.log`),
+      logTail: [],
+      exit: { code: null, at: null, expected: false },
+      files,
+    };
+  });
+
+  // 5. Signal & exit handlers so Ctrl-C / crashes tear down every shard server tree
+  let cleanupStarted = false;
+  let allPassed = false;
+
+  const cleanupAllShards = async (keepLogs: boolean): Promise<void> => {
+    if (cleanupStarted) return;
+    cleanupStarted = true;
+    for (const h of handles) h.exit.expected = true;
+    await Promise.all(
+      handles.map((h) =>
+        stopChildProcessTree(h.server, { label: `preview-${h.id}`, graceMs: 800 }),
+      ),
+    );
+    await Promise.all(
+      handles.map(
+        (h) =>
+          new Promise<void>((resolve) => {
+            if (!h.logStream) {
+              resolve();
+              return;
+            }
+            const stream = h.logStream;
+            h.logStream = null;
+            stream.end(() => resolve());
+          }),
+      ),
+    );
+    await sleep(200);
+    for (const h of handles) {
+      try {
+        await ensurePortAvailable(h.ctx.port, h.ctx.apiBaseUrl);
+      } catch {
+        /* catch-allow: port release check during teardown is best-effort */
+      }
+    }
+    cleanupTestArtifacts(ctx.root, { keepShardLogs: keepLogs });
+    if (keepLogs) {
+      console.error(
+        `📝 Kept shard log(s) for debugging: ${handles.map((h) => `preview-shard-${h.index}.log`).join(", ")}`,
+      );
+    }
+    console.log("\n🧹 All shard servers stopped.");
+  };
+
+  const onExitSync = () => {
+    for (const h of handles) {
+      const pid = h.server?.pid;
+      if (pid && h.server?.exitCode === null && !h.server.killed) {
+        h.exit.expected = true;
+        killPidTreeSync(pid);
+      }
+    }
+  };
+
+  const makeSignalHandler = (signal: "SIGINT" | "SIGTERM", exitCode: number) => () => {
+    console.warn(`\n⚠️  Received ${signal} — stopping ${handles.length} shard server(s)...`);
+    cleanupAllShards(true)
+      .catch((err) => {
+        console.error(
+          `⚠️  Error during ${signal} cleanup: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      })
+      .finally(() => {
+        process.exit(exitCode);
+      });
+  };
+
+  const onSigint = makeSignalHandler("SIGINT", 130);
+  const onSigterm = makeSignalHandler("SIGTERM", 143);
+
+  process.on("exit", onExitSync);
+  process.on("SIGINT", onSigint);
+  process.on("SIGTERM", onSigterm);
+
+  let exitCode = 1;
+  let allResults: TestResult[] = [];
+  let flakyResults: FlakyResult[] = [];
+  let mergedTally: { pass: number; fail: number } | null = null;
+  let anyServerDied = false;
+
+  try {
+    // Verify all ports are free before spawning any server
+    for (const h of handles) {
+      await ensurePortAvailable(h.ctx.port, h.ctx.apiBaseUrl);
+    }
+
+    // 6. Prepare isolated shard dirs/DBs and spawn all shard servers
+    for (const h of handles) {
+      const shardMedia = h.serverEnv.MEDIA_FOLDER!;
+      mkdirSync(shardMedia, { recursive: true });
+      mkdirSync(join(ctx.root, "config", "test-collections", h.id), { recursive: true });
+      mkdirSync(join(ctx.root, ".compiledCollections", "test-collections", h.id), {
+        recursive: true,
+      });
+      cleanSqliteTestFiles(ctx.root, h.ctx.dbType, h.ctx.dbName);
+
+      console.log(
+        `🚀 [shard ${h.index}/${shardCount}] Starting preview on :${h.ctx.port} (db=${h.ctx.dbName}, files=${h.files.length})...`,
+      );
+
+      const logStream = createWriteStream(h.logPath, { flags: "w" });
+      logStream.on("error", (err) => {
+        console.warn(`⚠️  [${h.id}] preview log stream error: ${err.message}`);
+        h.logStream = null;
+      });
+      h.logStream = logStream;
+
+      const server = spawn("node", [entryPoint], {
+        cwd: ROOT,
+        env: h.serverEnv,
+        stdio: ["ignore", "pipe", "pipe"],
+        shell: false,
+      });
+      h.server = server;
+
+      const pushShardLog = (chunk: Buffer | string) => {
+        const text = typeof chunk === "string" ? chunk : chunk.toString();
+        h.logStream?.write(text);
+        for (const line of text.split(/\r?\n/)) {
+          if (!line) continue;
+          h.logTail.push(line);
+          if (h.logTail.length > SHARD_MAX_LOG_LINES) h.logTail.shift();
+        }
+      };
+
+      server.stdout?.on("data", pushShardLog);
+      server.stderr?.on("data", pushShardLog);
+      server.on("exit", (code) => {
+        h.exit.code = code;
+        h.exit.at = performance.now();
+        if (code !== null && code !== 0 && !h.exit.expected) {
+          console.error(`[${h.id}] preview exited unexpectedly code=${code}`);
+        }
+      });
+    }
+
+    // Wait for all shard servers to become healthy in parallel
+    try {
+      await Promise.all(handles.map((h) => waitForShardHealth(h, shardCount)));
+    } catch (err) {
+      for (const h of handles) {
+        if (h.logTail.length > 0 && h.exit.at !== null && (h.exit.code ?? 0) !== 0) {
+          dumpShardLogTail(h, `── ${h.id} preview log (boot failure tail) ──`);
+        }
+      }
+      throw err;
+    }
+
+    // 7. Run all shards concurrently
+    const outcomes = await Promise.all(handles.map((h) => runSingleShard(h, shardCount, args)));
+
+    let totalPass = 0;
+    let totalFail = 0;
+    let sawTally = false;
+    exitCode = 0;
+    for (const outcome of outcomes) {
+      allResults.push(...outcome.results);
+      flakyResults.push(...outcome.flaky);
+      if (outcome.sawTally) {
+        sawTally = true;
+        totalPass += outcome.pass;
+        totalFail += outcome.fail;
+      }
+      if (outcome.serverDied) anyServerDied = true;
+      if (outcome.exitCode !== 0) exitCode = 1;
+    }
+    for (const h of handles) {
+      if (h.exit.at !== null && (h.exit.code ?? 0) !== 0 && !h.exit.expected) {
+        anyServerDied = true;
+      }
+    }
+    if (anyServerDied) exitCode = 1;
+    mergedTally = sawTally ? { pass: totalPass, fail: totalFail } : null;
+    allPassed = exitCode === 0 && !anyServerDied;
+  } catch (err) {
+    console.error(`❌ Sharded integration failed: ${err instanceof Error ? err.message : err}`);
+    exitCode = 1;
+    allPassed = false;
+  } finally {
+    process.off("exit", onExitSync);
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+    await cleanupAllShards(!allPassed);
+  }
+
+  // 9. Print concise sharded summary (+ full report when CI/summary/retry)
+  const wallMs = performance.now() - totalStart;
+  const wallSec = (wallMs / 1000).toFixed(2);
+  const summaryPass = mergedTally
+    ? mergedTally.pass
+    : allResults.filter((r) => r.status === "pass").length;
+  const summaryFail = mergedTally
+    ? mergedTally.fail
+    : allResults.filter((r) => r.status === "fail").length;
+  console.log(
+    `\nShards: ${shardCount} | Files: ${targets.length} | Pass: ${summaryPass} | Fail: ${summaryFail} | Wall time: ${wallSec}s`,
+  );
+
+  if (isCIQuiet || args.summary || args.retryCount > 0) {
+    printSummaryReport(allResults, flakyResults, wallMs, mergedTally);
+  }
+
+  return anyServerDied ? 1 : exitCode;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // §9 — Main
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -1119,6 +1662,28 @@ async function main() {
 
   // Phase 1: Parse & Validate
   const { args, ctx, testPaths } = await phaseParse();
+
+  if (args.shards > 1) {
+    if (ctx.dbType !== "sqlite") {
+      console.warn(
+        `⚠️  --shards is currently supported for SQLite only (DB_TYPE=${ctx.dbType}); falling back to 1 worker.`,
+      );
+    } else {
+      const expanded = expandIntegrationFiles(testPaths);
+      const targets = expanded.length > 0 ? expanded : testPaths;
+      const effectiveShards = Math.min(args.shards, targets.length);
+      if (effectiveShards > 1) {
+        const shardedExit = await runShardedIntegration(
+          args,
+          ctx,
+          targets,
+          effectiveShards,
+          totalStart,
+        );
+        process.exit(shardedExit);
+      }
+    }
+  }
 
   // Phase 2: Build
   await phaseBuild(args);

@@ -14,6 +14,7 @@
 import path from "node:path";
 import { resolveCompiledCollectionsPath } from "./benchmark-sandbox.ts";
 import { sveltyContext } from "./context.ts";
+import { resolveTestShardId } from "./private-config-policy.ts";
 
 function getConfigRoot(): string {
   return path.join(process.cwd(), "config");
@@ -46,6 +47,7 @@ export function getCollectionsPath(tenantId?: string | null): string {
     process.env.VITEST === "true" ||
     process.env.BUN_TEST === "true" ||
     process.env.BENCHMARK === "true";
+  const shardId = isTestHarness ? resolveTestShardId() : null;
 
   const activeTenant =
     normalizeTenantId(tenantId) ?? normalizeTenantId(sveltyContext.getStore()?.tenantId);
@@ -53,6 +55,9 @@ export function getCollectionsPath(tenantId?: string | null): string {
     const sanitizedTenant = path.basename(activeTenant);
     // Mirror path-resolver's tenant branch: a test harness must write under
     // `<tenant>/test-collections`, never `<tenant>/collections` (live).
+    if (isTestHarness && shardId) {
+      return path.join(getConfigRoot(), sanitizedTenant, "test-collections", shardId);
+    }
     return path.join(
       getConfigRoot(),
       sanitizedTenant,
@@ -60,6 +65,9 @@ export function getCollectionsPath(tenantId?: string | null): string {
     );
   }
   if (customDir) return path.resolve(process.cwd(), customDir);
+  if (isTestHarness && shardId) {
+    return path.join(getConfigRoot(), "test-collections", shardId);
+  }
   return path.join(getConfigRoot(), isTestHarness ? "test-collections" : "collections");
 }
 

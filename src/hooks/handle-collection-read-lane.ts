@@ -54,7 +54,8 @@ import {
   hasGuardedFields,
 } from "@src/services/security/field-permission-service";
 import { getAccessRuleConfig } from "@src/services/security/access-rule-service";
-import { getTurboAuthContext, serveTurboCacheEntry } from "./handle-turbo-get";
+import { getTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
+import { serveTurboCacheEntry } from "./handle-turbo-get";
 import { parseCacheControlStalePolicy } from "@src/services/cache/stale-window";
 import {
   STASH_MAX_BYTES,
@@ -98,7 +99,7 @@ import { versionTokenString } from "@utils/optimistic-lock";
 import { resolvePublicationFilter } from "@utils/security/publication-policy";
 import { serializeSuccessEnvelope, STATIC_ENVELOPES } from "@utils/fast-json";
 import { SingleflightGroup } from "@utils/singleflight";
-import { applyAnonymousPublicReadPolicy } from "./collection-read-cache-policy";
+import { applyAnonymousPublicReadPolicy } from "@src/services/cache/collection-read-cache-policy";
 
 /**
  * Canonical tenant for content reads.

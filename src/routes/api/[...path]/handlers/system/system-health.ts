@@ -10,7 +10,7 @@ import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { nowISODateString } from "@utils/date";
 import { bootPhases, markBoot, reportBootOnce } from "@utils/boot-profile";
-import { getFastLaneLiveness } from "@src/hooks/fast-lane-liveness";
+import { getFastLaneLiveness } from "@utils/server/fast-lane-liveness";
 
 let lastHealthReport = "";
 let lastHealthTime = 0;

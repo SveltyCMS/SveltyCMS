@@ -481,13 +481,10 @@ export class TwoFactorAuthService {
 
       logger.info("2FA disabled successfully", { userId, tenantId });
       return true;
-    } catch (error: any) {
-      const message = `Failed to disable 2FA: ${error.message}`;
-      if (error.message.includes("2FA is not enabled")) {
-        logger.warn(message, { userId, tenantId });
-      } else {
-        logger.error(message, { userId, tenantId });
-      }
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      const message = `Failed to disable 2FA: ${errorMessage}`;
+      logger.error(message, { userId, tenantId });
       throw new Error(message);
     }
   }

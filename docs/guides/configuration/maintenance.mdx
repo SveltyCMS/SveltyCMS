@@ -24,13 +24,13 @@ SveltyCMS 2026 introduces **Autonomous Maintenance**, a background self-healing 
 
 ## 🐕 The System Watchdog
 
-The Watchdog is a persistent background service initialized during the `WARMING` phase. It executes a health check loop every **5 minutes**.
+The Watchdog is a persistent background service initialized during boot. It executes a health check loop every **10 seconds**, with a **5-minute maintenance pass** (`maintenanceService.runMaintenance()`).
 
 ### Core Responsibilities
 
-1. **Service Re-initialization**: If a critical adapter (e.g., Database or Auth) reports a `FAILED` state, the Watchdog attempts a surgical `reinitializeSystem()` call.
+1. **Service Re-initialization**: If a critical adapter (e.g., Database or Auth) reports an `unhealthy` status, the Watchdog attempts a controlled full `reinitializeSystem()` (shutdown + re-boot) with 5s → 10s → 20s backoff (max 3 attempts).
 2. **Resource Monitoring**: Samples process memory and CPU through the memory governor and logs pressure events to the server log. RAM/CPU panels live on the dashboard's system widgets; the Enterprise Monitor surfaces uptime and request metrics.
-3. **Drift Detection**: Verifies that the database schema remains in sync with the filesystem-based "Source of Truth."
+3. **Drift Detection**: Demotes to `RECOVERY` when the system claims `READY`/`WARMED` while the database is `unhealthy` (or stuck `initializing` past the 30-second threshold).
 
 ---
 

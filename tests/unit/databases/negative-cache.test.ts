@@ -6,7 +6,7 @@
  * the bounded exact map still holds a live entry. This is what makes write
  * invalidation and TTL expiry correct without a 1 % false-positive 404 rate.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   NegativeCacheManager,
   type NegativeCacheOptions,
@@ -23,6 +23,7 @@ function create(options?: NegativeCacheOptions) {
 describe("NegativeCacheManager", () => {
   afterEach(() => {
     for (const manager of managers.splice(0)) manager.stop();
+    vi.useRealTimers();
   });
 
   it("reports a recorded miss as negative until invalidated", () => {
@@ -42,12 +43,13 @@ describe("NegativeCacheManager", () => {
     expect(cache.isNegativeHit("tenant:t:doc:2")).toBe(false);
   });
 
-  it("expires exact entries after the TTL (no stale Bloom-only positives)", async () => {
+  it("expires exact entries after the TTL (no stale Bloom-only positives)", () => {
+    vi.useFakeTimers();
     const cache = create({ exactTtlMs: 10 });
     cache.recordMiss("tenant:t:doc:1");
     expect(cache.isNegativeHit("tenant:t:doc:1")).toBe(true);
 
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    vi.advanceTimersByTime(11);
     expect(cache.isNegativeHit("tenant:t:doc:1")).toBe(false);
   });
 

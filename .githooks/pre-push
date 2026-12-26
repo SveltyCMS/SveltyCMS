@@ -6,8 +6,9 @@
 # By default, this hook mirrors the fast-tier CI gate: lockfile, codegen/sync,
 # docs lint, risk audit, DB safety, build, SQLite integration (diff-scoped),
 # bundle size, probes, quality check, unit tests + P0/patch coverage gates
-# (full suite on kernel paths, scoped otherwise), tenant tests, components, and
-# changed-seam mutation.
+# (diff-scoped plan; full suite only for coverage-tooling changes or explicit
+# PREPUSH_FULL/FULL_GATE), tenant tests, components, marketplace/extensions and
+# kernel in parallel, and changed-seam mutation.
 #
 # Heavy multi-minute local steps (DB parity matrix, E2E browser contract gate,
 # Deploy Backdoor Probe) are gated behind PREPUSH_FULL=1 since GitHub Actions
@@ -172,11 +173,11 @@ info "Pre-commit already verified: format, lint, changed unit tests, component i
 if [ "${PREPUSH_FULL:-0}" = "1" ]; then
   info "Pre-push (PREPUSH_FULL=1): fast-tier + SQLite integration + DB parity + E2E contract gate + deploy probe"
 else
-  info "Pre-push (fast-tier): lockfile + codegen + docs + risk + build + SQLite integration + quality + unit + coverage + tenant"
+  info "Pre-push (fast-tier): lockfile + codegen + docs + risk + build + SQLite integration + quality + diff-scoped unit/coverage + parallel tenant/components/kernel gates"
 fi
 echo ""
 
-TOTAL=16; OK=0  # 16 check groups in the fast tier; preflight and kernel add their own when they run
+TOTAL=16; OK=0  # 16 check groups in the fast tier; preflight and conditional marketplace/extensions/kernel add their own
 
 # Step 1a — Frozen lockfile parity (catches workspace/package.json <-> bun.lock drift in ~60ms)
 if run "🔒  Frozen lockfile" bun install --frozen-lockfile --dry-run; then
@@ -333,14 +334,18 @@ fi
 # before every push cost a measured 13m10s per branch for a gate that CI
 # re-runs anyway, which is how a gate gets bypassed with --no-verify.
 #
-# So: changed paths run their related tests. A push that reaches into a kernel
-# surface — auth, databases, hooks, security utilities, the test harness or the
-# dependency manifest — still runs the full suite, and `FULL_GATE=1` forces it
-# for a release push. Full and scoped runs are cached under distinct,
-# diff-scoped gate names so a scoped run can never satisfy a later full-suite
-# requirement, and a moved diff base (rebase) re-runs both instead of borrowing
-# a result that measured a different patch surface.
-UNIT_CORE_PATHS='^(src/databases/|src/hooks/|src/utils/security/|src/services/core/|scripts/test/|tests/config/|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock)'
+# So: changed paths run their related tests with patch instrumentation
+# (`run-push-coverage.ts` picks p0-scoped for P0 source, patch-only for other
+# `src/**`, plain scoped for test-only, nothing for manifest-only). The full
+# suite runs only when coverage tooling itself changed (the planner and its
+# Vitest/setup/config inputs) or `FULL_GATE=1` / `PREPUSH_FULL=1` requests it —
+# a manifest (`package.json` / `bun.lock`) bump alone keeps the diff-scoped
+# plan because CI's full tier enforces full P0 coverage + budget. Full and
+# scoped runs are cached under distinct, diff-scoped gate names so a scoped
+# run can never satisfy a later full-suite requirement, and a moved diff base
+# (rebase) re-runs both instead of borrowing a result that measured a
+# different patch surface.
+UNIT_CORE_PATHS='^(tests/config/|tests/unit/setup[^/]*\.(ts|js)|vitest[^/]*\.config\.ts|scripts/test/(check-coverage-budget\.ts|check-patch-coverage\.ts|run-push-coverage\.ts|coverage-budget\.json|lib/p0-coverage\.ts|lib/diff-scope\.ts))'
 if [ "${FULL_GATE:-0}" = "1" ] || [ "${PREPUSH_FULL:-0}" = "1" ] || has_push_changes "$UNIT_CORE_PATHS"; then
   UNIT_GATE="unit-full@${DIFF_SCOPE}"
   UNIT_FULL=true
@@ -367,6 +372,15 @@ else
   fi
 fi
 
+# Step 4b–4d — Independent read-only gates run concurrently after the unit pass.
+#
+# Tenant isolation, component interactions, marketplace/extensions and the
+# SQLite kernel suite share no writable state and none of them touches `build/`,
+# so they overlap instead of paying four process/boot latencies in series.
+# Skipped and cached gates keep their accounting inline; queued gates are
+# counted in TOTAL up front and `run_parallel` increments OK / records each
+# gate key in the parent after every job completes.
+
 # Step 4b — Tenant isolation tests (mirrors CI 04b-tenant-gate)
 TENANT_PATHS='^(src/(databases|hooks|services|routes/api|utils/security)/|tests/unit/multi-tenancy/|package\.json|bun\.lock)'
 if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$TENANT_PATHS"; then
@@ -375,9 +389,8 @@ if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$TENANT_PATHS"; then
 elif gate_cached tenant; then
   info "Tenant isolation tests already passed for this tree — skipping"
   OK=$((OK + 1))
-elif run "🏢  Tenant isolation tests" pm_run test:tenant; then
-  OK=$((OK + 1))
-  record_gate tenant
+else
+  queue_parallel_job "tenant|🏢  Tenant isolation tests|pm_run test:tenant"
 fi
 
 # Step 4 — CI-parity component interactions (the P0 budget and patch-coverage
@@ -389,9 +402,8 @@ if [ "${PREPUSH_FULL:-0}" != "1" ] && ! has_push_changes "$COMPONENT_PATHS"; the
 elif gate_cached components; then
   info "Component interactions already passed for this tree — skipping"
   OK=$((OK + 1))
-elif run "🧩  Component interactions (CI parity)" pm_run test:unit:components; then
-  OK=$((OK + 1))
-  record_gate components
+else
+  queue_parallel_job "components|🧩  Component interactions (CI parity)|pm_run test:unit:components"
 fi
 
 # Step 4c — Extension certification & sandbox tests (when extension/widget/marketplace paths changed)
@@ -400,17 +412,15 @@ if has_push_changes '^(src/plugins/|src/widgets/|scripts/marketplace/|scripts/sy
   if gate_cached marketplace; then
     info "Marketplace catalog/conformance/safety already passed for this tree — skipping"
     OK=$((OK + 1))
-  elif run "🧩  Marketplace catalog, conformance & safety" pm_run lint:marketplace; then
-    OK=$((OK + 1))
-    record_gate marketplace
+  else
+    queue_parallel_job "marketplace|🧩  Marketplace catalog, conformance & safety|pm_run lint:marketplace"
   fi
   TOTAL=$((TOTAL + 1))
   if gate_cached extensions; then
     info "Extension certification tests already passed for this tree — skipping"
     OK=$((OK + 1))
-  elif run "🧩  Extension certification & sandbox tests" pm_run test:extensions; then
-    OK=$((OK + 1))
-    record_gate extensions
+  else
+    queue_parallel_job "extensions|🧩  Extension certification & sandbox tests|pm_run test:extensions"
   fi
 fi
 
@@ -420,11 +430,14 @@ if has_push_changes '^(src/databases/|src/services/core/|src/services/sdk/|tests
   if gate_cached kernel; then
     info "SQLite kernel tests already passed for this tree — skipping"
     OK=$((OK + 1))
-  elif run "🧬  SQLite kernel & property-fuzz tests" pm_run test:kernel; then
-    OK=$((OK + 1))
-    record_gate kernel
+  else
+    queue_parallel_job "kernel|🧬  SQLite kernel & property-fuzz tests|pm_run test:kernel"
   fi
 fi
+
+# A failed parallel step is already reported and leaves its TOTAL slot unfilled;
+# the summary and exit status fail the push. Continue to the remaining gates.
+run_parallel_queued || true
 
 # Mutation runs last (below the E2E gate): it rewrites source files in place, so
 # an interrupted run must not be followed by build, integration or browser steps

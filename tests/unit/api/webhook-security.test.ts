@@ -74,11 +74,15 @@ describe("Webhook API Security - IDOR and Tenant Isolation", () => {
         url: new URL(`http://localhost/api/webhooks?tenantId=${otherTenant}`),
       } as any;
 
+      let response: Response | undefined;
       try {
-        await dispatcherGET(event);
+        response = await dispatcherGET(event);
       } catch (error: any) {
         expect(error.status).toBe(403);
+        expect(webhookService.getWebhooks).not.toHaveBeenCalledWith(otherTenant);
+        return;
       }
+      expect(response?.status).toBe(403);
       expect(webhookService.getWebhooks).not.toHaveBeenCalledWith(otherTenant);
     });
 
@@ -94,11 +98,14 @@ describe("Webhook API Security - IDOR and Tenant Isolation", () => {
         url: new URL("http://localhost/api/webhooks"),
       } as any;
 
+      let response: Response | undefined;
       try {
-        await dispatcherPOST(event);
+        response = await dispatcherPOST(event);
       } catch (error: any) {
         expect(error.status).toBe(403);
+        return;
       }
+      expect(response?.status).toBe(403);
     });
   });
 

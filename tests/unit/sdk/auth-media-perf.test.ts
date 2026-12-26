@@ -22,14 +22,14 @@ vi.mock("@src/services/core/settings-service", () => ({
 }));
 
 // auth-namespace pulls the heavy hooks graph for cache invalidation — stub the boundaries.
-vi.mock("@src/hooks/handle-authorization", () => ({
+vi.mock("@src/databases/auth/authorization-cache", () => ({
   invalidateRolesCache: vi.fn(),
 }));
 vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: vi.fn(),
   invalidateUserSessionCaches: vi.fn(),
 }));
-vi.mock("@src/hooks/handle-turbo-get", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   clearTurboAuthCache: vi.fn(),
   invalidateTurboAuthForUser: vi.fn(),
 }));

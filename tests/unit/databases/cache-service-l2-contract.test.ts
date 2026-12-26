@@ -19,7 +19,7 @@
  * `isTestTarget("cache-service")` disables the global cacheMock for this file.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { CacheService } from "@src/databases/cache/cache-service";
 import { FakeRedis } from "./fake-redis";
 
@@ -29,6 +29,10 @@ interface L2Driver {
   teardown?(service: any): Promise<void>;
   /** Deterministic flush of the writer's pending batched writes. */
   flushWrites?(service: any): Promise<void>;
+  /** In-memory driver delivers pub/sub synchronously — no eventual poll needed. */
+  synchronousPropagation?: boolean;
+  /** Drive the driver's production timers (batcher, lock wait) with fake timers. */
+  fakeTimers?: boolean;
 }
 
 /** Hard cap so afterEach never hangs the suite (node-redis quit can stall). */
@@ -55,6 +59,10 @@ function runL2Contract(label: string, driver: L2Driver) {
 
   /** Polls until `read()` yields undefined (bounded) — pub/sub propagation. */
   const expectEventuallyUndefined = async (read: () => Promise<unknown>, ms = 3_000) => {
+    if (driver.synchronousPropagation) {
+      expect(await read()).toBeUndefined();
+      return;
+    }
     const startedAt = Date.now();
     let last: unknown;
     do {
@@ -171,22 +179,43 @@ function runL2Contract(label: string, driver: L2Driver) {
       // Instance B wins the lock on the miss; A must wait for the winner.
       const pB = serviceB.get("stampede-key", "t1");
 
-      // Deterministically wait for B to acquire the distributed miss lock instead
-      // of a fixed 30ms sleep — the sleep flaked under CI load + coverage
-      // instrumentation whenever the Redis NX round-trip exceeded 30ms and A won.
+      // The winner's get settles only after it acquired the distributed miss
+      // lock (a miss with a held lock leaves the lock active until set/release).
+      await pB;
       const fullKey = serviceB.generateKey("stampede-key", "t1");
-      const lockDeadline = Date.now() + 2_000;
-      while (!serviceB.locks.hasActiveLock(fullKey) && Date.now() < lockDeadline) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
       expect(serviceB.locks.hasActiveLock(fullKey), "B must acquire the stampede lock").toBe(true);
 
-      const pA = serviceA.get("stampede-key", "t1");
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      const locks = serviceA.locks as {
+        waitForCache: (...args: unknown[]) => Promise<void>;
+      };
+      const originalWaitForCache = locks.waitForCache.bind(locks);
+      let markWaiterEntered!: () => void;
+      const waiterEntered = new Promise<void>((resolve) => {
+        markWaiterEntered = resolve;
+      });
+      locks.waitForCache = async (...args: unknown[]) => {
+        markWaiterEntered();
+        return originalWaitForCache(...args);
+      };
 
-      await serviceB.set("stampede-key", "from-b", 60, "t1");
-      await expect(pA).resolves.toBe("from-b");
-      await expect(pB).resolves.toBeUndefined(); // caller of the winner populates
+      const fakeClock = driver.fakeTimers === true;
+      if (fakeClock) vi.useFakeTimers();
+      try {
+        const pA = serviceA.get("stampede-key", "t1");
+        await waiterEntered;
+
+        await serviceB.set("stampede-key", "from-b", 60, "t1");
+        if (fakeClock) {
+          // Drive the write batcher's 15ms flush and the waiter's poll backoff
+          // deterministically instead of sleeping in real time.
+          await vi.advanceTimersByTimeAsync(200);
+        }
+        await expect(pA).resolves.toBe("from-b");
+        await expect(pB).resolves.toBeUndefined(); // caller of the winner populates
+      } finally {
+        locks.waitForCache = originalWaitForCache;
+        if (fakeClock) vi.useRealTimers();
+      }
     });
 
     it("propagates invalidation to the other instance's L1 via pub/sub", async () => {
@@ -252,6 +281,8 @@ describe("CacheService L2 contract — in-memory FakeRedis (always on)", () => {
       return service;
     },
     flushWrites: (service: any) => service.flushL2WritesForTest(),
+    synchronousPropagation: true,
+    fakeTimers: true,
   });
 });
 

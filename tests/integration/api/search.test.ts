@@ -56,6 +56,7 @@ describe("Search API - Global Search", () => {
   it("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/search?q=test`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
     expect(response.status).toBe(401);
   });

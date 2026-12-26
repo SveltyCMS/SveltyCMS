@@ -40,7 +40,7 @@ import { raise } from "@utils/error-handling";
 
 /** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
 const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-turbo-get"),
+  () => import("@src/databases/auth/turbo-auth-cache"),
 );
 
 /** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
@@ -639,7 +639,7 @@ export class ConfigService {
     if (touchedRoles) {
       try {
         const [{ invalidateRolesCache }, { clearTurboAuthCache }] = await Promise.all([
-          import("@src/hooks/handle-authorization"),
+          import("@src/databases/auth/authorization-cache"),
           loadHandleTurboGetModule(),
         ]);
         await invalidateRolesCache(tenantId);

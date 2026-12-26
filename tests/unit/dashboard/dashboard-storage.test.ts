@@ -3,7 +3,7 @@
  * @description Unit tests for sandboxed widget client storage: namespacing, TTL, and quota.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createWidgetStorage } from "@src/routes/(app)/dashboard/widget-storage";
 
 describe("createWidgetStorage", () => {
@@ -38,15 +38,19 @@ describe("createWidgetStorage", () => {
     expect(storage.get("k2")).toBeNull();
   });
 
-  it("respects TTL expiration", async () => {
-    const storage = createWidgetStorage("widget-ttl");
-    storage.set("temp", "expiring_soon", 50); // 50ms TTL
+  it("respects TTL expiration", () => {
+    vi.useFakeTimers();
+    try {
+      const storage = createWidgetStorage("widget-ttl");
+      storage.set("temp", "expiring_soon", 50); // 50ms TTL
 
-    expect(storage.get("temp")).toBe("expiring_soon");
+      expect(storage.get("temp")).toBe("expiring_soon");
 
-    // Wait 60ms for expiration
-    await new Promise((r) => setTimeout(r, 60));
-    expect(storage.get("temp")).toBeNull();
+      vi.advanceTimersByTime(51);
+      expect(storage.get("temp")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("enforces storage quota cap per widget value", () => {

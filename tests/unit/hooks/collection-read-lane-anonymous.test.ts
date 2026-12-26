@@ -12,12 +12,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockEvent } from "./hooks-fixtures";
 import type { RequestEvent } from "@sveltejs/kit";
-import { setTurboAuthContext, clearTurboAuthCache } from "@src/hooks/handle-turbo-get";
+import { setTurboAuthContext, clearTurboAuthCache } from "@src/databases/auth/turbo-auth-cache";
 import { responseCache, buildUserResponseCacheKey } from "@src/services/cache/response-cache";
 import {
   PUBLIC_READ_CACHE_CONTROL,
   PRIVATE_READ_CACHE_CONTROL,
-} from "@src/hooks/collection-read-cache-policy";
+} from "@src/services/cache/collection-read-cache-policy";
 import { contentStore } from "@src/stores/content-registry.svelte";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 

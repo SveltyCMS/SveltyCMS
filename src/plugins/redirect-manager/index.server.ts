@@ -10,7 +10,7 @@
  */
 
 import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
-import { invalidateRedirectCache } from "@src/hooks/handle-redirects";
+import { invalidateRedirectCache } from "@src/services/cache/redirect-cache.server";
 import { invalidateSitemapCache } from "@src/services/content/seo/sitemap-cache";
 import type { PluginContext, PluginLifecycleHooks, PluginMigration } from "../types";
 import { logger } from "@utils/logger";

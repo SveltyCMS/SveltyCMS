@@ -97,10 +97,10 @@ import {
 import * as threatScan from "@src/services/security/threat-scan";
 import {
   clearTurboAuthCache,
-  createFastHeaders,
   getTurboAuthContext,
   setTurboAuthContext,
-} from "@src/hooks/handle-turbo-get";
+} from "@src/databases/auth/turbo-auth-cache";
+import { createFastHeaders } from "@src/hooks/handle-turbo-get";
 import { PERMISSION_BITS, getRoleBitsetVersion } from "@src/databases/auth/permission-bitmask";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 import { API_MAX_BODY_SIZE_BYTES } from "@utils/api-body-limits";
@@ -814,7 +814,7 @@ describe("handle-collection-write-lane deep behavioral coverage", () => {
     process.env.SVELTY_SRV_SPLIT = "1";
     vi.resetModules();
 
-    const freshTurbo = await import("@src/hooks/handle-turbo-get");
+    const freshTurbo = await import("@src/databases/auth/turbo-auth-cache");
     const freshWrite = await import("@src/hooks/handle-collection-write-lane");
     const freshState = await import("@src/stores/system/state.svelte.ts");
 
@@ -1612,6 +1612,40 @@ describe("warm write lane payload scan", () => {
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({ success: false, code: "PROTOTYPE_POLLUTION" });
       expect(mocks.handleCollectionBulkCreate).not.toHaveBeenCalled();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it("admits a 500-row bulk create past the flat 2,000-key guard", async () => {
+      const sessionId = "ext-bulk-500";
+      warmAdmin(sessionId);
+      const resolve = vi.fn();
+      const rows = Array.from({ length: 500 }, (_, i) => ({
+        title: `Row ${i}`,
+        slug: `row-${i}`,
+        status: "draft",
+        count: i,
+        views: i,
+        tags: ["benchmark"],
+        seo: { title: `t${i}`, description: `d${i}` },
+        content: `# Article ${i}`,
+      }));
+      const { event } = makeSpiedWriteEvent("/api/collections/posts/bulk", {
+        sessionId,
+        body: rows,
+      });
+      mocks.handleCollectionBulkCreate.mockImplementationOnce(async (ev: RequestEvent) => {
+        const parsed = (ev.locals as unknown as { __parsedJsonBody?: unknown[] }).__parsedJsonBody;
+        return new Response(JSON.stringify({ success: true, count: parsed?.length ?? 0 }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        });
+      });
+
+      const res = await tryCollectionWriteLane({ event, resolve });
+
+      expect(res.status).toBe(201);
+      expect(mocks.handleCollectionBulkCreate).toHaveBeenCalledTimes(1);
+      expect(await res.json()).toMatchObject({ success: true, count: 500 });
       expect(resolve).not.toHaveBeenCalled();
     });
 

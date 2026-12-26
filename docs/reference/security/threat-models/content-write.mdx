@@ -6,7 +6,7 @@ order: 72
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags:
   - "security"
   - "threat-model"
@@ -26,6 +26,19 @@ preview API entries, the collection/content handlers in
 grants and page guards), media-files (media-backed fields). **Critical paths:**
 the write lane, the collections handler and the SDK collection namespace — a
 change there fails the gate even when the rest of the surface is unchanged.
+
+> **Review 2026-12-25 (bulk array key budget + fresh facet cache)** —
+> `assertSafeJsonObject` now receives a payload-aware key budget from
+> `jsonGuardOptionsForPayload`: single-object bodies keep the strict 2,000-key
+> cap, while non-empty array bodies (bulk create/update) allow `items × 64` keys
+> clamped to 64,000, so a 500-row chunk reaches the handler's own `MAX_BULK_ITEMS`
+> gate instead of failing the flat cap. Depth limits, prototype-pollution keys
+> and the hard ceiling are unchanged, and the raw-text WAF scan
+> (`scanJsonPayload`/`scanPayload`) still runs on every bulk body. On the read
+> side, `executeFind` now reads status facets through the fresh-only SWR window
+> instead of bypassing the cache; collection tag invalidation still clears facets
+> on every write, explicit refresh still bypasses, and tenant/ownership/read
+> constraints and publication clamping are unchanged.
 
 > **Review 2026-12-23 (extended write JSON guard parity + idempotent raw-text scan)** —
 > `readExtendedWriteBody` now applies `assertSafeJsonObject` before the WAF

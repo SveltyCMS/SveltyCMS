@@ -236,8 +236,6 @@ export async function registerSystemModels(connection: Connection): Promise<void
 
 ## Transactions
 
-## Transactions
-
 Transaction capability is detected at connect via `hello`: replica sets (`setName`) and sharded clusters (`msg: "isdbgrid"`) set `capabilities.supportsTransactions = true`; standalone MongoDB keeps it `false`, and `db.transaction()` returns `TRANSACTIONS_DISABLED` before calling `MongoTransactionModule`. On a supported topology, `MongoTransactionModule.execute()` uses the adapter's own connection (`this.adapter.connection.startSession()`) and session-binds domain namespace calls. Session rotation (`auth-session.ts`) also uses the adapter-owned connection (`SessionModel.db.startSession()`), degrading to sequential writes when the capability is false. Transient transaction retry is not implemented yet — callers handle retry/compensating cleanup.
 
 ---

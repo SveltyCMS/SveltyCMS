@@ -117,7 +117,7 @@ vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: boundarySpies.invalidateSessionCache,
 }));
 
-vi.mock("@src/hooks/handle-turbo-get", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateTurboAuthForUser: boundarySpies.invalidateTurboAuthForUser,
 }));
 

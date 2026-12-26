@@ -119,6 +119,9 @@ function addVaryHeader(headers: Headers, value: string): void {
     headers.set("Vary", value);
     return;
   }
+  if (current === value || current.includes(value)) {
+    return;
+  }
   const target = value.toLowerCase();
   if (current.toLowerCase().includes(target)) {
     return;

@@ -110,7 +110,7 @@ import * as revocationPublish from "@src/databases/auth/revocation-publish.serve
 import { isSessionRevoked, resetRevocationEpochs } from "@src/databases/auth/revocation-epoch";
 import * as sessionManager from "@src/databases/auth/session-manager";
 import { handleAuthentication } from "@src/hooks/handle-authentication";
-import { invalidateTurboAuthContext } from "@src/hooks/handle-turbo-get";
+import { invalidateTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
 
 type PublishModule = typeof revocationPublish;

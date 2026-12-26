@@ -160,13 +160,18 @@ describe("SCIM API Unit Tests", () => {
         cookies: { get: vi.fn() },
       } as unknown as RequestEvent;
 
-      await dispatcherPOST(event);
+      const response = await dispatcherPOST(event);
+      const data = await response!.json();
+      expect(response!.status).toBe(201);
+      // `createUser` must be awaited: a Promise reaching buildScimUser yields unknown fields.
+      expect(data).toEqual({ id: "new-id", userName: "new@t1.com" });
       expect(mockAuth.checkUser).toHaveBeenCalledWith({
         email: "new@t1.com",
         tenantId: "tenant-1",
       });
       expect(mockAuth.createUser).toHaveBeenCalledWith(
         expect.objectContaining({ email: "new@t1.com", tenantId: "tenant-1" }),
+        true,
       );
     });
   });

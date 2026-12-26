@@ -6,7 +6,7 @@ order: 16
 icon: "mdi:database-edit"
 author: "SveltyCMS Team"
 created: "2026-06-13"
-updated: "2026-07-18"
+updated: "2026-12-25"
 tags:
   - "testing"
   - "e2e"
@@ -25,13 +25,13 @@ Follows **[ADR: Testing 2026](../adr-testing-2026.mdx)** — **one domain, shell
 
 ## Layer map
 
-| Layer             | What it proves                                                                  | Where                                                                   |
-| ----------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| **E2E shell**     | Title, board / add-collection, new editor tabs                                  | `builder.spec.ts` — `shell: page title and new collection control`      |
-| **E2E structure** | Category create → reload → name still on the board                              | `builder.spec.ts` — `structure: category create survives reload`        |
-| **E2E golden**    | Schema (Input field) → save → entry → list → **API** body + default `unpublish` | `builder.spec.ts` — `golden: schema → entry → API`                      |
-| **Unit**          | Pure tree/slug utils; page.server permission + structure shape                  | `collectionbuilder-utils`, `collectionbuilder-page-server`              |
-| **Integration**   | Collections list auth; structure persistence matrix / code-gui parity           | `collection-structure.test.ts`, `tests/integration/collectionbuilder/*` |
+| Layer             | What it proves                                                                                              | Where                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **E2E shell**     | Title, board / add-collection, new editor tabs                                                              | `builder.spec.ts` — `shell: page title and new collection control`                                             |
+| **E2E structure** | Category create → reload → name still on the board                                                          | `builder.spec.ts` — `structure: category create survives reload`                                               |
+| **E2E golden**    | Schema (Input field) → save → entry → list → **API** body + default `unpublish`                             | `builder.spec.ts` — `golden: schema → entry → API`                                                             |
+| **Unit**          | Pure tree/slug utils; page.server permission + structure shape                                              | `collectionbuilder-utils`, `collectionbuilder-page-server`                                                     |
+| **Integration**   | Collections API; SSR sidebar contract (moved from the former Playwright spec); structure persistence matrix | `collections.test.ts`, `tests/integration/routes/sidebar-ssr.test.ts`, `tests/integration/collectionbuilder/*` |
 
 ## Demoted (removed from E2E)
 
@@ -68,7 +68,7 @@ bun x playwright test tests/e2e/routes/collection-builder/builder.spec.ts --proj
 bun run test:unit -- tests/unit/collectionbuilder/collectionbuilder-utils.test.ts tests/unit/routes/collectionbuilder-page-server.test.ts
 
 # Integration structure
-# bun test tests/integration/api/collection-structure.test.ts tests/integration/collectionbuilder/
+# bun test tests/integration/api/collections.test.ts tests/integration/routes/sidebar-ssr.test.ts tests/integration/collectionbuilder/
 ```
 
 ## Helpers

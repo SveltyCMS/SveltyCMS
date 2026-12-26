@@ -223,4 +223,55 @@ describe("Modal (client interaction)", () => {
       cleanup();
     }
   });
+
+  it("blocks closing when beforeClose returns false or dirty confirmation is declined", async () => {
+    const onclose = vi.fn();
+    const beforeClose = vi.fn(() => false);
+    const { cleanup } = renderComponent(Modal, {
+      open: true,
+      title: "Guarded",
+      beforeClose,
+      onclose,
+    });
+
+    try {
+      const dialog = queryDialog();
+      await press(dialog, "Escape");
+      await settle();
+
+      expect(beforeClose).toHaveBeenCalledTimes(1);
+      expect(dialog.open).toBe(true);
+      expect(onclose).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+    }
+
+    const confirmSpy = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const dirtyClose = vi.fn();
+    const dirtyModal = renderComponent(Modal, {
+      open: true,
+      title: "Dirty Form",
+      dirty: true,
+      onclose: dirtyClose,
+    });
+
+    try {
+      const dialog = queryDialog();
+      await press(dialog, "Escape");
+      await settle();
+      expect(dialog.open).toBe(true);
+      expect(dirtyClose).not.toHaveBeenCalled();
+
+      await press(dialog, "Escape");
+      await settle();
+      expect(dialog.open).toBe(false);
+      expect(dirtyClose).toHaveBeenCalledTimes(1);
+    } finally {
+      confirmSpy.mockRestore();
+      dirtyModal.cleanup();
+    }
+  });
 });

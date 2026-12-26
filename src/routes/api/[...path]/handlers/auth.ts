@@ -239,13 +239,6 @@ const AUTH_ACTION_MAP = new Map<string, AuthActionEntry>([
     },
   ],
   [
-    "user",
-    {
-      handle: ({ event, cms, tenantId, user, method, segments }) =>
-        handleUserSpecificRoutes(event, cms, tenantId, user, method, segments),
-    },
-  ],
-  [
     "permission",
     {
       handle: ({ event, cms, tenantId, segments }) =>
@@ -279,6 +272,9 @@ export async function handleAuthUserRoutes(
 
     const entry = AUTH_ACTION_MAP.get(method);
     if (!entry) {
+      if (namespace === "user") {
+        return await handleUserSpecificRoutes(event, cms, tenantId, user, method, segments);
+      }
       throw new AppError(`Auth endpoint /api/${segments.join("/")} not implemented`, 404);
     }
     if (!isMethodAllowed(entry.methods, reqMethod)) {

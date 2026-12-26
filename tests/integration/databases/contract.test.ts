@@ -23,9 +23,13 @@
  *   DB_TYPE=mariadb     bun test tests/integration/databases/contract.test.ts
  */
 
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { getApiBaseUrl, safeFetch } from "../helpers/server";
-import { prepareAuthenticatedContext, testFixtures } from "../helpers/test-setup";
+import {
+  cleanupTestDatabase,
+  prepareAuthenticatedContext,
+  testFixtures,
+} from "../helpers/test-setup";
 
 // ---------------------------------------------------------------------------
 // Runtime configuration
@@ -37,12 +41,15 @@ const DB_TYPE = (process.env.DB_TYPE || "sqlite").toLowerCase();
 // Helper: headers factory for consistent request metadata
 function headers(
   extra: Record<string, string> = {},
-  options: { includeTestSecret?: boolean } = {},
+  options: { includeTestSecret?: boolean; json?: boolean } = {},
 ): Record<string, string> {
   const baseHeaders: Record<string, string> = {
-    "Content-Type": "application/json",
     Origin: API_BASE,
   };
+
+  if (options.json !== false) {
+    baseHeaders["Content-Type"] = "application/json";
+  }
 
   if (options.includeTestSecret !== false) {
     baseHeaders["x-test-secret"] = process.env.TEST_API_SECRET || "SVELTYCMS_TEST_SECRET_2026";
@@ -60,6 +67,10 @@ beforeAll(async () => {
   // must create the admin user (a bare reset leaves them unable to log in).
   await prepareAuthenticatedContext();
 }, 180_000);
+
+afterAll(async () => {
+  await cleanupTestDatabase();
+});
 
 // ---------------------------------------------------------------------------
 // Gate 1 — Auth Contract
@@ -144,9 +155,10 @@ describe("Auth Contract", () => {
     });
     expect(logoutRes.status).toBe(200);
 
-    // Old cookie should be dead
+    // Old cookie should be dead (no test secret so auth runs for real)
     const checkRes = await safeFetch(`${API_BASE}/api/user?raw=true`, {
-      headers: headers({ Cookie: logoutCookie }),
+      headers: headers({ Cookie: logoutCookie }, { includeTestSecret: false }),
+      skipTestSecret: true,
     });
     expect(checkRes.status).toBe(401);
   });
@@ -174,7 +186,7 @@ describe("Collection / Config Contract", () => {
       body: JSON.stringify({ mode: "merge" }),
     });
 
-    expect([200, 201, 202]).toContain(planRes.status);
+    expect(planRes.status).toBe(200);
     const planBody = await planRes.json();
     const plan = planBody?.data ?? planBody;
     expect(plan?.planId).toBeTruthy();
@@ -184,9 +196,9 @@ describe("Collection / Config Contract", () => {
       headers: headers({ Cookie: adminCookie }),
       body: JSON.stringify({ planId: plan.planId, mode: plan.mode ?? "merge" }),
     });
-    expect([200, 201, 202]).toContain(applyRes.status);
-    const applyBody = await applyRes.json().catch(() => null);
-    expect(applyBody?.success !== false).toBe(true);
+    expect(applyRes.status).toBe(200);
+    const applyBody = await applyRes.json();
+    expect(applyBody?.success).toBe(true);
   });
 
   it("should reject config apply without planId", async () => {
@@ -293,8 +305,8 @@ describe("User Batch Contract", () => {
         action: "block",
       }),
     });
-    // Unauthenticated requests must be rejected
-    expect([401, 403]).toContain(res.status);
+    // Unauthenticated requests must be rejected by handle-api-requests
+    expect(res.status).toBe(401);
   });
 });
 
@@ -307,7 +319,8 @@ describe("Setup Gating Contract", () => {
 
   it("should report setup status via health endpoint", async () => {
     const res = await safeFetch(`${API_BASE}/api/system/health`, {
-      headers: headers(),
+      headers: headers({}, { includeTestSecret: false }),
+      skipTestSecret: true,
     });
     expect(res.status).toBe(200);
     const data = await res.json();
@@ -325,8 +338,8 @@ describe("Setup Gating Contract", () => {
       body: JSON.stringify({}),
     });
 
-    // After setup: must be blocked — 403 preferred; 401/400 acceptable; 500 is a failure
-    expect([401, 403, 400]).toContain(res.status);
+    // handle-system-state blocks all /api/setup/* with 403 SETUP_ALREADY_COMPLETE
+    expect(res.status).toBe(403);
   });
 
   it("should block /api/setup/seed after setup is finished", async () => {
@@ -340,8 +353,8 @@ describe("Setup Gating Contract", () => {
       }),
     });
 
-    // After setup completion, seeding must be blocked (not 200/5xx)
-    expect([401, 403, 400]).toContain(res.status);
+    // handle-system-state blocks all /api/setup/* with 403 SETUP_ALREADY_COMPLETE
+    expect(res.status).toBe(403);
   });
 
   it("should return structured error JSON on blocked setup endpoints", async () => {
@@ -394,7 +407,7 @@ describe("Fail-Closed Contract", () => {
     expect(res.status).toBe(401);
   });
 
-  it("should return 403 for nonexistent namespace even without auth", async () => {
+  it("should return 401 for nonexistent namespace without auth (auth checked first)", async () => {
     const res = await safeFetch(
       `${API_BASE}/api/this_namespace_does_not_exist_at_all_${Date.now()}`,
       {
@@ -402,8 +415,8 @@ describe("Fail-Closed Contract", () => {
         skipTestSecret: true,
       },
     );
-    // Must fail closed — 403 (namespace unknown) or 401 (auth checked first)
-    expect([401, 403]).toContain(res.status);
+    // handle-api-requests rejects unauthenticated callers with 401 before namespace lookup
+    expect(res.status).toBe(401);
   });
 
   it("should return structured error body on all fail-closed responses", async () => {
@@ -441,14 +454,10 @@ describe("Media Permissions Contract", () => {
     const res = await safeFetch(`${API_BASE}/api/media`, {
       headers: headers({ Cookie: adminCookie }),
     });
-    // List endpoint returns 200 with list (possibly empty); 204 no-content ok
-    expect([200, 204]).toContain(res.status);
-    expect(res.status).toBeLessThan(500);
-
-    if (res.status === 200) {
-      const data = await res.json();
-      expect(data).toBeDefined();
-    }
+    // handleMediaList returns rawResponse (200)
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data).toBeDefined();
   });
 
   it("should reject media upload without media:write permission (no auth)", async () => {
@@ -465,12 +474,12 @@ describe("Media Permissions Contract", () => {
 
     const res = await safeFetch(`${API_BASE}/api/media`, {
       method: "POST",
-      headers: headers({}, { includeTestSecret: false }),
+      headers: headers({}, { includeTestSecret: false, json: false }),
       skipTestSecret: true,
       body: formData,
     });
-    // Unauthenticated upload must be rejected
-    expect([401, 403]).toContain(res.status);
+    // Unauthenticated upload must be rejected by handle-api-requests
+    expect(res.status).toBe(401);
   });
 
   it("should allow admin to upload media (media:write)", async () => {
@@ -487,20 +496,16 @@ describe("Media Permissions Contract", () => {
 
     const res = await safeFetch(`${API_BASE}/api/media`, {
       method: "POST",
-      headers: headers({ Cookie: adminCookie }),
+      // Omit Content-Type so fetch sets multipart/form-data with its boundary
+      headers: headers({ Cookie: adminCookie }, { json: false }),
       body: formData,
     });
 
-    // handleMediaUpload → successResponse (200). Client errors: 400 (bad multipart /
-    // empty files). Payload limits may surface as 413. Never 5xx for admin PNG.
-    expect([200, 400, 413]).toContain(res.status);
-    expect(res.status).toBeLessThan(500);
-
-    if (res.status === 200) {
-      const data = await res.json();
-      expect(data).toBeDefined();
-      expect(data.success !== false).toBe(true);
-    }
+    // handleMediaUpload returns successResponse (200)
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data).toBeDefined();
+    expect(data.success).toBe(true);
   });
 
   it("should reject media delete without media:delete permission (no auth)", async () => {
@@ -509,8 +514,8 @@ describe("Media Permissions Contract", () => {
       headers: headers({}, { includeTestSecret: false }),
       skipTestSecret: true,
     });
-    // Unauthenticated delete must be rejected
-    expect([401, 403]).toContain(res.status);
+    // Unauthenticated delete must be rejected by handle-api-requests
+    expect(res.status).toBe(401);
   });
 
   it("should enforce media:delete permission for admins (graceful handling)", async () => {
@@ -519,8 +524,7 @@ describe("Media Permissions Contract", () => {
       method: "DELETE",
       headers: headers({ Cookie: adminCookie }),
     });
-    // Admin delete missing id: successResponse 200 (soft) or explicit 404 — not 5xx
-    expect([200, 404]).toContain(res.status);
-    expect(res.status).toBeLessThan(500);
+    // handleDeleteRoutes returns explicit 404 NOT_FOUND for a missing id
+    expect(res.status).toBe(404);
   });
 });

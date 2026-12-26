@@ -6,7 +6,7 @@ order: 4
 icon: "mdi:server-network"
 author: "SveltyCMS Team"
 created: "2026-07-18"
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags:
   - "testing"
   - "headless"
@@ -46,7 +46,7 @@ tags:
 
 | Domain                                       | Unit                                                                                                                                  | Integration                                                                               |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Auth login / session                         | `tests/unit/auth/sessions/session-cookies.test.ts`                                                                                    | `session-page-load.test.ts`, `user.test.ts`, `auth-lockout`, `auth-mfa-login`, `contract` |
+| Auth login / session                         | `tests/unit/auth/sessions/session-contracts.test.ts`                                                                                  | `session-page-load.test.ts`, `user.test.ts`, `auth-lockout`, `auth-mfa-login`, `contract` |
 | Auth MFA / magic link / passkey / token type | `magic-link-mfa-bypass`, `mfa-login-paths`, `mfa-policy`, `auth-remote-commands`, `consume-token-type`, `check-auth-session-creation` | `auth-mfa-login.test.ts` (HTTP 401 + no cookie)                                           |
 | User CRUD + batch                            | page-server / permission helpers                                                                                                      | `user.test.ts`, `user-extended`                                                           |
 | Collections content                          | content / dispatcher edges                                                                                                            | `collections.test.ts`, contract                                                           |
@@ -59,7 +59,7 @@ Critical test manifest: `tests/critical-test-paths.ts` (manifest + validation co
 
 ### P0 coverage scope (security/core + auth boundary + called engines)
 
-The P0 profile (`scripts/test/lib/p0-coverage.ts`, thresholds in `vitest.config.ts`) instruments the security/core set, the auth entrypoints where login/MFA decisions live, and the engines those entrypoints call: `src/routes/login/**`, every `*.remote.ts` module, `src/routes/api/[...path]/handlers/auth*.ts`, `endpoint-permissions.ts`, `route-table.ts` and `field-redaction-gate.ts`, alongside hooks, `databases/auth`, `utils/security`, the rate-limit engine (`src/utils/rate-limit/**`: Redis/memory stores, adaptive tiers, endpoint cost, tenant-plan scaling, predictive clock), and the tenant helpers (`src/utils/tenant-isolation.server.ts`, `src/utils/tenant.ts`). Measured 2026-12-23: 139 files / 13,015 lines / 14,386 statements — lines 90.10, functions 90.14, branches 80.63, statements 88.11 against the 90/90/80/88 floors. The per-area statement ratchet in `scripts/test/coverage-budget.json` covers `databases/auth`, `hooks`, `routes/api`, `routes/login`, `routes/remotes`, `utils/core`, `utils/rate-limit` (99.03% on 515 statements), `utils/security`, with total 88.11%.
+The P0 profile (`scripts/test/lib/p0-coverage.ts`, thresholds in `vitest.config.ts`) instruments the security/core set, the auth entrypoints where login/MFA decisions live, and the engines those entrypoints call: `src/routes/login/**`, every `*.remote.ts` module, `src/routes/api/[...path]/handlers/auth*.ts`, `endpoint-permissions.ts`, `route-table.ts` and `field-redaction-gate.ts`, alongside hooks, `databases/auth`, `utils/security`, the rate-limit engine (`src/utils/rate-limit/**`: Redis/memory stores, adaptive tiers, endpoint cost, tenant-plan scaling, predictive clock), and the tenant helpers (`src/utils/tenant-isolation.server.ts`, `src/utils/tenant.ts`). Measured 2026-12-25: 139 files / 13,024 lines / 14,396 statements — lines 91.90, functions 91.26, branches 82.71, statements 89.80 against the 90/90/80/88 floors. The per-area statement ratchet in `scripts/test/coverage-budget.json` covers `databases/auth`, `hooks`, `routes/api`, `routes/login` (97.16%, up from 42.51%), `routes/remotes`, `utils/core`, `utils/rate-limit` (99.03% on 515 statements), `utils/security`, with total 89.80%.
 
 ### Component (DOM) coverage
 
@@ -67,19 +67,19 @@ The P0 profile (`scripts/test/lib/p0-coverage.ts`, thresholds in `vitest.config.
 
 ### Integration specialist lanes
 
-CI `db-tests` (SQLite row) starts Redis (`tests/docker-compose.yml --profile redis`) and runs `tests/integration/rate-limit-redis.test.ts` with `USE_REDIS=true` (an unreachable Redis fails loudly); a `MULTI_TENANT=true` lane then runs `tests/integration/api/graphql.test.ts`, `tests/integration/databases/health-contract.test.ts` and `tests/integration/databases/content-nodes-contract.test.ts`. Default integration runs keep both flags false. E2E Chromium coverage (`E2E_COVERAGE=true`) is merged by the CI `e2e-coverage` job — see [E2E Coverage Matrix](./e2e-coverage-matrix.mdx).
+CI `db-tests` (SQLite row) starts Redis (`tests/docker-compose.yml --profile redis`) and runs `tests/integration/rate-limit-redis.test.ts` plus `tests/integration/multi-node-redis-revocation.test.ts` with `USE_REDIS=true` (an unreachable Redis fails loudly; the second test spawns a second preview server sharing the DB and Redis to prove cross-node 401 revocation and 403 role-update propagation); a `MULTI_TENANT=true` lane then runs `tests/integration/api/graphql.test.ts`, `tests/integration/databases/health-contract.test.ts` and `tests/integration/databases/content-nodes-contract.test.ts`. Default integration runs keep both flags false. E2E Chromium coverage (`E2E_COVERAGE=true`) is merged by the CI `e2e-coverage` job — see [E2E Coverage Matrix](./e2e-coverage-matrix.mdx).
 
 ### P1 — Admin goldens (unit gate + one E2E journey)
 
-| Route                       | Unit                 | Integration                             | E2E                                         |
-| --------------------------- | -------------------- | --------------------------------------- | ------------------------------------------- |
-| `/user`                     | page.server          | user APIs                               | p0-journeys / coverage-100                  |
-| `/dashboard`                | page.server          | dashboard API + **session-page-load**   | shell golden                                |
-| `/mediagallery`             | page.server          | media                                   | golden + editor                             |
-| `/config/webhooks`          | webhooks-api + CSRF  | **webhooks.test.ts**                    | ADR golden                                  |
-| `/config/automations`       | automations-api      | **automations.test.ts**                 | golden                                      |
-| `/config/system-settings`   | page.server + groups | settings export/import                  | shell + save                                |
-| `/config/collectionbuilder` | page.server + utils  | collection-structure + structure matrix | **shell + golden only** (`builder.spec.ts`) |
+| Route                       | Unit                 | Integration                                                  | E2E                                         |
+| --------------------------- | -------------------- | ------------------------------------------------------------ | ------------------------------------------- |
+| `/user`                     | page.server          | user APIs                                                    | p0-journeys / coverage-100                  |
+| `/dashboard`                | page.server          | dashboard API + **session-page-load**                        | shell golden                                |
+| `/mediagallery`             | page.server          | media                                                        | golden + editor                             |
+| `/config/webhooks`          | webhooks-api + CSRF  | **webhooks.test.ts**                                         | ADR golden                                  |
+| `/config/automations`       | automations-api      | **automations.test.ts**                                      | golden                                      |
+| `/config/system-settings`   | page.server + groups | settings export/import                                       | shell + save                                |
+| `/config/collectionbuilder` | page.server + utils  | collections.test.ts + sidebar-ssr.test.ts + structure matrix | **shell + golden only** (`builder.spec.ts`) |
 
 ### P2 — Config shells (unit + HTTP surface + thin E2E)
 
@@ -102,16 +102,17 @@ redirects / queue mutations use **SvelteKit remotes** (no REST) — unit `requir
 
 | Suite                    | Path                                                      | Proves                                                                                             |
 | ------------------------ | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Session cookies          | `tests/unit/auth/sessions/session-cookies.test.ts`        | Loopback never Secure/\_\_Host-; name + read order                                                 |
+| Session cookies          | `tests/unit/auth/sessions/session-contracts.test.ts`      | Loopback never Secure/\_\_Host-; name + read order                                                 |
 | Client import boundary   | `tests/unit/live/client-import-boundary.test.ts`          | **Exhaustive** walk of client roots for `node:*` / ollama / event-bus / ai-service static imports  |
-| Testing login dual-write | `tests/unit/api/testing-login-cookie-contract.test.ts`    | `/api/testing` login Set-Cookie + x-test-session-id                                                |
+| Testing login dual-write | `tests/unit/api/testing-wipe-media-folder.test.ts`        | `/api/testing` login Set-Cookie + x-test-session-id                                                |
 | Page guards              | `tests/unit/utils/page-guards.test.ts`                    | getAuthenticatedUser / requirePagePermission fail-closed                                           |
 | Collection builder load  | `tests/unit/routes/collectionbuilder-page-server.test.ts` | Admin structure + deny                                                                             |
 | **Session → page load**  | `tests/integration/api/session-page-load.test.ts`         | Cookie unlocks `__data.json` for **18** admin shells (user/dashboard/media + full `/config/*` hub) |
 | **Webhooks HTTP (P1)**   | `tests/integration/api/webhooks.test.ts`                  | ADR reference domain: admin list/create/delete + unauth 401 + editor deny                          |
 | **Automations HTTP**     | `tests/integration/api/automations.test.ts`               | Admin CRUD + unauth/editor deny                                                                    |
 | **Config admin surface** | `tests/integration/api/config-admin-surface.test.ts`      | trash, system-jobs, workflows, config/status, widgets/list, logs — 401 + admin GET + mutation deny |
-| **Collection structure** | `tests/integration/api/collection-structure.test.ts`      | Builder dependency: collections list auth (promotes flake risk out of E2E)                         |
+| **Collections API**      | `tests/integration/api/collections.test.ts`               | Collections API and dynamic fixture contract                                                       |
+| **Sidebar SSR**          | `tests/integration/routes/sidebar-ssr.test.ts`            | SSR collection sidebar contract (moved from Playwright to integration in Wave 2)                   |
 | Queue remote admin gate  | `tests/unit/routes/queue-remote-admin.test.ts`            | remotes always `requireAdmin` before actions                                                       |
 | Queue actions            | `tests/unit/routes/queue-actions.server.test.ts`          | retry/delete/clear data-path validation                                                            |
 | Redirects remote         | `tests/unit/routes/redirects-remote-admin.test.ts`        | remote delegates to admin-gated server helpers                                                     |
@@ -120,7 +121,7 @@ redirects / queue mutations use **SvelteKit remotes** (no REST) — unit `requir
 Run unit slice:
 
 ```bash
-bun run test:unit -- tests/unit/auth/sessions/session-cookies.test.ts tests/unit/live/client-import-boundary.test.ts tests/unit/utils/page-guards.test.ts tests/unit/routes/collectionbuilder-page-server.test.ts tests/unit/api/testing-login-cookie-contract.test.ts
+bun run test:unit -- tests/unit/auth/sessions/session-contracts.test.ts tests/unit/live/client-import-boundary.test.ts tests/unit/utils/page-guards.test.ts tests/unit/routes/collectionbuilder-page-server.test.ts tests/unit/api/testing-wipe-media-folder.test.ts
 ```
 
 Run integration (server must be up via runner):

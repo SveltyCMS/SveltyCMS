@@ -54,6 +54,7 @@ describe("Media API Endpoints", () => {
     it("should fail without authentication", async () => {
       const response = await safeFetch(`${API_BASE_URL}/api/media/exists?url=test-image.jpg`, {
         headers: { Origin: API_BASE_URL },
+        skipTestSecret: true,
       });
       expect(response.status).toBe(401);
     });
@@ -110,6 +111,7 @@ describe("Media API Endpoints", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/media/process`, {
         method: "POST",
         headers: { Origin: API_BASE_URL },
+        skipTestSecret: true,
         body: formData,
       });
       expect(response.status).toBe(401);
@@ -134,6 +136,7 @@ describe("Media API Endpoints", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/media/delete`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json", Origin: API_BASE_URL },
+        skipTestSecret: true,
         body: JSON.stringify({ url: "test.jpg" }),
       });
       expect(response.status).toBe(401);
@@ -158,6 +161,7 @@ describe("Media API Endpoints", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/media/trash`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: API_BASE_URL },
+        skipTestSecret: true,
         body: JSON.stringify({ url: "test.jpg", contentTypes: ["image/jpeg"] }),
       });
       expect(response.status).toBe(401);
@@ -197,6 +201,7 @@ describe("Media API Endpoints", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/user/save-avatar`, {
         method: "POST",
         headers: { Origin: API_BASE_URL },
+        skipTestSecret: true,
         body: formData,
       });
       expect(response.status).toBe(401);
@@ -208,6 +213,7 @@ describe("Media API Endpoints", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/media/manipulate/test-id`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: API_BASE_URL },
+        skipTestSecret: true,
         body: JSON.stringify({ manipulations: {} }),
       });
       expect(response.status).toBe(401);
@@ -247,6 +253,7 @@ describe("Media API Endpoints", () => {
         `${API_BASE_URL}/api/media/remote?url=https://example.com/image.jpg`,
         {
           headers: { Origin: API_BASE_URL },
+          skipTestSecret: true,
         },
       );
       expect(response.status).toBe(401);

@@ -65,6 +65,10 @@ vi.mock("@src/content/index.server", () => ({
     getCollections: vi.fn().mockReturnValue([]),
   },
   contentSystem: {
+    version: 1,
+    isReloading: false,
+    waitForReload: vi.fn().mockResolvedValue(undefined),
+    getCollections: vi.fn().mockReturnValue([]),
     getHealthStatus: vi.fn().mockReturnValue({ status: "healthy" }),
   },
 }));

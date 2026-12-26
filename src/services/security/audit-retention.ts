@@ -41,8 +41,8 @@ import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 
 export const AUDIT_RETENTION_DAYS_SETTING = "AUDIT_RETENTION_DAYS";
 export const AUDIT_ARCHIVE_DIR_SETTING = "AUDIT_ARCHIVE_DIR";
-export const DEFAULT_AUDIT_RETENTION_DAYS = 0;
-export const DEFAULT_AUDIT_ARCHIVE_DIR = "logs/audit-archive";
+const DEFAULT_AUDIT_RETENTION_DAYS = 0;
+const DEFAULT_AUDIT_ARCHIVE_DIR = "logs/audit-archive";
 
 const AUDIT_COLLECTION = "auditLogs";
 const DEFAULT_ARCHIVE_LIMIT = 10_000;

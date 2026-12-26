@@ -52,22 +52,19 @@ export const PERMISSION_MASK_BITS = 256;
 /** Highest addressable bit index (inclusive). */
 export const MAX_PERMISSION_BIT_INDEX = PERMISSION_MASK_BITS - 1;
 /** `1n << 256n` — masks are kept strictly below this value. */
-export const PERMISSION_MASK_LIMIT: bigint = 1n << BigInt(PERMISSION_MASK_BITS);
+const PERMISSION_MASK_LIMIT: bigint = 1n << BigInt(PERMISSION_MASK_BITS);
 
-/** Width of the mask the engine persisted before the widening. */
-export const LEGACY_PERM_MASK_BITS = 64;
 /** `0xffff_ffff_ffff_ffffn` — the admin super-mask stored by the 64-bit engine. */
 export const LEGACY_ADMIN_PERM_MASK: bigint = 0xffff_ffff_ffff_ffffn;
 
 /** All 256 bits set — root admin super-mask */
 export const ADMIN_PERM_MASK: bigint = PERMISSION_MASK_LIMIT - 1n;
-export const EMPTY_PERM_MASK: bigint = 0n;
 
 /**
  * Bit index reserved for the legacy 64-bit field-grant presence indicator.
  * Never allocated to a permission and never read as a grant.
  */
-export const LEGACY_FIELD_PRESENCE_BIT_INDEX = 63;
+const LEGACY_FIELD_PRESENCE_BIT_INDEX = 63;
 
 /**
  * Bit 63 is a PRESENCE INDICATOR, never a grant: it is set when a role or user holds at
@@ -125,11 +122,6 @@ export function normalizePermMask(mask: bigint): bigint {
   return mask & ADMIN_PERM_MASK;
 }
 
-/** True when the value carries no bit above the legacy 64-bit window. */
-export function isLegacyPermMask(mask: bigint): boolean {
-  return mask >= 0n && mask <= LEGACY_ADMIN_PERM_MASK;
-}
-
 /** Bitmask of all statically assigned catalog bits (0..(highestStaticBit - 1)). */
 const _highestStaticBit = (() => {
   let next = 0n;
@@ -141,7 +133,7 @@ const _highestStaticBit = (() => {
   return next;
 })();
 
-export const STATIC_PERM_BITS_MASK: bigint = (1n << _highestStaticBit) - 1n;
+const STATIC_PERM_BITS_MASK: bigint = (1n << _highestStaticBit) - 1n;
 
 // Dynamic permission bit registry (for dynamically registered permissions).
 // Allocates upward from the highest statically assigned catalog bit (45 today),

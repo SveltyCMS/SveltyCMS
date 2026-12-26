@@ -27,7 +27,11 @@ import {
   readIdempotencyKey,
   runIdempotentPost,
 } from "@utils/idempotency";
-import { assertSafeJsonObject, JsonGuardError } from "@utils/security/json-guard";
+import {
+  assertSafeJsonObject,
+  JsonGuardError,
+  jsonGuardOptionsForPayload,
+} from "@utils/security/json-guard";
 import { isSecureCookieContext, isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import {
@@ -35,7 +39,7 @@ import {
   validateSessionMfaRequirement,
 } from "@src/databases/auth/permissions";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
-import { getTurboAuthContext } from "./handle-turbo-get";
+import { getTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 import { isLaneServingAllowed } from "./lane-state-gate";
 import { resolveRequestTenant } from "./request-tenant";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
@@ -548,8 +552,26 @@ async function readExtendedWriteBody(event: RequestEvent): Promise<unknown> {
   }
   // Parity with the simple write lane: reject prototype-pollution keys and
   // depth/key-count abuse with the shared 400 envelope before the WAF scan.
+  // Bulk/batch routes carry an array body, so the key budget scales per item
+  // (`jsonGuardOptionsForPayload`) instead of capping a 500-row bulk at 2,000.
+  // For bulk arrays (>= 16 rows), fuse string threat-scanning into the guard
+  // walk so we traverse the parsed tree once instead of twice.
   try {
-    assertSafeJsonObject(parsed);
+    if (Array.isArray(parsed) && parsed.length >= 16 && locals.__jsonPayloadThreat === undefined) {
+      let bulkThreat: ThreatLevel = "none";
+      assertSafeJsonObject(parsed, {
+        ...jsonGuardOptionsForPayload(parsed),
+        maxStringDepth: 10,
+        onString: (str) => {
+          if (bulkThreat === "critical") return;
+          const next = scanPayload(str);
+          if (next !== "none") bulkThreat = higherThreatLevel(bulkThreat, next);
+        },
+      });
+      locals.__jsonPayloadThreat = bulkThreat;
+    } else {
+      assertSafeJsonObject(parsed, jsonGuardOptionsForPayload(parsed));
+    }
   } catch (err) {
     if (err instanceof JsonGuardError) {
       raise(400, err.message, err.code);
@@ -697,7 +719,7 @@ async function executeWarmCollectionWrite(
   const tParse = STAMP_WRITE_SPLIT ? performance.now() : 0;
   const raw = locals.__parsedJsonBody || (await request.json());
   try {
-    assertSafeJsonObject(raw);
+    assertSafeJsonObject(raw, jsonGuardOptionsForPayload(raw));
   } catch (err) {
     if (err instanceof JsonGuardError) {
       raise(400, err.message, err.code);

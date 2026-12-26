@@ -22,6 +22,7 @@ import {
   normalizeWidgetFlags,
   validateFieldSchema,
   validateMinimumCollectionFields,
+  validateRelationTargets,
   validateStructureOperation,
 } from "@src/routes/(app)/config/collectionbuilder/collectionbuilder-utils";
 
@@ -462,5 +463,36 @@ describe("normalizeWidgetFlags", () => {
     expect(out.required).toBe(true);
     expect(out.translated).toBe(true);
     expect(out.icon).toBe("user");
+  });
+});
+
+describe("validateRelationTargets", () => {
+  it("accepts fields with no relation or valid case-insensitive targets", () => {
+    expect(
+      validateRelationTargets(
+        [
+          { db_fieldName: "title", widget: "input" },
+          { db_fieldName: "author", relation: "Authors" },
+          { db_fieldName: "parent", relation: "posts" },
+        ],
+        ["authors", "Posts"],
+      ),
+    ).toEqual({ ok: true });
+  });
+
+  it("rejects dangling relation targets with deduplicated target names", () => {
+    const res = validateRelationTargets(
+      [
+        { db_fieldName: "author", relation: "MissingA" },
+        { db_fieldName: "coauthor", relation: "MissingA" },
+        { db_fieldName: "tag", relation: "MissingB" },
+      ],
+      ["Posts"],
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.invalidTargets).toEqual(["MissingA", "MissingB"]);
+      expect(res.message).toContain("MissingA, MissingB");
+    }
   });
 });

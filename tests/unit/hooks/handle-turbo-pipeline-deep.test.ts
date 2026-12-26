@@ -23,7 +23,7 @@ import {
   resolveInternalDiagnosticsAllowed,
   resolveTraceEnabled,
 } from "@src/hooks/handle-turbo-pipeline.server";
-import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
+import { clearTurboAuthCache, setTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 import { invalidateSetupCache, SetupState } from "@utils/server/setup-check";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
 import { getSystemState, setSystemState } from "@src/stores/system/state.svelte.ts";

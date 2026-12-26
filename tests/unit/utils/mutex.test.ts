@@ -22,19 +22,29 @@ describe("Mutex", () => {
   it("serializes concurrent access via runExclusive", async () => {
     const m = new Mutex();
     const order: number[] = [];
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let markFirstStarted!: () => void;
+    const firstStarted = new Promise<void>((resolve) => {
+      markFirstStarted = resolve;
+    });
 
-    await Promise.all([
-      m.runExclusive(async () => {
-        order.push(1);
-        await new Promise((r) => setTimeout(r, 20));
-        order.push(2);
-      }),
-      m.runExclusive(async () => {
-        order.push(3);
-        await new Promise((r) => setTimeout(r, 10));
-        order.push(4);
-      }),
-    ]);
+    const first = m.runExclusive(async () => {
+      order.push(1);
+      markFirstStarted();
+      await firstGate;
+      order.push(2);
+    });
+    const second = m.runExclusive(async () => {
+      order.push(3);
+      order.push(4);
+    });
+
+    await firstStarted;
+    releaseFirst();
+    await Promise.all([first, second]);
 
     // Must be [1, 2, 3, 4] — serialized, not interleaved
     expect(order).toEqual([1, 2, 3, 4]);

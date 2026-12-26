@@ -16,7 +16,6 @@
  */
 
 import { contentSystem } from "@src/content/index.server";
-import { contentStore } from "@stores/content-registry.svelte";
 import { auth } from "@src/databases/db";
 import type { DatabaseId } from "@src/databases/db-interface";
 import { DEFAULT_THEME, ThemeManager } from "@src/databases/theme-manager";
@@ -116,7 +115,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       });
     }
 
-    if (contentStore.initState !== "initialized") {
+    if (!contentSystem.isInitialized) {
       await contentSystem.initialize(tenantId);
     }
 

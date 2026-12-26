@@ -27,7 +27,7 @@ export const PENDING_2FA_TTL_MS = 5 * 60 * 1000; // 5 minutes
  */
 export type Pending2faMethod = "pwd" | "otp" | "oauth";
 
-export const PENDING_2FA_METHODS: readonly Pending2faMethod[] = ["pwd", "otp", "oauth"];
+const PENDING_2FA_METHODS: readonly Pending2faMethod[] = ["pwd", "otp", "oauth"];
 
 function pending2faSecret(): string {
   const secret = getPrivateSettingSync("JWT_SECRET_KEY");

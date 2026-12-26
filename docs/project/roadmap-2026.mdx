@@ -6,7 +6,7 @@ order: 99
 icon: "mdi:map-clock-outline"
 author: "SveltyCMS Team"
 created: "2026-01-18"
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags:
   - "roadmap"
   - "backlog"
@@ -159,3 +159,4 @@ tags:
   - _Acceptance:_ `security:assurance` verifies an anchored head; editing a cloned ledger row fails verification.
 - **Agent write-approval lane**: WebMCP/agent tokens may propose mutations but not commit them; a human approves a diff and the approval (actor, hash, timestamp) joins the audit chain.
   - _Acceptance:_ an agent token can create a proposal and cannot write a live row; the approval endpoint requires a human session; both events appear in the audit chain.
+- **Svelte experimental custom renderers — evaluated, not adopted (2026-12-25)**: reviewed `compilerOptions.experimental.customRenderer` (Svelte 5.36+; repo on 5.63.0) against live preview, the image editor, and every preview/dashboard surface. **Live preview is a non-fit**: it renders real SSR HTML in an iframe, its render path uses `{@html}` / `<svelte:head>` / `<svelte:window>`, and custom-renderer components render nothing on the server. **Image editor is technically possible, not an improvement**: the drawing is imperative 2D canvas work already hosted by `svelte-canvas` 2.1.0 (`Canvas`/`Layer` + reactive invalidation); a custom renderer would add a retained scene graph and manual hit-testing for no user-visible gain, behind a project-wide experimental compiler flag. Preview/dashboard surfaces (aspect preview, design-system, form, SEO/social, email previews, dashboard widgets) are DOM/SVG by design. Revisit only for a genuinely non-DOM target such as server-side OG-image/PDF generation or a canvas visual-builder plugin.

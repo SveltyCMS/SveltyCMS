@@ -1,9 +1,11 @@
 /**
  * @file tests/unit/security/egress-guard.test.ts
- * @description Unit tests for SSRF egress guard (private IP / metadata / protocol).
+ * @description SSRF egress guard, content-importer source-adapter SSRF regressions, and safe-redirect mitigation.
  *
- * Covers the remote media upload SSRF class: user-supplied URLs must not reach
- * loopback, RFC1918, link-local, or cloud metadata endpoints.
+ * Features:
+ * - egress-guard: original suite (kept verbatim)
+ * - source-adapters-egress: merged suite preserved verbatim under its stem describe
+ * - safe-redirect: merged suite preserved verbatim under its stem describe
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -17,6 +19,11 @@ import {
   pinDnsResolution,
   getPinnedDnsResolution,
 } from "../../../src/utils/egress-guard";
+import {
+  fetchDrupalData,
+  fetchWordPressData,
+} from "../../../src/services/content/importer/source-adapters";
+import { safeRedirect } from "@src/utils/security/safe-redirect";
 
 describe("validateEgressUrl — SSRF defense", () => {
   // allowHttp so we exercise private-IP rules (production also rejects plain HTTP first)
@@ -373,5 +380,73 @@ describe("allowTestEgressOrigin — explicit test-only allowlist", () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+});
+
+describe("source-adapters-egress", () => {
+  describe("content importer source adapters — SSRF egress", () => {
+    it("fetchWordPressData rejects loopback targets before any network I/O", async () => {
+      await expect(fetchWordPressData("https://127.0.0.1:9000", "posts")).rejects.toThrow(
+        /blocked|Blocked|private/i,
+      );
+    });
+
+    it("fetchDrupalData rejects loopback targets before any network I/O", async () => {
+      await expect(fetchDrupalData("https://127.0.0.1:9000", "article")).rejects.toThrow(
+        /blocked|Blocked|private/i,
+      );
+    });
+
+    it("fetchWordPressData rejects plain-HTTP targets in non-development environments", async () => {
+      await expect(fetchWordPressData("http://example.com", "posts")).rejects.toThrow(
+        /HTTP not allowed|Blocked/i,
+      );
+    });
+
+    it("fetchDrupalData rejects RFC1918 private ranges", async () => {
+      await expect(fetchDrupalData("https://10.0.0.5", "article")).rejects.toThrow(
+        /blocked|Blocked|private/i,
+      );
+      await expect(fetchDrupalData("https://192.168.1.10", "article")).rejects.toThrow(
+        /blocked|Blocked|private/i,
+      );
+    });
+
+    it("fetchWordPressData rejects cloud metadata endpoints", async () => {
+      await expect(fetchWordPressData("https://169.254.169.254", "posts")).rejects.toThrow(
+        /blocked|Blocked|private|metadata/i,
+      );
+    });
+  });
+});
+
+describe("safe-redirect", () => {
+  describe("safeRedirect", () => {
+    it("allows safe relative paths", () => {
+      expect(safeRedirect("/dashboard", "/")).toBe("/dashboard");
+      expect(safeRedirect("/config/collectionbuilder?foo=1", "/")).toBe(
+        "/config/collectionbuilder?foo=1",
+      );
+      expect(safeRedirect("/settings/profile#section", "/")).toBe("/settings/profile#section");
+    });
+
+    it("blocks external URLs with protocol", () => {
+      expect(safeRedirect("https://evil.com", "/fallback")).toBe("/fallback");
+      expect(safeRedirect("http://evil.com/login", "/fallback")).toBe("/fallback");
+      expect(safeRedirect("javascript:alert(1)", "/fallback")).toBe("/fallback");
+    });
+
+    it("blocks protocol-relative URLs", () => {
+      expect(safeRedirect("//evil.com", "/fallback")).toBe("/fallback");
+      expect(safeRedirect("//evil.com/path", "/fallback")).toBe("/fallback");
+      expect(safeRedirect("/\\evil.com", "/fallback")).toBe("/fallback");
+    });
+
+    it("handles null, undefined, and empty inputs gracefully", () => {
+      expect(safeRedirect(null, "/default")).toBe("/default");
+      expect(safeRedirect(undefined, "/default")).toBe("/default");
+      expect(safeRedirect("", "/default")).toBe("/default");
+      expect(safeRedirect("   ", "/default")).toBe("/default");
+    });
   });
 });

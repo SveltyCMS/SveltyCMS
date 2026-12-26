@@ -143,8 +143,54 @@ export interface InboxQuery extends InboxScope {
 const MAX_INBOX_LIMIT = 200;
 const ROLE_UNREAD_SCAN_LIMIT = 1000;
 const PRUNE_BATCH = 200;
+const UNREAD_COUNT_CACHE_TTL_MS = 15_000;
+const UNREAD_COUNT_CACHE_MAX_ENTRIES = 5_000;
 
 type Adapter = IDBAdapter;
+
+interface CachedUnreadCount {
+  count: number;
+  expiresAt: number;
+}
+
+let unreadCountCacheByAdapter = new WeakMap<object, Map<string, CachedUnreadCount>>();
+
+function unreadCountCacheKey(
+  tenantId: string | null | undefined,
+  userId: string,
+  roleIds: string[],
+): string {
+  return `${tenantId ? String(tenantId) : "global"}|${userId}|${[...roleIds].sort().join(",")}`;
+}
+
+function invalidateUnreadCountCache(
+  adapter: Adapter,
+  tenantId?: string | null,
+  userId?: string,
+): void {
+  const bucket = unreadCountCacheByAdapter.get(adapter);
+  if (!bucket || bucket.size === 0) return;
+  if (tenantId === undefined && userId === undefined) {
+    bucket.clear();
+    return;
+  }
+  const tenantPrefix = `${tenantId ? String(tenantId) : "global"}|`;
+  const matchPrefix = userId !== undefined ? `${tenantPrefix}${userId}|` : tenantPrefix;
+  for (const key of bucket.keys()) {
+    if (key.startsWith(matchPrefix)) {
+      bucket.delete(key);
+    }
+  }
+}
+
+/** Clear cached unread counts (all adapters when omitted, or a single adapter). */
+export function clearUnreadCountCache(db?: Adapter | null): void {
+  if (db) {
+    unreadCountCacheByAdapter.delete(db);
+    return;
+  }
+  unreadCountCacheByAdapter = new WeakMap();
+}
 
 function requireDb(db?: Adapter | null): Adapter {
   const resolved = db ?? getDb();
@@ -342,6 +388,7 @@ export async function deliver(input: DeliverInput, db?: Adapter | null): Promise
       options,
     );
     if (!written.success) return null;
+    invalidateUnreadCountCache(adapter, tenantId, recipientUserId ?? undefined);
     return {
       success: true,
       created: true,
@@ -371,6 +418,7 @@ export async function deliver(input: DeliverInput, db?: Adapter | null): Promise
       };
     }
     const createdMessage = (inserted.data as Message) ?? (row as unknown as Message);
+    invalidateUnreadCountCache(adapter, tenantId, recipientUserId ?? undefined);
     // Opt-in email copy: only when explicitly addressed to a user who enabled
     // `messages.emailNotifications` AND SMTP is configured. Fire-and-forget so
     // mail failures never block or fail inbox delivery.
@@ -537,10 +585,20 @@ export async function listInbox(query: InboxQuery, db?: Adapter | null): Promise
 /** Unread rows across both recipient forms (one row is addressed exactly once). */
 export async function unreadCount(scope: InboxScope, db?: Adapter | null): Promise<number> {
   const adapter = requireDb(db);
-  const options = { ...tenantOptions(scope.tenantId), mode: "exact" as const };
   const userId = String(scope.userId);
   const roleIds = (scope.roleIds ?? []).filter(Boolean).map(String);
+  const cacheKey = unreadCountCacheKey(scope.tenantId, userId, roleIds);
 
+  let bucket = unreadCountCacheByAdapter.get(adapter);
+  const cached = bucket?.get(cacheKey);
+  if (cached) {
+    if (cached.expiresAt > Date.now()) {
+      return cached.count;
+    }
+    bucket?.delete(cacheKey);
+  }
+
+  const options = { ...tenantOptions(scope.tenantId), mode: "exact" as const };
   const direct = await adapter.crud.count<Message>(
     MESSAGES_COLLECTION,
     {
@@ -551,6 +609,7 @@ export async function unreadCount(scope: InboxScope, db?: Adapter | null): Promi
     options,
   );
   let total = direct.success && typeof direct.data === "number" ? direct.data : 0;
+  let cacheable = direct.success;
 
   if (roleIds.length > 0) {
     // Role-addressed rows leave `readAt` NULL and record per-user read state in
@@ -569,9 +628,26 @@ export async function unreadCount(scope: InboxScope, db?: Adapter | null): Promi
         if (readAtForUser(row, userId) === null) total += 1;
       }
     } else if (!byRole.success) {
+      cacheable = false;
       logger.warn(`[Messaging] unreadCount (role) read failed: ${describe(byRole)}`);
     }
   }
+
+  if (cacheable) {
+    if (!bucket) {
+      bucket = new Map<string, CachedUnreadCount>();
+      unreadCountCacheByAdapter.set(adapter, bucket);
+    }
+    if (bucket.size >= UNREAD_COUNT_CACHE_MAX_ENTRIES) {
+      const oldestKey = bucket.keys().next().value;
+      if (oldestKey !== undefined) bucket.delete(oldestKey);
+    }
+    bucket.set(cacheKey, {
+      count: total,
+      expiresAt: Date.now() + UNREAD_COUNT_CACHE_TTL_MS,
+    });
+  }
+
   return total;
 }
 
@@ -672,6 +748,10 @@ export async function resolvePendingReviewNotifications(
     }
   }
 
+  if (resolvedCount > 0) {
+    invalidateUnreadCountCache(adapter, tenantId);
+  }
+
   return resolvedCount;
 }
 
@@ -754,6 +834,9 @@ export async function markRead(
       options,
     );
     if (written.success) updated += 1;
+  }
+  if (updated > 0) {
+    invalidateUnreadCountCache(adapter, expectedTenant, userId);
   }
   return updated;
 }
@@ -859,6 +942,7 @@ export async function pruneMessages(
   const read = await deleteRows(adapter, readIds, tenantId);
   const unread = await deleteRows(adapter, unreadIds, tenantId);
   if (read + unread > 0) {
+    invalidateUnreadCountCache(adapter);
     logger.info(`[Messaging] pruned ${read} read + ${unread} unread messages`);
   }
   return { deleted: read + unread, read, unread };

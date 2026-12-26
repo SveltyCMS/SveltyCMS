@@ -173,7 +173,9 @@ describe("User API Extended Integration", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
-      expect(result.avatarUrl || result.success).toBeTruthy();
+      expect(result.success).toBe(true);
+      expect(typeof result.avatarUrl).toBe("string");
+      expect(result.avatarUrl.length).toBeGreaterThan(0);
     });
 
     it("should upload a valid JPEG avatar via FormData", async () => {
@@ -656,7 +658,7 @@ describe("User API Extended Integration", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
-      expect(result.success || result.data).toBeTruthy();
+      expect(result.success).toBe(true);
     });
 
     it("should unblock users", async () => {
@@ -672,7 +674,7 @@ describe("User API Extended Integration", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
-      expect(result.success || result.data).toBeTruthy();
+      expect(result.success).toBe(true);
     });
 
     it("should delete users", async () => {
@@ -688,7 +690,7 @@ describe("User API Extended Integration", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
-      expect(result.success || result.data).toBeTruthy();
+      expect(result.success).toBe(true);
 
       // Remove from cleanup list since they're already deleted
       createdUserIds = createdUserIds.filter((id) => !batchUserIds.includes(id));
@@ -804,7 +806,7 @@ describe("User API Extended Integration", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
-      expect(result.success || result.data).toBeTruthy();
+      expect(result.success).toBe(true);
 
       // Verify change persisted
       const verify = await safeFetch(`${API_BASE_URL}/api/user?raw=true`, {
@@ -907,7 +909,7 @@ describe("User API Extended Integration", () => {
 
       expect(response.status).toBe(200);
       const result = await response.json();
-      expect(result.success || result.data).toBeTruthy();
+      expect(result.success).toBe(true);
     });
 
     it("should reject update with empty newUserData", async () => {

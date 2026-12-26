@@ -20,6 +20,7 @@ import { dbAdapter } from "@databases/db";
 import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
 import { auditLogService, AuditEventType } from "./audit-service";
+import { invalidateSessionCache } from "@src/databases/auth/session-cache";
 import type { DatabaseId } from "@src/content/types";
 
 export class GDPRService {
@@ -211,6 +212,15 @@ export class GDPRService {
       // Article 17 result reflects reality instead of swallowing failures.
       let userDeleted = false;
 
+      // Capture active sessions before deletion so L1/L2 session caches are purged immediately.
+      const activeSessionsRes = await dbAdapter.auth
+        ?.getActiveSessions?.(targetUser, { tenantId: targetTenant })
+        .catch(() => null);
+      const activeSessionIds =
+        activeSessionsRes?.success && Array.isArray(activeSessionsRes.data)
+          ? activeSessionsRes.data.map((s) => String(s._id)).filter(Boolean)
+          : [];
+
       // 1. Invalidate and purge sessions/tokens if auth adapter supports it
       if (dbAdapter.auth?.deleteUserAndSessions) {
         const result = await dbAdapter.auth
@@ -255,6 +265,18 @@ export class GDPRService {
         if (deleteResult?.success) {
           userDeleted = true;
         }
+      }
+
+      // 3b. Evict every session from L1 cache and publish cross-worker revocation.
+      for (const sessionId of activeSessionIds) {
+        invalidateSessionCache(sessionId, targetTenant);
+      }
+      try {
+        const { publishUserRevocation } =
+          await import("@src/databases/auth/revocation-publish.server");
+        await publishUserRevocation(userId, tenantId);
+      } catch (err) {
+        logger.debug("GDPR user revocation publish failed", err);
       }
 
       // 4. Log erasure audit record with a pseudonymous actor and target id only

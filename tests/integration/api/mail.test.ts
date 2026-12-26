@@ -3,9 +3,9 @@
  * @description Integration tests for Email API endpoints
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const BASE_URL = getApiBaseUrl();
 let authCookie: string;
@@ -13,6 +13,10 @@ let authCookie: string;
 beforeAll(async () => {
   await waitForServer();
   authCookie = await prepareAuthenticatedContext();
+});
+
+afterAll(async () => {
+  await cleanupTestDatabase();
 });
 
 describe("Email API - Send Mail", () => {
@@ -73,6 +77,7 @@ describe("Email API - Send Mail", () => {
     const response = await safeFetch(`${BASE_URL}/api/send-mail`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: BASE_URL },
+      skipTestSecret: true,
       body: JSON.stringify({
         to: "test@example.com",
         subject: "Test",

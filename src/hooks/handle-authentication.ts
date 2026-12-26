@@ -92,7 +92,7 @@ import { error } from "@sveltejs/kit";
 import { AppError, getErrorMessage, handleApiError, isAppError } from "@utils/error-handling";
 import { normalizeHttpMethod } from "@utils/http/method";
 import { logger } from "@utils/logger";
-import { RateLimiter } from "./handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { resolveRequestTenant } from "./request-tenant";
 import {
   readRawTestTenantHeader,
@@ -248,7 +248,7 @@ import {
   getTurboAuthContext,
   rememberTurboSessionSurface,
   setTurboAuthContext,
-} from "./handle-turbo-get";
+} from "@src/databases/auth/turbo-auth-cache";
 import {
   applyAdapterTenantContext,
   bindRequestDbAdapter,

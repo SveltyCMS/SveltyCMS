@@ -23,7 +23,7 @@ import {
   AUTH_HOOK_DENIED_MESSAGE,
   runAfterAuthenticateHooks,
 } from "@src/databases/auth/auth-hooks.server";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { successResponse, rawResponse } from "./base";
 import {
   enforcePasswordProofLimit,
