@@ -10,7 +10,7 @@ By participating, you agree to the [Contributor Covenant Code of Conduct](./CODE
 
 ## 5-minute setup
 
-SveltyCMS pins Bun in `package.json#packageManager` (`bun@1.4.2`). Install that version, then:
+SveltyCMS pins Bun in `package.json#packageManager` (`bun@1.5.0`). Install that version, then:
 
 ```bash
 git clone https://github.com/YOUR-USERNAME/SveltyCMS.git
@@ -23,6 +23,8 @@ bun run dev
 `bun run devv` starts the same server with `LAUNCH_EDITOR='code'` and opens the browser. On a fresh database, the setup wizard runs; SQLite is the fastest option for a first run.
 
 Requirements: the Node version in `package.json#engines` and the pinned Bun. See [Getting started](https://docs.sveltycms.com/docs/getting-started) for the full walkthrough.
+
+Bun is the default and the only lockfile in git (`bun.lock`), but the git hooks are package-manager agnostic — pnpm, yarn and npm run the same gates through `.githooks/lib.sh`. pnpm 12+ needs the tracked `pnpm-workspace.yaml` (`pmOnFail: warn`) because `package.json#packageManager` pins bun. Full matrix: [first-pr.mdx](./docs/contributing/first-pr.mdx#package-manager-support-matrix).
 
 ---
 

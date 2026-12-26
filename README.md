@@ -25,7 +25,7 @@
   <a href="https://kit.svelte.dev"><img src="https://img.shields.io/badge/SvelteKit-V3-FF3E00?logo=svelte" alt="SvelteKit"></a>
   <a href="https://voidzero.dev"><img src="https://img.shields.io/badge/Toolchain-Vite%2B-646CFF?logo=vite" alt="Vite+"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript" alt="TypeScript"></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js" alt="Node.js"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-26%2B-339933?logo=node.js" alt="Node.js"></a>
   <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Tailwind%20CSS-4-38B2AC" alt="Tailwindcss"></a>
 </div>
 
@@ -135,10 +135,10 @@ cd SveltyCMS
 > [!TIP]
 > **Dual-Runtime Flexibility:**
 >
-> - **Node.js (>=24)**: Recommended for **maximum sustained production throughput** (1.8× to 2.4× higher RPS on full-stack workloads via V8 TurboFan optimization).
+> - **Node.js (>=26)**: Recommended for **maximum sustained production throughput** (1.8× to 2.4× higher RPS on full-stack workloads via V8 TurboFan optimization).
 > - **Bun 1.4+ (pinned in `package.json#packageManager`)**: Recommended for **blazing-fast developer tooling**, instant package installation (`bun install`), test execution (`bun test`), and optional edge / serverless builds via native `Bun.serve`. CI installs the pinned version via `bun-version-file`.
 
-Install LATEST STABLE [Node.js (>=24)](https://nodejs.org/en) or [Bun](https://bun.sh) to get started. Then choose your preferred package manager:
+Install LATEST STABLE [Node.js (>=26)](https://nodejs.org/en) or [Bun](https://bun.sh) to get started. Then choose your preferred package manager:
 
 <details open>
 <summary><b>bun</b></summary>
@@ -224,11 +224,11 @@ bun run dev  # or npm run dev / pnpm run dev
 
 ### Development and Production
 
-We use the unified **Vite+ (VoidZero)** toolchain and support dual-target execution for both **Node.js (>=24)** and **Bun (>=1.3)**:
+We use the unified **Vite+ (VoidZero)** toolchain and support dual-target execution for both **Node.js (>=26)** and **Bun (>=1.3)**:
 
 - **Development**: `bun run dev` (or `npm run dev` / `pnpm run dev` on `localhost:5173`)
 - **Production Build**: `bun run build` (or `npm run build`)
-- **Production Server (Node.js)**: `npm run start:node` or `node index.cjs` (standard production server powered by Node 24 V8 engine)
+- **Production Server (Node.js)**: `npm run start:node` or `node index.cjs` (standard production server powered by Node 26 V8 engine)
 - **Production Server (Bun)**: `bun run start:bun` (native high-throughput `Bun.serve` runtime) or `bun index.cjs` (the shared `node:http` entry on the Bun runtime)
 - **Container (self-built)**: no prebuilt image is published. Use the multi-stage `Dockerfile` and the compose example in [Production deployment](./docs/guides/deployment/production-deployment.mdx#docker).
 - **Preview**: `bun run preview` (runs on `localhost:4173`)
@@ -237,7 +237,7 @@ We use the unified **Vite+ (VoidZero)** toolchain and support dual-target execut
 | Task / Lifecycle                   | Recommended Runtime   | Why                                                                                          |
 | :--------------------------------- | :-------------------- | :------------------------------------------------------------------------------------------- |
 | **Development & Tooling**          | **Bun**               | 3–4× faster cold starts, instant package management, lightning-fast `bun test` and `oxlint`. |
-| **Production Server (Node.js)**    | **Node.js 24**        | Maximum V8 JSON parsing/serialization performance on high-volume JSON API workloads.         |
+| **Production Server (Node.js)**    | **Node.js 26**        | Maximum V8 JSON parsing/serialization performance on high-volume JSON API workloads.         |
 | **Production Server (Bun Native)** | **Bun 1.4+ (pinned)** | Native `Bun.serve` event loop, zero-copy socket I/O, and native `bun:sqlite` performance.    |
 
 See our `package.json` for all available commands.
