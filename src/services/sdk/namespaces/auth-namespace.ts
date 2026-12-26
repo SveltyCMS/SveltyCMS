@@ -1130,6 +1130,18 @@ export class AuthNamespace {
         logger.debug("[auth-namespace] suppressed error", error);
       }
 
+      // A role/permission change is a system-wide authorization change: the local
+      // turbo-auth cache is cleared above, but a peer node's warm context (old
+      // roles/bitset) would otherwise stay valid until its 60s TTL. Publish the
+      // global marker so every node re-resolves permissions from the DB at once.
+      try {
+        const { publishGlobalRevocation } =
+          await import("@src/databases/auth/revocation-publish.server");
+        await publishGlobalRevocation();
+      } catch (error) {
+        logger.debug("[auth-namespace] global revocation publish failed", error);
+      }
+
       await auditLogService.logEvent({
         action: "Updated system roles and permissions",
         actorId: user._id as DatabaseId,
