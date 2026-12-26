@@ -106,14 +106,17 @@ describe("planPushCoverage", () => {
     }
   });
 
-  it("scopes to the touched P0 area and selects related tests", () => {
+  it("scopes to the touched P0 area and runs the P0 directories", () => {
     const result = plan({
       changedPaths: ["src/utils/security/csrf.ts"],
       additions: new Map([["src/utils/security/csrf.ts", new Set([10, 11])]]),
     });
     expect(result.mode).toBe("p0-scoped");
     expect(result.budgetAreas).toEqual(["utils/security"]);
-    expect(result.changedSelection).toBe(true);
+    // The area budget needs the whole P0 surface instrumented; a `--changed`
+    // run reports only the patch targets (see planPushCoverage).
+    expect(result.changedSelection).toBe(false);
+    expect(result.testArgs).toEqual([...P0_TEST_DIRS]);
     expect(result.addPatchTargets).toBe(true);
   });
 

@@ -31,7 +31,7 @@ import {
   patchTargetAdditions,
   resolveDiffBase,
 } from "./lib/diff-scope.ts";
-import { isP0SourceFile } from "./lib/p0-coverage.ts";
+import { P0_TEST_DIRS, isP0SourceFile } from "./lib/p0-coverage.ts";
 import {
   DEFAULT_TOLERANCE_PP,
   aggregateCoverage,
@@ -143,10 +143,16 @@ export function planPushCoverage(options: {
     ...new Set(changed.filter(isP0SourceFile).map((file) => classifyArea(file))),
   ].sort();
   if (p0Areas.length > 0) {
+    // Run the P0 test directories rather than `--changed`: a changed-scoped
+    // vitest run instruments only the modules its selected tests loaded, so the
+    // P0 area report collapses to the patch targets (measured 2026-12-26:
+    // databases/auth reported 1 file, 88.46% vs the 91.48% baseline — a false
+    // failure). The P0 directories load the whole P0 surface, so the touched
+    // area can be compared with its baseline.
     return {
       mode: "p0-scoped",
-      testArgs: [],
-      changedSelection: true,
+      testArgs: [...P0_TEST_DIRS],
+      changedSelection: false,
       coverage: true,
       addPatchTargets: hasPatch,
       budgetAreas: p0Areas,
