@@ -42,13 +42,17 @@ vi.mock("@src/services/core/settings-service", () => ({
 vi.mock("@src/services/openapi/openapi-generator", () => ({
   invalidateSpecCache: vi.fn(),
 }));
+const themeManagerMocks = vi.hoisted(() => ({
+  initialized: false,
+  refresh: vi.fn(async () => {}),
+}));
 vi.mock("@src/databases/theme-manager", () => ({
   DEFAULT_THEME: { _id: "default", name: "Default", path: "/themes/default", isDefault: true },
   ThemeManager: {
     getInstance: () => ({
       clearCache: vi.fn(),
-      isInitialized: () => false,
-      refresh: vi.fn(async () => {}),
+      isInitialized: () => themeManagerMocks.initialized,
+      refresh: themeManagerMocks.refresh,
     }),
   },
 }));
@@ -117,5 +121,46 @@ describe("Testing handlers cache invalidation", () => {
 
     expect(redirectRes?.status).toBe(200);
     expect(redirectCacheMocks.invalidateRedirectCache).toHaveBeenCalledWith("t-1");
+  });
+
+  it("awaits themes.ensure before refreshing the ThemeManager", async () => {
+    const { handleTestingSeedRoutes } =
+      await import("@src/routes/api/[...path]/handlers/testing/testing-seed");
+
+    let releaseEnsure!: () => void;
+    const ensureGate = new Promise<void>((resolve) => {
+      releaseEnsure = resolve;
+    });
+    const ensure = vi.fn(async () => {
+      await ensureGate;
+      return { success: true };
+    });
+    themeManagerMocks.initialized = true;
+    themeManagerMocks.refresh.mockClear();
+
+    const pending = handleTestingSeedRoutes({
+      action: "seed",
+      tenantId: "t-1" as never,
+      params: { email: "order@example.com", password: "TestPassword123!" },
+      initializedAdapter: {
+        system: { themes: { ensure } },
+        crud: { insert: vi.fn(async () => ({ success: true })) },
+      } as never,
+      event: {} as never,
+      cms: {
+        auth: {
+          createUser: vi.fn(async () => ({ success: true, data: { _id: "u-1" } })),
+        },
+      } as never,
+    });
+
+    await vi.waitFor(() => expect(ensure).toHaveBeenCalledTimes(1));
+    // The refresh must not run while themes.ensure is still pending.
+    expect(themeManagerMocks.refresh).not.toHaveBeenCalled();
+
+    releaseEnsure();
+    await pending;
+    expect(themeManagerMocks.refresh).toHaveBeenCalledTimes(1);
+    themeManagerMocks.initialized = false;
   });
 });

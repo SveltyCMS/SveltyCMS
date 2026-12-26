@@ -409,3 +409,63 @@ describe("MongoSystemModule list wrappers", () => {
     expect(result).toEqual({ success: true, data: rows, meta: expect.any(Object) });
   });
 });
+
+describe("MongoSystemModule theme writes await their inner promise", () => {
+  /** Inject a fake methods bundle so the await chain is observable. */
+  function withThemeMethods(themeMethods: Record<string, unknown>): MongoSystemModule {
+    const system = makeSystem({});
+    (system as unknown as { _methods: Record<string, unknown> })._methods = {
+      themes: themeMethods,
+    };
+    return system;
+  }
+
+  it("themes.ensure resolves only after the inner ensure promise settles", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const innerEnsure = vi.fn(async () => {
+      await gate;
+      return { success: true, data: makeTheme() };
+    });
+    const system = withThemeMethods({ ensure: innerEnsure });
+
+    let settled = false;
+    const pending = system.themes.ensure(makeTheme()).then((value) => {
+      settled = true;
+      return value;
+    });
+
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(innerEnsure).toHaveBeenCalledTimes(1);
+    release();
+    const result = await pending;
+    expect(settled).toBe(true);
+    expect(result).toEqual(makeTheme());
+  });
+
+  it("themes.storeThemes resolves only after the inner storeThemes promise settles", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const innerStore = vi.fn(async () => {
+      await gate;
+    });
+    const system = withThemeMethods({ storeThemes: innerStore });
+
+    let settled = false;
+    const pending = system.themes.storeThemes([makeTheme()]).then(() => {
+      settled = true;
+    });
+
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(innerStore).toHaveBeenCalledTimes(1);
+    release();
+    await pending;
+    expect(settled).toBe(true);
+  });
+});
