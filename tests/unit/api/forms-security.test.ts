@@ -274,6 +274,33 @@ describe("GET /api/forms/:collection", () => {
     expect(options.publicationFilter).toBe("all");
   });
 
+  it("clamps invalid, negative, or non-numeric limit/page query params safely", async () => {
+    const cms = createMockCms();
+    const event = readerEvent(
+      "editor-1",
+      "editor",
+      ["collections:read", "collections:read_drafts", "content:read_drafts"],
+      [EDITOR_ROLE],
+    );
+    event.url.searchParams.set("limit", "abc");
+    event.url.searchParams.set("page", "-3");
+
+    await handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]);
+
+    expect(cms.collections.find).toHaveBeenCalledTimes(1);
+    const [, options] = cms.collections.find.mock.calls[0];
+    expect(options.limit).toBe(50);
+    expect(options.page).toBe(1);
+
+    cms.collections.find.mockClear();
+    event.url.searchParams.set("limit", "999.9");
+    event.url.searchParams.set("page", "2.8");
+    await handleFormsRoutes(event, cms, TEST_TENANT, ["forms", "contact"]);
+    const [, clamped] = cms.collections.find.mock.calls[0];
+    expect(clamped.limit).toBe(100);
+    expect(clamped.page).toBe(2);
+  });
+
   it("forbids a guest/developer without a draft grant from requesting drafts", async () => {
     const cms = createMockCms();
     const event = readerEvent(

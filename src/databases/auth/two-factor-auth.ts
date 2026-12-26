@@ -18,6 +18,7 @@
 import type { DatabaseId, IDBAdapter, ISODateString } from "@src/databases/db-interface";
 import { parseJsonArrayField } from "@src/databases/core/relational-utils";
 import { nowISODateString } from "@utils/date";
+import { AppError, raise } from "@utils/error-handling";
 // System Logger
 import { logger } from "@utils/logger";
 import {
@@ -74,10 +75,17 @@ export class TwoFactorAuthService {
     try {
       logger.info("Initiating 2FA setup", { userId, tenantId });
 
-      // Check for existing pending setup — if found, resume it
+      // Check for existing user state — reject if 2FA is already enabled, or resume pending setup
       const existingUser = await this.db.getUserById(userId, {
         tenantId: tenantId ?? undefined,
       });
+      if (existingUser.success && existingUser.data?.is2FAEnabled === true) {
+        raise(
+          409,
+          "2FA is already enabled. Disable 2FA before initiating a new setup.",
+          "TWO_FA_ALREADY_ENABLED",
+        );
+      }
       if (
         existingUser.success &&
         existingUser.data?.twoFactorPending &&
@@ -108,11 +116,16 @@ export class TwoFactorAuthService {
       // Encrypt secret for at-rest storage before persisting as pending
       const encryptedSecret = await encryptTotpSecret(secret, userId);
 
-      // Persist the encrypted secret immediately as pending (enables resume)
+      // Generate and hash backup codes server-side so enable never trusts client-supplied codes
+      const backupCodes = await generateBackupCodes(10);
+      const hashedBackupCodes = await Promise.all(backupCodes.map((code) => hashBackupCode(code)));
+
+      // Persist the encrypted secret and hashed backup codes immediately as pending
       await this.db.updateUserAttributes(
         userId,
         {
           totpSecret: encryptedSecret,
+          backupCodes: hashedBackupCodes,
           twoFactorPending: true,
           is2FAEnabled: false,
         },
@@ -125,9 +138,6 @@ export class TwoFactorAuthService {
       // Generate manual entry details for apps that don't support QR codes
       const manualEntryDetails = generateManualEntryDetails(secret, userEmail, this.serviceName);
 
-      // Generate backup codes — NOT persisted yet (only after verification)
-      const backupCodes = await generateBackupCodes(10);
-
       const response: TwoFactorSetupResponse = {
         secret,
         qrCodeURL,
@@ -138,8 +148,10 @@ export class TwoFactorAuthService {
 
       logger.info("2FA setup initiated (pending)", { userId, tenantId });
       return response;
-    } catch (error: any) {
-      const message = `Failed to initiate 2FA setup: ${error.message}`;
+    } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      const message = `Failed to initiate 2FA setup: ${errMsg}`;
       logger.error(message, { userId, tenantId });
       throw new Error(message);
     }
@@ -147,42 +159,47 @@ export class TwoFactorAuthService {
 
   /**
    * Complete 2FA setup by verifying the first TOTP code.
-   * Promotes the pending secret to active and enables 2FA.
+   * Promotes the server-stored pending secret to active and enables 2FA.
    *
-   * The `secret` parameter can be either:
-   * - The plaintext secret returned during initiate2FASetup (in-session)
-   * - Omitted to read from the stored pending secret (resumed setup)
+   * SECURITY: Always verifies strictly against the stored encrypted pending secret
+   * (client-supplied `secret` and `backupCodes` are ignored to prevent takeover).
    */
   async complete2FASetup(
     userId: DatabaseId,
-    secret: string,
+    _secret: string,
     verificationCode: string,
-    backupCodes: string[],
+    _backupCodes: string[],
     tenantId?: DatabaseId | null,
   ): Promise<boolean> {
     try {
       logger.info("Completing 2FA setup", { userId, tenantId });
 
-      // Validate the provided secret or fall back to stored pending secret
-      let resolvedSecret: string | null = null;
-
-      if (secret && isValidTOTPSecret(secret)) {
-        resolvedSecret = secret;
-      } else {
-        // Attempt to read the stored pending secret (resumed setup)
-        const userResult = await this.db.getUserById(userId, {
-          tenantId: tenantId ?? undefined,
-        });
-        if (userResult.success && userResult.data?.totpSecret) {
-          resolvedSecret = await resolveTotpSecret(userResult.data.totpSecret, userId);
-        }
+      const userResult = await this.db.getUserById(userId, {
+        tenantId: tenantId ?? undefined,
+      });
+      if (!(userResult.success && userResult.data)) {
+        raise(404, "User not found", "USER_NOT_FOUND");
       }
+
+      const existingUser = userResult.data;
+      if (existingUser.is2FAEnabled === true) {
+        raise(
+          409,
+          "2FA is already enabled. Disable 2FA before re-enrolling.",
+          "TWO_FA_ALREADY_ENABLED",
+        );
+      }
+      if (existingUser.twoFactorPending !== true || !existingUser.totpSecret) {
+        raise(400, "No pending 2FA setup found", "TWO_FA_NOT_PENDING");
+      }
+
+      const resolvedSecret = await resolveTotpSecret(existingUser.totpSecret, userId);
 
       if (!resolvedSecret || !isValidTOTPSecret(resolvedSecret)) {
         throw new Error("Invalid TOTP secret format");
       }
 
-      // Verify the TOTP code
+      // Verify the TOTP code strictly against the stored pending secret
       if (!(await verifyTOTPCode(resolvedSecret, verificationCode))) {
         logger.warn("2FA setup failed - invalid verification code", {
           userId,
@@ -191,8 +208,13 @@ export class TwoFactorAuthService {
         return false;
       }
 
-      // Hash backup codes for secure storage
-      const hashedBackupCodes = await Promise.all(backupCodes.map((code) => hashBackupCode(code)));
+      // Use server-persisted pending hashed backup codes if present; otherwise
+      // generate and hash fresh codes server-side (never trust client-supplied codes).
+      const pendingBackupCodes = parseJsonArrayField<string>(existingUser.backupCodes);
+      const hashedBackupCodes =
+        pendingBackupCodes.length > 0
+          ? pendingBackupCodes
+          : await Promise.all((await generateBackupCodes(10)).map((code) => hashBackupCode(code)));
 
       // Re-encrypt the secret (in case the stored one has a different envelope)
       const encryptedSecret = await encryptTotpSecret(resolvedSecret, userId);
@@ -215,13 +237,12 @@ export class TwoFactorAuthService {
 
       logger.info("2FA setup completed successfully", { userId, tenantId });
       return true;
-    } catch (error: any) {
-      const message = `Failed to complete 2FA setup: ${error.message}`;
+    } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      const message = `Failed to complete 2FA setup: ${errMsg}`;
       // Validation failures are expected during testing — log as warn
-      if (
-        error.message.includes("Invalid TOTP secret") ||
-        error.message.includes("Invalid verification")
-      ) {
+      if (errMsg.includes("Invalid TOTP secret") || errMsg.includes("Invalid verification")) {
         logger.warn(message, { userId, tenantId });
       } else {
         logger.error(message, { userId, tenantId });
@@ -319,9 +340,26 @@ export class TwoFactorAuthService {
       // and a match would splice the string instead of the array.
       const storedBackupCodes = parseJsonArrayField<string>(user.backupCodes);
       if (storedBackupCodes.length > 0) {
+        const normalizedCode = code
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, "");
         for (let i = 0; i < storedBackupCodes.length; i++) {
           const hashedCode = storedBackupCodes[i];
           if (await verifyBackupCode(code, hashedCode)) {
+            // Guard backup-code consumption against concurrent TOCTOU replay before splicing
+            const isFirstUse = await getTotpReplayRegistry().consumeCode(
+              String(userId),
+              normalizedCode,
+            );
+            if (!isFirstUse) {
+              logger.warn("Backup code replay attack blocked", { userId });
+              return {
+                success: false,
+                message: "Invalid or expired code",
+              };
+            }
+
             // Remove used backup code
             const updatedBackupCodes = [...storedBackupCodes];
             updatedBackupCodes.splice(i, 1);

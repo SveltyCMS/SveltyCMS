@@ -497,7 +497,7 @@ export async function applyUserAttributeUpdate(
   }
 
   const hasPasswordField = "password" in updates || "password" in body;
-  if (hasPasswordField) {
+  if (hasPasswordField || isEmailUpdating) {
     const sessionId = event.locals.session_id as DatabaseId | undefined;
     const sessionsResult = await cms.auth.getActiveSessions(targetIdStr, { tenantId });
     const otherSessions = (

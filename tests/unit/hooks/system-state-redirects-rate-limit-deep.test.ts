@@ -823,7 +823,10 @@ describe("handleTurboGet deep behavioral coverage (LRU, revocation, GraphQL, com
       getRoleBitsetVersion(),
     );
     const dashBody = JSON.stringify({ widgets: 3 });
-    const dashKey = buildUserResponseCacheKey("/api/dashboard/stats", "", "vw-2");
+    const dashKey = buildUserResponseCacheKey("/api/dashboard/stats", "", "vw-2", {
+      role: "viewer",
+      permRev: getRoleBitsetVersion(),
+    });
     responseCache.set(
       dashKey,
       { body: dashBody, etag: generateContentEtag(dashBody) },
@@ -839,7 +842,15 @@ describe("handleTurboGet deep behavioral coverage (LRU, revocation, GraphQL, com
 
     // 5. GraphQL GET builds GraphQL cache key and serves TURBO-HIT
     const gqlBody = JSON.stringify({ data: { posts: [] } });
-    const gqlKey = buildGraphQLResponseCacheKey("{ posts { id } }", "{}", "published", "adm-1");
+    const gqlKey = buildGraphQLResponseCacheKey(
+      "{ posts { id } }",
+      "{}",
+      "published",
+      "adm-1",
+      undefined,
+      "t1",
+      { role: "admin", permRev: getRoleBitsetVersion() },
+    );
     responseCache.set(gqlKey, { body: gqlBody, etag: generateContentEtag(gqlBody) }, 60_000, "t1");
     const gqlRes = await handleTurboGet({
       event: createMockEvent(

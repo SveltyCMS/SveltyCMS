@@ -59,6 +59,8 @@ function ffmpegBinary(): string {
 
 interface TranscodeInput {
   mediaId: string;
+  tenantId: string;
+  mediaHash: string;
   filename: string;
   inputPath: string;
   format: "hls" | "mp4";
@@ -141,7 +143,9 @@ async function saveDirectory(
 }
 
 async function transcodeHls(input: TranscodeInput): Promise<Record<string, unknown>> {
-  const safeId = safeSegment(input.mediaId, "media");
+  const safeTenant = safeSegment(input.tenantId || "global", "global");
+  const safeHash = safeSegment(input.mediaHash || input.mediaId, "media");
+  const storageBase = `${safeTenant}/${safeHash}/hls`;
   const workDir = await mkdtemp(join(tmpdir(), "svelty-transcode-"));
   const source = join(
     workDir,
@@ -189,7 +193,7 @@ async function transcodeHls(input: TranscodeInput): Promise<Record<string, unkno
         FFMPEG_TIMEOUT_MS,
       );
 
-      const persisted = await saveDirectory(variantDir, `hls/${safeId}/v${height}`);
+      const persisted = await saveDirectory(variantDir, `${storageBase}/v${height}`);
       variants.push({ resolution, height, playlist: `v${height}/index.m3u8` });
       if (!persisted.playlistUrl) {
         throw new Error(`HLS playlist missing for ${resolution}`);
@@ -205,7 +209,7 @@ async function transcodeHls(input: TranscodeInput): Promise<Record<string, unkno
       ]),
       "",
     ].join("\n");
-    const masterUrl = await saveFile(Buffer.from(master), `hls/${safeId}/master.m3u8`);
+    const masterUrl = await saveFile(Buffer.from(master), `${storageBase}/master.m3u8`);
 
     return {
       hls: {
@@ -225,7 +229,8 @@ async function transcodeHls(input: TranscodeInput): Promise<Record<string, unkno
 }
 
 async function transcodeMp4(input: TranscodeInput): Promise<Record<string, unknown>> {
-  const safeId = safeSegment(input.mediaId, "media");
+  const safeTenant = safeSegment(input.tenantId || "global", "global");
+  const safeHash = safeSegment(input.mediaHash || input.mediaId, "media");
   const workDir = await mkdtemp(join(tmpdir(), "svelty-transcode-"));
   const source = join(
     workDir,
@@ -264,7 +269,10 @@ async function transcodeMp4(input: TranscodeInput): Promise<Record<string, unkno
       FFMPEG_TIMEOUT_MS,
     );
 
-    const url = await saveFile(await readFile(output), `transcoded/${safeId}/output.mp4`);
+    const url = await saveFile(
+      await readFile(output),
+      `${safeTenant}/${safeHash}/transcoded/output.mp4`,
+    );
     return {
       mp4: { url, height, createdAt: nowISODateString() },
       transcode: { status: "ready", format: "mp4", completedAt: nowISODateString() },
@@ -334,6 +342,8 @@ export async function handleMediaTranscode(
 
   const input: TranscodeInput = {
     mediaId,
+    tenantId: safeSegment(String(tenantId || "global"), "global"),
+    mediaHash: safeSegment(String(media.hash || ""), safeSegment(mediaId, "media")),
     filename: String(media.filename ?? "video.mp4"),
     inputPath: media.path,
     format,

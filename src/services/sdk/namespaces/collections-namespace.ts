@@ -931,7 +931,32 @@ export class CollectionsNamespace {
     entryId: string,
     options: LocalApiOptions & { limit?: number; page?: number } = {},
   ) {
-    const { tenantId, user, limit, page } = options;
+    const { tenantId, user, roles, system, limit, page } = options;
+    if (!entryId) {
+      return {
+        success: false,
+        error: { message: "Entry not found" },
+        data: { items: [], total: 0 },
+      };
+    }
+
+    // Gate revision history behind the same entry-read access checks
+    // (permission matrix, ownership, publication clamp, access rules, tenant).
+    const readable = await this.findById(collectionId, entryId, {
+      tenantId,
+      user,
+      roles,
+      system,
+      bypassCache: true,
+    });
+    if (!readable?.success || !readable.data) {
+      return {
+        success: false,
+        error: { message: "Entry not found" },
+        data: { items: [], total: 0 },
+      };
+    }
+
     const { HistoryService } = await getHistoryServiceLazy();
     const result = await HistoryService.getRevisions({
       collectionId,
@@ -959,7 +984,7 @@ export class CollectionsNamespace {
           const row = item as Record<string, unknown>;
           const version = Number(row.version);
           if (!Number.isInteger(version) || version < 1) {
-            return user && row.data && typeof row.data === "object"
+            return !system && row.data && typeof row.data === "object"
               ? { ...row, data: redactRecord(row.data, schemaFields, user) }
               : item;
           }
@@ -970,7 +995,7 @@ export class CollectionsNamespace {
             scope,
           );
           if (!snapshot) return item;
-          const redacted = user ? redactRecord(snapshot, schemaFields, user) : snapshot;
+          const redacted = system ? snapshot : redactRecord(snapshot, schemaFields, user);
           return { ...row, data: redacted };
         }),
       );

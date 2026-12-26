@@ -160,22 +160,25 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
 
   describe("complete2FASetup", () => {
     it("enables 2FA, clears pending, and stores only hashed backup codes", async () => {
-      const secret = await generateTOTPSecret();
-      const code = await getCurrentTOTPCode(secret);
       const fake = createFakeAuth();
+      const service = serviceFor(fake);
+      const setup = await service.initiate2FASetup(
+        USER_ID,
+        "developer@test.com",
+        "t1" as DatabaseId,
+      );
+      const code = await getCurrentTOTPCode(setup.secret);
 
-      const ok = await serviceFor(fake).complete2FASetup(USER_ID, secret, code, PLAIN_BACKUP_CODES);
+      const ok = await service.complete2FASetup(USER_ID, "", code, []);
 
       expect(ok).toBe(true);
       const stored = fake.users.get(USER_ID)!;
       expect(stored.is2FAEnabled).toBe(true);
       expect(stored.twoFactorPending).toBe(false);
-      expect(stored.backupCodes).toHaveLength(2);
-      for (const plain of PLAIN_BACKUP_CODES) {
+      expect(stored.backupCodes).toHaveLength(setup.backupCodes.length);
+      for (const [index, plain] of setup.backupCodes.entries()) {
         expect(stored.backupCodes).not.toContain(plain);
-        expect(
-          await verifyBackupCode(plain, stored.backupCodes[PLAIN_BACKUP_CODES.indexOf(plain)]),
-        ).toBe(true);
+        expect(await verifyBackupCode(plain, stored.backupCodes[index])).toBe(true);
       }
       expect(stored.last2FAVerification).toBeTruthy();
     });
@@ -199,19 +202,38 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
 
     it("returns false for a wrong code without enabling 2FA", async () => {
       const secret = await generateTOTPSecret();
-      const fake = createFakeAuth();
+      const fake = createFakeAuth({
+        twoFactorPending: true,
+        totpSecret: await encryptTotpSecret(secret),
+      });
 
-      const ok = await serviceFor(fake).complete2FASetup(USER_ID, secret, "000000", []);
+      const ok = await serviceFor(fake).complete2FASetup(USER_ID, "", "000000", []);
 
       expect(ok).toBe(false);
       expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(false);
     });
 
-    it("rejects an invalid secret with no pending fallback", async () => {
+    it("ignores a client-supplied secret and rejects completion with no pending setup", async () => {
+      const secret = await generateTOTPSecret();
+      const code = await getCurrentTOTPCode(secret);
       const fake = createFakeAuth();
+
       await expect(
-        serviceFor(fake).complete2FASetup(USER_ID, "not-base32!", "123456", []),
-      ).rejects.toThrow(/Invalid TOTP secret/);
+        serviceFor(fake).complete2FASetup(USER_ID, secret, code, PLAIN_BACKUP_CODES),
+      ).rejects.toThrow(/No pending 2FA setup/);
+      expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(false);
+    });
+
+    it("rejects a malformed stored pending secret", async () => {
+      const fake = createFakeAuth({
+        twoFactorPending: true,
+        totpSecret: await encryptTotpSecret("not-base32!"),
+      });
+
+      await expect(serviceFor(fake).complete2FASetup(USER_ID, "", "123456", [])).rejects.toThrow(
+        /Invalid TOTP secret/,
+      );
+      expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(false);
     });
   });
 

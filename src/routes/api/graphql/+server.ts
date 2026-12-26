@@ -382,17 +382,25 @@ async function tryGraphqlFastPath(
   const role = (ctx.user as { role?: string } | null)?.role;
   const admin = isAdmin(ctx.user);
   const rawHooks = (targetCollection as { hooks?: Record<string, unknown> }).hooks;
+  const accessRules = getAccessRuleConfig();
+  const collectionKeyId = String(targetCollection._id);
+  const collectionKeyName =
+    typeof targetCollection.name === "string" && targetCollection.name
+      ? targetCollection.name
+      : collectionKeyId;
   const wireReadSafe =
     !hot._hasEncryptedFields &&
     !rawHooks?.afterRead &&
     !rawHooks?.afterFind &&
     (admin ||
-      (!(targetCollection as { ownership?: unknown }).ownership &&
+      (!targetCollection.permissions &&
+        !(targetCollection as { ownership?: unknown }).ownership &&
         !hot._hasGuardedFields &&
-        !getAllowedFieldSet(String(targetCollection._id), role) &&
-        // Row-level access rules are applied by the SDK resolver, not by the
-        // raw wire stream. Decline the fast path when this collection has one.
-        getAccessRuleConfig()?.[String(targetCollection._id)] === undefined));
+        !getAllowedFieldSet(collectionKeyId, role) &&
+        // Row-level access rules (keyed by ID or collection name) are applied
+        // by the SDK resolver, not by the raw wire stream. Decline fast path.
+        accessRules?.[collectionKeyId] === undefined &&
+        accessRules?.[collectionKeyName] === undefined));
   // Admit empty filters and simple `{ status: "publish" | "published" }` filters
   // onto the wire stream via `requirePublished: true` (matching REST read lane).
   let wireFilterMode: "none" | "published" | "complex" = "none";
@@ -443,6 +451,7 @@ async function tryGraphqlFastPath(
     filter: matched.filter,
     publicationFilter: ctx.publicationFilter || "all",
     user: ctx.user,
+    roles: ctx.roles,
     fields,
     skipAdminEnvelope: true,
     attachCollection: false,
@@ -885,7 +894,7 @@ export async function _getYogaApp(dbAdapter: any, tenantId?: string | null) {
       // type, which differs from the `GraphQLSchema` this module constructs.
       schema: schema as any,
       graphqlEndpoint: "/api/graphql",
-      landingPage: true,
+      landingPage: !isIntrospectionBlocked(),
       renderGraphiQL: renderGraphiQLWithAdminLink,
       cors: false,
       batching: { limit: 10 },
@@ -1515,7 +1524,10 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         parsedDocument: locals.__graphqlAst,
         get loaders() {
           if (!_loaders) {
-            _loaders = createLoaders(adapter, locals.tenantId || null, publicationFilter);
+            _loaders = createLoaders(adapter, locals.tenantId || null, publicationFilter, {
+              user: locals.user,
+              roles: locals.roles,
+            });
           }
           return _loaders;
         },
@@ -1604,11 +1616,15 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         headers: responseHeaders,
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Internal Server Error";
       const status =
         typeof err === "object" && err && "status" in err && typeof err.status === "number"
           ? err.status
           : 500;
+      const rawMessage = err instanceof Error ? err.message : "Internal Server Error";
+      const message =
+        process.env.NODE_ENV === "production" && status >= 500
+          ? "Internal Server Error"
+          : rawMessage;
       logger.error("GraphQL Request Error:", err);
       return new Response(
         JSON.stringify({

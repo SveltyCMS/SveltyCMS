@@ -86,13 +86,15 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 		webhooks_trigger_events_hint
 	} from '@src/paraglide/messages';
 
+	type WebhookRow = Webhook & { hasSecret?: boolean };
+
 	let { data } = $props();
 
-	let webhooks: Webhook[] = $state(untrack(() => data.webhooks));
+	let webhooks: WebhookRow[] = $state(untrack(() => data.webhooks));
 	let isLoading = $state(false);
 	let isSaving = $state(false);
 	let showModal = $state(false);
-	let editingWebhook: Partial<Webhook> | null = $state(null);
+	let editingWebhook: Partial<WebhookRow> | null = $state(null);
 	let formErrors = $state<Record<string, string>>({});
 	let searchQuery = $state('');
 	let collectionFilter = $state('');
@@ -137,16 +139,23 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 
 		isSaving = true;
 		try {
-			const result = await apiSaveWebhook({
+			const trimmedSecret = draft.secret?.trim();
+			const payload: Partial<Webhook> = {
 				...editingWebhook,
 				name: draft.name.trim(),
 				url: draft.url.trim(),
 				active: draft.active,
 				events: draft.events as Webhook['events'],
-				secret: draft.secret,
 				collection: draft.collection,
 				bodyTemplate: draft.bodyTemplate
-			});
+			};
+			// Omit unchanged/blank secret on edit so the server preserves the stored secret.
+			if (draft.id && !trimmedSecret) {
+				delete payload.secret;
+			} else {
+				payload.secret = draft.secret;
+			}
+			const result = await apiSaveWebhook(payload);
 			if (result.success) {
 				toast.success(`Webhook ${draft.id ? 'updated' : 'created'} successfully`);
 				showModal = false;
@@ -210,8 +219,8 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 		showModal = true;
 	}
 
-	function openEditModal(webhook: Webhook) {
-		editingWebhook = { ...webhook };
+	function openEditModal(webhook: WebhookRow) {
+		editingWebhook = { ...webhook, secret: '' };
 		collectionFilter = webhook.collection ?? '';
 		bodyTemplate = webhook.bodyTemplate ?? '';
 		formErrors = {};
@@ -493,6 +502,9 @@ Reference route for Testing 2026 ADR: thin UI over webhooks-api + webhooks-utils
 								<Input
 									type="text"
 									bind:value={activeWebhook.secret}
+									placeholder={
+										activeWebhook.hasSecret ? '•••••••• (saved — leave blank to keep)' : ''
+									}
 									aria-label={webhooks_secret_key_aria()}
 									inputClass="font-mono text-xs"
 									class="flex-1"

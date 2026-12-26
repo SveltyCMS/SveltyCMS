@@ -300,13 +300,16 @@ describe("hook parity with CI gates", () => {
   it("wires frozen-lockfile, workflow-yaml, docs lint, and risk-audit parity into .githooks", () => {
     const preCommit = readFileSync(join(ROOT, ".githooks", "pre-commit"), "utf8");
     const prePush = readFileSync(join(ROOT, ".githooks", "pre-push"), "utf8");
+    const hooksLib = readFileSync(join(ROOT, ".githooks", "lib.sh"), "utf8");
 
     expect(existsSync(join(ROOT, ".githooks", "pre-commit"))).toBe(true);
-    expect(preCommit).toContain("bun install --frozen-lockfile --dry-run");
+    // Hooks are PM-agnostic: the frozen-lockfile check lives in the shared lib helper.
+    expect(preCommit).toContain("pm_check_lockfile");
     expect(preCommit).toContain("lint:docs");
     expect(preCommit).toContain("paraglide");
 
-    expect(prePush).toContain("bun install --frozen-lockfile --dry-run");
+    expect(prePush).toContain("pm_check_lockfile");
+    expect(hooksLib).toContain("bun install --frozen-lockfile --dry-run");
     expect(prePush).toContain("scripts/check/check-workflow-yaml.ts");
     expect(prePush).toContain("lint:docs");
     expect(prePush).toContain("gate_cached risk");

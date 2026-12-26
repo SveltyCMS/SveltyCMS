@@ -237,11 +237,22 @@ export class AIService {
       const url =
         typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       await validateEgressUrl(url, { allowHttp: true, allowPrivate: true });
-      const response = await fetch(input, { ...init, redirect: "manual" });
-      if (response.status >= 300 && response.status < 400) {
+      const res = await safeFetch(url, {
+        ...init,
+        allowHttp: true,
+        allowPrivate: true,
+        maxRedirects: 0,
+      });
+      if (!res.success && !res.status) {
+        throw new Error(res.error || "Ollama request blocked by the egress guard");
+      }
+      if (res.status && res.status >= 300 && res.status < 400) {
         throw new Error("Ollama redirect blocked by the egress guard");
       }
-      return response;
+      return new Response(res.bodyBytes ? new Uint8Array(res.bodyBytes) : (res.body ?? null), {
+        status: res.status ?? 502,
+        headers: res.headers,
+      });
     }) as unknown as typeof fetch;
 
     this.ollamaClient = ollamaUrl

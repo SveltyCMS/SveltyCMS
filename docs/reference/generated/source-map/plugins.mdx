@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-225 files in the `plugins` area.
+226 files in the `plugins` area.
 
 | File | Description |
 | :--- | :--- |
@@ -245,7 +245,8 @@ tags:
 | `src/plugins/webmcp/tool-registry.ts` | Searchable server-side tool registry for the WebMCP headless gateway. |
 | `src/plugins/webmcp/tools/builder.server.ts` | Server-side (headless) WebMCP builder tools. |
 | `src/plugins/webmcp/tools/builder.ts` | Client-safe WebMCP builder tool (browser 'document.modelContext' bridge). |
-| `src/plugins/webmcp/tools/content.ts` | Headless content tools for WebMCP — operates directly on db adapter. |
+| `src/plugins/webmcp/tools/content.server.ts` | Server-side (headless) WebMCP content tools — operate on the db adapter via LocalCMS. |
+| `src/plugins/webmcp/tools/content.ts` | Client-side WebMCP content tools — registered with browser document.modelContext. |
 | `src/plugins/webmcp/tools/navigation.ts` | Headless topology discovery tools for WebMCP. |
 | `src/plugins/webmcp/tools/preview.ts` | WebMCP tool that hands an AI agent a signed live-preview URL. |
 | `src/plugins/webmcp/tools/virtual-collections.ts` | WebMCP tools for Unified Data Hub virtual collections (read-only v1.0). |

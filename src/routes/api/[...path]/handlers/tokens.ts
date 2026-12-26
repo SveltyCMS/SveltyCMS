@@ -18,6 +18,7 @@ import { raise } from "@utils/error-handling";
 import { nowISODateString, toISOString } from "@utils/date";
 import { getClientIp, isAdmin } from "@utils/hook-utils";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import { evaluateSystemAdmin, isMasterOnlyRoleIdentifier } from "@src/databases/auth/system-admin";
 import { parsePaginationQueryParams } from "@src/utils/api-params";
 import { recordListQuery } from "@utils/list-query-metrics";
 import { lazyModule } from "@utils/lazy-module";
@@ -248,6 +249,54 @@ export async function handleTokenRoutes(
         return rawResponse(event, result, 201);
       }
 
+      // Privilege escalation guard on invite/auth token creation:
+      // - Non-admins may never invite admin roles.
+      // - Non-system-admins may never invite master-only system roles.
+      const requestedRoles: string[] = [];
+      if (typeof body.role === "string" && body.role.trim().length > 0) {
+        requestedRoles.push(body.role.trim());
+      }
+      if (Array.isArray(body.roleIds)) {
+        for (const r of body.roleIds) {
+          if (typeof r === "string" && r.trim().length > 0) requestedRoles.push(r.trim());
+        }
+      }
+      if (requestedRoles.length > 0) {
+        const tenantRoles = (locals.roles ?? []) as Array<{
+          _id?: string;
+          name?: string;
+          isAdmin?: boolean;
+        }>;
+        const { isSystemAdmin } = evaluateSystemAdmin(
+          locals.user,
+          tenantRoles as unknown as Parameters<typeof evaluateSystemAdmin>[1],
+        );
+        for (const roleId of requestedRoles) {
+          if (isMasterOnlyRoleIdentifier(roleId)) {
+            if (!isSystemAdmin) {
+              raise(
+                403,
+                "Forbidden: system administrator privileges required to invite system roles",
+                "FORBIDDEN_SYSTEM_ROLE",
+              );
+            }
+          }
+          const matchedRole = tenantRoles.find(
+            (r) =>
+              String(r._id ?? "").toLowerCase() === roleId.toLowerCase() ||
+              String(r.name ?? "").toLowerCase() === roleId.toLowerCase(),
+          );
+          const grantsAdmin = roleId.toLowerCase() === "admin" || matchedRole?.isAdmin === true;
+          if (grantsAdmin && !isAdminUser) {
+            raise(
+              403,
+              "Forbidden: non-administrators cannot invite administrator roles",
+              "FORBIDDEN_ADMIN_ROLE",
+            );
+          }
+        }
+      }
+
       if (body.expiresIn && !body.expires) body.expires = body.expiresIn;
       const result = await cms.auth.tokens.create({
         ...body,
@@ -319,11 +368,16 @@ export async function handleTokenRoutes(
     const rawUpdateData: unknown = body.newTokenData || body.data || body;
 
     if (isWebsite) {
-      // Website token update: delegate to websiteTokens module (admin-only above).
-      const result = await cms.websiteTokens.update(tokenId, rawUpdateData, {
+      // Website token update: strict allowlist (admin-only above) — never allow
+      // mass-assigning `type`, `tenantId`, `token`, `_id`, `createdBy`, or `revoked`.
+      const websiteUpdateData = pickWebsiteTokenUpdateFields(rawUpdateData);
+      if (Object.keys(websiteUpdateData).length === 0) {
+        raise(400, "No updatable website token fields provided", "VALIDATION_FAILED");
+      }
+      const result = await cms.websiteTokens.update(tokenId, websiteUpdateData, {
         tenantId,
       });
-      if (!result) raise(404, "Website token not found");
+      if (!result) raise(404, "Website token not found", "NOT_FOUND");
       return successResponse(event, result);
     }
 
@@ -359,6 +413,22 @@ export async function handleTokenRoutes(
  * token column (adapters store `expires` only; the legacy modal payload already
  * no-op'd).
  */
+const WEBSITE_TOKEN_UPDATE_FIELDS = ["name", "permissions", "expiresAt"] as const;
+
+/** Strict allowlist for `PUT /api/website-tokens/:id` (prevents mass assignment). */
+export function pickWebsiteTokenUpdateFields(data: unknown): Record<string, unknown> {
+  const update: Record<string, unknown> = {};
+  if (!data || typeof data !== "object" || Array.isArray(data)) return update;
+  const source = data as Record<string, unknown>;
+  for (let i = 0; i < WEBSITE_TOKEN_UPDATE_FIELDS.length; i++) {
+    const key = WEBSITE_TOKEN_UPDATE_FIELDS[i];
+    if (Object.prototype.hasOwnProperty.call(source, key)) {
+      update[key] = source[key];
+    }
+  }
+  return update;
+}
+
 const TOKEN_UPDATE_LIFECYCLE_FIELDS = ["expires", "blocked", "consumed"] as const;
 const TOKEN_UPDATE_ADMIN_FIELDS = ["email", "role"] as const;
 const TOKEN_UPDATE_ALL_ADMIN_FIELDS = [

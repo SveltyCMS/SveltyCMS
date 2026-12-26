@@ -100,3 +100,31 @@ describe("trustedDependencies", () => {
     }
   });
 });
+
+describe("Node toolchain and PM-agnostic githooks", () => {
+  it("drives Node version from .node-version without hardcoded workflow pins", () => {
+    const nodeVersion = readPolicyRepoFile(".node-version").trim();
+    expect(nodeVersion).toMatch(/^(?:26|\d+\.\d+\.\d+)$/);
+    const action = readPolicyRepoFile(".github/actions/setup-sveltycms/action.yml");
+    expect(action).toContain("node-version-file:");
+
+    for (const { file, content } of workflows) {
+      expect(content, `${file} hardcodes numeric node-version`).not.toMatch(
+        /node-version:\s*"?\d+\.\d+\.\d+/,
+      );
+    }
+  });
+
+  it("routes pre-commit and pre-push through pm_* helpers instead of raw bun commands", () => {
+    for (const hook of [".githooks/pre-commit", ".githooks/pre-push"]) {
+      const content = readPolicyRepoFile(hook);
+      const activeLines = content
+        .split(/\r?\n/)
+        .filter((line) => !line.trimStart().startsWith("#"))
+        .join("\n");
+      expect(activeLines, `${hook} hardcodes bun install/run/x/test`).not.toMatch(
+        /\bbun\s+(?:install|run|x|test)\b/,
+      );
+    }
+  });
+});

@@ -26,6 +26,7 @@ import { collectionTableName, buildCollectionCacheTags } from "@src/databases/co
 import { assertIncrementableField } from "@src/content/increment-field";
 import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
 import { can, actorFromLocals, holdsScopedGrant } from "@src/databases/auth/can";
+import { isAdmin } from "@src/databases/auth/constants";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import {
   assertCollectionMatrixAllowsForActor,
@@ -316,13 +317,15 @@ export async function handleCollectionsRoutes(
       (entryId === "revisions" || subAction === "revisions")
     ) {
       const targetId = subAction === "revisions" ? entryId : null;
-      return successResponse(
-        event,
-        await cms.collections.getRevisions(collectionId, targetId as string, {
-          tenantId,
-          user,
-        }),
-      );
+      const revisionResult = await cms.collections.getRevisions(collectionId, targetId as string, {
+        tenantId,
+        user,
+        roles: locals.roles,
+      });
+      if (!revisionResult?.success && revisionResult?.error?.message === "Entry not found") {
+        raise(404, "Entry not found", "NOT_FOUND");
+      }
+      return successResponse(event, revisionResult);
     }
 
     // ── Restore a revision ──
@@ -2227,15 +2230,48 @@ export async function handleCollectionSearch(
 
 // ─── Collection Order Persistence ───────────────────────────────────────────
 
+const FORBIDDEN_ORDER_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 /**
  * Persists the sidebar collection display order to the compilation manifest.
  * POST /api/collections/reorder  { order: { posts: 0, authors: 1, ... } }
  */
 async function handleCollectionReorder(event: RequestEvent, tenantId: DatabaseId) {
-  const { order } = await event.request.json();
-  if (!order || typeof order !== "object") {
-    throw new AppError("Invalid order payload — expected { order: { [id]: number } }", 400);
+  const { user, roles } = event.locals;
+  if (
+    !user ||
+    (!isAdmin(user) && !hasPermissionWithRoles(user, "config:collectionbuilder", roles ?? []))
+  ) {
+    raise(403, "Forbidden: collection builder permission required", "FORBIDDEN");
   }
-  await setCollectionOrder(order, tenantId as string | null);
-  return successResponse(event, { success: true, order });
+
+  const body = await event.request.json();
+  const order = body?.order;
+  if (!order || typeof order !== "object" || Array.isArray(order)) {
+    raise(400, "Invalid order payload — expected { order: { [id]: number } }", "BAD_REQUEST");
+  }
+
+  const sanitizedOrder: Record<string, number> = {};
+  for (const key of Object.keys(order)) {
+    if (FORBIDDEN_ORDER_KEYS.has(key)) {
+      raise(400, `Forbidden collection order key: "${key}"`, "BAD_REQUEST");
+    }
+    const val = (order as Record<string, unknown>)[key];
+    if (typeof val !== "number" || !Number.isFinite(val)) {
+      raise(400, `Invalid order value for "${key}" — expected a finite number`, "BAD_REQUEST");
+    }
+    sanitizedOrder[key] = val;
+  }
+
+  // Also reject own `__proto__` defined via JSON.parse('{"__proto__": ...}')
+  if (
+    Object.prototype.hasOwnProperty.call(order, "__proto__") ||
+    Object.prototype.hasOwnProperty.call(order, "constructor") ||
+    Object.prototype.hasOwnProperty.call(order, "prototype")
+  ) {
+    raise(400, "Forbidden collection order key", "BAD_REQUEST");
+  }
+
+  await setCollectionOrder(sanitizedOrder, tenantId as string | null);
+  return successResponse(event, { success: true, order: sanitizedOrder });
 }

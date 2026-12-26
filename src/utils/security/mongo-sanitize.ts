@@ -32,9 +32,16 @@ const BLOCKED_OPERATORS = new Set(["$where", "$function", "$expr", "$accumulator
 
 /**
  * Aggregation pipelines legitimately use `$expr` (in `$match`/expressions); the
- * server-side JavaScript operators stay forbidden.
+ * server-side JavaScript operators and collection-writing stages (`$out`/`$merge`)
+ * stay forbidden so pipelines cannot overwrite arbitrary collections across tenants.
  */
-const AGGREGATION_BLOCKED_OPERATORS = new Set(["$where", "$function", "$accumulator"]);
+const AGGREGATION_BLOCKED_OPERATORS = new Set([
+  "$where",
+  "$function",
+  "$accumulator",
+  "$out",
+  "$merge",
+]);
 
 /** Maximum allowed length for $regex patterns to prevent ReDoS. */
 const MAX_REGEX_LENGTH = 500;

@@ -154,14 +154,26 @@ describe("POST /api/ai/chat", () => {
       interval: 5,
     });
 
-    expect(appendMock).toHaveBeenNthCalledWith(1, "tenant-1", "conv-1", {
-      role: "user",
-      content: "new question",
-    });
-    expect(appendMock).toHaveBeenNthCalledWith(2, "tenant-1", "conv-1", {
-      role: "assistant",
-      content: "AI answer",
-    });
+    expect(appendMock).toHaveBeenNthCalledWith(
+      1,
+      "tenant-1",
+      "conv-1",
+      {
+        role: "user",
+        content: "new question",
+      },
+      "u1",
+    );
+    expect(appendMock).toHaveBeenNthCalledWith(
+      2,
+      "tenant-1",
+      "conv-1",
+      {
+        role: "assistant",
+        content: "AI answer",
+      },
+      "u1",
+    );
 
     await vi.waitFor(() => expect(emittedAiResponses()).toHaveLength(1), {
       timeout: 1000,
@@ -263,7 +275,7 @@ describe("POST /api/ai/chat/reset", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(resetMemoryMock).toHaveBeenCalledWith("tenant-1", "conv-9");
+    expect(resetMemoryMock).toHaveBeenCalledWith("tenant-1", "conv-9", "u1");
   });
 
   it("requires authentication", async () => {

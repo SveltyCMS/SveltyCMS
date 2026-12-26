@@ -333,10 +333,18 @@ export function createTenantGuardedCrud(
   };
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 /**
  * Wrap a domain namespace (auth/content/media/…) so every method that takes
  * an options object is tenant-checked under MULTI_TENANT.
- * Methods without a trailing options bag are left unchanged.
+ * Recursively wraps plain-object sub-namespaces (e.g. `content.drafts`,
+ * `system.jobs`, `media.files`) and evaluates `isMultiTenantMode()` dynamically
+ * in the proxy handler so runtime MULTI_TENANT toggles take effect immediately.
  */
 export function createTenantGuardedNamespace<T extends object>(
   namespace: T,
@@ -345,23 +353,34 @@ export function createTenantGuardedNamespace<T extends object>(
 ): T {
   if (!namespace || typeof namespace !== "object") return namespace;
 
-  // Single-tenant / benchmark: return namespace directly — zero Proxy overhead.
-  if (!isMultiTenantMode()) return namespace;
-
   const wrappers = new Map<PropertyKey, (...args: unknown[]) => unknown>();
+  const subProxies = new Map<PropertyKey, object>();
 
   return new Proxy(namespace, {
     get(target, prop, receiver) {
       const original = Reflect.get(target, prop, receiver);
-      if (typeof original !== "function") return original;
 
-      // Memoize one wrapper per property — the previous Proxy allocated a fresh
-      // closure on every property access under multi-tenant mode.
+      if (typeof original !== "function") {
+        if (isPlainObject(original)) {
+          const cachedSub = subProxies.get(prop);
+          if (cachedSub) return cachedSub;
+          const wrappedSub = createTenantGuardedNamespace(
+            original,
+            mode,
+            `${label}.${String(prop)}`,
+          );
+          subProxies.set(prop, wrappedSub);
+          return wrappedSub;
+        }
+        return original;
+      }
+
+      // Memoize one wrapper per property — avoids per-access closure allocation.
       const cached = wrappers.get(prop);
       if (cached) return cached;
 
       const wrapper = (...args: unknown[]) => {
-        if (mode === "bypass") {
+        if (mode === "bypass" || !isMultiTenantMode()) {
           return original.apply(target, args);
         }
 

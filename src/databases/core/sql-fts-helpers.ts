@@ -10,12 +10,16 @@
  */
 
 import type { DatabaseId, DatabaseResult } from "../db-interface";
+import type { SystemTenantScope } from "../system-tenant-scope";
+import { assertTenantContext } from "@src/utils/security/safe-query";
 import { assertSafeSqlIdentifier, buildRawTenantClause } from "./relational-utils";
 
 export type SqlFtsDialect = "sqlite" | "mysql";
 
 export interface FtsFilterOptions {
   tenantId?: string | null;
+  systemScope?: SystemTenantScope;
+  bypassSafeQuery?: boolean;
   filters?: Record<string, unknown>;
   includeDeleted?: boolean;
   hasIsDeleted?: boolean;
@@ -75,6 +79,14 @@ export function resolveHasIsDeletedColumn(adapter: object, collection: string): 
  * and exact-match column filters.
  */
 export function buildFtsFilterSql(dialect: SqlFtsDialect, options?: FtsFilterOptions): string {
+  assertTenantContext(
+    {
+      tenantId: options?.tenantId,
+      systemScope: options?.systemScope,
+      bypassSafeQuery: options?.bypassSafeQuery,
+    },
+    `fts.${dialect}`,
+  );
   const conditions: string[] = [];
   const safeAlias = options?.tableAlias
     ? assertSafeSqlIdentifier(options.tableAlias, "fts.alias")
@@ -87,7 +99,11 @@ export function buildFtsFilterSql(dialect: SqlFtsDialect, options?: FtsFilterOpt
       : options?.tenantId;
 
   const { sql: tenantSql } = buildRawTenantClause(
-    { tenantId: rawTenantId as DatabaseId | null | undefined },
+    {
+      tenantId: rawTenantId as DatabaseId | null | undefined,
+      systemScope: options?.systemScope,
+      bypassSafeQuery: options?.bypassSafeQuery,
+    },
     dialect,
     { parameterized: false },
   );

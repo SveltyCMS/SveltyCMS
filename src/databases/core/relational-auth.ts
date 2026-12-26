@@ -841,14 +841,17 @@ export class RelationalAuthModule implements IAuthAdapter {
   async updateSessionExpiry(
     sessionId: DatabaseId,
     newExpiry: ISODateString,
+    options?: BaseQueryOptions,
   ): Promise<DatabaseResult<Session>> {
     return this.adapter.wrap(
       async () => {
-        const db = this.getDb();
+        const db = this.getDb(options);
         const preparedUpdate = convertIsoDatesForDrizzleWrite({
           expires: new Date(newExpiry),
           updatedAt: nowISODateString(),
         } as any);
+        const conditions = [eq(this.schema.authSessions._id, sessionId as string)];
+        applyTenantFilter(conditions, this.schema.authSessions.tenantId, options);
 
         // Single round-trip where the driver supports UPDATE … RETURNING
         // (SQLite + PostgreSQL). MariaDB keeps the UPDATE + re-read fallback.
@@ -856,7 +859,7 @@ export class RelationalAuthModule implements IAuthAdapter {
           const [res] = await db
             .update(this.schema.authSessions)
             .set(preparedUpdate)
-            .where(eq(this.schema.authSessions._id, sessionId as string))
+            .where(and(...conditions))
             .returning();
           return normalizeSessionAmr(
             convertDatesToISO(res, { table: "authSessions" }),
@@ -866,11 +869,11 @@ export class RelationalAuthModule implements IAuthAdapter {
         await db
           .update(this.schema.authSessions)
           .set(preparedUpdate)
-          .where(eq(this.schema.authSessions._id, sessionId as string));
+          .where(and(...conditions));
         const [res] = await db
           .select(this.adapter.getPhysicalSelection(this.schema.authSessions))
           .from(this.schema.authSessions)
-          .where(eq(this.schema.authSessions._id, sessionId as string))
+          .where(and(...conditions))
           .limit(1);
         return normalizeSessionAmr(
           convertDatesToISO(res, { table: "authSessions" }),
@@ -878,7 +881,7 @@ export class RelationalAuthModule implements IAuthAdapter {
       },
       "UPDATE_SESSION_FAILED",
       undefined,
-      { isWrite: true },
+      { isWrite: true, transaction: options?.transaction },
     );
   }
 
@@ -898,12 +901,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const conditions = [eq(this.schema.authSessions.user_id, userId as string)];
-        if (options?.tenantId !== undefined)
-          conditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authSessions.tenantId)
-              : eq(this.schema.authSessions.tenantId, options.tenantId as string),
-          );
+        applyTenantFilter(conditions, this.schema.authSessions.tenantId, options);
         await this.getDb(options)
           .delete(this.schema.authSessions)
           .where(and(...conditions));
@@ -924,12 +922,7 @@ export class RelationalAuthModule implements IAuthAdapter {
           eq(this.schema.authSessions.user_id, userId as string),
           this.activeSessionCondition(),
         ];
-        if (options?.tenantId !== undefined)
-          conditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authSessions.tenantId)
-              : eq(this.schema.authSessions.tenantId, options.tenantId as string),
-          );
+        applyTenantFilter(conditions, this.schema.authSessions.tenantId, options);
         const res = await this.getDb(options)
           .select(this.adapter.getPhysicalSelection(this.schema.authSessions))
           .from(this.schema.authSessions)
@@ -948,12 +941,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const conditions = [this.activeSessionCondition()];
-        if (options?.tenantId !== undefined)
-          conditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authSessions.tenantId)
-              : eq(this.schema.authSessions.tenantId, options.tenantId as string),
-          );
+        applyTenantFilter(conditions, this.schema.authSessions.tenantId, options);
         const res = await this.getDb(options)
           .select(this.adapter.getPhysicalSelection(this.schema.authSessions))
           .from(this.schema.authSessions)
@@ -968,7 +956,10 @@ export class RelationalAuthModule implements IAuthAdapter {
     );
   }
 
-  async getSessionTokenData(sessionId: DatabaseId): Promise<
+  async getSessionTokenData(
+    sessionId: DatabaseId,
+    options?: BaseQueryOptions,
+  ): Promise<
     DatabaseResult<{
       expiresAt: ISODateString;
       user_id: DatabaseId;
@@ -977,7 +968,9 @@ export class RelationalAuthModule implements IAuthAdapter {
     } | null>
   > {
     return this.adapter.wrap(async () => {
-      const [res] = await this.getDb()
+      const conditions = [eq(this.schema.authSessions._id, sessionId as string)];
+      applyTenantFilter(conditions, this.schema.authSessions.tenantId, options);
+      const [res] = await this.getDb(options)
         .select({
           expires: this.schema.authSessions.expires,
           user_id: this.schema.authSessions.user_id,
@@ -985,7 +978,7 @@ export class RelationalAuthModule implements IAuthAdapter {
           mfaVerifiedAt: this.schema.authSessions.mfaVerifiedAt,
         })
         .from(this.schema.authSessions)
-        .where(eq(this.schema.authSessions._id, sessionId as string))
+        .where(and(...conditions))
         .limit(1);
       if (!res) return null;
       const row = res as {
@@ -1010,11 +1003,17 @@ export class RelationalAuthModule implements IAuthAdapter {
       };
     }, "GET_SESSION_DATA_FAILED");
   }
-  async rotateToken(oldToken: string, expires: ISODateString): Promise<DatabaseResult<string>> {
+  async rotateToken(
+    oldToken: string,
+    expires: ISODateString,
+    options?: BaseQueryOptions,
+  ): Promise<DatabaseResult<string>> {
     return this.adapter.wrap(
       async () => {
         const newId = generateId();
-        const db = this.getDb();
+        const db = this.getDb(options);
+        const conditions = [eq(this.schema.authSessions._id, oldToken)];
+        applyTenantFilter(conditions, this.schema.authSessions.tenantId, options);
         // Single-statement rotation: swap the session id and refresh the expiry
         // in place. Every other column — MFA proof, device metadata, timestamps —
         // carries over unchanged because UPDATE only touches the two SET columns,
@@ -1022,13 +1021,13 @@ export class RelationalAuthModule implements IAuthAdapter {
         const result = await db
           .update(this.schema.authSessions)
           .set({ _id: newId, expires: new Date(expires) })
-          .where(eq(this.schema.authSessions._id, oldToken));
+          .where(and(...conditions));
         if (rowsAffected(result) === 0) throw new Error("Session not found");
         return newId as string;
       },
       "ROTATE_SESSION_FAILED",
       undefined,
-      { isWrite: true },
+      { isWrite: true, transaction: options?.transaction },
     );
   }
 
@@ -1103,12 +1102,7 @@ export class RelationalAuthModule implements IAuthAdapter {
         ];
         if (userId) conditions.push(eq(this.schema.authTokens.user_id, userId as string));
         if (type) conditions.push(eq(this.schema.authTokens.type, type));
-        if (options?.tenantId !== undefined)
-          conditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authTokens.tenantId)
-              : eq(this.schema.authTokens.tenantId, options.tenantId as string),
-          );
+        applyTenantFilter(conditions, this.schema.authTokens.tenantId, options);
         const [t] = await this.getDb(options)
           .select(this.adapter.getPhysicalSelection(this.schema.authTokens))
           .from(this.schema.authTokens)
@@ -1159,12 +1153,7 @@ export class RelationalAuthModule implements IAuthAdapter {
         ];
         if (userId) baseConditions.push(eq(this.schema.authTokens.user_id, userId as string));
         baseConditions.push(eq(this.schema.authTokens.type, type));
-        if (options?.tenantId !== undefined)
-          baseConditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authTokens.tenantId)
-              : eq(this.schema.authTokens.tenantId, options.tenantId as string),
-          );
+        applyTenantFilter(baseConditions, this.schema.authTokens.tenantId, options);
 
         const db = this.getDb(options);
 
@@ -1191,7 +1180,10 @@ export class RelationalAuthModule implements IAuthAdapter {
           return { status: true, message: "Consumed" };
         }
 
-        // Diagnose failure for better UX (blocked vs expired vs missing vs already used)
+        // Diagnose failure for better UX (blocked vs expired vs missing vs already used),
+        // tenant-scoped so cross-tenant token status cannot be oracle-probed.
+        const diagConditions = [eq(this.schema.authTokens.token, hashedToken)];
+        applyTenantFilter(diagConditions, this.schema.authTokens.tenantId, options);
         const [existing] = await db
           .select({
             expires: this.schema.authTokens.expires,
@@ -1199,7 +1191,7 @@ export class RelationalAuthModule implements IAuthAdapter {
             blocked: this.schema.authTokens.blocked,
           })
           .from(this.schema.authTokens)
-          .where(eq(this.schema.authTokens.token, hashedToken))
+          .where(and(...diagConditions))
           .limit(1);
 
         if (!existing) {
@@ -1248,9 +1240,7 @@ export class RelationalAuthModule implements IAuthAdapter {
   ): Promise<DatabaseResult<void>> {
     return this.adapter.wrap(async () => {
       const conditions = [eq(this.schema.authTokens._id, tokenId as string)];
-      if (options?.tenantId !== undefined && options.tenantId !== null && options.tenantId !== "") {
-        conditions.push(eq(this.schema.authTokens.tenantId, options.tenantId as string));
-      }
+      applyTenantFilter(conditions, this.schema.authTokens.tenantId, options);
       await this.getDb(options)
         .delete(this.schema.authTokens)
         .where(and(...conditions));
@@ -1263,9 +1253,7 @@ export class RelationalAuthModule implements IAuthAdapter {
   ): Promise<DatabaseResult<{ deletedCount: number }>> {
     return this.adapter.wrap(async () => {
       const conditions = [inArray(this.schema.authTokens._id, tokenIds as string[])];
-      if (options?.tenantId !== undefined && options.tenantId !== null && options.tenantId !== "") {
-        conditions.push(eq(this.schema.authTokens.tenantId, options.tenantId as string));
-      }
+      applyTenantFilter(conditions, this.schema.authTokens.tenantId, options);
       const result = await this.getDb(options)
         .delete(this.schema.authTokens)
         .where(and(...conditions));
@@ -1490,8 +1478,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const conditions = [inArray(this.schema.authTokens._id, tokenIds as string[])];
-        if (options?.tenantId)
-          conditions.push(eq(this.schema.authTokens.tenantId, options.tenantId as string));
+        applyTenantFilter(conditions, this.schema.authTokens.tenantId, options);
         const result = await this.getDb(options)
           .update(this.schema.authTokens)
           .set({ blocked: true })
@@ -1511,8 +1498,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const conditions = [inArray(this.schema.authTokens._id, tokenIds as string[])];
-        if (options?.tenantId)
-          conditions.push(eq(this.schema.authTokens.tenantId, options.tenantId as string));
+        applyTenantFilter(conditions, this.schema.authTokens.tenantId, options);
         const result = await this.getDb(options)
           .update(this.schema.authTokens)
           .set({ blocked: false })
@@ -1696,16 +1682,16 @@ export class RelationalAuthModule implements IAuthAdapter {
   ): Promise<DatabaseResult<Token | null>> {
     return this.adapter.wrap(async () => {
       const hashedToken = await this._hashToken(token);
+      const conditions = [
+        eq(this.schema.authTokens.token, hashedToken),
+        eq(this.schema.authTokens.consumed, false),
+        gt(this.schema.authTokens.expires, new Date()),
+      ];
+      applyTenantFilter(conditions, this.schema.authTokens.tenantId, options);
       const [res] = await this.getDb(options)
         .select(this.adapter.getPhysicalSelection(this.schema.authTokens))
         .from(this.schema.authTokens)
-        .where(
-          and(
-            eq(this.schema.authTokens.token, hashedToken),
-            eq(this.schema.authTokens.consumed, false),
-            gt(this.schema.authTokens.expires, new Date()),
-          ),
-        )
+        .where(and(...conditions))
         .limit(1);
       return res ? (convertDatesToISO(res) as unknown as Token) : null;
     }, "GET_TOKEN_FAILED");
@@ -1716,10 +1702,12 @@ export class RelationalAuthModule implements IAuthAdapter {
     options?: BaseQueryOptions,
   ): Promise<DatabaseResult<Token | null>> {
     return this.adapter.wrap(async () => {
+      const conditions = [eq(this.schema.authTokens._id, tokenId as string)];
+      applyTenantFilter(conditions, this.schema.authTokens.tenantId, options);
       const [res] = await this.getDb(options)
         .select(this.adapter.getPhysicalSelection(this.schema.authTokens))
         .from(this.schema.authTokens)
-        .where(eq(this.schema.authTokens._id, tokenId as string))
+        .where(and(...conditions))
         .limit(1);
       return res ? (convertDatesToISO(res) as unknown as Token) : null;
     }, "GET_TOKEN_FAILED");
@@ -1740,6 +1728,7 @@ export class RelationalAuthModule implements IAuthAdapter {
       ];
       if (userId) conditions.push(eq(this.schema.authTokens.user_id, userId as string));
       if (type) conditions.push(eq(this.schema.authTokens.type, type));
+      applyTenantFilter(conditions, this.schema.authTokens.tenantId, options);
       const [res] = await this.getDb(options)
         .select(this.adapter.getPhysicalSelection(this.schema.authTokens))
         .from(this.schema.authTokens)
@@ -1800,13 +1789,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const conditions = [eq(this.schema.authApiKeys.hash, hash)];
-        if (options?.tenantId !== undefined) {
-          conditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authApiKeys.tenantId)
-              : eq(this.schema.authApiKeys.tenantId, options.tenantId as string),
-          );
-        }
+        applyTenantFilter(conditions, this.schema.authApiKeys.tenantId, options);
         const [result] = await this.getDb(options)
           .select(this.adapter.getPhysicalSelection(this.schema.authApiKeys))
           .from(this.schema.authApiKeys)
@@ -1827,13 +1810,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const conditions = [eq(this.schema.authApiKeys._id, id as string)];
-        if (options?.tenantId !== undefined) {
-          conditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authApiKeys.tenantId)
-              : eq(this.schema.authApiKeys.tenantId, options.tenantId as string),
-          );
-        }
+        applyTenantFilter(conditions, this.schema.authApiKeys.tenantId, options);
         const [result] = await this.getDb(options)
           .select(this.adapter.getPhysicalSelection(this.schema.authApiKeys))
           .from(this.schema.authApiKeys)
@@ -1849,18 +1826,20 @@ export class RelationalAuthModule implements IAuthAdapter {
 
   async listApiKeys(
     filter: { userId?: DatabaseId; tenantId?: DatabaseId | null } = {},
-    options?: { limit?: number; skip?: number },
+    options?: { limit?: number; skip?: number } & BaseQueryOptions,
   ): Promise<DatabaseResult<ApiKey[]>> {
     return this.adapter.wrap(async () => {
+      const tenantOptions: BaseQueryOptions = {
+        ...options,
+        ...(filter.tenantId !== undefined ? { tenantId: filter.tenantId } : {}),
+      };
       const conditions = [eq(this.schema.authApiKeys.revoked, false)];
       if (filter.userId) {
         conditions.push(eq(this.schema.authApiKeys.userId, filter.userId as string));
       }
-      if (filter.tenantId) {
-        conditions.push(eq(this.schema.authApiKeys.tenantId, filter.tenantId as string));
-      }
+      applyTenantFilter(conditions, this.schema.authApiKeys.tenantId, tenantOptions);
 
-      let q = this.getDb()
+      let q = this.getDb(options)
         .select(this.adapter.getPhysicalSelection(this.schema.authApiKeys))
         .from(this.schema.authApiKeys)
         .where(and(...conditions))
@@ -1879,13 +1858,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const conditions = [eq(this.schema.authApiKeys._id, id as string)];
-        if (options?.tenantId !== undefined) {
-          conditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authApiKeys.tenantId)
-              : eq(this.schema.authApiKeys.tenantId, options.tenantId as string),
-          );
-        }
+        applyTenantFilter(conditions, this.schema.authApiKeys.tenantId, options);
         await this.getDb(options)
           .update(this.schema.authApiKeys)
           .set({
@@ -1909,13 +1882,7 @@ export class RelationalAuthModule implements IAuthAdapter {
     return this.adapter.wrap(
       async () => {
         const conditions = [eq(this.schema.authApiKeys._id, id as string)];
-        if (options?.tenantId !== undefined) {
-          conditions.push(
-            options.tenantId === null
-              ? isNull(this.schema.authApiKeys.tenantId)
-              : eq(this.schema.authApiKeys.tenantId, options.tenantId as string),
-          );
-        }
+        applyTenantFilter(conditions, this.schema.authApiKeys.tenantId, options);
 
         const now = isoDateStringToDate(nowISODateString());
         const lastUsedAt = usage?.lastUsedAt

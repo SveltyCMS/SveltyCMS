@@ -15,9 +15,11 @@
  * - In-memory plan store for planId-based apply workflow
  */
 
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import { type RequestEvent } from "@sveltejs/kit";
 import { successResponse, errorResponse } from "./base";
+import { requireAdminUser } from "./system/system-shared";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
 import type { DatabaseId } from "@src/content/types";
 import type { MigrationPlan } from "@src/services/core/migration-engine";
 import type { LocalCMS } from "@src/services/sdk";
@@ -28,10 +30,10 @@ const loadMigrationEngineModule = /* @__PURE__ */ lazyModule(
 );
 
 /**
- * Ephemeral in-memory store for migration plans keyed by planId.
+ * Ephemeral in-memory store for migration plans keyed by planId and bound to tenantId.
  * Plans are auto-cleaned after 30 minutes to prevent memory leaks.
  */
-const planStore = new Map<string, MigrationPlan>();
+const planStore = new Map<string, { plan: MigrationPlan; tenantId: string }>();
 
 /** Cleanup timeout in milliseconds. */
 const PLAN_TTL_MS = 30 * 60 * 1000;
@@ -65,8 +67,13 @@ export async function handleMigrationRoutes(
   tenantId: DatabaseId,
   segments: string[],
 ) {
+  // 🛡️ SECURITY: Defense-in-depth admin gate for data migrations.
+  requireAdminUser(event, "Admin access required for data migrations");
+
   const { request, url } = event;
   const action = segments[1];
+  const effectiveTenant = String(tenantId || "global");
+  const isSystemAdmin = evaluateSystemAdmin(event.locals.user, event.locals.roles).isSystemAdmin;
 
   // ── GET /api/migrations/status?collectionId=xyz ──────────────────────────
   if (action === "status" && request.method === "GET") {
@@ -92,9 +99,10 @@ export async function handleMigrationRoutes(
     const codeSchema = await resolveCodeSchema(body);
     const plan = await MigrationEngine.createPlan(codeSchema);
 
-    // Store plan for later apply/verify via planId
-    planStore.set(plan.planId, plan);
-    setTimeout(() => planStore.delete(plan.planId), PLAN_TTL_MS);
+    // Store plan bound to tenantId for later apply/verify via planId
+    planStore.set(plan.planId, { plan, tenantId: effectiveTenant });
+    const timer = setTimeout(() => planStore.delete(plan.planId), PLAN_TTL_MS);
+    if (typeof timer.unref === "function") timer.unref();
 
     return successResponse(event, plan);
   }
@@ -104,19 +112,33 @@ export async function handleMigrationRoutes(
     const body = await request.json().catch(() => ({}));
     const { MigrationEngine } = await loadMigrationEngineModule();
 
-    // Resolve plan: from body.plan directly, or from planStore by planId
-    let plan: MigrationPlan | undefined = body.plan as MigrationPlan | undefined;
-    if (!plan && body.planId) {
-      plan = planStore.get(body.planId);
-      if (!plan) {
-        throw new AppError(
-          `Plan "${body.planId}" not found. It may have expired — create a new plan first.`,
-          404,
+    // Resolve plan: from planStore by planId (tenant-bound), or body.plan (system admin only).
+    let plan: MigrationPlan | undefined;
+    if (body.plan) {
+      if (!isSystemAdmin) {
+        raise(
+          403,
+          "Direct unstored migration plans require system administrator privileges",
+          "FORBIDDEN",
         );
       }
+      plan = body.plan as MigrationPlan;
+    } else if (body.planId) {
+      const stored = planStore.get(body.planId);
+      if (!stored) {
+        raise(
+          404,
+          `Plan "${body.planId}" not found. It may have expired — create a new plan first.`,
+          "PLAN_NOT_FOUND",
+        );
+      }
+      if (stored.tenantId !== effectiveTenant && !isSystemAdmin) {
+        raise(403, "Forbidden: migration plan belongs to another tenant", "TENANT_MISMATCH");
+      }
+      plan = stored.plan;
     }
     if (!plan) {
-      throw new AppError("Either `plan` or `planId` is required", 400);
+      raise(400, "Either `plan` or `planId` is required", "BAD_REQUEST");
     }
 
     // Resolve code schema for the plan's target collection
@@ -168,7 +190,11 @@ export async function handleMigrationRoutes(
     // Apply returns a `migrationId` (the ledger row id) and drops the ephemeral
     // plan; `verifyMigration` resolves a string against the ledger by that id.
     // Keep `planId` working while its in-memory plan is still cached (pre-apply).
-    const planOrId = migrationId || planStore.get(planId) || planId;
+    const storedForVerify = planId ? planStore.get(planId) : undefined;
+    if (storedForVerify && storedForVerify.tenantId !== effectiveTenant && !isSystemAdmin) {
+      raise(403, "Forbidden: migration plan belongs to another tenant", "TENANT_MISMATCH");
+    }
+    const planOrId = migrationId || storedForVerify?.plan || planId;
     const result = await MigrationEngine.verifyMigration(codeSchema, planOrId, {
       tenantId: (tenantId as string) || "global",
     });

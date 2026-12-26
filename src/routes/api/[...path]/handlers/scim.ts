@@ -29,7 +29,35 @@ import {
   matchesScimFilter,
 } from "@src/utils/scim-utils";
 import { auth as dbAuth } from "@src/databases/db";
+import { invalidatePermissionCache } from "@src/databases/auth/permissions";
+import { invalidateUserSessionCaches } from "@src/databases/auth/session-cache";
+import { publishUserRevocation } from "@src/databases/auth/revocation-publish.server";
 import { SCIM_SCHEMAS } from "@src/types/scim";
+
+/**
+ * Revokes all active sessions, permission caches, and distributed revocation markers
+ * whenever SCIM deactivates a user or changes a user's role membership.
+ */
+async function revokeScimUserAccess(userId: string, tenantId: DatabaseId): Promise<void> {
+  try {
+    if (typeof dbAuth?.invalidateAllUserSessions === "function") {
+      await dbAuth.invalidateAllUserSessions(userId as DatabaseId);
+    }
+  } catch (err) {
+    logger.debug("[SCIM] invalidateAllUserSessions failed", err);
+  }
+  try {
+    invalidatePermissionCache(userId);
+    invalidateUserSessionCaches(userId);
+  } catch (err) {
+    logger.debug("[SCIM] local cache invalidation failed", err);
+  }
+  try {
+    await publishUserRevocation(userId, tenantId ? String(tenantId) : null);
+  } catch (err) {
+    logger.debug("[SCIM] publishUserRevocation failed", err);
+  }
+}
 
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
@@ -210,6 +238,9 @@ async function handleScimUsers(
       throw err;
     }
     await dbAuth.updateUser(resourceId as DatabaseId, updates, { tenantId });
+    if (updates.blocked === true || updates.isActive === false) {
+      await revokeScimUserAccess(String(resourceId), tenantId);
+    }
     const updated = await dbAuth.getUserById(resourceId as DatabaseId, {
       tenantId,
     });
@@ -246,6 +277,9 @@ async function handleScimUsers(
     }
 
     await dbAuth.updateUser(resourceId as DatabaseId, updates, { tenantId });
+    if (updates.blocked === true || updates.isActive === false) {
+      await revokeScimUserAccess(String(resourceId), tenantId);
+    }
     const updated = await dbAuth.getUserById(resourceId as DatabaseId, {
       tenantId,
     });
@@ -256,6 +290,7 @@ async function handleScimUsers(
   // DELETE /Users/{id} — soft-delete (deactivate per SCIM best practice)
   if (request.method === "DELETE" && resourceId) {
     await dbAuth.updateUser(resourceId as DatabaseId, { blocked: true }, { tenantId });
+    await revokeScimUserAccess(String(resourceId), tenantId);
     return new Response(null, { status: 204 });
   }
 
@@ -317,13 +352,13 @@ async function handleScimGroups(
             member && typeof member === "object" ? (member as { value?: unknown }).value : member,
           )
           .filter((id: unknown): id is string => typeof id === "string" && id.length > 0);
-        if (userIds.length > 0) {
-          await cms.db.crud.updateMany(
-            "users",
-            { _id: { $in: userIds } },
-            { role: role.data.name } as any,
-            { tenantId },
+        for (const uid of userIds) {
+          await dbAuth.updateUser(
+            uid as DatabaseId,
+            { role: role.data.name } as Record<string, unknown>,
+            { tenantId, allowPrivilegeEscalation: true } as never,
           );
+          await revokeScimUserAccess(uid, tenantId);
         }
       }
     }

@@ -28,6 +28,7 @@ import {
 } from "./relational-utils";
 import { applyLookupStatus, isSoftDeletedRow, parseIdLookup } from "./query-primitives";
 import { shouldUseEstimateCount } from "./page-utils";
+import { assertTenantContext } from "@src/utils/security/safe-query";
 import {
   SqlQueryBuilder,
   type SqlDialect,
@@ -243,6 +244,30 @@ export function executeSqlFindById<T extends BaseEntity>(
   );
 }
 
+function resolveFindOneLookupTenantOptions<T extends BaseEntity>(
+  lookup: NonNullable<ReturnType<typeof parseIdLookup>>,
+  options: FindOptions<T>,
+): { conflict: true } | { conflict: false; options: FindOptions<T> } {
+  if (lookup.tenantId === undefined) {
+    return { conflict: false, options };
+  }
+  if (options.tenantId === undefined) {
+    return {
+      conflict: false,
+      options: {
+        ...options,
+        tenantId: lookup.tenantId === null ? null : (String(lookup.tenantId) as DatabaseId),
+      },
+    };
+  }
+  const normalizedLookup = lookup.tenantId === null ? null : String(lookup.tenantId);
+  const normalizedOption = options.tenantId === null ? null : String(options.tenantId);
+  if (normalizedLookup !== normalizedOption) {
+    return { conflict: true };
+  }
+  return { conflict: false, options };
+}
+
 /**
  * Executes a findOne query operation on the SQL database adapter.
  * Point `{ _id }` lookups delegate directly to `findById` without extra async hops.
@@ -268,15 +293,11 @@ export function executeSqlFindOne<T extends BaseEntity>(
   if (!options.includeDeleted && !options.bypassSafeQuery && ctx.hooks.length === 0) {
     const lookup = parseIdLookup(query);
     if (lookup) {
-      const fastOpts =
-        lookup.tenantId !== undefined && !options.tenantId
-          ? { ...options, tenantId: String(lookup.tenantId) }
-          : options;
-      const byIdPromise = ctx.findById<T>(
-        collection,
-        lookup.id as DatabaseId,
-        fastOpts as FindOptions<T>,
-      );
+      const resolved = resolveFindOneLookupTenantOptions(lookup, options);
+      if (resolved.conflict) {
+        return Promise.resolve({ success: true, data: null });
+      }
+      const byIdPromise = ctx.findById<T>(collection, lookup.id as DatabaseId, resolved.options);
       if (!lookup.status) return byIdPromise;
       return byIdPromise.then((byId) => {
         if (!byId.success) return byId;
@@ -296,15 +317,13 @@ export function executeSqlFindOne<T extends BaseEntity>(
     if (!options.includeDeleted) {
       const lookup = parseIdLookup(q);
       if (lookup) {
-        const fastOpts =
-          lookup.tenantId !== undefined && !options.tenantId
-            ? { ...options, tenantId: String(lookup.tenantId) }
-            : options;
-        const byId = await ctx.findById<T>(
-          collection,
-          lookup.id as DatabaseId,
-          fastOpts as FindOptions<T>,
-        );
+        const resolved = resolveFindOneLookupTenantOptions(lookup, options);
+        if (resolved.conflict) {
+          return ctx.hooks.length > 0
+            ? ((await ctx.runHooks("after", "find", collection, null, options)) as T | null)
+            : null;
+        }
+        const byId = await ctx.findById<T>(collection, lookup.id as DatabaseId, resolved.options);
         if (!byId.success) throw new Error(byId.message || "findById failed");
         const data = applyLookupStatus(byId.data, lookup);
         return ctx.hooks.length > 0
@@ -784,6 +803,7 @@ export async function executeSqlCount<T extends BaseEntity>(
 ): Promise<DatabaseResult<number>> {
   return ctx.wrap(
     async () => {
+      assertTenantContext(options, `${collection}.count`);
       const table = ctx.getTable(collection);
       if (!table) return 0;
 

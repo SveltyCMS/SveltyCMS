@@ -24,6 +24,7 @@ import { normalizeMediaStructuredFilters } from "@utils/media/media-query-filter
 import { CacheCategory, invalidateCategoryCache, withCache } from "./mongodb-cache-utils";
 import { createDatabaseError, generateId, processDates } from "./mongodb-utils";
 import { assertTenantContext, safeQuery } from "@src/utils/security/safe-query";
+import { sanitizeMongoQuery } from "@src/utils/security/mongo-sanitize";
 import { isAdmin } from "@src/databases/auth/constants";
 import { logger } from "@utils/logger";
 import type { Model, QueryFilter } from "mongoose";
@@ -373,6 +374,8 @@ class MongoMediaMethods {
         const sort: Record<string, 1 | -1> = {
           [sortField]: sortDirection === "asc" ? 1 : -1,
         };
+
+        sanitizeMongoQuery(secureQuery);
 
         const [items, total] = await Promise.all([
           this.mediaModel

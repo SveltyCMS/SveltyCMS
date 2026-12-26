@@ -1607,5 +1607,115 @@ describe("handleAuthentication — deep behavioral coverage", () => {
       expect(res.status).toBe(200);
       expect(globalAdmin.locals.user?._id).toBe("u-global-admin");
     });
+
+    it("rejects non-admin users with tenantId: null accessing a tenant workspace (403)", async () => {
+      clearAllSessionCaches();
+      clearTurboAuthCache();
+      mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
+        success: true,
+        data: { user_id: "u-tenantless-editor", expiresAt: FUTURE_ISO },
+      });
+      mocks.dbAuth.getUserById.mockResolvedValueOnce({
+        success: true,
+        data: {
+          _id: "u-tenantless-editor",
+          email: "ed@test.com",
+          role: "editor",
+          isAdmin: false,
+          tenantId: null,
+        },
+      });
+      const ev = createAuthEvent("/dashboard", {
+        sessionCookie: "tenantless-editor-session",
+        localsExtra: { tenantId: "tenant-b" },
+      });
+      await expect(handleAuthentication({ event: ev, resolve: vi.fn() })).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(ev.cookies.delete).toHaveBeenCalled();
+    });
+
+    it("fails closed on cached revoked website token (no DB fallthrough) and rejects revoked DB website token", async () => {
+      // 1. Cached revoked website token -> must NOT call DB getByTokenHash
+      mocks.cacheGetSync.mockReturnValueOnce({
+        revoked: true,
+        user: { _id: "token:1", permissions: ["content:read"] },
+        tenantId: "t1",
+      });
+      const cachedEv = createAuthEvent("/api/content", {
+        headers: { authorization: "Bearer wt-cached-revoked" },
+        localsExtra: { tenantId: "t1" },
+      });
+      await handleAuthentication({
+        event: cachedEv,
+        resolve: vi.fn().mockResolvedValue(new Response("ok")),
+      });
+      expect(cachedEv.locals.user).toBeFalsy();
+      expect(mocks.dbWebsiteTokensGetByHash).not.toHaveBeenCalled();
+
+      // 2. DB-fetched website token with revoked: true -> must NOT authenticate
+      mocks.cacheGetSync.mockReturnValueOnce(null);
+      mocks.dbWebsiteTokensGetByHash.mockResolvedValueOnce({
+        success: true,
+        data: {
+          _id: "wt-db-revoked",
+          name: "Revoked Token",
+          permissions: ["content:read"],
+          tenantId: "t1",
+          revoked: true,
+        },
+      });
+      const dbEv = createAuthEvent("/api/content", {
+        headers: { authorization: "Bearer wt-db-revoked-secret" },
+        localsExtra: { tenantId: "t1" },
+      });
+      await handleAuthentication({
+        event: dbEv,
+        resolve: vi.fn().mockResolvedValue(new Response("ok")),
+      });
+      expect(dbEv.locals.user).toBeFalsy();
+    });
+
+    it("enforces user revocation on cold-path validateSession using getSessionTokenData createdAt", async () => {
+      clearAllSessionCaches();
+      clearTurboAuthCache();
+      const validateSession = vi.fn().mockResolvedValueOnce({
+        success: true,
+        data: {
+          _id: "u-cold-revoked",
+          email: "cold@test.com",
+          role: "editor",
+          tenantId: "t1",
+        },
+      });
+      (mocks.dbAuth as Record<string, unknown>).validateSession = validateSession;
+      mocks.dbAuth.getSessionTokenData.mockResolvedValueOnce({
+        success: true,
+        data: {
+          user_id: "u-cold-revoked",
+          createdAt: new Date(Date.now() - 60_000).toISOString(),
+          expiresAt: FUTURE_ISO,
+          ipAddress: "10.0.0.1",
+          userAgent: "OldUA/1.0",
+        },
+      });
+      // Record a user revocation AFTER the session's createdAt
+      revokeUserSessions("u-cold-revoked");
+
+      try {
+        const ev = createAuthEvent("/dashboard", {
+          sessionCookie: "cold-revoked-session",
+          localsExtra: { tenantId: "t1" },
+        });
+        await handleAuthentication({
+          event: ev,
+          resolve: vi.fn().mockResolvedValue(new Response("ok")),
+        });
+        expect(validateSession).toHaveBeenCalledWith("cold-revoked-session", { tenantId: "t1" });
+        expect(ev.locals.user).toBeFalsy();
+      } finally {
+        delete (mocks.dbAuth as Record<string, unknown>).validateSession;
+      }
+    });
   });
 });

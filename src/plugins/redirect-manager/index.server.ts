@@ -14,6 +14,7 @@ import { invalidateRedirectCache } from "@src/services/cache/redirect-cache.serv
 import { invalidateSitemapCache } from "@src/services/content/seo/sitemap-cache";
 import type { PluginContext, PluginLifecycleHooks, PluginMigration } from "../types";
 import { logger } from "@utils/logger";
+import { safeFetch, validateEgressUrl } from "@utils/egress-guard";
 import { getPrivateEnv } from "@src/databases/config-state";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { lazyModule } from "@utils/lazy-module";
@@ -310,17 +311,22 @@ async function syncToEdgeKV(tenantId: string, context?: PluginContext): Promise<
           isRegex: r.isRegex,
         }));
 
-        const response = await fetch(`${env.EDGE_KV_URL}/set/redirects:${tenantId}`, {
+        const targetUrl = `${env.EDGE_KV_URL}/set/redirects:${tenantId}`;
+        await validateEgressUrl(targetUrl);
+        const response = await safeFetch(targetUrl, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${env.EDGE_KV_TOKEN}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify(redirects),
+          timeoutMs: 10_000,
         });
 
-        if (!response.ok) {
-          throw new Error(`Edge KV sync failed: ${response.status} ${response.statusText}`);
+        if (!response.success) {
+          throw new Error(
+            `Edge KV sync failed: ${response.status ?? "egress"} ${response.error ?? ""}`.trim(),
+          );
         }
 
         logger.info(

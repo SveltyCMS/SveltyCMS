@@ -21,6 +21,67 @@ import {
 } from "./webhook-body";
 import { resolveWebhookCollection } from "./webhook-body-render.server";
 
+export const REDACTED_PLACEHOLDER = "[REDACTED]";
+
+const SENSITIVE_HEADER_PATTERN =
+  /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-webhook-secret|x-secret|api-key)$/i;
+const SENSITIVE_HEADER_SUBSTRING = /(secret|token|key|auth|password|credential|signature|cookie)/i;
+
+export function isSensitiveHeaderKey(headerName: string): boolean {
+  return SENSITIVE_HEADER_PATTERN.test(headerName) || SENSITIVE_HEADER_SUBSTRING.test(headerName);
+}
+
+export function redactHeaders(
+  headers: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!headers) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers)) {
+    out[k] = isSensitiveHeaderKey(k) ? REDACTED_PLACEHOLDER : v;
+  }
+  return out;
+}
+
+export function mergeRedactedHeaders(
+  incoming: Record<string, string> | undefined,
+  existing: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (incoming === undefined) return existing;
+  const base = existing ?? {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(incoming)) {
+    if (v === REDACTED_PLACEHOLDER) {
+      if (Object.hasOwn(base, k)) {
+        out[k] = base[k];
+      } else {
+        const matchedKey = Object.keys(base).find((ek) => ek.toLowerCase() === k.toLowerCase());
+        if (matchedKey) out[k] = base[matchedKey];
+      }
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export type RedactedWebhook = Omit<Webhook, "secret"> & { hasSecret: boolean };
+
+/**
+ * Pure redaction for API/SSR responses: omits `secret`, exposes `hasSecret`,
+ * and masks sensitive custom headers with `"[REDACTED]"`.
+ */
+export function redactWebhook(webhook: Webhook): RedactedWebhook {
+  if (!webhook || typeof webhook !== "object") {
+    return webhook as unknown as RedactedWebhook;
+  }
+  const { secret, headers, ...rest } = webhook;
+  return {
+    ...rest,
+    hasSecret: Boolean(secret),
+    ...(headers !== undefined ? { headers: redactHeaders(headers) } : {}),
+  };
+}
+
 export interface Webhook {
   id: string;
   name: string;
@@ -304,6 +365,16 @@ export class WebhookService {
     const collection = mergeWebhookCollection(partial.collection, existing?.collection);
     const bodyTemplate = mergeWebhookBodyTemplate(partial.bodyTemplate, existing?.bodyTemplate);
 
+    const incomingSecret = partial.secret;
+    const resolvedSecret =
+      incomingSecret === undefined ||
+      incomingSecret === "" ||
+      incomingSecret === REDACTED_PLACEHOLDER
+        ? existing?.secret
+        : incomingSecret;
+
+    const resolvedHeaders = mergeRedactedHeaders(partial.headers, existing?.headers);
+
     const newWebhook: Webhook = {
       id: partial.id || generateUUID(),
       name: partial.name || "Untitled Webhook",
@@ -311,11 +382,10 @@ export class WebhookService {
       events: partial.events || [],
       active: partial.active ?? true,
       tenantId: tid,
-      // 🛡️ SECURITY: an update that omits `secret`/`headers` must not wipe the HMAC
-      // secret (which would silently disable signature verification) or the custom
-      // auth headers — merge with the existing webhook.
-      secret: partial.secret ?? existing?.secret,
-      headers: partial.headers ?? existing?.headers,
+      // 🛡️ SECURITY: an update that omits `secret`/`headers` or echoes back
+      // `""` / `"[REDACTED]"` must not wipe or overwrite stored secrets/headers.
+      secret: resolvedSecret,
+      headers: resolvedHeaders,
       failureCount: partial.failureCount ?? existing?.failureCount ?? 0,
       ...(collection ? { collection } : {}),
       ...(bodyTemplate ? { bodyTemplate } : {}),

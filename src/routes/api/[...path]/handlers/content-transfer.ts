@@ -138,6 +138,8 @@ export async function handleContentExportRoutes(
         includeMedia: body.includeMedia,
         tenantId: tenantId as string,
         userId,
+        user: locals.user ?? null,
+        roles: locals.roles,
       });
 
       return successResponse(event, result);
@@ -160,6 +162,8 @@ export async function handleContentExportRoutes(
         includeMedia: body.includeMedia,
         tenantId: tenantId as string,
         userId,
+        user: locals.user ?? null,
+        roles: locals.roles,
       });
 
       return successResponse(event, result);
@@ -182,6 +186,8 @@ export async function handleContentExportRoutes(
         includeMedia: body.includeMedia,
         tenantId: tenantId as string,
         userId,
+        user: locals.user ?? null,
+        roles: locals.roles,
       });
 
       // Estimate serialized size to decide inline vs jobId

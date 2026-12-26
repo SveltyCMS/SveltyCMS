@@ -21,7 +21,7 @@ import type { DatabaseId } from "@src/databases/db-interface";
 import { DEFAULT_THEME, ThemeManager } from "@src/databases/theme-manager";
 import { publicEnv } from "@src/stores/global-settings.svelte";
 import { logger } from "@utils/logger";
-import { getPrivateSetting } from "@src/services/core/settings-service";
+import { getPrivateSetting, loadSettingsCache } from "@src/services/core/settings-service";
 import { resolveCallerRoles } from "@src/databases/auth/permissions";
 import { inboxRoleKeysFor, unreadCount } from "@src/services/messaging/deliver";
 import type { User } from "@src/databases/auth/types";
@@ -69,7 +69,18 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
   depends("app:content");
   depends("app:user-prefs");
 
-  // Store is already initialized by root layout - just use it
+  // The reactive `publicEnv` store is only hydrated on the client (and by the
+  // root layout's browser effect) — on the server it carries nothing, so
+  // spreading it into page data shipped an empty payload to the client. The
+  // `(app)` universal load then called `initPublicEnv` with it, wiping the
+  // client store and resetting the route-language matcher to ['en'] (every
+  // non-English admin URL 404'd). Read the real settings snapshot instead.
+  const settingsPromise = loadSettingsCache(tenantId ? String(tenantId) : undefined).catch(
+    (err: unknown) => {
+      logger.debug("[layout] settings snapshot unavailable", err);
+      return null;
+    },
+  );
 
   try {
     // 🧠 Behavioral Learning: record what's being accessed (< 0.001ms, non-blocking)
@@ -143,6 +154,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
     const aiSettingKey = `layout:aiEnabled`;
 
     const [
+      settingsSnapshot,
       { freshUser, userThemeOverride },
       totalUsers,
       aiEnabled,
@@ -152,6 +164,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       inboxUnread,
       availableThemes,
     ] = await Promise.all([
+      settingsPromise,
       getFreshLayoutUser(sessionUser, tenantId).then(async (u) => {
         let override: {
           id: string;
@@ -202,12 +215,13 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
         const cached = cacheService.getSync<boolean>(aiSettingKey);
         if (cached !== null) return cached;
         try {
+          const publicSnapshot = (await settingsPromise)?.public;
           const aiModelChat = await getPrivateSetting("AI_MODEL_CHAT");
-          const enabled = !!(publicEnv.USE_AI_TAGGING || (aiModelChat && aiModelChat !== ""));
+          const enabled = !!(publicSnapshot?.USE_AI_TAGGING || (aiModelChat && aiModelChat !== ""));
           void cacheService.set(aiSettingKey, enabled, LAYOUT_CACHE_TTL_S);
           return enabled;
         } catch {
-          return !!publicEnv.USE_AI_TAGGING;
+          return !!(await settingsPromise)?.public?.USE_AI_TAGGING;
         }
       })(),
       getLayoutPluginStates(tid),
@@ -304,7 +318,7 @@ export const load: LayoutServerLoad = async ({ locals, depends, url, request }) 
       layoutUser: safeUser,
       totalUsers,
       aiEnabled,
-      publicSettings: publicEnv, // Use the reactive store
+      publicSettings: settingsSnapshot?.public ?? publicEnv,
       collectionOrder,
       cspNonce,
       predictedNextPath,

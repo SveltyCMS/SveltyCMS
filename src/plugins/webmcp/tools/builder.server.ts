@@ -24,7 +24,7 @@ import { designCollection, refineCollection } from "@src/services/ai-builder/col
 import { diffSchema } from "@src/services/ai-builder/diff";
 import { widgetRegistryService } from "@src/services/core/widget-registry-service";
 import {
-  generateWidget,
+  scaffoldWidget,
   type WidgetScaffoldConfig,
 } from "@src/services/intelligence/ai-codegen/widget-scaffolder";
 import type {
@@ -110,15 +110,24 @@ function diffCollectionSchemaTool(input: {
 /**
  * Scaffolds a 3-pillar custom widget (index.ts, input.svelte, display.svelte)
  * with Tailwind CSS v4 and Svelte 5 runes.
+ *
+ * Enforces the Draft-by-Default Airgap: NEVER writes files to disk from MCP.
+ * Returns generated file contents as a preview/proposal for admin review.
  */
 async function scaffoldWidgetTool(config: WidgetScaffoldConfig) {
   try {
-    const result = await generateWidget(config);
+    const result = scaffoldWidget(config);
     return {
       success: true,
       widgetName: config.name,
-      writtenFiles: ["index.ts", "input.svelte", "display.svelte"],
-      message: `Widget "${config.name}" scaffolded into ${result.outputDir}`,
+      proposedOutputDir: result.outputDir,
+      written: false,
+      files: {
+        "index.ts": result.definition,
+        "input.svelte": result.input,
+        "display.svelte": result.display,
+      },
+      message: `Widget "${config.name}" preview generated (Draft-by-Default Airgap: no files written to disk; approve in Admin GUI to save under ${result.outputDir}).`,
     };
   } catch (err: unknown) {
     logger.error("[WebMCP] scaffold_widget failed", { error: err });
@@ -212,7 +221,7 @@ export function registerBuilderServerTools(): void {
   registerServerTool({
     name: "scaffold_widget",
     description:
-      "Scaffold complete 3-pillar Svelte 5 widget files (definition, input.svelte, display.svelte)",
+      "Generate a 3-pillar Svelte 5 widget preview/proposal (index.ts, input.svelte, display.svelte) without writing to disk (Draft-by-Default Airgap)",
     capability: "write",
     parameters: {
       name: "PascalCase widget name",

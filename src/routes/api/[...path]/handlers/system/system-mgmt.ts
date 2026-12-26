@@ -4,10 +4,11 @@
  */
 
 import { logger } from "@src/utils/logger";
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
 import { successResponse } from "../base";
 import { requireAdminUser } from "./system-shared";
 import { invalidateHealthCache } from "./system-health";
@@ -33,9 +34,22 @@ export async function handleSystemMgmtRoutes(
   }
   if (action === "refresh" && event.request.method === "POST") {
     const body = await event.request.json().catch(() => ({}));
+    const requestedTenantId =
+      typeof body.tenantId === "string" && body.tenantId.trim() ? body.tenantId.trim() : undefined;
+    if (requestedTenantId && requestedTenantId !== String(_tenantId || "")) {
+      const { isSystemAdmin } = evaluateSystemAdmin(event.locals.user, event.locals.roles);
+      if (!isSystemAdmin) {
+        raise(
+          403,
+          "System administrator privileges required for cross-tenant refresh",
+          "FORBIDDEN",
+        );
+      }
+    }
+    const targetTenantId = requestedTenantId ?? (_tenantId as string | undefined);
     invalidateHealthCache();
     const refreshResult = await cms.system.refresh({
-      tenantId: body.tenantId,
+      tenantId: targetTenantId,
       skipReconciliation: body.skipReconciliation ?? false,
     });
 
@@ -44,7 +58,7 @@ export async function handleSystemMgmtRoutes(
     try {
       const { _getYogaApp } = await import("@src/routes/api/graphql/+server");
       if (_getYogaApp) {
-        await _getYogaApp(cms.db, body.tenantId);
+        await _getYogaApp(cms.db, targetTenantId);
         if (process.env.BENCHMARK_DEBUG === "true") {
           logger.info(`[System Refresh] Successfully warmed up GraphQL Yoga Schema.`);
         }
@@ -70,6 +84,7 @@ export async function handleSetupRoutes(
   const action = segments[1];
 
   if (action === "initialize" && event.request.method === "POST") {
+    requireAdminUser(event, "Admin access required to reinitialize system");
     const body = await event.request.json().catch(() => ({}));
     return successResponse(event, await cms.system.reinitialize(body.force ?? true));
   }

@@ -532,6 +532,7 @@ describe("OAuth callback CSRF state & nonce validation (non-mock)", () => {
         new Response(
           JSON.stringify({
             email: "user@example.com",
+            verified_email: true,
             given_name: "Alice",
             family_name: "Smith",
             name: "Alice Smith",
@@ -825,6 +826,7 @@ describe("OAuth handleGoogleUser, avatar fetching & invite validation", () => {
         return new Response(
           JSON.stringify({
             email: "admin@example.com",
+            verified_email: true,
             name: "First Admin",
             given_name: "First",
             family_name: "Admin",
@@ -897,6 +899,7 @@ describe("OAuth handleGoogleUser, avatar fetching & invite validation", () => {
           new Response(
             JSON.stringify({
               email: "user@example.com",
+              verified_email: true,
               picture: "https://lh3.googleusercontent.com/pic",
               locale: "fr",
             }),
@@ -929,6 +932,7 @@ describe("OAuth handleGoogleUser, avatar fetching & invite validation", () => {
       return new Response(
         JSON.stringify({
           email: "admin2@example.com",
+          verified_email: true,
           name: "Admin Two",
           picture: "https://lh3.googleusercontent.com/fail",
         }),
@@ -972,6 +976,7 @@ describe("OAuth handleGoogleUser, avatar fetching & invite validation", () => {
         new Response(
           JSON.stringify({
             email: "user@example.com",
+            verified_email: true,
             picture: "https://lh3.googleusercontent.com/pic",
           }),
           { status: 200 },
@@ -1004,7 +1009,10 @@ describe("OAuth handleGoogleUser, avatar fetching & invite validation", () => {
     mocks.verifyOAuthState.mockReturnValue("inv-nonce:no-token");
     const cookies = makeCookies({ svelty_oauth_nonce: "inv-nonce" });
     const fetchMock = vi.fn(
-      async () => new Response(JSON.stringify({ email: "stranger@example.com" }), { status: 200 }),
+      async () =>
+        new Response(JSON.stringify({ email: "stranger@example.com", verified_email: true }), {
+          status: 200,
+        }),
     );
 
     const thrown = await captureThrown(
@@ -1022,7 +1030,10 @@ describe("OAuth handleGoogleUser, avatar fetching & invite validation", () => {
     mocks.verifyOAuthState.mockReturnValue("inv-nonce:bad-token");
     const cookies = makeCookies({ svelty_oauth_nonce: "inv-nonce" });
     const fetchMock = vi.fn(
-      async () => new Response(JSON.stringify({ email: "invited@example.com" }), { status: 200 }),
+      async () =>
+        new Response(JSON.stringify({ email: "invited@example.com", verified_email: true }), {
+          status: 200,
+        }),
     );
 
     const thrown = await captureThrown(
@@ -1043,7 +1054,10 @@ describe("OAuth handleGoogleUser, avatar fetching & invite validation", () => {
     mocks.verifyOAuthState.mockReturnValue("inv-nonce:good-token");
     const cookies = makeCookies({ svelty_oauth_nonce: "inv-nonce" });
     const fetchMock = vi.fn(
-      async () => new Response(JSON.stringify({ email: "other@example.com" }), { status: 200 }),
+      async () =>
+        new Response(JSON.stringify({ email: "other@example.com", verified_email: true }), {
+          status: 200,
+        }),
     );
 
     const thrown = await captureThrown(
@@ -1068,6 +1082,7 @@ describe("OAuth handleGoogleUser, avatar fetching & invite validation", () => {
         return new Response(
           JSON.stringify({
             email: "invited@example.com",
+            verified_email: true,
             name: "Invited User",
             picture: "https://lh3.googleusercontent.com/inv.jpg",
           }),
@@ -1289,5 +1304,73 @@ describe("OAuth form action", () => {
 
     expect(thrown.status).toBe(500);
     expect(thrown.body?.message).toBe("missing client id");
+  });
+});
+
+describe("OAuth Wave A security hardening", () => {
+  it("rejects Google OAuth login with 403 when verified_email is false or omitted", async () => {
+    delete process.env.TEST_MODE;
+    mocks.verifyOAuthState.mockReturnValue("unv-nonce:no-token");
+    const cookies = makeCookies({ svelty_oauth_nonce: "unv-nonce" });
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            email: "unverified@example.com",
+            verified_email: false,
+            name: "Unverified",
+          }),
+          { status: 200 },
+        ),
+    );
+
+    const thrown = await captureThrown(
+      load(makeEvent(realCallbackUrl({ state: "s" }), cookies, { fetch: fetchMock })),
+    );
+
+    expect(thrown.status).toBe(403);
+    expect(mocks.defaultAuth.checkUser).not.toHaveBeenCalled();
+    expect(mocks.defaultAuth.createSession).not.toHaveBeenCalled();
+  });
+
+  it("scopes auth.checkUser and auth.createSession by locals.tenantId", async () => {
+    delete process.env.TEST_MODE;
+    mocks.verifyOAuthState.mockReturnValue("ten-nonce:no-token");
+    mocks.defaultAuth.checkUser.mockResolvedValueOnce({
+      _id: "tenant-user-1",
+      email: "scoped@example.com",
+      username: "scoped",
+      role: "editor",
+      tenantId: "tenant-xyz",
+      blocked: false,
+    });
+    const cookies = makeCookies({ svelty_oauth_nonce: "ten-nonce" });
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            email: "scoped@example.com",
+            verified_email: true,
+            name: "Scoped User",
+          }),
+          { status: 200 },
+        ),
+    );
+
+    const event = makeEvent(realCallbackUrl({ state: "s" }), cookies, { fetch: fetchMock });
+    (event as unknown as { locals: { tenantId: string } }).locals = { tenantId: "tenant-xyz" };
+
+    const thrown = await captureThrown(load(event));
+    expect(thrown.status).toBe(302);
+    expect(mocks.defaultAuth.checkUser).toHaveBeenCalledWith({
+      email: "scoped@example.com",
+      tenantId: "tenant-xyz",
+    });
+    expect(mocks.defaultAuth.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_id: "tenant-user-1",
+        tenantId: "tenant-xyz",
+      }),
+    );
   });
 });

@@ -383,7 +383,7 @@ prepare_release() {
   local kind="$1"
   printf '\n%b\n' "${BOLD}${MAGENTA}🔖 Release preparation${NC}  ${DIM}scripts/version.ts ${kind}${NC}"
 
-  if ! pm_run scripts/version.ts "$kind"; then
+  if ! pm_ts scripts/version.ts "$kind"; then
     printf '%b\n' "  ${RED}✘${NC} version.ts refused to write ${BOLD}package.json${NC} — release not prepared."
     info "The refusal above names the reason (dirty manifest, tagged version, downgrade)."
     return 1
@@ -419,11 +419,11 @@ prepare_release() {
 # Cache file: .git/svelty-gate-cache.json (never committed; delete to force a
 # full run). Implementation: scripts/runs/gate-cache.ts.
 gate_cached() {
-  "$PM_BIN" run scripts/runs/gate-cache.ts hit "$1" >/dev/null 2>&1
+  pm_ts scripts/runs/gate-cache.ts hit "$1" >/dev/null 2>&1
 }
 
 record_gate() {
-  "$PM_BIN" run scripts/runs/gate-cache.ts record "$@" >/dev/null 2>&1 || true
+  pm_ts scripts/runs/gate-cache.ts record "$@" >/dev/null 2>&1 || true
 }
 
 # ── Change detection ──────────────────────────────────────────────
@@ -474,7 +474,88 @@ detect_pm() {
 }
 
 pm_run() {
-  "$PM_BIN" run "$@"
+  local script="$1"
+  shift
+  case "$PM_BIN" in
+    npm)
+      if [ "$#" -gt 0 ]; then
+        npm run "$script" -- "$@"
+      else
+        npm run "$script"
+      fi
+      ;;
+    *)
+      "$PM_BIN" run "$script" "$@"
+      ;;
+  esac
+}
+
+# Run a TypeScript script directly: prefers `bun run`, falls back to Node's
+# native TypeScript execution (Node 24+/26+) when pnpm/yarn/npm is active.
+pm_ts() {
+  if [ "$PM_BIN" = "bun" ]; then
+    bun run "$@"
+  else
+    node "$@"
+  fi
+}
+
+# Run a local node_modules/.bin binary across bun, pnpm, yarn, or npm.
+pm_exec() {
+  case "$PM_BIN" in
+    bun)  bun x "$@" ;;
+    pnpm) pnpm exec "$@" ;;
+    yarn) yarn exec "$@" ;;
+    npm)  npx --no-install "$@" ;;
+  esac
+}
+
+# Verify frozen lockfile parity using the active package manager.
+pm_check_lockfile() {
+  case "$PM_BIN" in
+    bun)
+      bun install --frozen-lockfile --dry-run
+      ;;
+    pnpm)
+      if [ -f pnpm-lock.yaml ]; then
+        pnpm install --frozen-lockfile --lockfile-only
+      else
+        info "pnpm active without pnpm-lock.yaml — skipping Bun lockfile dry-run"
+        return 0
+      fi
+      ;;
+    yarn)
+      if [ -f yarn.lock ]; then
+        yarn install --immutable
+      else
+        info "yarn active without yarn.lock — skipping Bun lockfile dry-run"
+        return 0
+      fi
+      ;;
+    npm)
+      if [ -f package-lock.json ]; then
+        npm ci --dry-run
+      else
+        info "npm active without package-lock.json — skipping Bun lockfile dry-run"
+        return 0
+      fi
+      ;;
+  esac
+}
+
+pm_audit() {
+  case "$PM_BIN" in
+    yarn) yarn npm audit --severity high 2>&1 || true ;;
+    *)    "$PM_BIN" audit --audit-level=high 2>&1 || true ;;
+  esac
+}
+
+pm_bench() {
+  if [ "$PM_BIN" = "bun" ]; then
+    bun test "$@"
+  else
+    pm_exec vitest run "$@"
+  fi
 }
 
 require_bun() {

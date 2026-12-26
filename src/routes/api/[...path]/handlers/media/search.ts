@@ -18,10 +18,9 @@ import { successResponse } from "../base";
 import { advancedSearch, type SearchCriteria } from "@utils/media/advanced-search";
 import { criteriaToQueryFilter } from "@utils/media/media-query-filters";
 import { MediaService } from "@utils/media/media-service.server";
-import { redactShareLinksMetadata } from "@src/utils/media/share-link-public";
+import { logger } from "@utils/logger";
 import type { MediaItem } from "@utils/media/media-models";
-
-const redactMediaPayload = <T>(p: T): T => redactShareLinksMetadata(p as never) as unknown as T;
+import { redactMediaPayload } from "./shared";
 
 export const MEDIA_SEARCH_SCAN_LIMIT = 5_000;
 export const MEDIA_SEARCH_MAX_SCAN_LIMIT = 10_000;

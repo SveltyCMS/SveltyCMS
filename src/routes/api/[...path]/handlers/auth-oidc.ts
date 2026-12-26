@@ -333,8 +333,9 @@ export async function handleOidcLoginCallback(
         permissions: [],
         isRegistered: true,
         lastAuthMethod: stored.providerId,
+        ...(tenantId ? { tenantId } : {}),
       },
-      withSystemScope("bootstrap"),
+      tenantId ? { tenantId } : withSystemScope("bootstrap"),
     );
 
     if (!createRes?.success || !createRes.data) {
@@ -344,15 +345,26 @@ export async function handleOidcLoginCallback(
     skipSessionReuse = true;
   } else if (provider?.syncRolesOnLogin && String(user.role ?? "") !== String(targetRole)) {
     if (typeof auth.updateUserAttributes === "function") {
+      const matchedRole = installedRoles.find(
+        (r) =>
+          String(r._id ?? "") === String(targetRole) || String(r.name ?? "") === String(targetRole),
+      );
+      const nextIsAdmin = Boolean(
+        matchedRole?.isAdmin === true || String(targetRole).toLowerCase() === "admin",
+      );
       await auth.updateUserAttributes(
-        user._id as any,
-        { role: targetRole },
+        user._id as DatabaseId,
+        { role: targetRole, roleIds: [targetRole as DatabaseId], isAdmin: nextIsAdmin },
         // The role comes from the resolved IDP mapping (`roleResolution`), never
         // from the request body, so this is a deliberate server-side elevation.
         // Without the flag the adapter strips `role` and the sync never persists.
-        { ...withSystemScope("bootstrap"), allowPrivilegeEscalation: true },
+        tenantId
+          ? { tenantId, allowPrivilegeEscalation: true }
+          : { ...withSystemScope("bootstrap"), allowPrivilegeEscalation: true },
       );
       user.role = targetRole;
+      user.roleIds = [targetRole as DatabaseId];
+      user.isAdmin = nextIsAdmin;
       skipSessionReuse = true;
       // A synced role is an authorization change: the stored session snapshot
       // (which a reused device session would restore on an LRU miss) and the
@@ -734,7 +746,7 @@ export async function handleSAMLRoutes(
         throw notAllowed();
       }
       {
-        const tenant = event.url.searchParams.get("tenant") || (tenantId as string);
+        const tenant = (tenantId as string) || event.url.searchParams.get("tenant") || "";
         const product = event.url.searchParams.get("product") || "sveltycms";
         const state = generateSecureToken(16);
         const { isSecure } = getCookieConfig(event);

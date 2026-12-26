@@ -45,8 +45,8 @@ prevent):
 >    claiming 10k+ RPS as database performance is a category error.
 > 2. **Cell 3 must beat Cell 2 on PostgreSQL and SQLite** on the identical commit, verified with
 >    byte-identity envelope snapshots (`trimPointReadEnvelope`). **Still pending** — the compiled
->    point path ships on all four adapters, list-wire is not routed from any route, and no Cell-3
->    matrix has been published; see [roadmap-2026](../../project/roadmap-2026.mdx).
+>    point path ships on all four adapters and list-wire is routed from the collection read lane and
+>    GraphQL, but no Cell-3 comparison matrix has been published; see [roadmap-2026](../../project/roadmap-2026.mdx).
 > 3. **Cell 4 stays a machine-specific reference ceiling**, never a target the CMS claims to exceed.
 > 4. The honest yardstick for HTTP-layer records is **`% of the raw HTTP floor`** (driver + HTTP +
 >    JSON framing), not `% of the in-process driver ceiling` — the latter compares across domains.

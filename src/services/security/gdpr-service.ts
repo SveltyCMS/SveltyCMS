@@ -21,6 +21,7 @@ import { logger } from "@utils/logger";
 import { nowISODateString } from "@utils/date";
 import { auditLogService, AuditEventType } from "./audit-service";
 import { invalidateSessionCache } from "@src/databases/auth/session-cache";
+import { sanitizeUserForClient } from "@src/databases/auth/session-user";
 import type { DatabaseId } from "@src/content/types";
 
 export class GDPRService {
@@ -101,7 +102,7 @@ export class GDPRService {
       );
 
       return {
-        profile: user,
+        profile: sanitizeUserForClient(user),
         history: userLogs,
         metadata: {
           exportedAt: nowISODateString(),
@@ -139,19 +140,54 @@ export class GDPRService {
       }
 
       const anonymizedEmail = `deleted-${userId.substring(0, 8)}@anonymized.sveltycms.com`;
+      const targetTenant = tenantId as DatabaseId;
+      const targetUser = userId as DatabaseId;
 
-      // 2. Perform Soft Delete / Anonymization using Auth Adapter
+      // Capture active sessions before anonymization so L1/L2 session caches are purged immediately.
+      const activeSessionsRes = await Promise.resolve(
+        dbAdapter.auth?.getActiveSessions?.(targetUser, { tenantId: targetTenant }),
+      ).catch(() => null);
+      const activeSessionIds =
+        activeSessionsRes?.success && Array.isArray(activeSessionsRes.data)
+          ? activeSessionsRes.data.map((s) => String(s._id)).filter(Boolean)
+          : [];
+
+      // 2. Perform Soft Delete / Anonymization using Auth Adapter (and block the account)
       const updateResult = await dbAdapter.auth.updateUserAttributes(
-        userId as DatabaseId,
+        targetUser,
         {
           email: anonymizedEmail,
           username: `ghost-${userId.substring(0, 8)}`,
+          blocked: true,
         },
-        { tenantId: tenantId as DatabaseId },
+        { tenantId: targetTenant },
       );
 
       if (!updateResult.success) {
         throw new Error(updateResult.error?.message || "Failed to update user attributes");
+      }
+
+      // 2b. Revoke all active sessions and publish cross-worker revocation immediately.
+      if (typeof dbAdapter.auth?.invalidateAllUserSessions === "function") {
+        await Promise.resolve(
+          dbAdapter.auth.invalidateAllUserSessions(targetUser, { tenantId: targetTenant }),
+        ).catch((err) => logger.debug("GDPR anonymize session invalidation failed", err));
+      } else if (typeof dbAdapter.crud?.deleteMany === "function") {
+        await Promise.resolve(
+          dbAdapter.crud.deleteMany("auth_sessions", { user_id: userId } as never, {
+            tenantId: targetTenant,
+          }),
+        ).catch((err) => logger.debug("GDPR anonymize session cleanup failed", err));
+      }
+      for (const sessionId of activeSessionIds) {
+        invalidateSessionCache(sessionId, targetTenant);
+      }
+      try {
+        const { publishUserRevocation } =
+          await import("@src/databases/auth/revocation-publish.server");
+        await publishUserRevocation(userId, tenantId);
+      } catch (err) {
+        logger.debug("GDPR anonymize user revocation publish failed", err);
       }
 
       // 3. Log the Erasure.

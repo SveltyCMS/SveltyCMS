@@ -8,7 +8,11 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuthUser, createMockEvent } from "./hooks-fixtures";
-import { setTurboAuthContext, clearTurboAuthCache } from "@src/databases/auth/turbo-auth-cache";
+import {
+  setTurboAuthContext,
+  getTurboAuthContext,
+  clearTurboAuthCache,
+} from "@src/databases/auth/turbo-auth-cache";
 import { responseCache, buildUserResponseCacheKey } from "@src/services/cache/response-cache";
 import type { DatabaseId } from "@src/content/types";
 
@@ -170,7 +174,10 @@ describe("collection read lane single-flight", () => {
     expect(findMock).toHaveBeenCalledTimes(1);
 
     const key = collectionListLaneCacheKey(
-      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id),
+      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id, {
+        role: user.role,
+        permRev: getTurboAuthContext(sessionId)?.permRev,
+      }),
     );
     expect(responseCache.get(key, null)?.body).toContain("cached");
 
@@ -240,7 +247,10 @@ describe("collection read lane single-flight", () => {
     expect(findMock).toHaveBeenCalledTimes(1);
 
     const key = collectionListLaneCacheKey(
-      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id),
+      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id, {
+        role: user.role,
+        permRev: getTurboAuthContext(sessionId)?.permRev,
+      }),
     );
 
     // A structural write (create / delete) evicts collection list bodies so newly created rows are visible.
@@ -421,7 +431,10 @@ describe("collection read lane single-flight", () => {
     // sighting (see `pointAdmission` in response-cache), so read once more.
     const second = await tryCollectionReadLane({ event: entryEvent(), resolve });
     expect(second.headers.get("X-Cache")).toBe("MISS");
-    const key = buildUserResponseCacheKey("/api/collections/BenchmarkStable/abc", "", user._id);
+    const key = buildUserResponseCacheKey("/api/collections/BenchmarkStable/abc", "", user._id, {
+      role: user.role,
+      permRev: getTurboAuthContext(sessionId)?.permRev,
+    });
     expect(responseCache.get(key, null)?.body).toBe(await second.text());
   });
 
@@ -461,7 +474,10 @@ describe("collection read lane single-flight", () => {
     await tryCollectionReadLane({ event, resolve });
 
     const key = collectionListLaneCacheKey(
-      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id),
+      buildUserResponseCacheKey("/api/collections/BenchmarkStable", "?limit=100", user._id, {
+        role: user.role,
+        permRev: getTurboAuthContext(sessionId)?.permRev,
+      }),
     );
     expect(responseCache.get(key, "tenant-b")?.body).toContain("scoped");
     expect(responseCache.get(key, "tenant-a")).toBeNull();
@@ -1224,7 +1240,10 @@ describe("collection read lane — wire stream cold point reads", () => {
     const second = await tryCollectionReadLane({ event: entryEvent(), resolve });
     expect(second.headers.get("X-Cache")).toBe("MISS");
     expect(await second.text()).toBe(wireBody);
-    const key = buildUserResponseCacheKey("/api/collections/posts/abc", "", user._id);
+    const key = buildUserResponseCacheKey("/api/collections/posts/abc", "", user._id, {
+      role: user.role,
+      permRev: getTurboAuthContext(sessionId)?.permRev,
+    });
     expect(responseCache.get(key, null)?.body).toBe(wireBody);
   });
 

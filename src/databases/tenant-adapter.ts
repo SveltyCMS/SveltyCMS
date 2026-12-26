@@ -99,6 +99,21 @@ function buildTenantBoundAdapter(
     fts: (adapter.fts
       ? createTenantInjectingProxy(adapter.fts, injectTenant)
       : adapter.fts) as DatabaseAdapter["fts"],
+    ...(typeof adapter.transaction === "function"
+      ? {
+          transaction: ((fn, options) => {
+            const opts = options as (BaseQueryOptions & Record<string, unknown>) | undefined;
+            const scopedOpts =
+              opts && (hasTenantBypass(opts) || opts.tenantId !== undefined)
+                ? opts
+                : { ...opts, tenantId: defaultTenantId };
+            return adapter.transaction(
+              fn,
+              scopedOpts as Parameters<DatabaseAdapter["transaction"]>[1],
+            );
+          }) as DatabaseAdapter["transaction"],
+        }
+      : {}),
 
     unscoped(): DatabaseAdapter {
       return adapter;
@@ -165,28 +180,17 @@ export function bindRequestDbAdapter(
 }
 
 /**
- * Sync PG pool routing (`_currentTenantId`) and optional session GUC.
- * Safe no-op on adapters that do not implement setTenantContext.
- * Returns void on the warm no-op so callers can skip `await` (no microtask).
+ * Safe no-op kept for hook/call-site compatibility.
+ *
+ * Tenant context is bound per-request via `forTenant()` / `runWithTenantAdapter()`
+ * (AsyncLocalStorage) and per-transaction via `SELECT set_config('app.tenant_id', $1, true)`.
+ * Mutating process-wide adapter state (`_currentTenantId` or session-level GUCs on a
+ * shared pool) races across concurrent requests for different tenants.
  */
 export function applyAdapterTenantContext(
-  adapter: DatabaseAdapter | null | undefined,
-  tenantId: DatabaseId | null | undefined,
-): void | Promise<void> {
-  if (!adapter) return;
-  const raw =
-    typeof (adapter as TenantBoundAdapter).unscoped === "function"
-      ? (adapter as TenantBoundAdapter).unscoped()
-      : adapter;
-  const targetTenant = (tenantId ?? null) as string | null;
-  const current =
-    (raw as { currentTenantId?: string | null }).currentTenantId ??
-    (raw as { _currentTenantId?: string | null })._currentTenantId;
-  if (current === targetTenant) {
-    return;
-  }
-  const fn = (raw as { setTenantContext?: (id: string | null) => Promise<void> }).setTenantContext;
-  if (typeof fn === "function") {
-    return fn.call(raw, targetTenant);
-  }
+  _adapter: DatabaseAdapter | null | undefined,
+  _tenantId: DatabaseId | null | undefined,
+): boolean {
+  // Intentional no-op: never mutate process-wide singleton tenant state.
+  return false;
 }

@@ -714,11 +714,33 @@ export async function executeSearch(
       collectionMap.get(collectionId) || (await cs.getCollection(collectionId, tenantId));
     if (!collection) return null;
 
+    if (
+      collectionMatrixDecisionForActor(
+        collection.permissions,
+        { user, roles: options.roles, system: options.system },
+        "read",
+      ) === "deny"
+    ) {
+      return null;
+    }
+
+    const ownFilter = ownershipFilter(collection, user, options.system);
+    if (ownFilter === null) {
+      return null;
+    }
+
     try {
       // Hot flags resolved once per collection — the result lane below
       // re-used a second `ensureSchemaHotFlags` call on the same schema.
       const hot = ensureSchemaHotFlags(collection);
-      assertEncryptedFieldsNotQueried(baseFilter, hot);
+      const collectionFilter = stripGuardedFilter(
+        { ...baseFilter },
+        blockedGuardedNames(collection, user, options.system),
+      ) as Record<string, unknown>;
+      if (ownFilter !== false) {
+        Object.assign(collectionFilter, ownFilter);
+      }
+      assertEncryptedFieldsNotQueried(collectionFilter, hot);
       const accessConstraint = getReadConstraint(collection.name || String(collection._id), {
         user: user as { _id?: unknown; role?: unknown } | null | undefined,
         role: user?.role,
@@ -726,7 +748,7 @@ export async function executeSearch(
       });
       const result = await ctx._dbAdapter.crud.findMany(
         ctx.getCollectionName(collection._id as string),
-        mergeAccessConstraint(baseFilter, accessConstraint),
+        mergeAccessConstraint(collectionFilter, accessConstraint),
         {
           limit: 100,
           tenantId: tenantId as DatabaseId,

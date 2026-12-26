@@ -136,10 +136,20 @@ export class SessionAdapter {
     }
   }
 
-  async deleteSession(sessionId: DatabaseId, tenantId?: string): Promise<DatabaseResult<void>> {
+  async deleteSession(
+    sessionId: DatabaseId,
+    optionsOrTenant?: BaseQueryOptions | DatabaseId | string | null,
+  ): Promise<DatabaseResult<void>> {
     try {
+      const tenantId = this.resolveTenantId(
+        optionsOrTenant as BaseQueryOptions | DatabaseId | null,
+      );
+      const opts =
+        optionsOrTenant && typeof optionsOrTenant === "object" ? optionsOrTenant : undefined;
       const filter = safeQuery({ _id: sessionId } as any, tenantId as string, {
         includeDeleted: true,
+        systemScope: opts?.systemScope,
+        bypassSafeQuery: opts?.bypassSafeQuery,
       });
       const result = await this.SessionModel.findOneAndDelete(filter);
       if (!result) {
@@ -164,11 +174,18 @@ export class SessionAdapter {
   async updateSessionExpiry(
     sessionId: DatabaseId,
     newExpiry: ISODateString,
-    tenantId?: string,
+    optionsOrTenant?: BaseQueryOptions | DatabaseId | string | null,
   ): Promise<DatabaseResult<Session>> {
     try {
+      const tenantId = this.resolveTenantId(
+        optionsOrTenant as BaseQueryOptions | DatabaseId | null,
+      );
+      const opts =
+        optionsOrTenant && typeof optionsOrTenant === "object" ? optionsOrTenant : undefined;
       const filter = safeQuery({ _id: sessionId } as any, tenantId as string, {
         includeDeleted: true,
+        systemScope: opts?.systemScope,
+        bypassSafeQuery: opts?.bypassSafeQuery,
       });
       const session = await this.SessionModel.findOneAndUpdate(
         filter,
@@ -206,8 +223,13 @@ export class SessionAdapter {
   ): Promise<DatabaseResult<void>> {
     try {
       const tenantId = this.resolveTenantId(optionsOrTenant);
-      const filter: any = { user_id: userId };
-      if (tenantId) filter.tenantId = tenantId;
+      const opts =
+        optionsOrTenant && typeof optionsOrTenant === "object" ? optionsOrTenant : undefined;
+      const filter = safeQuery({ user_id: userId } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: opts?.systemScope,
+        bypassSafeQuery: opts?.bypassSafeQuery,
+      });
       await this.SessionModel.deleteMany(filter);
       return { success: true, data: undefined };
     } catch (err) {
@@ -225,18 +247,29 @@ export class SessionAdapter {
   ): Promise<DatabaseResult<Session[]>> {
     try {
       const tenantId = this.resolveTenantId(optionsOrTenant);
+      const opts =
+        optionsOrTenant && typeof optionsOrTenant === "object" ? optionsOrTenant : undefined;
       if (!userId) {
         return { success: true, data: [] };
       }
       // Retired (rotated) ids are not usable sessions — parity with SQL, which deletes
       // the old row on rotation, and with this adapter's own validateSession filter.
-      const filter: any = {
-        user_id: userId,
-        expires: { $gt: new Date() },
-        rotated: { $ne: true },
-      };
-      if (tenantId) filter.tenantId = tenantId;
-      const sessions = await this.SessionModel.find(filter).lean();
+      const filter = safeQuery(
+        {
+          user_id: userId,
+          expires: { $gt: new Date() },
+          rotated: { $ne: true },
+        },
+        tenantId as string,
+        {
+          includeDeleted: true,
+          systemScope: opts?.systemScope,
+          bypassSafeQuery: opts?.bypassSafeQuery,
+        },
+      );
+      const sessions = await this.SessionModel.find(
+        filter as unknown as Parameters<typeof this.SessionModel.find>[0],
+      ).lean();
       // Normalize lean docs so callers always get ISO-friendly session shapes
       return {
         success: true,
@@ -256,8 +289,12 @@ export class SessionAdapter {
     try {
       const filter = safeQuery({ expires: { $gt: new Date() } } as any, options?.tenantId, {
         includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
       });
-      const sessions = await this.SessionModel.find(filter).lean();
+      const sessions = await this.SessionModel.find(
+        filter as unknown as Parameters<typeof this.SessionModel.find>[0],
+      ).lean();
       return { success: true, data: sessions.map((s) => this.mapSession(s)) };
     } catch (err) {
       const message = "Failed to get all active sessions";
@@ -270,7 +307,10 @@ export class SessionAdapter {
     }
   }
 
-  async getSessionTokenData(sessionId: DatabaseId): Promise<
+  async getSessionTokenData(
+    sessionId: DatabaseId,
+    optionsOrTenant?: BaseQueryOptions | DatabaseId | null,
+  ): Promise<
     DatabaseResult<{
       expiresAt: ISODateString;
       user_id: DatabaseId;
@@ -279,7 +319,15 @@ export class SessionAdapter {
     } | null>
   > {
     try {
-      const session = await this.SessionModel.findById(sessionId).lean();
+      const tenantId = this.resolveTenantId(optionsOrTenant);
+      const opts =
+        optionsOrTenant && typeof optionsOrTenant === "object" ? optionsOrTenant : undefined;
+      const filter = safeQuery({ _id: sessionId } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: opts?.systemScope,
+        bypassSafeQuery: opts?.bypassSafeQuery,
+      });
+      const session = await this.SessionModel.findOne(filter).lean();
       if (!session) return { success: true, data: null };
       const rawAmr = (session as { amr?: unknown }).amr;
       const amr = Array.isArray(rawAmr)
@@ -313,7 +361,7 @@ export class SessionAdapter {
   async rotateToken(
     oldSessionId: DatabaseId,
     expiresAt: ISODateString,
-    tenantId?: string,
+    optionsOrTenant?: BaseQueryOptions | DatabaseId | string | null,
   ): Promise<DatabaseResult<string>> {
     const sessionHost = this.SessionModel.db;
     const session = this.useTransactions ? await sessionHost.startSession() : null;
@@ -328,10 +376,19 @@ export class SessionAdapter {
     const txOpts = session ? { session } : {};
 
     try {
+      const tenantId = this.resolveTenantId(
+        optionsOrTenant as BaseQueryOptions | DatabaseId | null,
+      );
+      const opts =
+        optionsOrTenant && typeof optionsOrTenant === "object" ? optionsOrTenant : undefined;
       const filter = safeQuery(
         { _id: oldSessionId, rotated: { $ne: true } } as any,
         tenantId as string,
-        { includeDeleted: true },
+        {
+          includeDeleted: true,
+          systemScope: opts?.systemScope,
+          bypassSafeQuery: opts?.bypassSafeQuery,
+        },
       );
       const oldSession = await this.SessionModel.findOne(filter, null, txOpts).lean();
 
@@ -341,9 +398,9 @@ export class SessionAdapter {
 
       const newId = generateId();
 
-      // Mark old as rotated
+      // Mark old as rotated (keep tenant predicate from `filter`)
       await this.SessionModel.updateOne(
-        { _id: oldSessionId },
+        filter,
         { $set: { rotated: true, rotatedTo: newId } },
         txOpts,
       );

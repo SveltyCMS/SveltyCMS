@@ -578,6 +578,10 @@ describe("User API Unit Tests", () => {
     beforeEach(() => {
       mockPrivateSettings.clear();
       (dbAdapter as any).auth.deleteSession = vi.fn().mockResolvedValue({ success: true });
+      (dbAdapter as any).auth.getSessionTokenData = vi.fn().mockResolvedValue({
+        success: true,
+        data: { _id: "sess-other", user_id: adminUser._id, tenantId: "t1" },
+      });
       (dbAdapter as any).auth.getActiveSessions = vi.fn().mockResolvedValue({
         success: true,
         data: [

@@ -29,7 +29,8 @@ import type {
   DatabaseResult,
   IDBAdapter,
 } from "@src/databases/db-interface";
-import { StatusTypes, type StatusType } from "@src/content/types";
+import { StatusTypes, type FieldInstance, type StatusType } from "@src/content/types";
+import { redactRecord } from "@utils/field-access";
 import type { CollectionsNamespace } from "./collections-namespace";
 import {
   reconstructRevisionSnapshot,
@@ -524,11 +525,17 @@ export class DraftsNamespace {
         delete restoredDraftData[key];
       }
 
+      const schema = await this._collections.getSchema(collectionId, tenantId);
+      const schemaFields = (schema?.fields ?? []) as unknown as readonly FieldInstance[];
+      const redactedDraftData = options.system
+        ? restoredDraftData
+        : (redactRecord(restoredDraftData, schemaFields, options.user) as Record<string, unknown>);
+
       return this.saveDraft(
         collectionId,
         {
           entryId,
-          data: restoredDraftData,
+          data: redactedDraftData,
           status: "draft",
         },
         options,

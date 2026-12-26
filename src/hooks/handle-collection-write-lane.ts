@@ -406,7 +406,7 @@ function openWarmMutation(
   (locals as { __turboAuth?: boolean }).__turboAuth = true;
   locals.dbAdapter = dbAdapter as typeof locals.dbAdapter;
   (locals as { dbAdapterUnscoped?: unknown }).dbAdapterUnscoped = dbAdapter;
-  return applyAdapterTenantContext(dbAdapter, locals.tenantId ?? null);
+  applyAdapterTenantContext(dbAdapter, locals.tenantId ?? null);
 }
 
 async function dispatchExtendedCollectionWrite(

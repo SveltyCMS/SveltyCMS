@@ -3,7 +3,8 @@
  * @description Scheduled-job listing, creation, and cancellation routes.
  */
 
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
 import { acceptStatusTransitionJob } from "@src/services/scheduler";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
@@ -72,6 +73,14 @@ export async function handleSystemJobRoutes(
         throw new AppError(err instanceof Error ? err.message : "Invalid job", 400);
       }
     } else {
+      const sysAdmin = evaluateSystemAdmin(event.locals.user, event.locals.roles ?? []);
+      if (!sysAdmin.isSystemAdmin) {
+        raise(
+          403,
+          "Forbidden: only system administrators may enqueue arbitrary background job types",
+          "FORBIDDEN",
+        );
+      }
       if (!taskType || !payload) {
         throw new AppError("taskType and payload are required", 400);
       }

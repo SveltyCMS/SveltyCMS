@@ -44,6 +44,16 @@ const ALLOWED_LANGUAGES = new Set([
   "turkish",
 ]);
 
+const ALLOWED_WEIGHTS = new Set(["A", "B", "C", "D"]);
+
+function assertValidWeight(weight: unknown): "A" | "B" | "C" | "D" {
+  const w = weight === undefined || weight === null ? "D" : String(weight);
+  if (!ALLOWED_WEIGHTS.has(w)) {
+    throw new Error(`Invalid PostgreSQL FTS weight: "${w}". Must be one of A, B, C, D.`);
+  }
+  return w as "A" | "B" | "C" | "D";
+}
+
 type TenantClauseResult =
   | { ok: true; clause: { sql: string; params: string[] } }
   | { ok: false; failure: { success: false; message: string; error: DatabaseError } };
@@ -104,7 +114,7 @@ export class PostgresFtsAdapter implements IFtsAdapter {
     const core = this.adapter as any;
     const normalizedCols = columns.map((c) => ({
       name: c.name,
-      weight: c.weight ?? "D",
+      weight: assertValidWeight(c.weight),
     }));
     const key = `${language}:${normalizedCols.map((c) => `${c.name}:${c.weight}`).join(",")}`;
     let expr = this._tsvectorCache.get(key);
@@ -129,6 +139,9 @@ export class PostgresFtsAdapter implements IFtsAdapter {
     columns: Array<{ name: string; weight: "A" | "B" | "C" | "D" }>,
     language: string,
   ): Promise<boolean> {
+    // Validate all weights before any cache short-circuit or try/catch so
+    // invalid weight values always fail closed with an exception.
+    const validatedWeights = columns.map((col) => assertValidWeight(col.weight));
     if (this._provisionedTables.has(safeTable)) return true;
     const core = this.adapter as any;
     if (!core?.sql) return false;
@@ -155,14 +168,15 @@ export class PostgresFtsAdapter implements IFtsAdapter {
 
       // Build generated column expression skipping fields that exist in neither columns nor data
       const weightExprs: string[] = [];
-      for (const col of columns) {
+      for (let i = 0; i < columns.length; i++) {
+        const col = columns[i];
         const hasPhys = colSet.has(col.name);
         if (!hasPhys && !hasDataCol) {
           // A generated column cannot be added if neither exists. Check information_schema and skip that weight.
           continue;
         }
         const safeCol = assertSafeSqlIdentifier(col.name, "column");
-        const weight = col.weight ?? "D";
+        const weight = validatedWeights[i];
         if (hasPhys && hasDataCol) {
           weightExprs.push(
             `setweight(to_tsvector('${language}'::regconfig, coalesce("${safeCol}", data->>'${safeCol}', '')), '${weight}')`,
@@ -273,7 +287,7 @@ export class PostgresFtsAdapter implements IFtsAdapter {
       ]
     ).map((c) => ({
       name: c.name,
-      weight: c.weight ?? "D",
+      weight: assertValidWeight(c.weight),
     }));
 
     const limit = Math.max(

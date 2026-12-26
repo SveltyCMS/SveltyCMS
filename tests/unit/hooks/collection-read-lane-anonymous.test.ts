@@ -14,6 +14,7 @@ import { createMockEvent } from "./hooks-fixtures";
 import type { RequestEvent } from "@sveltejs/kit";
 import { setTurboAuthContext, clearTurboAuthCache } from "@src/databases/auth/turbo-auth-cache";
 import { responseCache, buildUserResponseCacheKey } from "@src/services/cache/response-cache";
+import { getRoleBitsetVersion } from "@src/databases/auth/permission-bitmask";
 import {
   PUBLIC_READ_CACHE_CONTROL,
   PRIVATE_READ_CACHE_CONTROL,
@@ -292,7 +293,10 @@ describe("collection read lane — anonymous admission (F1/F2/F3)", () => {
     expect(res.headers.get("Cache-Control")).toBe(PRIVATE_READ_CACHE_CONTROL);
     // Session reads stay in the collection-attached list namespace.
     const sessionKey = collectionListLaneCacheKey(
-      buildUserResponseCacheKey(`/api/collections/${COLLECTION}`, LIST_SEARCH, user._id),
+      buildUserResponseCacheKey(`/api/collections/${COLLECTION}`, LIST_SEARCH, user._id, {
+        role: user.role,
+        permRev: getRoleBitsetVersion(),
+      }),
     );
     expect(responseCache.get(sessionKey, null)?.body).toContain('"published"');
   });

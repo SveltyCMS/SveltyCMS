@@ -98,6 +98,7 @@ export class HistoryService {
         {
           page,
           pageSize: limit,
+          ...(tenantId ? { tenantId: tenantId as DatabaseId } : {}),
         },
       );
       return revisionResult;

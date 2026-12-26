@@ -44,6 +44,7 @@ import {
   generateContentEtag,
   collectionResponseCacheTags,
 } from "@src/services/cache/response-cache";
+import { getFlacPolicyRev } from "@src/services/security/field-permission-service";
 import { assertTenantRequired } from "@utils/security/tenant-required.server";
 
 // Static ESM binding for hot domain handlers (collections, content, auth)
@@ -132,10 +133,17 @@ function warmDispatcherTurboCache(
   etag: string,
   isPublic: boolean,
   contentType: string,
+  cacheControl?: string | null,
 ): void {
   if (segments[0] === "workflows") return;
+  if (url.pathname.startsWith("/api/media/share")) return;
+  if (cacheControl && cacheControl.toLowerCase().includes("no-store")) return;
   const userIdStr = getUserCacheId(user);
-  const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
+  const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr, {
+    role: user?.role,
+    permRev: locals.permRev,
+    flacPolicyRev: getFlacPolicyRev(),
+  });
   const colName =
     segments.length >= 2 && (segments[0] === "collections" || segments[0] === "content")
       ? segments[1]
@@ -438,9 +446,13 @@ export const _handler = async (event: RequestEvent) => {
   }
 
   // 🚀 PERFORMANCE: L1 Synchronous Cache Hit AFTER Auth — pre-computed ETag avoids re-hash
-  if (method === "GET") {
+  if (method === "GET" && !url.pathname.startsWith("/api/media/share")) {
     const userIdStr = getUserCacheId(user);
-    const dispatchCacheKey = buildUserCacheKey(url.pathname, url.search, userIdStr);
+    const dispatchCacheKey = buildUserCacheKey(url.pathname, url.search, userIdStr, {
+      role: user?.role,
+      permRev: locals.permRev,
+      flacPolicyRev: getFlacPolicyRev(),
+    });
     const cached = cacheService.getSync?.(dispatchCacheKey, tenantId);
     if (cached) {
       // Per-request cache HIT is debug-only (default info/prod error stay quiet)
@@ -551,6 +563,7 @@ export const _handler = async (event: RequestEvent) => {
           contentEtag,
           isPublic,
           contentType,
+          response.headers.get("cache-control"),
         );
       }
 
@@ -592,6 +605,7 @@ export const _handler = async (event: RequestEvent) => {
         etag,
         isPublic,
         contentType,
+        response.headers.get("cache-control"),
       );
     }
 

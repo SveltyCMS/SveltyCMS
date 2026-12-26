@@ -13,8 +13,10 @@ import type { DatabaseId } from "../content/types";
 import {
   responseCache,
   buildGraphQLResponseCacheKey,
+  buildUserResponseCacheKey,
   type CachedResponseEntry,
 } from "@src/services/cache/response-cache";
+import { getFlacPolicyRev } from "@src/services/security/field-permission-service";
 import {
   collectionEtagMatches,
   tryCollectionNotModified,
@@ -54,6 +56,7 @@ export { createFastHeaders };
 
 function isCacheableApiPath(pathname: string): boolean {
   if (!pathname.startsWith("/api/")) return false;
+  if (pathname.startsWith("/api/media/share")) return false;
   const subPath = pathname.slice(5);
   const firstSlash = subPath.indexOf("/");
   const segment = firstSlash === -1 ? subPath : subPath.slice(0, firstSlash);
@@ -175,6 +178,11 @@ export const handleTurboGet: Handle = async ({ event, resolve }) => {
   if (cacheTenant) locals.tenantId = cacheTenant as DatabaseId;
 
   const userId = turboCtx.userId;
+  const authKeyCtx = {
+    role: turboCtx.role ?? turboCtx.user?.role,
+    permRev: turboCtx.permRev,
+    flacPolicyRev: getFlacPolicyRev(),
+  };
   let pathKey: string;
   if (url.pathname === "/api/graphql") {
     const query = url.searchParams.get("query") || "";
@@ -183,9 +191,17 @@ export const handleTurboGet: Handle = async ({ event, resolve }) => {
       url.searchParams.get("publicationFilter") ||
       request.headers.get("x-publication-filter") ||
       "all";
-    pathKey = buildGraphQLResponseCacheKey(query, varsStr, pubFilter, userId);
+    pathKey = buildGraphQLResponseCacheKey(
+      query,
+      varsStr,
+      pubFilter,
+      userId,
+      undefined,
+      cacheTenant,
+      authKeyCtx,
+    );
   } else {
-    pathKey = `${turboCtx.userSegment}:${url.pathname}${url.search}`;
+    pathKey = buildUserResponseCacheKey(url.pathname, url.search, userId, authKeyCtx);
   }
 
   const ifNoneMatchEarly = request.headers.get("if-none-match");

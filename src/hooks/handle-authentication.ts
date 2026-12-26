@@ -782,7 +782,10 @@ async function getUserFromSession(
   const work = (async (): Promise<SessionResolution> => {
     try {
       if (typeof dbAdapter.auth?.validateSession === "function") {
-        const valRes = await dbAdapter.auth.validateSession(sessionId as DatabaseId);
+        const valRes = await dbAdapter.auth.validateSession(
+          sessionId as DatabaseId,
+          tenantId ? { tenantId } : undefined,
+        );
         const valSuccess = (valRes as { success?: boolean } | null | undefined)?.success;
         // `undefined` data (e.g. `{ success: false }` with no payload) is a TRANSIENT
         // lookup failure, not an invalid session; only an explicit `null` is invalid.
@@ -796,13 +799,70 @@ async function getUserFromSession(
             return { status: "invalid" };
           }
           const safeUser = toSafeSessionUser(user);
-          const persistedAuth = await loadPersistedSessionAuth(sessionId);
+
+          // Load real session metadata (createdAt, ipAddress, userAgent, amr, mfaVerifiedAt)
+          // when available so cold-path validation enforces global/user revocations and
+          // session anomaly detection identically to the getSessionTokenData path.
+          type ColdPathSessionMeta = {
+            createdAt?: unknown;
+            ipAddress?: string | null;
+            ip?: string | null;
+            userAgent?: string | null;
+            amr?: unknown;
+            mfaVerifiedAt?: unknown;
+          };
+          let rawSession: ColdPathSessionMeta | null = null;
+          if (typeof dbAdapter.auth.getSessionTokenData === "function") {
+            try {
+              const metaRes = await dbAdapter.auth.getSessionTokenData(sessionId as DatabaseId);
+              if (metaRes?.success && metaRes.data) {
+                rawSession = metaRes.data as ColdPathSessionMeta;
+              }
+            } catch (err) {
+              logger.debug("[Auth] Cold-path getSessionTokenData metadata lookup failed", err);
+            }
+          }
+
+          const issuedAtMs = rawSession ? issuedAtFromSession(rawSession, now) : now;
+          if (await isSessionRevokedEverywhere(issuedAtMs, safeUser._id, tenantId)) {
+            invalidateSessionCache(sessionId, tenantId);
+            addNegativeSessionHit(sessionId, tenantId);
+            return { status: "invalid" };
+          }
+
+          const persistedAuth = rawSession
+            ? normalizeSessionAuth(rawSession.amr, rawSession.mfaVerifiedAt)
+            : await loadPersistedSessionAuth(sessionId);
+
+          let storedIp = rawSession?.ipAddress ?? rawSession?.ip ?? null;
+          let storedUserAgent = rawSession?.userAgent ?? null;
+          try {
+            const adopted = await cacheService.get<{
+              ip?: string | null;
+              userAgent?: string | null;
+            }>(`session-surface:${sessionId}`, tenantId ?? "global", CacheCategory.SESSION);
+            if (adopted?.ip) storedIp = adopted.ip;
+            if (adopted?.userAgent) storedUserAgent = adopted.userAgent;
+          } catch (err) {
+            logger.debug("[Auth] Session surface cache unavailable", err);
+          }
+
+          const risk = recordSessionAnomaly(
+            sessionId,
+            clientIp,
+            userAgent,
+            { ipAddress: storedIp, userAgent: storedUserAgent },
+            tenantId,
+          );
+
           const sessionData: SessionCacheEntry = {
             user: safeUser,
             timestamp: now,
-            issuedAtMs: now,
+            issuedAtMs,
             amr: persistedAuth.amr,
             mfaVerifiedAt: persistedAuth.mfaVerifiedAt,
+            boundIp: risk.storedIp,
+            boundUserAgent: risk.storedUserAgent,
           };
           setSessionInCache(sessionId, sessionData, tenantId);
           const cacheKey = tenantId ? `session:${tenantId}:${sessionId}` : `session:${sessionId}`;
@@ -814,6 +874,9 @@ async function getUserFromSession(
             user: safeUser,
             amr: persistedAuth.amr,
             mfaVerifiedAt: persistedAuth.mfaVerifiedAt,
+            risk: risk.action,
+            boundIp: risk.storedIp,
+            boundUserAgent: risk.storedUserAgent,
           };
         } else if (user === null || valSuccess === true) {
           addNegativeSessionHit(sessionId, tenantId);
@@ -1742,8 +1805,7 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
           if (
             locals.tenantId &&
             !isGlobalAdmin &&
-            user.tenantId &&
-            user.tenantId !== locals.tenantId
+            (!user.tenantId || user.tenantId !== locals.tenantId)
           ) {
             logger.warn(`[Auth] Tenant mismatch: local=${locals.tenantId}, user=${user.tenantId}`, {
               sessionId,
@@ -2101,11 +2163,19 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
 
         const cachedToken = getWebsiteTokenAuthCacheSync(tokenHash, locals.tenantId as DatabaseId);
 
-        if (cachedToken && isBearerRecordValid(cachedToken, locals.tenantId)) {
-          locals.user = cachedToken.user as unknown as User;
-          locals.permissions = cachedToken.user.permissions as string[];
-          locals.tenantId = (cachedToken.tenantId as DatabaseId) || locals.tenantId;
-          logger.debug(`[Auth] Authenticated via API Token (Cache Hit)`);
+        if (cachedToken) {
+          if (isBearerRecordValid(cachedToken, locals.tenantId)) {
+            locals.user = cachedToken.user as unknown as User;
+            locals.permissions = cachedToken.user.permissions as string[];
+            locals.tenantId = (cachedToken.tenantId as DatabaseId) || locals.tenantId;
+            logger.debug(`[Auth] Authenticated via API Token (Cache Hit)`);
+          } else {
+            // Fail closed immediately — never fall through to DB when a cached token
+            // is revoked, expired, or belongs to a different tenant.
+            metricsService.incrementAuthFailures();
+            logger.warn(`[Auth] Cached API Token rejected (revoked, expired, or tenant mismatch)`);
+            return await resolve(event);
+          }
         } else {
           metricsService.incrementAuthValidations();
           const res = await dbAdapter.system.websiteTokens.getByTokenHash(tokenHash, {
@@ -2117,8 +2187,11 @@ export const handleAuthentication: Handle = async ({ event, resolve }) => {
           if (res.success && res.data) {
             const token = res.data;
 
-            // 1. Expiry Check
-            if (token.expiresAt && new Date(token.expiresAt).getTime() < Date.now()) {
+            // 1. Revocation & Expiry Check
+            if ((token as { revoked?: boolean }).revoked === true) {
+              logger.warn(`[Auth] API Token revoked: ${token.name}`);
+              metricsService.incrementAuthFailures();
+            } else if (token.expiresAt && new Date(token.expiresAt).getTime() < Date.now()) {
               logger.warn(`[Auth] API Token expired: ${token.name}`);
               metricsService.incrementAuthFailures();
             } else {

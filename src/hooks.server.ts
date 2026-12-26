@@ -932,9 +932,17 @@ export const reroute: Reroute = async ({ url }) => {
       await rerouteLanguagesLoad;
       languages = settings.getPublicSettingSync("AVAILABLE_CONTENT_LANGUAGES");
     }
-    if (Array.isArray(languages) && languages.length > 0 && languages !== rerouteLanguages) {
+    if (Array.isArray(languages) && languages.length > 0) {
+      // Always re-apply (value-compared inside the setter): an SSR render of an
+      // `(app)` page calls `initPublicEnv` with a layout payload that can lack
+      // AVAILABLE_CONTENT_LANGUAGES and resets the matcher to the ['en'] fallback.
+      // A reference-equality guard here then skipped every later sync, so `/de/...`
+      // fell through to the public catch-all 404 until the process restarted.
       rerouteLanguages = languages;
       setConfiguredLanguages(languages);
+    } else if (rerouteLanguages === null) {
+      // Nothing configured yet (setup/missing setting): keep the ['en'] fallback.
+      setConfiguredLanguages(null);
     }
   } catch (err) {
     // Settings unavailable (setup not finished, DB booting): keep the fallback.

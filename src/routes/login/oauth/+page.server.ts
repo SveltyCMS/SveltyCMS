@@ -49,6 +49,7 @@ const loadAuditServiceModule = /* @__PURE__ */ lazyModule(
 // Types
 interface GoogleUserInfo {
   email?: string | null;
+  verified_email?: boolean | null;
   family_name?: string | null;
   given_name?: string | null;
   locale?: string | null;
@@ -176,10 +177,14 @@ async function handleGoogleUser(
   url: URL,
   isTestOAuthMock = false,
   clientIp = "",
+  requestTenantId: DatabaseId | null = null,
 ): Promise<void> {
   const email = googleUser.email;
   if (!email) {
     throw new Error("Google did not return an email address");
+  }
+  if (googleUser.verified_email !== true) {
+    throw error(403, "OAuth account email address is not verified.");
   }
 
   const { isSetupCompleteAsync } = await import("@utils/server/setup-check");
@@ -198,8 +203,10 @@ async function handleGoogleUser(
     logger.error("Auth adatper not initialized cannot login using oauth");
   }
 
-  // Check if user exists
-  let user = await auth?.checkUser({ email });
+  // Check if user exists (scoped to request tenant when available)
+  let user = await auth?.checkUser(
+    requestTenantId ? { email, tenantId: requestTenantId } : { email },
+  );
 
   logger.debug("OAuth user lookup for email", { email });
   logger.debug(`User found: ${user ? "YES" : "NO"}`);
@@ -405,8 +412,11 @@ async function handleGoogleUser(
     throw new Error("Auth system not initialized");
   }
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+  const sessionTenantId =
+    (user.tenantId as DatabaseId | null | undefined) ?? requestTenantId ?? undefined;
   const session = await auth.createSession({
     user_id: user._id,
+    ...(sessionTenantId ? { tenantId: sessionTenantId } : {}),
     expires: expiresAt.toISOString() as ISODateString,
     amr: ["oauth"],
   });
@@ -443,7 +453,14 @@ async function handleGoogleUser(
   }
 }
 
-export const load: PageServerLoad = async ({ url, cookies, fetch, request, getClientAddress }) => {
+export const load: PageServerLoad = async ({
+  url,
+  cookies,
+  fetch,
+  request,
+  getClientAddress,
+  locals,
+}) => {
   try {
     await dbInitPromise;
     logger.debug("System ready in OAuth load function");
@@ -634,6 +651,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, getCl
 
         googleUser = {
           email: primaryEmail,
+          verified_email: true,
           name: githubUser.name || githubUser.login,
           given_name: githubUser.name?.split(" ")[0] || githubUser.login,
           family_name: githubUser.name?.split(" ").slice(1).join(" ") || "",
@@ -644,6 +662,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, getCl
         logger.debug("TEST_MODE OAuth mock active — bypassing Google API calls");
         googleUser = {
           email: url.searchParams.get("__test_email") || "test-user@example.com",
+          verified_email: url.searchParams.get("__test_verified_email") !== "false",
           name: url.searchParams.get("__test_name") || "Test User",
           given_name: url.searchParams.get("__test_given_name") || "Test",
           family_name: url.searchParams.get("__test_family_name") || "User",
@@ -702,6 +721,7 @@ export const load: PageServerLoad = async ({ url, cookies, fetch, request, getCl
         url,
         isTestOAuthMock,
         clientIp,
+        (locals?.tenantId as DatabaseId | null | undefined) ?? null,
       );
 
       logger.info("Successfully processed OAuth callback and created session");

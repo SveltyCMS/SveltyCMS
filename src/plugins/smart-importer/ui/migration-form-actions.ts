@@ -6,10 +6,13 @@
 /**
  * Completion copy for the wizard. “Migration Complete” is only truthful when
  * nothing failed; otherwise name the failure count and the entry reasons.
+ * Media mirroring failures (images that could not be downloaded) count as
+ * errors too — the entries import, but their image is missing.
  */
 export interface MigrationCompletionSummary {
   heading: "Migration Complete" | "Completed with errors";
   failed: number;
+  mediaFailed: number;
   reasons: string[];
 }
 
@@ -18,17 +21,26 @@ export function describeImportCompletion(
     | {
         failed?: unknown;
         failures?: unknown;
+        media?: { mirrored?: unknown; failed?: unknown } | null;
       }
     | null
     | undefined,
 ): MigrationCompletionSummary {
   const failed = typeof result?.failed === "number" && result.failed > 0 ? result.failed : 0;
-  if (failed === 0) {
-    return { heading: "Migration Complete", failed: 0, reasons: [] };
+  const mediaFailed =
+    typeof result?.media?.failed === "number" && result.media.failed > 0 ? result.media.failed : 0;
+  if (failed === 0 && mediaFailed === 0) {
+    return { heading: "Migration Complete", failed: 0, mediaFailed: 0, reasons: [] };
+  }
+
+  const reasons: string[] = [];
+  if (mediaFailed > 0) {
+    reasons.push(
+      `${mediaFailed} media file${mediaFailed === 1 ? "" : "s"} could not be downloaded — the affected entries keep the original URL`,
+    );
   }
 
   const rows = Array.isArray(result?.failures) ? result.failures : [];
-  const reasons: string[] = [];
   for (const row of rows) {
     if (!row || typeof row !== "object") continue;
     const entry = row as { title?: unknown; externalId?: unknown; reason?: unknown };
@@ -43,7 +55,7 @@ export function describeImportCompletion(
     if (reasons.length >= 10) break;
   }
 
-  return { heading: "Completed with errors", failed, reasons };
+  return { heading: "Completed with errors", failed, mediaFailed, reasons };
 }
 
 /** Wizard field mapping row (detect + TransformationTree) */

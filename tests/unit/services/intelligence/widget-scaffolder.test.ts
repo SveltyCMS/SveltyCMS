@@ -12,10 +12,19 @@
  * Files are written to a throwaway temp directory — never into `src/widgets`.
  */
 
-import { describe, it, expect, afterEach } from "vitest";
-import fs from "node:fs/promises";
-import os from "node:os";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import path from "node:path";
+
+const fsMocks = vi.hoisted(() => ({
+  mkdir: vi.fn().mockResolvedValue(undefined),
+  writeFile: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("node:fs/promises", () => ({
+  default: fsMocks,
+  ...fsMocks,
+}));
+
 import {
   generateWidget,
   scaffoldWidget,
@@ -34,23 +43,13 @@ const BASE_CONFIG: WidgetScaffoldConfig = {
   ],
 };
 
-let tempDirs: string[] = [];
-
-async function makeTempDir(): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "svelty-widget-scaffold-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
 describe("widget-scaffolder pillar filenames", () => {
-  afterEach(async () => {
-    await Promise.all(tempDirs.map((dir) => fs.rm(dir, { recursive: true, force: true })));
-    tempDirs = [];
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
   it("emits a named, tree-shakeable valibot import (no `import * as v`)", async () => {
-    const outputDir = await makeTempDir();
-    const result = await generateWidget({ ...BASE_CONFIG, outputDir });
+    const result = await generateWidget(BASE_CONFIG);
 
     // Widget definitions are client-bundled — a namespace import would defeat tree-shaking and
     // an unused named member would ship dead code, so the list must be exact.
@@ -65,30 +64,32 @@ describe("widget-scaffolder pillar filenames", () => {
   });
 
   it("writes kebab-case pillar filenames (no Input.svelte / Display.svelte)", async () => {
-    const outputDir = await makeTempDir();
-    await generateWidget({ ...BASE_CONFIG, outputDir });
+    await generateWidget(BASE_CONFIG);
 
-    const written = (await fs.readdir(outputDir)).sort();
+    const written = fsMocks.writeFile.mock.calls
+      .map(([filePath]) => path.basename(String(filePath)))
+      .sort();
     expect(written).toEqual(["display.svelte", "index.ts", "input.svelte"]);
     // Case-sensitive gate: any PascalCase pillar file fails check-widget-naming.mjs
     expect(written.some((file) => /[A-Z]/.test(file))).toBe(false);
   });
 
   it("references the same lowercase pillar names in the generated @file headers", async () => {
-    const outputDir = await makeTempDir();
-    const result = await generateWidget({ ...BASE_CONFIG, outputDir });
+    const result = await generateWidget(BASE_CONFIG);
 
     expect(result.input).toMatch(/^@file src\/widgets\/core\/star-rating\/input\.svelte$/m);
     expect(result.display).toMatch(/^@file src\/widgets\/core\/star-rating\/display\.svelte$/m);
     expect(result.definition).toContain("@file src/widgets/core/star-rating/index.ts");
 
-    // The bytes on disk must carry the same header as the returned template.
-    const writtenInput = await fs.readFile(path.join(outputDir, "input.svelte"), "utf-8");
-    const writtenDisplay = await fs.readFile(path.join(outputDir, "display.svelte"), "utf-8");
-    expect(writtenInput).toMatch(/^@file src\/widgets\/core\/star-rating\/input\.svelte$/m);
-    expect(writtenDisplay).toMatch(/^@file src\/widgets\/core\/star-rating\/display\.svelte$/m);
-    expect(result.input).toBe(writtenInput);
-    expect(result.display).toBe(writtenDisplay);
+    // The bytes written must carry the same header as the returned template.
+    const writtenByBase = new Map(
+      fsMocks.writeFile.mock.calls.map(([filePath, content]) => [
+        path.basename(String(filePath)),
+        String(content),
+      ]),
+    );
+    expect(writtenByBase.get("input.svelte")).toBe(result.input);
+    expect(writtenByBase.get("display.svelte")).toBe(result.display);
   });
 
   it("keeps Name → folder gated-consistent for acronym names", () => {

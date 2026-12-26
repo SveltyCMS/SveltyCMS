@@ -8,7 +8,7 @@
  */
 
 import { error } from "@sveltejs/kit";
-import { webhookService } from "@src/services/background/webhook-service";
+import { redactWebhook, webhookService } from "@src/services/background/webhook-service";
 import { logger } from "@utils/logger";
 import { requireAdminPage } from "@utils/page-guards.server";
 import { rethrow } from "@utils/error-handling";
@@ -18,7 +18,9 @@ export const load: PageServerLoad = async ({ locals }) => {
   try {
     requireAdminPage(locals, "webhooks");
 
-    const webhooks = await webhookService.getWebhooks(locals.tenantId ?? undefined);
+    const webhooks = (await webhookService.getWebhooks(locals.tenantId ?? undefined)).map(
+      redactWebhook,
+    );
     return { isAdmin: true, webhooks };
   } catch (err) {
     rethrow(err);

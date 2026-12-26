@@ -59,7 +59,12 @@ vi.mock("@src/stores/system/state.svelte.ts", () => ({
 import { scheduledPublishHandler } from "@src/services/background/jobs/scheduled-jobs";
 import { startScheduler, stopScheduler } from "@src/services/scheduler";
 
-const ACTOR = { _id: "u-scheduler", role: "editor", isAdmin: false, permissions: [] };
+const ACTOR = {
+  _id: "u-scheduler",
+  role: "editor",
+  isAdmin: false,
+  permissions: ["content:publish"],
+};
 
 /** One due scheduled entry as `getStructure("flat")` returns it. */
 function scheduledNode(overrides: Record<string, unknown> = {}) {

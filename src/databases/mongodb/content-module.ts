@@ -105,34 +105,48 @@ export class MongoContentModule
 
   // ─── Draft Operations ────────────────────────────────────────────────────────
   drafts = {
-    create: async (draft: EntityCreate<ContentDraft>): Promise<DatabaseResult<ContentDraft>> => {
+    create: async (
+      draft: EntityCreate<ContentDraft>,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<ContentDraft>> => {
       const { draftsRepo } = await this._ensureRepos();
-      return draftsRepo.insert(draft as any);
+      return draftsRepo.insert(draft as any, options);
     },
-    createMany: async (drafts: EntityCreate<ContentDraft>[]) => {
+    createMany: async (drafts: EntityCreate<ContentDraft>[], options?: BaseQueryOptions) => {
       const { draftsRepo } = await this._ensureRepos();
-      return draftsRepo.insertMany(drafts);
+      return draftsRepo.insertMany(drafts, options);
     },
-    update: async (draftId: DatabaseId, data: unknown) => {
+    update: async (draftId: DatabaseId, data: unknown, options?: BaseQueryOptions) => {
       const { draftsRepo } = await this._ensureRepos();
       // Patch semantics, matching the SQL adapters: the caller passes the draft
       // fields to change (`{ data }` is one of them), never a wrapper object.
       // Wrapping here turned `{ version: 2 }` into a rewrite of the `data` blob.
-      return draftsRepo.update(draftId, data as never);
+      return draftsRepo.update(draftId, data as never, options);
     },
-    publish: async (draftId: DatabaseId) =>
-      this.drafts.publishMany([draftId]).then((res) => ({ ...res, data: undefined })),
+    publish: async (draftId: DatabaseId, options?: BaseQueryOptions) =>
+      this.drafts.publishMany([draftId], options).then((res) => ({ ...res, data: undefined })),
     publishMany: async (
       draftIds: DatabaseId[],
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<{ publishedCount: number }>> => {
-      if (draftIds.length === 0) {
-        return { success: true, data: { publishedCount: 0 } };
-      }
       try {
+        assertTenantContext(options, "content.drafts.publishMany");
+        if (draftIds.length === 0) {
+          return { success: true, data: { publishedCount: 0 } };
+        }
         const { draftsRepo } = await this._ensureRepos();
+        const secureFilter = safeQuery(
+          { _id: { $in: draftIds } } as Record<string, unknown>,
+          options?.tenantId as string,
+          {
+            systemScope: options?.systemScope,
+            bypassSafeQuery: options?.bypassSafeQuery,
+            includeDeleted: true,
+          },
+        );
         // `status` is an enum of draft|review|archived — the old value ("publish")
         // was not a member, so publishing a draft could never persist.
-        const result = await draftsRepo.model.updateMany({ _id: { $in: draftIds } } as any, {
+        const result = await draftsRepo.model.updateMany(secureFilter as any, {
           $set: { status: "archived" },
         });
         return { success: true, data: { publishedCount: result.modifiedCount } };
@@ -340,18 +354,19 @@ export class MongoContentModule
         };
       }
     },
-    restore: async (draftId: DatabaseId) => {
+    restore: async (draftId: DatabaseId, options?: BaseQueryOptions) => {
       const { draftsRepo } = await this._ensureRepos();
-      const res = await draftsRepo.restore(draftId);
+      const res = await draftsRepo.restore(draftId, options);
       return res.success ? { success: true as const, data: undefined } : res;
     },
     delete: async (draftId: DatabaseId, options?: BaseQueryOptions) => {
       const { draftsRepo } = await this._ensureRepos();
-      return draftsRepo.delete(draftId, { tenantId: options?.tenantId });
+      return draftsRepo.delete(draftId, options);
     },
-    deleteMany: async (draftIds: DatabaseId[]) => {
+    deleteMany: async (draftIds: DatabaseId[], options?: BaseQueryOptions) => {
       const { draftsRepo } = await this._ensureRepos();
       const res = await draftsRepo.deleteMany({ _id: { $in: draftIds } } as any, {
+        ...options,
         permanent: true,
       });
       if (res.success) {
@@ -420,14 +435,18 @@ export class MongoContentModule
     ): Promise<DatabaseResult<ContentNode[]>> => {
       const {
         filter = {},
-        tenantId = null,
+        tenantId,
         bypassCache = false,
         systemScope,
         bypassSafeQuery = false,
       } = options;
 
       assertTenantContext(
-        { tenantId: tenantId ?? filter.tenantId, systemScope, bypassSafeQuery },
+        {
+          tenantId: tenantId !== undefined ? tenantId : filter.tenantId,
+          systemScope,
+          bypassSafeQuery,
+        },
         "content.nodes.getStructure",
       );
 
@@ -667,14 +686,19 @@ export class MongoContentModule
         order: number;
         path: string;
       }>,
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<void>> => {
       try {
+        assertTenantContext(options, "content.nodes.reorderStructure");
         const { nodesRepo } = await this._ensureRepos();
         const modelWithReorder = nodesRepo.model as Model<ContentNode> & {
-          reorderStructure(items: unknown[]): Promise<DatabaseResult<void>>;
+          reorderStructure(
+            items: unknown[],
+            tenantIdOrOptions?: string | BaseQueryOptions,
+          ): Promise<DatabaseResult<void>>;
         };
 
-        const result = await modelWithReorder.reorderStructure(items);
+        const result = await modelWithReorder.reorderStructure(items, options);
         if (!result.success) {
           return {
             success: false,
@@ -708,7 +732,7 @@ export class MongoContentModule
       try {
         assertTenantContext(options, "content.nodes.delete");
         const { nodesRepo } = await this._ensureRepos();
-        const { tenantId = null, systemScope, bypassSafeQuery } = options;
+        const { tenantId, systemScope, bypassSafeQuery } = options;
         const secureFilter = this.adapter.mapQuery(
           safeQuery({ path } as Record<string, unknown>, tenantId as string, {
             systemScope,
@@ -745,8 +769,9 @@ export class MongoContentModule
         return { success: true, data: { deletedCount: 0 } };
       }
       try {
+        assertTenantContext(options, "content.nodes.deleteMany");
         const { nodesRepo } = await this._ensureRepos();
-        const { tenantId = null, systemScope, bypassSafeQuery } = options;
+        const { tenantId, systemScope, bypassSafeQuery } = options;
         const baseFilter = { path: { $in: paths } };
         const secureFilter = this.adapter.mapQuery(
           safeQuery(baseFilter as any, tenantId as string, {
@@ -777,21 +802,33 @@ export class MongoContentModule
 
   // ─── Revision Operations ─────────────────────────────────────────────────────
   revisions = {
-    create: async (revision: any): Promise<DatabaseResult<ContentRevision>> => {
+    create: async (
+      revision: any,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<ContentRevision>> => {
       const { revisionsRepo } = await this._ensureRepos();
-      return revisionsRepo.insert(revision);
+      return revisionsRepo.insert(revision, options);
     },
     getHistory: async (
       contentId: DatabaseId,
-      options?: PaginationOptions,
+      options?: PaginationOptions & BaseQueryOptions,
     ): Promise<DatabaseResult<PaginatedResult<ContentRevision>>> => {
       try {
+        assertTenantContext(options, "content.revisions.getHistory");
         const { revisionsRepo } = await this._ensureRepos();
         const { page = 1, pageSize = 25 } = options || {};
-        const query = { contentId } as MongoQueryFilter<ContentRevision>;
+        const safeFilter = safeQuery(
+          { contentId } as Record<string, unknown>,
+          options?.tenantId as string,
+          {
+            systemScope: options?.systemScope,
+            bypassSafeQuery: options?.bypassSafeQuery,
+          },
+        ) as MongoQueryFilter<ContentRevision>;
 
         const totalRes = await revisionsRepo.count(
-          query as unknown as QueryFilter<ContentRevision>,
+          { contentId } as unknown as QueryFilter<ContentRevision>,
+          options,
         );
         if (!totalRes.success) {
           return { success: false, message: totalRes.message, error: totalRes.error };
@@ -799,7 +836,7 @@ export class MongoContentModule
 
         const items = processDates(
           (await revisionsRepo.model
-            .find(query)
+            .find(safeFilter)
             .sort({ createdAt: -1 })
             .skip((page - 1) * pageSize)
             .limit(pageSize)
@@ -833,13 +870,17 @@ export class MongoContentModule
     get: async (
       contentId: DatabaseId,
       version: number,
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<ContentRevision | null>> => {
       try {
         const { revisionsRepo } = await this._ensureRepos();
-        const res = await revisionsRepo.findOne({
-          contentId,
-          version,
-        } as QueryFilter<ContentRevision>);
+        const res = await revisionsRepo.findOne(
+          {
+            contentId,
+            version,
+          } as QueryFilter<ContentRevision>,
+          options,
+        );
         if (!res.success) return res;
         return {
           success: true,
@@ -853,18 +894,22 @@ export class MongoContentModule
         };
       }
     },
-    restore: async (revisionId: DatabaseId) => {
+    restore: async (revisionId: DatabaseId, options?: BaseQueryOptions) => {
+      assertTenantContext(options, "content.revisions.restore");
       const { revisionsRepo } = await this._ensureRepos();
-      const res = await revisionsRepo.restore(revisionId);
+      const res = await revisionsRepo.restore(revisionId, options);
       return res.success ? { success: true as const, data: undefined } : res;
     },
-    delete: async (revisionId: DatabaseId) => {
+    delete: async (revisionId: DatabaseId, options?: BaseQueryOptions) => {
+      assertTenantContext(options, "content.revisions.delete");
       const { revisionsRepo } = await this._ensureRepos();
-      return revisionsRepo.delete(revisionId);
+      return revisionsRepo.delete(revisionId, options);
     },
-    deleteMany: async (revisionIds: DatabaseId[]) => {
+    deleteMany: async (revisionIds: DatabaseId[], options?: BaseQueryOptions) => {
+      assertTenantContext(options, "content.revisions.deleteMany");
       const { revisionsRepo } = await this._ensureRepos();
       const res = await revisionsRepo.deleteMany({ _id: { $in: revisionIds } } as any, {
+        ...options,
         permanent: true,
       });
       if (res.success) {
@@ -882,11 +927,21 @@ export class MongoContentModule
     cleanup: async (
       contentId: DatabaseId,
       keepLatest: number,
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<{ deletedCount: number }>> => {
       try {
+        assertTenantContext(options, "content.revisions.cleanup");
         const { revisionsRepo } = await this._ensureRepos();
+        const safeFilter = safeQuery(
+          { contentId } as Record<string, unknown>,
+          options?.tenantId as string,
+          {
+            systemScope: options?.systemScope,
+            bypassSafeQuery: options?.bypassSafeQuery,
+          },
+        ) as MongoQueryFilter<ContentRevision>;
         const revisionsToKeep = await revisionsRepo.model
-          .find({ contentId })
+          .find(safeFilter)
           .sort({ createdAt: -1 })
           .limit(keepLatest)
           .select("_id")
@@ -907,7 +962,7 @@ export class MongoContentModule
           // Revisions are pruned, not archived: a soft delete leaves the rows in
           // the collection, and `getHistory` reads the model directly, so the
           // history never shrank (12 snapshots on a limit-5 schema).
-          { permanent: true },
+          { ...options, permanent: true },
         );
       } catch (error) {
         return {

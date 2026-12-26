@@ -43,6 +43,12 @@ export async function handleTelemetryRoutes(
 }
 
 /**
+ * Secret-bearing system preference keys that must only be accessed through their
+ * dedicated, redacting API endpoints (`/api/webhooks`, `/api/automations`).
+ */
+const DENIED_PREFERENCE_KEYS = new Set(["webhooks_config", "automations_config"]);
+
+/**
  * --- PREFERENCES ---
  */
 export async function handlePreferenceRoutes(
@@ -78,6 +84,14 @@ export async function handlePreferenceRoutes(
   }
 
   if (!key) throw new AppError("Preference key is required", 400);
+
+  if (DENIED_PREFERENCE_KEYS.has(String(key).trim().toLowerCase())) {
+    raise(
+      403,
+      "Direct preference access to this secret-bearing configuration key is forbidden",
+      "FORBIDDEN",
+    );
+  }
 
   const options = {
     scope,

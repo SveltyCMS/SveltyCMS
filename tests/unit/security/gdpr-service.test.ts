@@ -169,6 +169,7 @@ describe("GDPRService", () => {
         {
           email: "deleted-user-123@anonymized.sveltycms.com",
           username: "ghost-user-123",
+          blocked: true,
         },
         { tenantId: "tenant-1" },
       );

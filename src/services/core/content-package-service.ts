@@ -37,11 +37,18 @@
 import { version as CMS_VERSION } from "@root/package.json";
 import { dbAdapter } from "@src/databases/db";
 import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
-import type { User } from "@src/databases/auth/types";
-import type { Schema } from "@src/content/types";
+import type { Role, User } from "@src/databases/auth/types";
+import { isAdmin } from "@src/databases/auth/constants";
+import type { FieldInstance, Schema } from "@src/content/types";
 import { contentStore } from "@stores/content-registry.svelte";
 import { createChecksum } from "@utils/security/checksum";
 import { sanitizeExportRecord } from "@utils/security/sanitize-export";
+import { redactRecord } from "@utils/field-access";
+import {
+  applyPublicationToQuery,
+  resolvePublicationFilter,
+} from "@utils/security/publication-policy";
+import { collectionMatrixDecisionForActor } from "@src/services/sdk/namespaces/collections/collection-permission-matrix";
 import { generateUUID } from "@utils/native-utils";
 import { jobQueue } from "@src/services/background/jobs/job-queue-service";
 import { workflowKnownAbsent } from "@src/services/background/workflow-presence";
@@ -77,7 +84,7 @@ const IMPORT_PLAN_MAX_AGE_MS = 30 * 60 * 1000;
 /** Hard cap on retained pending import plans (oldest plans evicted first). */
 const IMPORT_PLAN_MAX_COUNT = 100;
 
-/** Sensitive collection names that must never be exported. */
+/** Sensitive collection names that must never be exported or imported. */
 const SENSITIVE_COLLECTIONS = new Set([
   "users",
   "sessions",
@@ -89,6 +96,18 @@ const SENSITIVE_COLLECTIONS = new Set([
   "password_resets",
   "login_attempts",
   "audit_logs",
+  "auth_users",
+  "auth_roles",
+  "auth_sessions",
+  "auth_api_keys",
+  "roles",
+  "system_settings",
+  "system_webhooks",
+  "system_automations",
+  "plugin_settings",
+  "tenants",
+  "content_nodes",
+  "content_drafts",
 ]);
 
 /**
@@ -129,6 +148,10 @@ export interface ExportValidateOptions {
   tenantId?: string;
   /** User performing the export (for audit). */
   userId?: string;
+  /** Authenticated user performing the export (for RBAC / matrix / redaction). */
+  user?: User | null;
+  /** Resolved roles for the exporting user. */
+  roles?: Role[];
 }
 
 /** Result of export validation. */
@@ -394,6 +417,17 @@ export class ContentPackageService {
     let mediaRefs = 0;
 
     for (const col of validation.resolvedCollections) {
+      if (
+        options.user !== undefined &&
+        collectionMatrixDecisionForActor(
+          col.permissions,
+          { user: options.user, roles: options.roles },
+          "read",
+        ) === "deny"
+      ) {
+        continue;
+      }
+
       const colName = this.collectionKey(col);
       const tenantId = options.tenantId ?? "global";
 
@@ -467,7 +501,23 @@ export class ContentPackageService {
       `[ContentPackage] Starting export: ${validation.resolvedCollections.length} collections, tenant=${tenantId}`,
     );
 
+    const callerIsAdmin = isAdmin(options.user);
+
     for (const col of validation.resolvedCollections) {
+      if (
+        options.user !== undefined &&
+        collectionMatrixDecisionForActor(
+          col.permissions,
+          { user: options.user, roles: options.roles },
+          "read",
+        ) === "deny"
+      ) {
+        logger.debug(
+          `[ContentPackage] Skipping collection denied by permission matrix: ${col.name ?? col._id}`,
+        );
+        continue;
+      }
+
       const colName = this.collectionKey(col);
       logger.debug(`[ContentPackage] Exporting collection: ${colName}`);
 
@@ -484,10 +534,14 @@ export class ContentPackageService {
         }
 
         const entries = entriesResult.data as unknown as Record<string, unknown>[];
+        const schemaFields = (col.fields ?? []) as unknown as readonly FieldInstance[];
         const sanitizedEntries: Record<string, unknown>[] = [];
 
         for (const entry of entries) {
-          const sanitized = this.sanitizeEntry(entry);
+          const redacted = callerIsAdmin
+            ? entry
+            : (redactRecord(entry, schemaFields, options.user) as Record<string, unknown>);
+          const sanitized = this.sanitizeEntry(redacted);
           sanitizedEntries.push(sanitized);
 
           // Extract media references
@@ -742,7 +796,7 @@ export class ContentPackageService {
       }
     }
 
-    // 6. Validate collection schemas exist in target
+    // 6. Validate collection schemas exist in target (fail closed)
     if (pkg.collections) {
       for (const colName of Object.keys(pkg.collections)) {
         const lower = colName.toLowerCase();
@@ -752,9 +806,15 @@ export class ContentPackageService {
         }
         const schema = contentStore.getCollection(colName, options.tenantId ?? null);
         if (!schema) {
-          warnings.push(
-            `Collection "${colName}" does not exist in target system. Entries will be skipped unless collection is created first.`,
+          errors.push(
+            `Collection "${colName}" does not resolve to a registered content schema — import blocked.`,
           );
+          continue;
+        }
+        const resolvedId = String(schema._id ?? "").toLowerCase();
+        const resolvedName = String(schema.name ?? "").toLowerCase();
+        if (SENSITIVE_COLLECTIONS.has(resolvedId) || SENSITIVE_COLLECTIONS.has(resolvedName)) {
+          errors.push(`Package contains sensitive collection "${colName}" — import blocked.`);
         }
       }
     }
@@ -805,6 +865,16 @@ export class ContentPackageService {
     const tenantId = rawTenant;
 
     for (const [colName, ndjson] of Object.entries(pkg.collections ?? {})) {
+      const lower = colName.toLowerCase();
+      if (SENSITIVE_COLLECTIONS.has(lower)) {
+        throw new Error(`Import blocked: sensitive collection "${colName}" is not permitted.`);
+      }
+      const resolvedSchema = contentStore.getCollection(colName, options.tenantId ?? null);
+      if (!resolvedSchema) {
+        throw new Error(
+          `Import blocked: collection "${colName}" does not resolve to a registered content schema.`,
+        );
+      }
       const lines = ndjson.split("\n").filter(Boolean);
       const entries = lines
         .map((line) => {
@@ -1030,6 +1100,11 @@ export class ContentPackageService {
           delete updateData._id;
           delete updateData.createdAt;
           delete updateData.updatedAt;
+          delete updateData.tenantId;
+          delete updateData.tenant_id;
+          if (targetTenant) {
+            updateData.tenantId = targetTenant;
+          }
           const result = await adapter.crud.update(
             op.collection,
             op.existingId as any,
@@ -1223,6 +1298,13 @@ export class ContentPackageService {
     }
     if (options.filter) {
       Object.assign(filter, options.filter);
+    }
+    if (options.user !== undefined && !isAdmin(options.user)) {
+      const effectivePublicationFilter = resolvePublicationFilter(
+        { user: options.user, roles: options.roles },
+        typeof filter.status === "string" ? filter.status : null,
+      );
+      applyPublicationToQuery(filter, effectivePublicationFilter);
     }
     return filter;
   }

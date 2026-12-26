@@ -877,9 +877,10 @@ function executeWarmCollectionRead(
   if (isPermissionBitsetStale(turbo.permRev)) return null;
 
   const userId = turbo.userId;
-  const requestKey = turbo.userSegment
-    ? `${turbo.userSegment}:${url.pathname}${url.search}`
-    : buildUserResponseCacheKey(url.pathname, url.search, userId);
+  const requestKey = buildUserResponseCacheKey(url.pathname, url.search, userId, {
+    role: turbo.role ?? turbo.user?.role,
+    permRev: turbo.permRev,
+  });
   const cacheTenant = (locals.tenantId as string | null) ?? null;
   const target = resolveReadLaneTarget(event);
   if (!target) return null;

@@ -100,7 +100,7 @@ describe("ai-chat-memory", () => {
       await memory.append("tenant-a", "conv-1", { role: "user", content: "hello" });
 
       expect(cacheService.set).toHaveBeenCalledWith(
-        "ai:chat:memory:tenant-a:conv-1",
+        "ai:chat:memory:tenant-a:anonymous:conv-1",
         expect.any(Array),
         CHAT_MEMORY_TTL_SECONDS,
       );
@@ -172,7 +172,7 @@ describe("ai-chat-memory", () => {
       await memory.append(null, "conv-1", { role: "user", content: "hello" });
 
       expect(cacheService.set).toHaveBeenCalledWith(
-        "ai:chat:memory:global:conv-1",
+        "ai:chat:memory:global:anonymous:conv-1",
         expect.any(Array),
         CHAT_MEMORY_TTL_SECONDS,
       );
@@ -184,7 +184,7 @@ describe("ai-chat-memory", () => {
 
       await memory.reset("tenant-a", "conv-1");
 
-      expect(cacheService.delete).toHaveBeenCalledWith("ai:chat:memory:tenant-a:conv-1");
+      expect(cacheService.delete).toHaveBeenCalledWith("ai:chat:memory:tenant-a:anonymous:conv-1");
       expect(await memory.get("tenant-a", "conv-1")).toEqual([]);
     });
   });

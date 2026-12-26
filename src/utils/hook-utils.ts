@@ -179,10 +179,31 @@ export function getUserCacheId(user: { _id?: unknown; id?: unknown } | null | un
   return rawId != null ? String(rawId) : "";
 }
 
+export interface UserCacheKeyContext {
+  role?: string | null;
+  permRev?: number | null;
+  flacPolicyRev?: number;
+}
+
 /** Builds a user-isolated cache key for API and Turbo GET responses. */
-export function buildUserCacheKey(pathname: string, search: string, userId: string): string {
-  if (!userId) return `${pathname}${search}`;
-  return `${pathname}${search}:u:${userId}`;
+export function buildUserCacheKey(
+  pathname: string,
+  search: string,
+  userId: string,
+  context?: UserCacheKeyContext,
+): string {
+  const base = userId ? `${pathname}${search}:u:${userId}` : `${pathname}${search}`;
+  if (!context) return base;
+  const rolePart = context.role ? `:r:${context.role}` : "";
+  const permPart =
+    typeof context.permRev === "number" && Number.isFinite(context.permRev)
+      ? `:p:${context.permRev}`
+      : "";
+  const flacPart =
+    typeof context.flacPolicyRev === "number" && Number.isFinite(context.flacPolicyRev)
+      ? `:f:${context.flacPolicyRev}`
+      : "";
+  return `${base}${rolePart}${permPart}${flacPart}`;
 }
 
 // ─── Pre-compiled classification matchers ─────────────────────────────────

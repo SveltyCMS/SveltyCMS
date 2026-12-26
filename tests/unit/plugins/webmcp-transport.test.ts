@@ -20,7 +20,7 @@ import { generateApiKey } from "@src/databases/auth/api-keys";
 import { toISOString } from "@utils/date";
 import { parts } from "@plugins/webmcp/index.server";
 import { handleWebMcpMcpRequest } from "@plugins/webmcp/mcp-routes.server";
-import { registerContentTools } from "@plugins/webmcp/tools/content";
+import { registerServerTools } from "@plugins/webmcp/tools/content.server";
 import { registerServerTool, type ToolExecutionContext } from "@plugins/webmcp/tool-registry";
 
 const licenseMock = vi.fn();
@@ -219,7 +219,7 @@ describe("WebMCP MCP transport", () => {
     licenseMock.mockResolvedValue({ active: true, daysRemaining: 30, hasLicense: true });
     state = makeState();
     db = buildDb(state);
-    registerContentTools(db);
+    registerServerTools(db);
     recorded = null;
     readToken = issueToken(["webmcp:read"]);
     writeToken = issueToken(["webmcp:write"]);
@@ -443,7 +443,7 @@ describe("WebMCP MCP transport", () => {
 
     expect(reply.body.error).toBeUndefined();
     expect(state.findManyCalls).toHaveLength(1);
-    expect(state.findManyCalls[0]?.collection).toBe("posts");
+    expect(state.findManyCalls[0]?.collection).toBe("collection_posts");
     expect(state.findManyCalls[0]?.options).toMatchObject({ limit: 5, tenantId: TENANT });
   });
 
@@ -461,7 +461,7 @@ describe("WebMCP MCP transport", () => {
     expect(insert?.options).toMatchObject({ tenantId: TENANT });
     expect(insert?.data).toMatchObject({ title: "Agent draft", status: "draft" });
     const insertedData = insert?.data as Record<string, unknown> | undefined;
-    expect(insertedData?.tenantId).toBeUndefined();
+    expect(insertedData?.tenantId).not.toBe(OTHER_TENANT);
   });
 
   it("returns no-store on every response", async () => {

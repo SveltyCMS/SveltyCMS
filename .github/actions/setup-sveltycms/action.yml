@@ -3,9 +3,9 @@ description: Install Bun, Node, dependencies and optionally restore build artifa
 
 inputs:
   node-version:
-    description: Node.js version to install
+    description: Optional Node.js version override (defaults to .node-version)
     required: false
-    default: "24"
+    default: ""
   restore-build:
     description: Whether to restore build-output and workspace-meta artifacts
     required: false
@@ -35,6 +35,7 @@ runs:
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
       with:
         node-version: ${{ inputs.node-version }}
+        node-version-file: ${{ inputs.node-version == '' && '.node-version' || '' }}
 
     - name: Setup Bun
       id: setup-bun

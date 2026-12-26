@@ -9,6 +9,8 @@
  */
 
 import type { IDBAdapter } from "@databases/db-interface";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import type { Role, User } from "@src/databases/auth/types";
 import { LocalCMS } from "@src/services/sdk";
 import { pluginRegistry } from "@src/plugins/registry";
 import { logger } from "@utils/logger";
@@ -185,6 +187,8 @@ function mapWriteResult(result: {
   };
 }
 
+type VirtualResolverContext = { user?: Partial<User> | null; roles?: Role[] };
+
 export function virtualCollectionsResolvers(dbAdapter: IDBAdapter, tenantId?: string | null) {
   return virtualCollectionsQueryResolvers(dbAdapter, tenantId);
 }
@@ -193,13 +197,24 @@ function virtualCollectionsQueryResolvers(dbAdapter: IDBAdapter, tenantId?: stri
   const tid = tenantId ?? "default";
 
   return {
-    virtualCollections: async (_: unknown, __: unknown, ctx: { user?: unknown }) => {
+    virtualCollections: async (_: unknown, __: unknown, ctx: VirtualResolverContext) => {
+      if (!ctx.user) {
+        throw new Error("Authentication required");
+      }
+      const roles = ctx.roles ?? [];
+      if (
+        !hasPermissionWithRoles(ctx.user as User, "collections:read", roles) &&
+        !hasPermissionWithRoles(ctx.user as User, "collection:read", roles)
+      ) {
+        throw new Error("Forbidden: collections:read permission required");
+      }
       if (!(await isHubEnabled(tid))) return [];
       try {
         const cms = new LocalCMS(dbAdapter);
         const result = await cms.virtualCollections.listSchemas({
           tenantId: tid,
           user: ctx.user as any,
+          roles,
         });
         const rows = result.data ?? [];
         return rows.map((vc: any) => ({
@@ -225,7 +240,7 @@ function virtualCollectionsQueryResolvers(dbAdapter: IDBAdapter, tenantId?: stri
         include?: string[];
         bypassCache?: boolean;
       },
-      ctx: { user?: unknown },
+      ctx: VirtualResolverContext,
     ) => {
       if (!(await isHubEnabled(tid))) {
         throw new Error("Unified Data Hub plugin is not enabled");
@@ -234,6 +249,7 @@ function virtualCollectionsQueryResolvers(dbAdapter: IDBAdapter, tenantId?: stri
       const result = await cms.virtualCollections.find(args.slug, {
         tenantId: tid,
         user: ctx.user as any,
+        roles: ctx.roles ?? [],
         limit: args.limit ?? 25,
         offset: args.offset ?? 0,
         cursor: args.cursor,
@@ -250,7 +266,7 @@ function virtualCollectionsQueryResolvers(dbAdapter: IDBAdapter, tenantId?: stri
     virtualEnrich: async (
       _: unknown,
       args: { slug: string; keys: string[]; field?: string },
-      ctx: { user?: unknown },
+      ctx: VirtualResolverContext,
     ) => {
       if (!(await isHubEnabled(tid))) {
         throw new Error("Unified Data Hub plugin is not enabled");
@@ -259,6 +275,7 @@ function virtualCollectionsQueryResolvers(dbAdapter: IDBAdapter, tenantId?: stri
       const result = await cms.virtualCollections.enrichByKeys(args.slug, args.keys ?? [], {
         tenantId: tid,
         user: ctx.user as any,
+        roles: ctx.roles ?? [],
         virtualKeyField: args.field ?? "id",
         bypassCache: true,
       });
@@ -295,7 +312,7 @@ export function virtualCollectionsMutationResolvers(
     createVirtualEntry: async (
       _: unknown,
       args: { slug: string; payload: string },
-      ctx: { user?: unknown },
+      ctx: VirtualResolverContext,
     ) => {
       if (!(await isHubEnabled(tid))) {
         throw new Error("Unified Data Hub plugin is not enabled");
@@ -304,7 +321,7 @@ export function virtualCollectionsMutationResolvers(
       const result = await cms.virtualCollections.create(
         args.slug,
         parseWritePayload(args.payload),
-        { tenantId: tid, user: ctx.user as any },
+        { tenantId: tid, user: ctx.user as any, roles: ctx.roles ?? [] },
       );
       return mapWriteResult(result);
     },
@@ -312,7 +329,7 @@ export function virtualCollectionsMutationResolvers(
     updateVirtualEntry: async (
       _: unknown,
       args: { slug: string; entryId: string; payload: string },
-      ctx: { user?: unknown },
+      ctx: VirtualResolverContext,
     ) => {
       if (!(await isHubEnabled(tid))) {
         throw new Error("Unified Data Hub plugin is not enabled");
@@ -322,7 +339,7 @@ export function virtualCollectionsMutationResolvers(
         args.slug,
         args.entryId,
         parseWritePayload(args.payload),
-        { tenantId: tid, user: ctx.user as any },
+        { tenantId: tid, user: ctx.user as any, roles: ctx.roles ?? [] },
       );
       return mapWriteResult(result);
     },
@@ -330,7 +347,7 @@ export function virtualCollectionsMutationResolvers(
     deleteVirtualEntry: async (
       _: unknown,
       args: { slug: string; entryId: string },
-      ctx: { user?: unknown },
+      ctx: VirtualResolverContext,
     ) => {
       if (!(await isHubEnabled(tid))) {
         throw new Error("Unified Data Hub plugin is not enabled");
@@ -339,6 +356,7 @@ export function virtualCollectionsMutationResolvers(
       const result = await cms.virtualCollections.delete(args.slug, args.entryId, {
         tenantId: tid,
         user: ctx.user as any,
+        roles: ctx.roles ?? [],
       });
       return mapWriteResult(result);
     },

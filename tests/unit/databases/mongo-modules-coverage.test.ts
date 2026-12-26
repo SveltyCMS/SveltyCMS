@@ -114,7 +114,7 @@ describe("SessionAdapter MFA metadata and rotation", () => {
   }
 
   it("returns sanitized amr and ISO mfaVerifiedAt for a session", async () => {
-    FakeSessionModel.findById.mockReturnValue({
+    FakeSessionModel.findOne.mockReturnValue({
       lean: async () => ({
         _id: "s1",
         expires: new Date("2030-01-01T00:00:00.000Z"),

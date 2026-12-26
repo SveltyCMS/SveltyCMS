@@ -173,18 +173,26 @@ export class RelationalContentModule implements IContentAdapter {
   // DRAFTS
   // ============================================================
   public readonly drafts = {
-    create: async (draft: EntityCreate<ContentDraft>): Promise<DatabaseResult<ContentDraft>> => {
-      return this.crud.insert<ContentDraft>("content_drafts", draft);
+    create: async (
+      draft: EntityCreate<ContentDraft>,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<ContentDraft>> => {
+      return this.crud.insert<ContentDraft>("content_drafts", draft, options);
     },
 
     createMany: async (
       drafts: EntityCreate<ContentDraft>[],
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<ContentDraft[]>> => {
-      return this.crud.insertMany<ContentDraft>("content_drafts", drafts);
+      return this.crud.insertMany<ContentDraft>("content_drafts", drafts, options);
     },
 
-    update: async (draftId: DatabaseId, data: any): Promise<DatabaseResult<ContentDraft>> => {
-      return this.crud.update<ContentDraft>("content_drafts", draftId, data);
+    update: async (
+      draftId: DatabaseId,
+      data: any,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<ContentDraft>> => {
+      return this.crud.update<ContentDraft>("content_drafts", draftId, data, options);
     },
 
     publish: async (
@@ -193,10 +201,12 @@ export class RelationalContentModule implements IContentAdapter {
     ): Promise<DatabaseResult<void>> => {
       return this.adapter.wrap(
         async () => {
+          const conditions = [eq(this.schema.contentDrafts._id, draftId as string)];
+          applyTenantFilter(conditions, this.schema.contentDrafts.tenantId, options);
           await this.getDb(options)
             .update(this.schema.contentDrafts)
             .set({ status: "archived" })
-            .where(eq(this.schema.contentDrafts._id, draftId as string));
+            .where(and(...conditions));
         },
         "PUBLISH_DRAFT_FAILED",
         undefined,
@@ -206,18 +216,21 @@ export class RelationalContentModule implements IContentAdapter {
 
     publishMany: async (
       draftIds: DatabaseId[],
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<{ publishedCount: number }>> => {
       return this.adapter.wrap(
         async () => {
-          const query = this.db
+          const conditions = [inArray(this.schema.contentDrafts._id, draftIds as string[])];
+          applyTenantFilter(conditions, this.schema.contentDrafts.tenantId, options);
+          const query = this.getDb(options)
             .update(this.schema.contentDrafts)
             .set({ status: "archived" })
-            .where(inArray(this.schema.contentDrafts._id, draftIds as string[]));
+            .where(and(...conditions));
           return { publishedCount: await this.withReturningCount(query, draftIds.length) };
         },
         "PUBLISH_MANY_DRAFTS_FAILED",
         undefined,
-        { isWrite: true },
+        { transaction: options?.transaction, isWrite: true },
       );
     },
 
@@ -382,8 +395,11 @@ export class RelationalContentModule implements IContentAdapter {
       );
     },
 
-    restore: async (draftId: DatabaseId): Promise<DatabaseResult<void>> => {
-      return this.crud.restore("content_drafts", draftId);
+    restore: async (
+      draftId: DatabaseId,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<void>> => {
+      return this.crud.restore("content_drafts", draftId, options);
     },
 
     delete: async (
@@ -395,10 +411,15 @@ export class RelationalContentModule implements IContentAdapter {
 
     deleteMany: async (
       draftIds: DatabaseId[],
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<{ deletedCount: number }>> => {
-      return this.crud.deleteMany("content_drafts", {
-        _id: { $in: draftIds },
-      } as any);
+      return this.crud.deleteMany(
+        "content_drafts",
+        {
+          _id: { $in: draftIds },
+        } as any,
+        options,
+      );
     },
   };
 
@@ -884,20 +905,34 @@ export class RelationalContentModule implements IContentAdapter {
       );
     },
 
-    restore: async (revisionId: DatabaseId): Promise<DatabaseResult<void>> => {
-      return this.crud.restore("content_revisions", revisionId);
+    restore: async (
+      revisionId: DatabaseId,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<void>> => {
+      assertTenantContext(options, "content.revisions.restore");
+      return this.crud.restore("content_revisions", revisionId, options);
     },
 
-    delete: async (revisionId: DatabaseId): Promise<DatabaseResult<void>> => {
-      return this.crud.delete("content_revisions", revisionId);
+    delete: async (
+      revisionId: DatabaseId,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<void>> => {
+      assertTenantContext(options, "content.revisions.delete");
+      return this.crud.delete("content_revisions", revisionId, options);
     },
 
     deleteMany: async (
       revisionIds: DatabaseId[],
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<{ deletedCount: number }>> => {
-      return this.crud.deleteMany("content_revisions", {
-        _id: { $in: revisionIds },
-      } as any);
+      assertTenantContext(options, "content.revisions.deleteMany");
+      return this.crud.deleteMany(
+        "content_revisions",
+        {
+          _id: { $in: revisionIds },
+        } as any,
+        options,
+      );
     },
 
     cleanup: async (
@@ -906,6 +941,7 @@ export class RelationalContentModule implements IContentAdapter {
       options?: BaseQueryOptions,
     ): Promise<DatabaseResult<{ deletedCount: number }>> => {
       return this.adapter.wrap(async () => {
+        assertTenantContext(options, "content.revisions.cleanup");
         const history = await this.revisions.getHistory(contentId, {
           ...options,
           pageSize: 1000,

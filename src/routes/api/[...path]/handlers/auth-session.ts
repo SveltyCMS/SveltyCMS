@@ -11,6 +11,7 @@ import { AppError, raise } from "@utils/error-handling";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import { isAdmin } from "@src/databases/auth/constants";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
 import { readSessionCookie } from "@utils/security/session-cookie";
 import { invalidateSessionCache, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
 import { Auth } from "@src/databases/auth";
@@ -301,14 +302,33 @@ export async function handleSessionsRoutes(
     const currentSessionId = resolveCurrentSessionId(event);
     const isCurrent = currentSessionId.length > 0 && sessionId === currentSessionId;
     const adminBypass = adminConsole && isAdminUser;
+    const callerId = String(user._id ?? user.id ?? "");
+
+    // Load target session to enforce ownership and tenant isolation (IDOR guard)
+    const targetRes = await cms.db.auth.getSessionTokenData(sessionId as DatabaseId);
+    if (!targetRes?.success || !targetRes.data) {
+      raise(404, "Session not found", "NOT_FOUND");
+    }
+    const target = targetRes.data as { user_id?: unknown; tenantId?: unknown };
+
+    if (!adminBypass) {
+      if (String(target.user_id ?? "") !== callerId) {
+        raise(403, "Forbidden: cannot revoke another user's session", "FORBIDDEN");
+      }
+    } else {
+      const roles = (event.locals.roles ?? []) as Parameters<typeof evaluateSystemAdmin>[1];
+      const { isSystemAdmin } = evaluateSystemAdmin(user, roles);
+      if (!isSystemAdmin && String(target.tenantId ?? "") !== String(tenantId ?? "")) {
+        raise(403, "Forbidden: cannot revoke cross-tenant session", "FORBIDDEN_TENANT");
+      }
+    }
 
     // Cross-session revocation requires a fresh password proof — a stolen
     // session must not be able to revoke the real user's other devices.
     if (!isCurrent && !adminBypass) {
       const reauth = event.request.headers.get("x-reauth-token");
-      const userId = String(user._id ?? user.id ?? "");
-      if (!verifyReauthToken(reauth, userId, currentSessionId)) {
-        throw new AppError("Re-authentication required to revoke sessions", 403, "REAUTH_REQUIRED");
+      if (!verifyReauthToken(reauth, callerId, currentSessionId)) {
+        raise(403, "Re-authentication required to revoke sessions", "REAUTH_REQUIRED");
       }
     }
 

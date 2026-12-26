@@ -706,16 +706,23 @@ contentStructureSchema.statics = {
 
   async reorderStructure(
     items: ContentStructureReorderItem[],
-    tenantId?: string,
+    tenantIdOrOptions?: string | import("../db-interface").BaseQueryOptions,
   ): Promise<DatabaseResult<void>> {
     try {
+      const { safeQuery } = await import("@src/utils/security/safe-query");
+      const tenantId =
+        typeof tenantIdOrOptions === "string"
+          ? tenantIdOrOptions
+          : (tenantIdOrOptions?.tenantId as string | null | undefined);
+      const opts = typeof tenantIdOrOptions === "object" ? tenantIdOrOptions : undefined;
       const bulkOps: mongoose.AnyBulkWriteOperation<ContentStructureDocument>[] = items.map(
         (item) => ({
           updateOne: {
-            filter: {
-              _id: item.id,
-              ...(tenantId ? { tenantId } : {}),
-            } as any,
+            filter: safeQuery({ _id: item.id } as Record<string, unknown>, tenantId as string, {
+              systemScope: opts?.systemScope,
+              bypassSafeQuery: opts?.bypassSafeQuery,
+              includeDeleted: true,
+            }) as any,
             update: {
               $set: {
                 parentId: item.parentId,

@@ -122,7 +122,7 @@ if [ "$ONLY_FAILURES" = true ]; then
   info "Running only previously failed suites (--only-failures)"
   echo ""
   TOTAL=1; OK=0
-  if run "🔁  Smart retry (failed suites)" bun run test:smart --only-failures; then
+  if run "🔁  Smart retry (failed suites)" pm_run test:smart --only-failures; then
     OK=$((OK + 1))
   fi
   summary "$OK" "$TOTAL"
@@ -136,16 +136,16 @@ fi
 if [ "$HAS_CODE_CHANGES" = false ]; then
   DOC_TOTAL=0; DOC_OK=0
 
-  if has_push_changes '(^|/)package\.json$|^bun\.lock$|^bunfig\.toml$|^\.npmrc$|^patches/'; then
+  if has_push_changes '(^|/)package\.json$|^bun\.lock$|^pnpm-lock\.yaml$|^yarn\.lock$|^package-lock\.json$|^bunfig\.toml$|^\.npmrc$|^patches/'; then
     DOC_TOTAL=$((DOC_TOTAL + 1))
-    if run "🔒  Frozen lockfile" bun install --frozen-lockfile --dry-run; then
+    if run "🔒  Frozen lockfile" pm_check_lockfile; then
       DOC_OK=$((DOC_OK + 1))
     fi
   fi
 
   if has_push_changes '^\.github/'; then
     DOC_TOTAL=$((DOC_TOTAL + 1))
-    if run "🧩  Workflow YAML" bun run scripts/check/check-workflow-yaml.ts && run "📌  Pinned actions" bun run scripts/check/check-pinned-actions.ts && run "🔍  Static policy checks" bun run scripts/check/run-fast-checks.ts; then
+    if run "🧩  Workflow YAML" pm_ts scripts/check/check-workflow-yaml.ts && run "📌  Pinned actions" pm_ts scripts/check/check-pinned-actions.ts && run "🔍  Static policy checks" pm_ts scripts/check/run-fast-checks.ts; then
       DOC_OK=$((DOC_OK + 1))
     fi
   fi
@@ -179,8 +179,8 @@ echo ""
 
 TOTAL=16; OK=0  # 16 check groups in the fast tier; preflight and conditional marketplace/extensions/kernel add their own
 
-# Step 1a — Frozen lockfile parity (catches workspace/package.json <-> bun.lock drift in ~60ms)
-if run "🔒  Frozen lockfile" bun install --frozen-lockfile --dry-run; then
+# Step 1a — Frozen lockfile parity (catches workspace/package.json <-> lockfile drift in ~60ms)
+if run "🔒  Frozen lockfile" pm_check_lockfile; then
   OK=$((OK + 1))
 fi
 
@@ -194,13 +194,13 @@ fi
 # 13m10s each on a Redis that answered NOAUTH. This check costs <2s and prints
 # the command that fixes the environment.
 TOTAL=$((TOTAL + 1))
-if run "🚦  Gate preflight (environment)" bun run scripts/dev/preflight-gate.ts; then
+if run "🚦  Gate preflight (environment)" pm_ts scripts/dev/preflight-gate.ts; then
   OK=$((OK + 1))
 fi
 
 # Step 1b — Workflow YAML & action pinning whenever .github/ files changed
 if has_push_changes '^\.github/'; then
-  if run "🧩  Workflow YAML" bun run scripts/check/check-workflow-yaml.ts && run "📌  Pinned actions" bun run scripts/check/check-pinned-actions.ts; then
+  if run "🧩  Workflow YAML" pm_ts scripts/check/check-workflow-yaml.ts && run "📌  Pinned actions" pm_ts scripts/check/check-pinned-actions.ts; then
     OK=$((OK + 1))
   fi
 else
@@ -209,7 +209,7 @@ fi
 
 # Step 1c — Paraglide i18n & SvelteKit sync (mirrors CI Bootstrap before build & typecheck)
 if has_push_changes '^(messages/|project\.inlang/|svelte\.config\.js|vite\.config\.ts|package\.json)' || [ ! -f src/paraglide/runtime.js ]; then
-  if run "🗣️  Paraglide codegen" pm_run paraglide && run "🔗  SvelteKit sync" bun x svelte-kit sync; then
+  if run "🗣️  Paraglide codegen" pm_run paraglide && run "🔗  SvelteKit sync" pm_exec svelte-kit sync; then
     OK=$((OK + 1))
   fi
 else
@@ -237,7 +237,7 @@ else
 fi
 
 # Step 1 — Database & live-config safety (<50ms)
-if run "🛡️  Database safety" pm_run scripts/check/check-test-db-safety.ts; then
+if run "🛡️  Database safety" pm_ts scripts/check/check-test-db-safety.ts; then
   OK=$((OK + 1))
 fi
 
@@ -253,7 +253,7 @@ fi
 if [ "$NEED_BUILD" = false ]; then
   info "No build-relevant paths changed — skipping build (PREPUSH_FULL=1 to force)"
   OK=$((OK + 1))
-elif run "🏗️  Build (4 adapters)" pm_run scripts/runs/integration-harness.ts --ensure-build; then
+elif run "🏗️  Build (4 adapters)" pm_ts scripts/runs/integration-harness.ts --ensure-build; then
   OK=$((OK + 1))
 fi
 
@@ -266,7 +266,7 @@ if [ "$NEED_BUILD" = false ]; then
 elif gate_cached "integration@${DIFF_SCOPE}"; then
   info "SQLite integration already passed for this tree + diff base — skipping"
   OK=$((OK + 1))
-elif run "🗄️  Integration tests (SQLite, diff)" pm_run scripts/runs/run-integration.ts --no-build --diff; then
+elif run "🗄️  Integration tests (SQLite, diff)" pm_ts scripts/runs/run-integration.ts --no-build --diff; then
   OK=$((OK + 1))
   record_gate "integration@${DIFF_SCOPE}"
 fi
@@ -277,7 +277,7 @@ fi
 if [ "$NEED_BUILD" = false ]; then
   info "No build-relevant paths changed — skipping bundle size gate (PREPUSH_FULL=1 to force)"
   OK=$((OK + 1))
-elif run "📦  Bundle size gate" pm_run scripts/check/check-bundle-size.ts; then
+elif run "📦  Bundle size gate" pm_ts scripts/check/check-bundle-size.ts; then
   OK=$((OK + 1))
 fi
 
@@ -292,7 +292,7 @@ if [ "${PREPUSH_FULL:-0}" = "1" ] || [ "${PERF_GUARD:-0}" = "1" ]; then
       CI=false BENCHMARK_RECORD=0 \
       BENCH_DOCS="${PERF_GUARD_DOCS:-1000}" BENCH_ROUNDS="${PERF_GUARD_ROUNDS:-3}" \
       BENCH_GUARD_MAX_DROP_PCT="${PERF_GUARD_MAX_DROP_PCT:-20}" BENCH_SCALE_GUARD=1 \
-      bun test tests/benchmarks/competitive-workload-replica.test.ts; then
+      pm_bench tests/benchmarks/competitive-workload-replica.test.ts; then
       OK=$((OK + 1))
     fi
   fi
@@ -310,7 +310,7 @@ if [ "$NEED_BUILD" = false ]; then
 elif gate_cached probes; then
   info "Build & security probes already passed for this tree — skipping"
   OK=$((OK + 1))
-elif run "🔐  Build & security probes (4 parallel)" pm_run scripts/runs/run-probe-group.ts; then
+elif run "🔐  Build & security probes (4 parallel)" pm_ts scripts/runs/run-probe-group.ts; then
   OK=$((OK + 1))
   record_gate probes
 fi
@@ -449,7 +449,7 @@ run_parallel_queued || true
 # `bun audit` takes --audit-level, not --severity: the old flag was rejected by
 # the CLI, so this check failed instantly and never reported anything. Still
 # informational — the audit must not block a push on an advisory we cannot fix.
-"$PM_BIN" audit --audit-level=high 2>&1 || true
+pm_audit
 OK=$((OK + 1))
 
 # Secret misuse, hardware tiers, tenant isolation and the deploy-backdoor probe
@@ -592,11 +592,11 @@ if [ "${SKIP_E2E_SMOKE:-false}" != "true" ]; then
   if gate_cached "e2e@${DIFF_SCOPE}"; then
     info "E2E browser gate already passed for this tree + diff base — skipping"
     OK=$((OK + 2))
-  elif run "🌐  E2E Browser Gate (Chromium)" ${E2E_PREFIX} "$PM_BIN" run scripts/runs/run-e2e.ts --no-build $E2E_TARGETS; then
+  elif run "🌐  E2E Browser Gate (Chromium)" ${E2E_PREFIX} pm_ts scripts/runs/run-e2e.ts --no-build $E2E_TARGETS; then
     OK=$((OK + 1))
     record_gate "e2e@${DIFF_SCOPE}"
     # Any retried-pass locally is a warning sign: CI scores it against a budget.
-    if run "🎯  E2E Flake Budget" pm_run scripts/check/check-flake-budget.ts --json=tests/playwright-results.json --max-flaky=0 --max-flake-rate=3 --allow-missing; then
+    if run "🎯  E2E Flake Budget" pm_ts scripts/check/check-flake-budget.ts --json=tests/playwright-results.json --max-flaky=0 --max-flake-rate=3 --allow-missing; then
       OK=$((OK + 1))
     fi
   fi
@@ -617,7 +617,7 @@ fi
 if gate_cached deploy; then
   info "Deploy backdoor probe already passed for this tree — skipping"
   OK=$((OK + 1))
-elif run "🚪  Deploy Backdoor Probe (A01)" pm_run scripts/probe/probe-deploy-testing-api.ts; then
+elif run "🚪  Deploy Backdoor Probe (A01)" pm_ts scripts/probe/probe-deploy-testing-api.ts; then
   OK=$((OK + 1))
   record_gate deploy
 fi

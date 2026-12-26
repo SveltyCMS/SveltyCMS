@@ -120,9 +120,12 @@ export class TokenAdapter {
     try {
       const tenantId = options?.tenantId;
       const hashedToken = await this._hashToken(token);
-      let filter = safeQuery({ token: hashedToken } as any, tenantId as string, {
+      const safeOpts = {
         includeDeleted: true,
-      });
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      };
+      const filter = safeQuery({ token: hashedToken } as any, tenantId as string, safeOpts);
       if (userId) filter.user_id = userId;
       if (type) filter.type = type;
 
@@ -131,9 +134,7 @@ export class TokenAdapter {
       // Legacy plaintext rows (pre-hash) — accept and migrate on use so the row
       // is no longer at rest in plaintext.
       if (!found && hashedToken !== token) {
-        const legacyFilter = safeQuery({ token } as any, tenantId as string, {
-          includeDeleted: true,
-        });
+        const legacyFilter = safeQuery({ token } as any, tenantId as string, safeOpts);
         if (userId) legacyFilter.user_id = userId;
         if (type) legacyFilter.type = type;
         const legacy = await this.TokenModel.findOne(legacyFilter).lean();
@@ -189,10 +190,13 @@ export class TokenAdapter {
     try {
       const tenantId = options?.tenantId;
       const hashedToken = await this._hashToken(token);
-      // Atomic findOneAndDelete fixes TOCTOU race condition
-      let filter = safeQuery({ token: hashedToken } as any, tenantId as string, {
+      const safeOpts = {
         includeDeleted: true,
-      });
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      };
+      // Atomic findOneAndDelete fixes TOCTOU race condition
+      const filter = safeQuery({ token: hashedToken } as any, tenantId as string, safeOpts);
       if (userId) filter.user_id = userId;
       filter.type = type;
 
@@ -207,9 +211,7 @@ export class TokenAdapter {
       // Legacy plaintext rows (pre-hash) — claim the same way; deletion removes the
       // plaintext-at-rest row entirely, so no migrate-on-use is needed here.
       if (!found && hashedToken !== token) {
-        const legacyFilter = safeQuery({ token } as any, tenantId as string, {
-          includeDeleted: true,
-        });
+        const legacyFilter = safeQuery({ token } as any, tenantId as string, safeOpts);
         if (userId) legacyFilter.user_id = userId;
         legacyFilter.type = type;
         found = await this.TokenModel.findOneAndDelete({
@@ -230,9 +232,7 @@ export class TokenAdapter {
       // Diagnose: missing vs expired vs blocked (hashed first, then legacy)
       let existing = await this.TokenModel.findOne(filter).lean();
       if (!existing && hashedToken !== token) {
-        const legacyFilter = safeQuery({ token } as any, tenantId as string, {
-          includeDeleted: true,
-        });
+        const legacyFilter = safeQuery({ token } as any, tenantId as string, safeOpts);
         if (userId) legacyFilter.user_id = userId;
         legacyFilter.type = type;
         existing = await this.TokenModel.findOne(legacyFilter).lean();
@@ -281,8 +281,12 @@ export class TokenAdapter {
     try {
       const tenantId = options?.tenantId;
       const hashedToken = await this._hashToken(token);
-      let filter: any = { token: hashedToken };
-      if (tenantId) filter.tenantId = tenantId;
+      const safeOpts = {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      };
+      const filter = safeQuery({ token: hashedToken } as any, tenantId as string, safeOpts);
       let found = await this.TokenModel.findOne(filter).lean();
 
       // Legacy plaintext rows (pre-hash) — accept and migrate on use.
@@ -293,8 +297,7 @@ export class TokenAdapter {
       // are base62 (uppercase+lowercase+digits), so a 64-char lowercase hex input
       // is unambiguously an already-hashed value, never a legacy plaintext row.
       if (!found && !/^[0-9a-f]{64}$/.test(token)) {
-        const legacyFilter: any = { token };
-        if (tenantId) legacyFilter.tenantId = tenantId;
+        const legacyFilter = safeQuery({ token } as any, tenantId as string, safeOpts);
         const legacy = await this.TokenModel.findOne(legacyFilter).lean();
         if (legacy) {
           await this.TokenModel.updateOne({ _id: legacy._id }, { $set: { token: hashedToken } });
@@ -317,8 +320,11 @@ export class TokenAdapter {
   ): Promise<DatabaseResult<Token | null>> {
     try {
       const tenantId = options?.tenantId;
-      const filter: any = { _id: tokenId };
-      if (tenantId) filter.tenantId = tenantId;
+      const filter = safeQuery({ _id: tokenId } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
       const found = await this.TokenModel.findOne(filter).lean();
       return { success: true, data: found as Token | null };
     } catch (err) {
@@ -338,6 +344,8 @@ export class TokenAdapter {
       const tenantId = options?.tenantId;
       const safeFilter = safeQuery(filter, tenantId as string, {
         includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
       });
       const tokens = await this.TokenModel.find(safeFilter).lean();
       return { success: true, data: tokens as Token[] };
@@ -361,6 +369,8 @@ export class TokenAdapter {
       const tenantId = options?.tenantId;
       const filter = safeQuery({ _id: tokenId } as any, tenantId as string, {
         includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
       });
 
       // Prevent token value from being updated
@@ -388,8 +398,11 @@ export class TokenAdapter {
   ): Promise<DatabaseResult<{ deletedCount: number }>> {
     try {
       const tenantId = options?.tenantId;
-      const filter: any = { _id: { $in: tokenIds } };
-      if (tenantId) filter.tenantId = tenantId;
+      const filter = safeQuery({ _id: { $in: tokenIds } } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
       const res = await this.TokenModel.deleteMany(filter);
       return { success: true, data: { deletedCount: res.deletedCount } };
     } catch (err) {
@@ -407,8 +420,11 @@ export class TokenAdapter {
   ): Promise<DatabaseResult<{ modifiedCount: number }>> {
     try {
       const tenantId = options?.tenantId;
-      const filter: any = { _id: { $in: tokenIds } };
-      if (tenantId) filter.tenantId = tenantId;
+      const filter = safeQuery({ _id: { $in: tokenIds } } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
       const res = await this.TokenModel.updateMany(filter, { blocked: true });
       return { success: true, data: { modifiedCount: res.modifiedCount } };
     } catch (err) {
@@ -426,8 +442,11 @@ export class TokenAdapter {
   ): Promise<DatabaseResult<{ modifiedCount: number }>> {
     try {
       const tenantId = options?.tenantId;
-      const filter: any = { _id: { $in: tokenIds } };
-      if (tenantId) filter.tenantId = tenantId;
+      const filter = safeQuery({ _id: { $in: tokenIds } } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
       const res = await this.TokenModel.updateMany(filter, { blocked: false });
       return { success: true, data: { modifiedCount: res.modifiedCount } };
     } catch (err) {

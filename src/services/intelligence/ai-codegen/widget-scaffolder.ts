@@ -28,6 +28,76 @@ import { widgetNameToFolder } from "@src/widgets/widget-naming";
 const PILLAR_INPUT_FILENAME = "input.svelte";
 const PILLAR_DISPLAY_FILENAME = "display.svelte";
 
+/** Strict identifier pattern for generated TS/Svelte widget and field names. */
+const IDENTIFIER_REGEX = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+/** Strict kebab-case folder pattern for `src/widgets/core/<kebab>`. */
+const SAFE_KEBAB_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function sanitizeJsDocComment(text: string): string {
+  return String(text ?? "")
+    .replace(/\*\//g, "*\\/")
+    .replace(/[\r\n]+/g, " ");
+}
+
+function sanitizeHtmlComment(text: string): string {
+  return String(text ?? "")
+    .replace(/-->/g, "--\\>")
+    .replace(/[\r\n]+/g, " ");
+}
+
+function validateScaffoldConfig(config: WidgetScaffoldConfig): void {
+  if (!config || typeof config !== "object") {
+    throw new Error("Widget scaffold configuration must be an object.");
+  }
+  if (config.outputDir !== undefined) {
+    throw new Error(
+      "Caller-supplied outputDir is not permitted; widgets are always scoped inside src/widgets/core/<kebab>.",
+    );
+  }
+  if (typeof config.name !== "string" || !IDENTIFIER_REGEX.test(config.name)) {
+    throw new Error(
+      `Invalid widget name "${String(config.name ?? "")}": must match ${IDENTIFIER_REGEX.source}.`,
+    );
+  }
+  if (!Array.isArray(config.fields)) {
+    throw new Error("Widget scaffold fields must be an array.");
+  }
+  for (const field of config.fields) {
+    if (!field || typeof field !== "object") {
+      throw new Error("Each widget field must be an object.");
+    }
+    if (typeof field.name !== "string" || !IDENTIFIER_REGEX.test(field.name)) {
+      throw new Error(
+        `Invalid field name "${String(field.name ?? "")}": must match ${IDENTIFIER_REGEX.source}.`,
+      );
+    }
+    if (field.maxLength !== undefined && !Number.isFinite(field.maxLength)) {
+      throw new Error(`Invalid maxLength for field "${field.name}": must be a finite number.`);
+    }
+    if (field.min !== undefined && !Number.isFinite(field.min)) {
+      throw new Error(`Invalid min for field "${field.name}": must be a finite number.`);
+    }
+    if (field.max !== undefined && !Number.isFinite(field.max)) {
+      throw new Error(`Invalid max for field "${field.name}": must be a finite number.`);
+    }
+  }
+}
+
+function resolveSafeOutputDir(widgetName: string): { kebab: string; relativeDir: string } {
+  const kebab = widgetNameToFolder(widgetName);
+  if (!kebab || !SAFE_KEBAB_REGEX.test(kebab)) {
+    throw new Error(`Derived widget folder "${kebab}" is not a valid kebab-case directory name.`);
+  }
+  const allowedRoot = path.resolve("src", "widgets", "core");
+  const relativeDir = path.join("src", "widgets", "core", kebab);
+  const resolvedDir = path.resolve(relativeDir);
+  if (!resolvedDir.startsWith(allowedRoot + path.sep)) {
+    throw new Error(`Resolved widget output directory escapes ${allowedRoot}.`);
+  }
+  return { kebab, relativeDir };
+}
+
 // ─── Types ────────────────────────────────────────────────────────────────
 
 export interface WidgetField {
@@ -97,17 +167,17 @@ function fieldToValidator(field: WidgetField, used: Set<ValibotMember>): string 
   // `pipe(number(), minLength(1, …))`).
   if (field.required && field.type !== "number" && field.type !== "toggle") {
     used.add("minLength");
-    pipes.push(`minLength(1, "${field.label} is required")`);
+    pipes.push(`minLength(1, ${JSON.stringify(`${field.label} is required`)})`);
   }
-  if (field.maxLength) {
+  if (field.maxLength !== undefined && Number.isFinite(field.maxLength)) {
     used.add("maxLength");
     pipes.push(`maxLength(${field.maxLength})`);
   }
-  if (field.type === "number" && field.min !== undefined) {
+  if (field.type === "number" && field.min !== undefined && Number.isFinite(field.min)) {
     used.add("minValue");
     pipes.push(`minValue(${field.min})`);
   }
-  if (field.type === "number" && field.max !== undefined) {
+  if (field.type === "number" && field.max !== undefined && Number.isFinite(field.max)) {
     used.add("maxValue");
     pipes.push(`maxValue(${field.max})`);
   }
@@ -144,23 +214,23 @@ function generateIndex(config: WidgetScaffoldConfig): string {
 
   return `/**
  * @file src/widgets/core/${kebab}/index.ts
- * @widget ${config.name}
- * @description ${config.description}
+ * @widget ${sanitizeJsDocComment(config.name)}
+ * @description ${sanitizeJsDocComment(config.description ?? "")}
  *
  * ### Fields:
-${config.fields.map((f) => ` * - \`${f.name}\` (${f.type})${f.required ? " — required" : ""}: ${f.label}`).join("\n")}
+${config.fields.map((f) => ` * - \`${f.name}\` (${sanitizeJsDocComment(f.type)})${f.required ? " — required" : ""}: ${sanitizeJsDocComment(f.label)}`).join("\n")}
  */
 
 import { createWidget } from "@widgets/widgetFactory";
 ${valibotImport}
 
 export default createWidget<{
-${config.fields.map((f) => `  ${f.name}?: ${f.type === "number" ? "number" : "string"};`).join("\n")}
+${config.fields.map((f) => `  ${f.name}?: ${f.type === "number" ? "number" : f.type === "toggle" ? "boolean" : "string"};`).join("\n")}
 }>({
-  Name: "${config.name}",
-  label: "${config.label}",
-  description: "${config.description}",
-  icon: "${config.icon || "mdi:puzzle"}",
+  Name: ${JSON.stringify(config.name)},
+  label: ${JSON.stringify(config.label)},
+  description: ${JSON.stringify(config.description ?? "")},
+  icon: ${JSON.stringify(config.icon || "mdi:puzzle")},
   validationSchema: () => object({
 ${validators}
   }),
@@ -181,26 +251,27 @@ function generateInput(config: WidgetScaffoldConfig): string {
     .join("\n");
   const inputs = config.fields
     .map((f) => {
+      const placeholder = f.placeholder || `Enter ${String(f.label ?? "").toLowerCase()}...`;
       if (f.type === "toggle") {
-        return `<Toggle label="${f.label}" bind:checked={${f.name}} />`;
+        return `<Toggle label={${JSON.stringify(f.label)}} bind:checked={${f.name}} />`;
       }
       if (f.type === "richtext") {
-        return `<RichTextEditor bind:value={${f.name}} placeholder="${f.placeholder || "Enter " + f.label.toLowerCase() + "..."}" />`;
+        return `<RichTextEditor bind:value={${f.name}} placeholder={${JSON.stringify(placeholder)}} />`;
       }
       if (f.type === "select" && f.options) {
-        return `<Select label="${f.label}" bind:value={${f.name}} options={${JSON.stringify(f.options)}} />`;
+        return `<Select label={${JSON.stringify(f.label)}} bind:value={${f.name}} options={${JSON.stringify(f.options)}} />`;
       }
-      return `<Input label="${f.label}" bind:value={${f.name}}${f.type === "number" ? ' type="number"' : ""}${f.required ? " required" : ""} placeholder="${f.placeholder || "Enter " + f.label.toLowerCase() + "..."}" />`;
+      return `<Input label={${JSON.stringify(f.label)}} bind:value={${f.name}}${f.type === "number" ? ' type="number"' : ""}${f.required ? " required" : ""} placeholder={${JSON.stringify(placeholder)}} />`;
     })
     .join("\n      ");
 
   return `<!--
 @file src/widgets/core/${kebab}/${PILLAR_INPUT_FILENAME}
 @component
-**Input component for the ${config.name} widget**
+**Input component for the ${sanitizeHtmlComment(config.name)} widget**
 
 ### Props:
-${config.fields.map((f) => `- \`${f.name}\` (${f.type}): ${f.label}`).join("\n")}
+${config.fields.map((f) => `- \`${f.name}\` (${sanitizeHtmlComment(f.type)}): ${sanitizeHtmlComment(f.label)}`).join("\n")}
 
 ### Features:
 - Svelte 5 runes with $bindable props
@@ -219,7 +290,7 @@ ${config.fields.map((f) => `- \`${f.name}\` (${f.type}): ${f.label}`).join("\n")
 ${props}
 </script>
 
-<div class="space-y-4" role="group" aria-label="${config.label} fields">
+<div class="space-y-4" role="group" aria-label={${JSON.stringify(`${config.label} fields`)}}>
   ${inputs}
 </div>
 `;
@@ -230,9 +301,9 @@ function generateDisplay(config: WidgetScaffoldConfig): string {
   const display = config.fields
     .map((f) => {
       if (f.type === "toggle")
-        return `{#if value.${f.name}}<Badge variant="success">${f.label}</Badge>{/if}`;
+        return `{#if value.${f.name}}<Badge variant="success">{${JSON.stringify(f.label)}}</Badge>{/if}`;
       if (f.type === "media")
-        return `{#if value.${f.name}}<img src={value.${f.name}} alt="${f.label}" class="max-w-full rounded" />{/if}`;
+        return `{#if value.${f.name}}<img src={value.${f.name}} alt={${JSON.stringify(f.label)}} class="max-w-full rounded" />{/if}`;
       return `<p class="text-sm text-muted">{value.${f.name} || "—"}</p>`;
     })
     .join("\n    ");
@@ -240,7 +311,7 @@ function generateDisplay(config: WidgetScaffoldConfig): string {
   return `<!--
 @file src/widgets/core/${kebab}/${PILLAR_DISPLAY_FILENAME}
 @component
-**Display component for the ${config.name} widget**
+**Display component for the ${sanitizeHtmlComment(config.name)} widget**
 
 ### Features:
 - Responsive rendering
@@ -254,7 +325,7 @@ function generateDisplay(config: WidgetScaffoldConfig): string {
   let { value = {} }: { value: Record<string, unknown> } = $props();
 </script>
 
-<div class="space-y-2" role="region" aria-label="${config.label} display">
+<div class="space-y-2" role="region" aria-label={${JSON.stringify(`${config.label} display`)}}>
   ${display}
 </div>
 `;
@@ -271,14 +342,14 @@ export interface ScaffoldResult {
 
 /** Generate widget code from configuration without writing to disk. */
 export function scaffoldWidget(config: WidgetScaffoldConfig): ScaffoldResult {
-  const kebab = widgetNameToFolder(config.name);
-  const baseDir = config.outputDir || path.join("src", "widgets", "core", kebab);
+  validateScaffoldConfig(config);
+  const { relativeDir } = resolveSafeOutputDir(config.name);
 
   return {
     definition: generateIndex(config),
     input: generateInput(config),
     display: generateDisplay(config),
-    outputDir: baseDir,
+    outputDir: relativeDir,
   };
 }
 

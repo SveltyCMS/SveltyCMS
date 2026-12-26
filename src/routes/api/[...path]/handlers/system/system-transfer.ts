@@ -22,6 +22,7 @@ export async function handleImporterRoutes(
   tenantId: DatabaseId,
   segments: string[],
 ) {
+  requireAdminUser(event, "Admin access required for content import");
   const action = segments[1];
   const { request, locals } = event;
   const { user } = locals;
@@ -51,6 +52,7 @@ export async function handleExportRoutes(
   tenantId: DatabaseId,
   _segments: string[],
 ) {
+  requireAdminUser(event, "Admin access required for content export");
   const { request } = event;
   if (isMultiTenantEnabled() && !tenantId) {
     throw new AppError("Tenant ID required", 400, "TENANT_REQUIRED");
@@ -85,6 +87,7 @@ export async function handleImportRoutes(
   tenantId: DatabaseId,
   segments: string[],
 ) {
+  requireAdminUser(event, "Admin access required for system import");
   const { request } = event;
   if (isMultiTenantEnabled() && !tenantId) {
     throw new AppError("Tenant ID required", 400, "TENANT_REQUIRED");

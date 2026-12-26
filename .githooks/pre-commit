@@ -33,13 +33,13 @@ require_bun
 TOTAL=10; OK=0
 
 # Step 1 — Database & live-config safety (<50ms)
-if run "🛡️  Database safety" pm_run scripts/check/check-test-db-safety.ts; then
+if run "🛡️  Database safety" pm_ts scripts/check/check-test-db-safety.ts; then
   OK=$((OK + 1))
 fi
 
 # Step 1b — Frozen lockfile parity when manifests, lockfile, or patches are staged
-if has_staged_changes '(^|/)package\.json$|^bun\.lock$|^bunfig\.toml$|^\.npmrc$|^patches/'; then
-  if run "🔒  Frozen lockfile" bun install --frozen-lockfile --dry-run; then
+if has_staged_changes '(^|/)package\.json$|^bun\.lock$|^pnpm-lock\.yaml$|^yarn\.lock$|^package-lock\.json$|^bunfig\.toml$|^\.npmrc$|^patches/'; then
+  if run "🔒  Frozen lockfile" pm_check_lockfile; then
     OK=$((OK + 1))
   fi
 else
@@ -48,7 +48,7 @@ fi
 
 # Step 1c — Paraglide i18n codegen before typecheck/tests when messages change
 if has_staged_changes '^(messages/|project\.inlang/)' || [ ! -f src/paraglide/runtime.js ]; then
-  if run "🗣️  Paraglide codegen" pm_run paraglide && run "🔗  SvelteKit sync" bun x svelte-kit sync; then
+  if run "🗣️  Paraglide codegen" pm_run paraglide && run "🔗  SvelteKit sync" pm_exec svelte-kit sync; then
     OK=$((OK + 1))
   fi
 else
@@ -109,11 +109,11 @@ if has_staged_changes '\.(md|mdx)$' && ! has_staged_changes '\.(ts|js|svelte)$';
   warn "Only docs changed — skipping unit tests"
   TOTAL=$((TOTAL - 1))
 elif [ "${PRECOMMIT_FULL:-0}" = "1" ]; then
-  if run "🧪  Unit tests (full)" pm_run scripts/test/run-unit-suite.ts; then
+  if run "🧪  Unit tests (full)" pm_ts scripts/test/run-unit-suite.ts; then
     OK=$((OK + 1))
   fi
 else
-  if run "🧪  Unit tests (changed)" pm_run scripts/test/run-unit-suite.ts --changed --passWithNoTests; then
+  if run "🧪  Unit tests (changed)" pm_ts scripts/test/run-unit-suite.ts --changed --passWithNoTests; then
     OK=$((OK + 1))
   fi
 fi
@@ -141,7 +141,7 @@ elif [ "${PRECOMMIT_FULL:-0}" = "1" ]; then
     record_gate --index components
   fi
 else
-  if run "🧩  Component interactions (changed)" pm_run scripts/test/run-unit-suite.ts --config=tests/config/vitest.dom.config.ts --layer=components --changed --passWithNoTests; then
+  if run "🧩  Component interactions (changed)" pm_ts scripts/test/run-unit-suite.ts --config=tests/config/vitest.dom.config.ts --layer=components --changed --passWithNoTests; then
     OK=$((OK + 1))
   fi
 fi

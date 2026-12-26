@@ -194,7 +194,7 @@ Architectural optimizations shipped in the SveltyCMS runtime pipeline (self-asse
 | **Response caching**    | Pre-compressed L1 turbo cache storing ready-to-serve `zstd`, `br`, and `gzip` payloads by negotiated encoding |
 | **Compression path**    | Zero-clone synchronous compression avoiding intermediate response buffer copies on warm reads                 |
 | **Admin SSR loaders**   | L1-cached admin layout loaders reducing repeated per-navigation metadata work                                 |
-| **Media sniffing**      | FLAC fast-path skip bypassing redundant transcode/inspect work on already-validated audio streams             |
+| **Field-level access**  | FLAC fast-path skip bypassing redundant per-field redaction scans on collections without field-level rules    |
 | **WAF threat scanning** | Zero-allocation JSON threat-scan fast path for clean ASCII/JSON surfaces                                      |
 | **Bulk write guard**    | Single-pass bulk JSON guard+scan fusing structural depth/key/prototype checks with string threat scanning     |
 

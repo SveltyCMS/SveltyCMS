@@ -12,6 +12,7 @@ import type { DatabaseId } from "@src/content/types";
 import { successResponse, validateRequestBody } from "../base";
 import { requireAdminUser } from "./system-shared";
 import {
+  redactWebhook,
   validateWebhookFilterInput,
   webhookService,
   type Webhook,
@@ -129,8 +130,10 @@ export async function handleWebhookRoutes(
   }
 
   if (!webhookId) {
-    if (request.method === "GET")
-      return successResponse(event, await webhookService.getWebhooks(tenantId as string));
+    if (request.method === "GET") {
+      const list = await webhookService.getWebhooks(tenantId as string);
+      return successResponse(event, list.map(redactWebhook));
+    }
     if (request.method === "POST") {
       const body = await validateRequestBody(event, SaveWebhookSchema);
       validateWebhookFilterInput(body.collection, body.bodyTemplate);
@@ -139,7 +142,7 @@ export async function handleWebhookRoutes(
         tenantId as string,
       );
       await auditWebhookChange(event, tenantId, "create", saved);
-      return successResponse(event, saved, 201);
+      return successResponse(event, redactWebhook(saved), 201);
     }
   } else {
     const webhooks = await webhookService.getWebhooks(tenantId as string);
@@ -163,7 +166,7 @@ export async function handleWebhookRoutes(
         tenantId as string,
       );
       await auditWebhookChange(event, tenantId, "update", saved, webhookId);
-      return successResponse(event, saved);
+      return successResponse(event, redactWebhook(saved));
     }
     if (request.method === "DELETE") {
       await webhookService.deleteWebhook(webhookId, tenantId as string);
@@ -173,10 +176,8 @@ export async function handleWebhookRoutes(
 
     if (request.method === "GET") {
       const webhooks = await webhookService.getWebhooks(tenantId as string);
-      return successResponse(
-        event,
-        webhooks.find((w) => w.id === webhookId),
-      );
+      const found = webhooks.find((w) => w.id === webhookId);
+      return successResponse(event, found ? redactWebhook(found) : undefined);
     }
 
     throw new AppError(`Method ${request.method} not allowed for Webhooks`, 405);

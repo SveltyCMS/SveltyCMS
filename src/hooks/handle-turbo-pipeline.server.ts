@@ -812,12 +812,22 @@ export const handleTurboPipeline: Handle = async ({ event, resolve }) => {
         : undefined;
 
       const response = await resolve(event, resolveOptions);
+      // `/` is a bootstrap route and also the default Live Preview target: a
+      // signed preview frame must keep its same-origin/cross-origin framing
+      // allowance here too, otherwise this early exit overwrote the SvelteKit
+      // CSP with `frame-ancestors 'none'` and the preview iframe was blocked.
+      const previewFramePolicy =
+        (event.locals as { previewFrameAncestor?: string }).previewFrameAncestor ||
+        Boolean(
+          (event.locals as { allowSameOriginPreviewFrame?: boolean }).allowSameOriginPreviewFrame,
+        );
       const out = withMutableHeaders(response, (headers) => {
         applyAllSecurityHeaders(
           headers,
           event.url.protocol === "https:",
           event.request.headers.get("origin"),
           pathname,
+          previewFramePolicy,
         );
       });
       if (dev) logRequest(event, performance.now() - requestStart, out.status);

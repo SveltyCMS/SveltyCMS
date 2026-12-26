@@ -222,6 +222,41 @@ function resolveMediaRoot(): string {
   return resolveConfiguredMediaFolder();
 }
 
+/**
+ * Verify that `targetPath` resolves via `realpath()` to a location strictly
+ * inside `rootDir`. Returns `{ ok: false, missing: true }` on `ENOENT` so
+ * callers can handle missing files gracefully while still blocking symlinks
+ * that escape the media root.
+ */
+async function assertRealpathContained(
+  rootDir: string,
+  targetPath: string,
+): Promise<{ ok: true; realTarget: string } | { ok: false; missing: boolean }> {
+  let realRoot: string;
+  try {
+    realRoot = await fs.realpath(rootDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+      return { ok: false, missing: true };
+    }
+    throw err;
+  }
+
+  const realRootPrefix = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
+  try {
+    const realTarget = await fs.realpath(targetPath);
+    if (realTarget === realRoot || !realTarget.startsWith(realRootPrefix)) {
+      return { ok: false, missing: false };
+    }
+    return { ok: true, realTarget };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+      return { ok: false, missing: true };
+    }
+    throw err;
+  }
+}
+
 export function getPath(config: CloudStorageConfig, relativePath: string, prefix?: string): string {
   const clean = relativePath.replace(/^\/+/, "");
   const p = prefix ? `${prefix}/${clean}` : clean;
@@ -265,20 +300,32 @@ export class LocalStorageAdapter implements StorageAdapter {
 
   async download(relativePath: string): Promise<Buffer> {
     const mediaRoot = resolveMediaRoot();
-    const MEDIA_ROOT_FULL = path.resolve(process.cwd(), mediaRoot) + path.sep;
+    const mediaRootResolved = path.resolve(process.cwd(), mediaRoot);
+    const MEDIA_ROOT_FULL = mediaRootResolved + path.sep;
     const fullPath = path.resolve(process.cwd(), mediaRoot, relativePath);
 
     if (!fullPath.startsWith(MEDIA_ROOT_FULL)) {
       throw new Error("Invalid path: Potential traversal attack");
     }
 
-    return await fs.readFile(fullPath);
+    const check = await assertRealpathContained(mediaRootResolved, fullPath);
+    if (!check.ok) {
+      if (check.missing) {
+        const err = new Error(`ENOENT: no such file or directory, open '${fullPath}'`);
+        (err as NodeJS.ErrnoException).code = "ENOENT";
+        throw err;
+      }
+      throw new Error("Invalid path: Symlink escapes media root");
+    }
+
+    return await fs.readFile(check.realTarget);
   }
 
   async remove(relativePath: string): Promise<void> {
     const rel = relativePath.replace(/^\/+/, "");
     const mediaRoot = resolveMediaRoot();
-    const MEDIA_ROOT_FULL = path.resolve(process.cwd(), mediaRoot) + path.sep;
+    const mediaRootResolved = path.resolve(process.cwd(), mediaRoot);
+    const MEDIA_ROOT_FULL = mediaRootResolved + path.sep;
     const fullPath = path.resolve(process.cwd(), mediaRoot, rel);
 
     if (!fullPath.startsWith(MEDIA_ROOT_FULL)) {
@@ -289,7 +336,17 @@ export class LocalStorageAdapter implements StorageAdapter {
       return;
     }
 
-    await fs.unlink(fullPath).catch(() => {
+    const check = await assertRealpathContained(mediaRootResolved, fullPath);
+    if (!check.ok) {
+      if (check.missing) return;
+      logger.error("Attempted symlink traversal delete blocked", {
+        path: relativePath,
+        resolved: fullPath,
+      });
+      throw new Error("Invalid path: Symlink escapes media root");
+    }
+
+    await fs.unlink(check.realTarget).catch(() => {
       logger.debug("Best-effort file deletion failed silently");
     });
   }
@@ -302,14 +359,21 @@ export class LocalStorageAdapter implements StorageAdapter {
   async removeDirectory(relativePath: string): Promise<void> {
     const rel = relativePath.replace(/^\/+/, "");
     const mediaRoot = resolveMediaRoot();
-    const MEDIA_ROOT_FULL = path.resolve(process.cwd(), mediaRoot) + path.sep;
+    const mediaRootResolved = path.resolve(process.cwd(), mediaRoot);
+    const MEDIA_ROOT_FULL = mediaRootResolved + path.sep;
     const fullPath = path.resolve(process.cwd(), mediaRoot, rel);
 
     if (!fullPath.startsWith(MEDIA_ROOT_FULL)) {
       throw new Error(`Refusing to remove a path outside the media root: ${relativePath}`);
     }
 
-    await fs.rm(fullPath, { force: true, maxRetries: 3, recursive: true });
+    const check = await assertRealpathContained(mediaRootResolved, fullPath);
+    if (!check.ok) {
+      if (check.missing) return;
+      throw new Error(`Refusing to remove a symlink outside the media root: ${relativePath}`);
+    }
+
+    await fs.rm(check.realTarget, { force: true, maxRetries: 3, recursive: true });
   }
 
   async exists(relativePath: string): Promise<boolean> {
@@ -612,7 +676,7 @@ export class CloudinaryStorageAdapter implements StorageAdapter {
       const url = this.getUrl(relativePath);
       if (!url) throw error(500, "Cannot determine URL for Cloudinary download");
 
-      validateEgressUrl(url);
+      await validateEgressUrl(url);
       const result = await safeFetch(url, {
         timeoutMs: 30_000,
         maxSizeBytes: 100 * 1024 * 1024, // 100MB cap

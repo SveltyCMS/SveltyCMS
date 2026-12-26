@@ -58,15 +58,20 @@ describe("TelemetryService Environment Checks", () => {
     vi.stubEnv("CI", undefined);
     vi.stubEnv("VITEST", undefined);
     vi.stubEnv("NODE_ENV", undefined);
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ status: "ok" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
+    const egressMod = await import("@utils/egress-guard");
+    const validateSpy = vi
+      .spyOn(egressMod, "validateEgressUrl")
+      .mockResolvedValue(new URL("https://telemetry.sveltycms.com/api/check-update"));
+    const safeFetchSpy = vi.spyOn(egressMod, "safeFetch").mockResolvedValue({
+      success: true,
+      status: 200,
+      body: JSON.stringify({ status: "ok" }),
+      headers: { "content-type": "application/json" },
+    });
     const result = await telemetryService.checkUpdateStatus();
     expect(result).toBeDefined();
-    fetchSpy.mockRestore();
+    safeFetchSpy.mockRestore();
+    validateSpy.mockRestore();
   });
 
   it("should send the documented plaintext payload contract with themes included", async () => {
@@ -81,10 +86,14 @@ describe("TelemetryService Environment Checks", () => {
     vi.stubEnv("SVELTY_TELEMETRY_DISABLED", undefined);
 
     const settingsServiceMod = await import("@src/services/core/settings-service");
+    const egressMod = await import("@utils/egress-guard");
     vi.spyOn(settingsServiceMod, "getPrivateSetting").mockResolvedValue("test-client-secret-123");
     vi.spyOn(telemetryService, "register").mockResolvedValue("test-client-secret-123");
+    const validateSpy = vi
+      .spyOn(egressMod, "validateEgressUrl")
+      .mockResolvedValue(new URL("https://telemetry.sveltycms.com/api/check-update"));
     let capturedBody: any = null;
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const safeFetchSpy = vi.spyOn(egressMod, "safeFetch").mockImplementation(async (_url, init) => {
       if (init?.body) {
         try {
           const parsed = JSON.parse(init.body as string);
@@ -93,10 +102,12 @@ describe("TelemetryService Environment Checks", () => {
           }
         } catch {}
       }
-      return new Response(JSON.stringify({ status: "ok" }), {
+      return {
+        success: true,
         status: 200,
+        body: JSON.stringify({ status: "ok" }),
         headers: { "content-type": "application/json" },
-      });
+      };
     });
 
     await telemetryService.checkUpdateStatus();
@@ -117,6 +128,7 @@ describe("TelemetryService Environment Checks", () => {
     expect(Array.isArray(capturedBody.payload.dashboard_widgets)).toBe(true);
     expect(Array.isArray(capturedBody.payload.plugins)).toBe(true);
 
-    fetchSpy.mockRestore();
+    safeFetchSpy.mockRestore();
+    validateSpy.mockRestore();
   });
 });

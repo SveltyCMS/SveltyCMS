@@ -74,8 +74,18 @@ const CONFIG_TTL_MS = 60_000;
 let cachedConfig: FieldPermissionConfig | null = null;
 let cachedAt = 0;
 let hasConfig = false;
+let flacPolicyRev = 0;
 const cachedAllowedSets = new Map<string, Set<string> | null>();
 const cachedWritableSets = new Map<string, Set<string> | null>();
+
+/**
+ * Monotonic revision counter bumped whenever `invalidateFieldPermissionCache()`
+ * runs. Folded into L1/L2 API response cache keys so FLAC policy edits
+ * immediately miss stale cached payloads without waiting for TTL expiry.
+ */
+export function getFlacPolicyRev(): number {
+  return flacPolicyRev;
+}
 
 /**
  * Returns the parsed field-permission config (memoized, 60s TTL).
@@ -113,6 +123,7 @@ export function invalidateFieldPermissionCache(): void {
   cachedConfig = null;
   hasConfig = false;
   cachedAt = 0;
+  flacPolicyRev++;
   cachedAllowedSets.clear();
   cachedWritableSets.clear();
 }

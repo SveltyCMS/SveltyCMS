@@ -18,11 +18,13 @@ import { readPending2faMethod } from "@src/utils/server/pending-2fa-token.server
 import { getClientIp } from "@utils/hook-utils";
 import { nowISODateString } from "@utils/date";
 import { RateLimiter } from "@utils/rate-limit/rate-limiter";
+import { verifyReauthToken } from "@utils/server/session-reauth.server";
 import { successResponse } from "./base";
 import {
   enforceRateLimit,
   establishSessionCookies,
   notAllowed,
+  resolveCurrentSessionId,
   verifyCurrentUserPassword,
 } from "./auth-shared";
 
@@ -65,28 +67,37 @@ const handleTwoFaEnable: TwoFaActionHandler = async ({
   twoFactorService,
 }) => {
   if (event.request.method !== "POST") throw notAllowed();
-  const { code, verificationCode, secret, backupCodes } = await event.request.json();
+  const body = (await event.request.json().catch(() => ({}))) as {
+    code?: unknown;
+    verificationCode?: unknown;
+  };
+  const verificationCode =
+    typeof body.code === "string" && body.code.length > 0
+      ? body.code
+      : typeof body.verificationCode === "string" && body.verificationCode.length > 0
+        ? body.verificationCode
+        : "";
 
-  if (!secret || typeof secret !== "string") {
-    throw new AppError("TOTP secret is required", 400);
-  }
-  if (!code && !verificationCode) {
-    throw new AppError("Verification code is required", 400);
+  if (!verificationCode) {
+    raise(400, "Verification code is required", "VALIDATION_FAILED");
   }
 
+  // SECURITY: Ignore any client-supplied `secret` or `backupCodes`; complete2FASetup
+  // verifies strictly against the server-stored encrypted pending secret.
   const result = await twoFactorService.complete2FASetup(
     user._id,
-    secret,
-    code || verificationCode,
-    backupCodes || [],
+    "",
+    verificationCode,
+    [],
     tenantId,
   );
-  if (!result) throw new AppError("Invalid verification code", 400);
+  if (!result) raise(400, "Invalid verification code", "INVALID_CODE");
   return successResponse(event, { success: result });
 };
 
 const handleTwoFaBackupCodes: TwoFaActionHandler = async ({
   event,
+  cms,
   tenantId,
   user,
   twoFactorService,
@@ -95,15 +106,31 @@ const handleTwoFaBackupCodes: TwoFaActionHandler = async ({
     return successResponse(event, await twoFactorService.get2FAStatus(user._id, tenantId));
   }
   if (event.request.method === "POST") {
+    const body = (await event.request.json().catch(() => ({}))) as { password?: unknown };
+    const reauthToken = event.request.headers.get("x-reauth-token");
+    const userId = String(user._id ?? user.id ?? "");
+    const currentSessionId = resolveCurrentSessionId(event);
+    const hasValidReauth = verifyReauthToken(reauthToken, userId, currentSessionId);
+
+    if (!hasValidReauth) {
+      if (!body.password || typeof body.password !== "string") {
+        raise(401, "Password or re-authentication required", "REAUTH_REQUIRED");
+      }
+      if (!(await verifyCurrentUserPassword(cms, tenantId, user, body.password))) {
+        raise(401, "Invalid password", "INVALID_PASSWORD");
+      }
+    }
+
     try {
       return successResponse(
         event,
         await twoFactorService.regenerateBackupCodes(user._id, tenantId),
       );
     } catch (err: unknown) {
-      throw new AppError(
-        err instanceof Error ? err.message : "Failed to regenerate backup codes",
+      raise(
         400,
+        err instanceof Error ? err.message : "Failed to regenerate backup codes",
+        "BACKUP_CODES_REGENERATE_FAILED",
       );
     }
   }

@@ -625,8 +625,21 @@ describe("smart-importer-completion", () => {
       expect(describeImportCompletion({ failed: 0 })).toEqual({
         heading: "Migration Complete",
         failed: 0,
+        mediaFailed: 0,
         reasons: [],
       });
+    });
+
+    it("treats failed media downloads as an error even when entries imported", () => {
+      const summary = describeImportCompletion({
+        failed: 0,
+        failures: [],
+        media: { mirrored: 1, failed: 1 },
+      });
+
+      expect(summary.heading).toBe("Completed with errors");
+      expect(summary.mediaFailed).toBe(1);
+      expect(summary.reasons[0]).toContain("1 media file could not be downloaded");
     });
 
     it("names failures and includes entry-level reasons", () => {

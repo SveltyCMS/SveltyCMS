@@ -26,7 +26,12 @@ import {
 } from "@src/services/core/settings-service";
 import { generateSecureToken } from "@utils/native-utils";
 import { withTenant } from "@utils/tenant-isolation.server";
-import type { DatabaseId, IDBAdapter, ISODateString } from "@src/databases/db-interface";
+import type {
+  BaseEntity,
+  DatabaseId,
+  IDBAdapter,
+  ISODateString,
+} from "@src/databases/db-interface";
 import { collectionTableName } from "@src/databases/core/collection-name";
 import { MediaService } from "@utils/media/media-service.server";
 import { type LocalApiOptions, type TokenOptions } from "./types";
@@ -756,18 +761,45 @@ export class WebsiteTokensNamespace extends BaseNamespace {
     );
   }
 
-  async update(tokenId: string, data: any, options: LocalApiOptions = {}) {
+  async update(tokenId: string, data: Record<string, unknown>, options: LocalApiOptions = {}) {
     const { tenantId } = options;
     return withTenant(
       tenantId ?? null,
       async () => {
-        const result = await this._dbAdapter.crud.update<any>(
+        const websiteTokens = this._dbAdapter.system.websiteTokens as {
+          getById?: (
+            id: DatabaseId,
+            tenantId?: DatabaseId,
+          ) => Promise<{ success?: boolean; data?: { token?: string } }>;
+        };
+        const existing =
+          typeof websiteTokens?.getById === "function"
+            ? await websiteTokens.getById(tokenId as DatabaseId, tenantId ?? undefined)
+            : null;
+        const storedHash =
+          existing?.success && existing.data?.token ? String(existing.data.token) : null;
+
+        // Defense-in-depth allowlist: only name, permissions, expiresAt are mutable.
+        const sanitized: Record<string, unknown> = {};
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          for (const key of ["name", "permissions", "expiresAt"] as const) {
+            if (Object.prototype.hasOwnProperty.call(data, key)) {
+              sanitized[key] = data[key];
+            }
+          }
+        }
+
+        const result = await this._dbAdapter.crud.update<BaseEntity & Record<string, unknown>>(
           "websiteTokens",
-          tokenId as any,
-          data,
+          tokenId as DatabaseId,
+          sanitized,
           { tenantId: tenantId as DatabaseId },
         );
         if (!result.success) throw new AppError(result.message, 500);
+
+        const { invalidateWebsiteTokenAuth } = await loadCredentialAuthCache();
+        await invalidateWebsiteTokenAuth(tokenId, tenantId ?? undefined, storedHash);
+
         return result.data;
       },
       WEBSITE_TOKENS_SCOPE,

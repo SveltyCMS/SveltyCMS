@@ -65,36 +65,65 @@ const _baseHeaders = {
   "Accept-Ranges": "bytes",
 };
 
+/** Known derivative size keys that live at `{tenant}/{sizeKey}/{baseName}-{hash}.{ext}`. */
+const DERIVATIVE_SIZE_KEYS = new Set(["thumbnail", "sm", "md", "lg"]);
+/** Trailing `-{hexHash}.{ext}` suffix on derivative filenames (16..128 hex chars). */
+const DERIVATIVE_HASH_RE = /-([a-f0-9]{16,128})\.[^./]+$/i;
+
 /**
  * Cached `access` lookup for the private-media gate. Keyed by `tenant:hash`; the
  * 60 s TTL bounds staleness after a metadata edit and `max` bounds memory on a
  * large library. The lookup is skipped only when an operator explicitly sets
  * `MEDIA_ENFORCE_PRIVATE_ACCESS` to `false` (the emergency opt-out).
  */
-type CachedAccess = MediaAccessValue | "unmarked" | "lookup-failed";
+type CachedAccess = MediaAccessValue | "unmarked" | "missing" | "lookup-failed";
 const mediaAccessCache = new FastLRU<string, CachedAccess>({ max: 5000, ttl: 60_000 });
+
+/** Internal test helper to clear the in-memory private-media access cache. */
+export function _clearMediaAccessCache(): void {
+  mediaAccessCache.clear();
+}
 
 async function resolveMediaAccess(
   pathTenant: string,
   relativePath: string,
-): Promise<MediaAccessValue | "lookup-failed"> {
-  const hash = relativePath.split("/")[1];
-  if (!hash) return undefined;
+): Promise<MediaAccessValue | "lookup-failed" | "derivative-unresolved"> {
+  const segments = relativePath.split("/");
+  const seg1 = segments[1];
+  if (!seg1) return undefined;
+
+  const isDerivative = DERIVATIVE_SIZE_KEYS.has(seg1);
+  let hash: string;
+  if (isDerivative) {
+    const filename = segments.length >= 3 ? segments[segments.length - 1] : "";
+    const match = filename ? DERIVATIVE_HASH_RE.exec(filename) : null;
+    if (!match?.[1]) {
+      return "derivative-unresolved";
+    }
+    hash = match[1].toLowerCase();
+  } else {
+    hash = seg1;
+  }
+
   const key = `${pathTenant}:${hash}`;
   const cached = mediaAccessCache.get(key);
   if (cached !== undefined) {
+    if (cached === "missing") return isDerivative ? "derivative-unresolved" : undefined;
     if (cached === "unmarked") return undefined;
     return cached;
   }
 
   let value: MediaAccessValue;
+  let recordFound = false;
   try {
     const { dbAdapter } = await import("@src/databases/db");
     const result = await dbAdapter.media.files.getByHash(
       hash,
       pathTenant === "global" ? undefined : ({ tenantId: pathTenant } as never),
     );
-    const stored = result && result.success ? result.data?.access : undefined;
+    const mediaItem = result && result.success ? result.data : null;
+    recordFound = Boolean(mediaItem);
+    const stored = mediaItem?.access;
     value =
       stored === "private" || stored === "protected" || stored === "public" ? stored : undefined;
   } catch (err) {
@@ -104,6 +133,12 @@ async function resolveMediaAccess(
     mediaAccessCache.set(key, "lookup-failed");
     return "lookup-failed";
   }
+
+  if (!recordFound) {
+    mediaAccessCache.set(key, "missing");
+    return isDerivative ? "derivative-unresolved" : undefined;
+  }
+
   mediaAccessCache.set(key, value ?? "unmarked");
   return value;
 }
@@ -584,6 +619,14 @@ export const GET = apiHandler(async ({ params, request, locals, url }) => {
     if (storedAccess === "lookup-failed") {
       // Fail closed: a metadata outage must not turn a private asset public.
       raise(503, "Media access metadata unavailable", "MEDIA_ACCESS_UNAVAILABLE");
+    }
+    if (storedAccess === "derivative-unresolved") {
+      // Fail closed: a known size-key derivative path without a resolvable hash or
+      // matching media record must not bypass private-media access control.
+      logger.warn("[files] Unresolved derivative media access denied", {
+        requested: filePath,
+      });
+      raise(403, "Access denied for unresolved media derivative", "DERIVATIVE_ACCESS_DENIED");
     }
     const decision = decideMediaAccess({
       access: storedAccess,

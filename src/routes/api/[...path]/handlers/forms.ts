@@ -524,8 +524,11 @@ async function handleGetSubmissions(
   }
 
   const url = event.url;
-  const limit = Math.min(Math.max(1, Number(url.searchParams.get("limit") || 50)), 100);
-  const page = Math.max(1, Number(url.searchParams.get("page") || 1));
+  const rawLimit = Number(url.searchParams.get("limit"));
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.trunc(rawLimit), 100) : 50;
+  const rawPage = Number(url.searchParams.get("page"));
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.trunc(rawPage) : 1;
 
   try {
     const submissions = await cms.collections.find(collectionName, {

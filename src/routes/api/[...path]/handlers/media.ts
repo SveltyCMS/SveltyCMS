@@ -43,7 +43,6 @@ import {
   resolveMediaPathUnderRoot,
   type ShareLink,
 } from "@src/utils/media/sharing";
-import { redactShareLinksMetadata } from "@src/utils/media/share-link-public";
 import { hashSharePassword, verifySharePassword } from "@src/utils/media/share-link-hash.server";
 import { createVersion } from "@src/utils/media/media-storage.server";
 import { resolveMimeTypeFromPath } from "@src/utils/media/slim-sniffer.server";
@@ -56,7 +55,7 @@ import { cacheService } from "@src/databases/cache/cache-service";
 
 // ─── Types & Helpers ──────────────────────────────────────────────────────
 
-import { type MediaActor } from "./media/shared";
+import { redactMediaPayload, type MediaActor } from "./media/shared";
 
 interface MediaPublishedReference {
   collectionId?: string;
@@ -1221,29 +1220,6 @@ function shareLinkKey(link: StoredShareLink): string | undefined {
   return link.tokenHash;
 }
 
-/**
- * Removes share-link capabilities from a media payload before it leaves the
- * API. The raw token is returned exactly once, at creation; list/get responses
- * expose only non-secret metadata (`active`, `expiresAt`, `downloadCount`, …).
- */
-function redactMediaPayload<T>(payload: T): T {
-  if (Array.isArray(payload)) {
-    return payload.map((item) => redactMediaPayload(item)) as T;
-  }
-  if (!payload || typeof payload !== "object") return payload;
-  const record = payload as Record<string, unknown>;
-  // `DatabaseResult` envelopes carry the row(s) under `data`.
-  const redactedData =
-    record.data && typeof record.data === "object" ? redactMediaPayload(record.data) : record.data;
-  const metadata = record.metadata;
-  const redactedMetadata =
-    metadata && typeof metadata === "object" && !Array.isArray(metadata)
-      ? redactShareLinksMetadata(metadata as Record<string, unknown>)
-      : metadata;
-  if (redactedData === record.data && redactedMetadata === metadata) return payload;
-  return { ...record, data: redactedData, metadata: redactedMetadata } as T;
-}
-
 /** `null` = the row exists but carries no `sharedLinks` array yet. */
 function readStoredLinks(
   media: { metadata?: unknown } | null | undefined,
@@ -1486,7 +1462,9 @@ export async function handleMediaShareDownload(
       raise(429, "Too many share password attempts. Please try again later.", "RATE_LIMITED");
     }
     if (!(await verifySharePassword(password, shareLink.passwordHash))) {
-      return successResponse(event, { passwordRequired: true });
+      const res = successResponse(event, { passwordRequired: true });
+      res.headers.set("Cache-Control", "private, no-store");
+      return res;
     }
   }
 
@@ -1533,9 +1511,29 @@ export async function handleMediaShareDownload(
   // normally written only via buildOriginalRelPath (which the upload path
   // constrains), but legacy rows / direct DB edits must not turn this
   // download endpoint into a file-read primitive outside the media root.
-  const mediaRootFull = resolveMediaPathUnderRoot(mediaFolder) + path.sep;
+  const mediaRootDir = resolveMediaPathUnderRoot(mediaFolder);
+  const mediaRootFull = mediaRootDir + path.sep;
   if (!path.resolve(fullPath).startsWith(mediaRootFull)) {
     throw new AppError("Invalid media path", 400, "BAD_REQUEST");
+  }
+
+  let realFullPath: string;
+  try {
+    const [realRoot, realTarget] = await Promise.all([
+      fsp.realpath(mediaRootDir),
+      fsp.realpath(fullPath),
+    ]);
+    const realRootPrefix = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
+    if (!realTarget.startsWith(realRootPrefix)) {
+      raise(400, "Invalid media path", "BAD_REQUEST");
+    }
+    realFullPath = realTarget;
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+      raise(404, "Media file not found on disk", "NOT_FOUND");
+    }
+    throw err;
   }
 
   try {
@@ -1543,8 +1541,8 @@ export async function handleMediaShareDownload(
     const extraNames = typeof item.filename === "string" ? [item.filename] : undefined;
     const [counted, stats, mimeType] = await Promise.all([
       cms.media.patchMetadata(id, { sharedLinks: downloadLinks }, { tenantId }),
-      fsp.stat(fullPath),
-      resolveMimeTypeFromPath(fullPath, storedMime, extraNames),
+      fsp.stat(realFullPath),
+      resolveMimeTypeFromPath(realFullPath, storedMime, extraNames),
     ]);
     if (!counted.success) {
       // A failed counter must not deny the download the visitor already paid for.
@@ -1556,7 +1554,7 @@ export async function handleMediaShareDownload(
 
     // Explicit web-stream conversion + abort teardown: a raw Node stream passed to
     // Response can leak the fd / surface uncaught fs errors when the client aborts.
-    const fileStream = fs.createReadStream(fullPath);
+    const fileStream = fs.createReadStream(realFullPath);
     event.request.signal.addEventListener("abort", () => fileStream.destroy(), { once: true });
     const webStream = Readable.toWeb(fileStream);
 

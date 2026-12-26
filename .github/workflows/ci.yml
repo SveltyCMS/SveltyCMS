@@ -123,8 +123,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-sveltycms
-        with:
-          node-version: "24.22.3"
       # Matrix generation is two `node` invocations over static TS files. Keep
       # it here instead of spending two extra runners (~7s each) on it.
       - name: Generate test matrices
@@ -273,8 +271,6 @@ jobs:
           # clone cannot resolve `github.event.pull_request.base.sha`.
           fetch-depth: 0
       - uses: ./.github/actions/setup-sveltycms
-        with:
-          node-version: "24.22.3"
       - name: Download workspace-meta
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -407,8 +403,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
-        with:
-          node-version: "24.22.3"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: workspace-meta }
       - name: Clean stale build output
@@ -449,8 +443,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
-        with:
-          node-version: "24.22.3"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: workspace-meta }
       - name: Build harness with sourcemaps
@@ -486,7 +478,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
         with:
-          node-version: "24.22.3"
           restore-build: "true"
       - name: Verify build artifact checksum
         run: |
@@ -518,7 +509,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
         with:
-          node-version: "24.22.3"
           restore-build: "true"
       # build/ + .svelte-kit/output/ + workspace-meta already arrive via `restore-build`
       # in the setup action — the explicit re-download duplicated the transfer.
@@ -691,7 +681,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
         with:
-          node-version: "24.22.3"
           restore-build: "true"
       # `restore-build` already downloads build-output — this re-downloaded the
       # (large) build artifact a second time.
@@ -849,7 +838,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
       - name: Download all benchmark reports
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         continue-on-error: true
@@ -918,8 +907,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
-        with:
-          node-version: "24.22.3"
       - name: Download workspace metadata
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -1145,7 +1132,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
         with:
-          node-version: "24.22.3"
           pnpm-run-install: "false"
 
       - name: Download E2E Environment
@@ -1329,7 +1315,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
         with:
-          node-version: "24.22.3"
           pnpm-run-install: "false"
 
       - name: Download E2E Environment
@@ -1481,8 +1466,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
-        with:
-          node-version: "24.22.3"
       - name: Restore E2E coverage baseline
         id: cache-e2e-baseline
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -1556,7 +1539,6 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup-sveltycms
         with:
-          node-version: "24.22.3"
           pnpm-run-install: "false"
 
       - name: Download E2E Environment
@@ -1700,7 +1682,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-sveltycms
         with:
-          node-version: "24.22.3"
           restore-build: "true"
 
       # Previously unwired harnesses: both are bounded and hermetic (the chaos
@@ -1800,10 +1781,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: |
+            .node-version
             scripts/ci/ci-report-all-green.ts
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
       # The dashboard is a plain Node script (node:fs/node:path). Node 24 runs the
       # TypeScript directly, so this job does not need a Bun toolchain at all.
       # The gate report is the actionable part of a red bench run; pull it into

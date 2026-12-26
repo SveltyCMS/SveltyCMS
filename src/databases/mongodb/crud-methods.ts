@@ -9,7 +9,7 @@
  * - Soft-delete with unique-field mangling and collision-safe `restore`
  */
 
-import { safeQuery, isMultiTenantMode } from "@src/utils/security/safe-query";
+import { assertTenantContext, safeQuery, isMultiTenantMode } from "@src/utils/security/safe-query";
 import { queryHasPredicate, UNFILTERED_DELETE_MESSAGE } from "@src/databases/core/relational-utils";
 import { hasTenantBypass } from "../system-tenant-scope";
 import { nowISODateString, toISOString } from "@utils/date";
@@ -310,10 +310,27 @@ export class MongoCrudMethods<T extends BaseEntity> {
 
         const lookup = stage.$lookup;
         if (lookup && typeof lookup === "object" && !Array.isArray(lookup)) {
-          const lookupRecord = lookup as { pipeline?: unknown };
+          const lookupRecord = lookup as Record<string, unknown>;
           if (Array.isArray(lookupRecord.pipeline)) {
             lookupRecord.pipeline.unshift({ $match: clonePipelineValue(tenantFilter) });
             inject(lookupRecord.pipeline as AggregationStage[]);
+          } else {
+            // Equality-form $lookup ({ from, localField, foreignField, as }):
+            // MongoDB 5.0+ supports a concise sub-pipeline alongside equality
+            // fields, ensuring joined documents are tenant/soft-delete scoped.
+            lookupRecord.pipeline = [{ $match: clonePipelineValue(tenantFilter) }];
+          }
+        }
+
+        const graphLookup = stage.$graphLookup;
+        if (graphLookup && typeof graphLookup === "object" && !Array.isArray(graphLookup)) {
+          const glRecord = graphLookup as Record<string, unknown>;
+          const existingMatch = glRecord.restrictSearchWithMatch;
+          const clonedTenant = clonePipelineValue(tenantFilter);
+          if (existingMatch && typeof existingMatch === "object" && !Array.isArray(existingMatch)) {
+            glRecord.restrictSearchWithMatch = { $and: [existingMatch, clonedTenant] };
+          } else {
+            glRecord.restrictSearchWithMatch = clonedTenant;
           }
         }
 
@@ -1644,6 +1661,8 @@ export class MongoCrudMethods<T extends BaseEntity> {
     options: CountOptions = {},
   ): Promise<DatabaseResult<number>> {
     try {
+      assertTenantContext(options, `${this.model.modelName}.count`);
+
       if (
         shouldUseEstimateCount(query, {
           mode: options.mode,

@@ -58,6 +58,7 @@ import {
   getCollectionFields,
   hasGuardedFields,
   assertWriteAllowed,
+  getFlacPolicyRev,
 } from "@src/services/security/field-permission-service";
 
 function getApiPermissionPath(pathname: string | null): string | null {
@@ -500,12 +501,17 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
     const tenantIdString = locals.tenantId ? String(locals.tenantId) : null;
     const isGet = request.method === "GET";
+    const authKeyCtx = {
+      role: locals.user?.role,
+      permRev: locals.permRev,
+      flacPolicyRev: getFlacPolicyRev(),
+    };
     // 🚀 SINGLE canonical L2 cache key, shared with the dispatcher's sync L1
     // probe (src/routes/api/[...path]/+server.ts uses the same builder). The
     // former `api:{tenant}:{user}:{path}` duplicate namespace stored the SAME
     // body under a second key scheme — it was only ever read/written here.
     const cacheKey = isGet
-      ? buildUserCacheKey(url.pathname, url.search, getUserCacheId(locals.user))
+      ? buildUserCacheKey(url.pathname, url.search, getUserCacheId(locals.user), authKeyCtx)
       : "";
     // Captured BEFORE resolve() so a concurrent write can never stamp this
     // response with the post-write generation (which would make a superseded
@@ -523,9 +529,11 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
     const refresh = isGet && url.searchParams.get("refresh") === "true";
     const isWorkflowStateEndpoint =
       apiEndpoint === "workflows" || url.pathname.startsWith("/api/workflows");
+    const isMediaShareEndpoint = url.pathname.startsWith("/api/media/share");
     const nocache =
       isGet &&
       (isWorkflowStateEndpoint ||
+        isMediaShareEndpoint ||
         url.searchParams.get("nocache") === "true" ||
         url.searchParams.get("bypassCache") === "true");
     const bypassCache = refresh || nocache;
@@ -618,6 +626,9 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
           if (contentType?.includes("application/json")) {
             const ifNoneMatch = request.headers.get("if-none-match");
+            const responseCacheControl = response.headers.get("cache-control")?.toLowerCase() ?? "";
+            const responseNoStore =
+              isMediaShareEndpoint || responseCacheControl.includes("no-store");
 
             const apiBody = locals.apiBody;
             const apiData = locals.apiData || locals.__apiData;
@@ -625,11 +636,21 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
             let responseData: unknown = apiData || null;
 
             // Nocache: still warm sync L1 turbo map from stashed body, then return
-            // (skip workflow state endpoints — workflow state is dynamic per-transition)
+            // (skip workflow state, media share, and `Cache-Control: no-store` responses)
             if (nocache && !ifNoneMatch) {
-              if (!isWorkflowStateEndpoint && responseBody && locals.user?._id) {
+              if (
+                !isWorkflowStateEndpoint &&
+                !responseNoStore &&
+                responseBody &&
+                locals.user?._id
+              ) {
                 const userIdStr = getUserCacheId(locals.user);
-                const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
+                const turboKey = buildUserResponseCacheKey(
+                  url.pathname,
+                  url.search,
+                  userIdStr,
+                  authKeyCtx,
+                );
                 const etagFast = response.headers.get("etag") || generateContentEtag(responseBody);
                 responseCache.set(
                   turboKey,
@@ -689,7 +710,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                 headers.set("X-Cache", cacheStatus);
               });
 
-              if (!nocache && locals.user?._id && getResponseData()) {
+              if (!nocache && !responseNoStore && locals.user?._id && getResponseData()) {
                 // 🚀 COALESCING: publish the leader's resolved entry so waiters
                 // can serve it without re-entering resolve(). Guarded by the SAME
                 // condition as the cache write — a non-cacheable payload (missing
@@ -704,7 +725,12 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
                 const currentTenantId = locals.tenantId;
                 const userIdStr = getUserCacheId(locals.user);
-                const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
+                const turboKey = buildUserResponseCacheKey(
+                  url.pathname,
+                  url.search,
+                  userIdStr,
+                  authKeyCtx,
+                );
                 // Sync L1 turbo path (handleTurboGet) — must use same key builder.
                 // The dispatcher already wrote the SAME `res:` entry (with
                 // collection tags) for every stashed-body GET before this hook

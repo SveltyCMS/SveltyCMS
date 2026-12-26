@@ -205,6 +205,59 @@ describe("Background retention sweep", () => {
     );
   });
 
+  it("skips tables whose physical schema has no soft-delete columns (media_items incident)", async () => {
+    const columnsByTable: Record<string, string[]> = {
+      // Dynamic collection tables carry the soft-delete pair.
+      collection_colposts: ["_id", "isDeleted", "deletedAt"],
+      // media_items hard-deletes and has no trash columns.
+      media_items: ["_id", "filename", "hash", "path", "size"],
+    };
+    const db = createMockDb() as ReturnType<typeof createMockDb> & {
+      getTable: (name: string) => unknown;
+      getColumn: (table: unknown, name: string) => unknown;
+    };
+    db.getTable = (name: string) => ({ tableName: name });
+    db.getColumn = (table: unknown, name: string) => {
+      const tableName = (table as { tableName: string }).tableName;
+      return (columnsByTable[tableName] ?? []).includes(name) ? { name } : undefined;
+    };
+    db.crud.findMany.mockResolvedValueOnce({ success: true, data: [{ _id: "e1" }] });
+    db.crud.deleteMany.mockResolvedValueOnce({ success: true, data: { deletedCount: 1 } });
+
+    const summary = await runRetentionSweep({
+      db,
+      softDeleteRetentionDays: 30,
+      mediaVersionRetention: 0,
+      batchSize: 100,
+    });
+
+    expect(summary.purgedEntries).toBe(1);
+    expect(summary.purgedMediaItems).toBe(0);
+    // `{ isDeleted, deletedAt }` on media_items used to lose both conditions in
+    // the SQL query translator (unknown column → dropped), matching EVERY row.
+    expect(db.crud.findMany.mock.calls.map((call) => call[0])).toEqual(["collection_colposts"]);
+    expect(db.crud.deleteMany).toHaveBeenCalledTimes(1);
+    expect(db.crud.deleteMany.mock.calls[0][0]).toBe("collection_colposts");
+  });
+
+  it("still sweeps media_items on document adapters (no physical schema probe)", async () => {
+    const db = createMockDb();
+    // First call is the collection table (nothing expired there), second media_items.
+    db.crud.findMany
+      .mockResolvedValueOnce({ success: true, data: [] })
+      .mockResolvedValueOnce({ success: true, data: [{ _id: "m1" }] });
+    db.crud.deleteMany.mockResolvedValueOnce({ success: true, data: { deletedCount: 1 } });
+
+    const summary = await runRetentionSweep({
+      db,
+      softDeleteRetentionDays: 30,
+      mediaVersionRetention: 0,
+    });
+
+    expect(summary.purgedMediaItems).toBe(1);
+    expect(db.crud.findMany.mock.calls.map((call) => call[0])).toContain("media_items");
+  });
+
   it("runs the audit retention sweep and collects its partial errors", async () => {
     const db = createMockDb();
     mockSweepAuditRetention.mockResolvedValueOnce({

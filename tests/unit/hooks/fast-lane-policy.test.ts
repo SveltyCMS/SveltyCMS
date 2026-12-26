@@ -267,10 +267,14 @@ describe("handle-turbo-get-lane", () => {
 
     it("serves TURBO-HIT when turbo auth + responseCache are warm", async () => {
       setTurboAuthContext(sessionId, user as any, [], null);
+      const turboCtx = getTurboAuthContext(sessionId);
 
       const body = JSON.stringify({ success: true, data: [{ _id: "1" }] });
       const etag = generateContentEtag(body);
-      const key = buildUserResponseCacheKey("/api/collections/posts", "", user._id);
+      const key = buildUserResponseCacheKey("/api/collections/posts", "", user._id, {
+        role: turboCtx?.role,
+        permRev: turboCtx?.permRev,
+      });
       responseCache.set(key, { body, etag }, 60_000, null);
 
       const resolve = vi.fn(async () => new Response("should-not-run"));
@@ -342,8 +346,12 @@ describe("handle-turbo-get-lane", () => {
 
     it("reads __Host- session cookie name (E2E/production parity)", async () => {
       setTurboAuthContext(sessionId, user as any, [], null);
+      const turboCtx = getTurboAuthContext(sessionId);
       const body = JSON.stringify({ ok: true });
-      const key = buildUserResponseCacheKey("/api/settings/public", "", user._id);
+      const key = buildUserResponseCacheKey("/api/settings/public", "", user._id, {
+        role: turboCtx?.role,
+        permRev: turboCtx?.permRev,
+      });
       responseCache.set(key, { body, etag: generateContentEtag(body) }, 60_000, null);
 
       const resolve = vi.fn(async () => new Response("miss"));

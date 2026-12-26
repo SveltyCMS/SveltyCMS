@@ -20,7 +20,7 @@ import {
   isAllowedUploadMime,
   normalizeMime,
 } from "./media-utils";
-import { assertMimeAgreement, sniffMimeType } from "./slim-sniffer.server";
+import { assertMimeAgreement, hasSvgMarkupInHead, sniffMimeType } from "./slim-sniffer.server";
 import { isRasterImage } from "./media-lifecycle.server";
 import type { MediaItem } from "./media-models";
 import { MediaProcessingStatus } from "./media-values";
@@ -298,10 +298,7 @@ export async function executeUploadNewVersion(
         );
       }
       const sniffedLarge = sniffMimeType(headerBuffer);
-      if (
-        sniffedLarge?.mime === "image/svg+xml" ||
-        headerBuffer.toString("utf-8", 0, Math.min(headerBuffer.length, 256)).includes("<svg")
-      ) {
+      if (sniffedLarge?.mime === "image/svg+xml" || hasSvgMarkupInHead(headerBuffer)) {
         raise(
           400,
           "SVG content cannot use the streaming upload path — upload as image/svg+xml (≤5MB, sanitized)",

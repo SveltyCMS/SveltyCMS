@@ -286,7 +286,15 @@ async function applyTenantIsolationGuards(adapter: IDBAdapter): Promise<void> {
     }
     (adapter as any).crud = composedCrud;
 
-    for (const ns of ["auth", "content", "media", "collection", "system"] as const) {
+    for (const ns of [
+      "auth",
+      "content",
+      "media",
+      "collection",
+      "system",
+      "fts",
+      "batch",
+    ] as const) {
       const original = (adapter as any)[ns];
       if (original && typeof original === "object") {
         const guarded = createTenantGuardedNamespace(original, "reject", ns);

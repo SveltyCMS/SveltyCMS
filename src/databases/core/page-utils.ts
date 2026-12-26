@@ -13,6 +13,7 @@
  */
 
 import type { BaseEntity, CountMode, FindPageResult } from "../db-interface";
+import { isMultiTenantMode } from "@src/utils/security/safe-query";
 
 /** True when the caller supplied no filter keys (empty object / null / undefined). */
 export function isEmptyQueryFilter(query: unknown): boolean {
@@ -41,8 +42,12 @@ export function shouldUseEstimateCount(
   if (mode === "exact") return false;
   if (mode !== "estimate" && mode !== "auto") return false;
   if (!isEmptyQueryFilter(query)) return false;
+  // Multi-tenant mode and explicit global scope (`tenantId: null`) must never
+  // return whole-table metadata estimates — otherwise cross-tenant counts leak.
+  if (isMultiTenantMode()) return false;
+  if (options?.tenantId === null) return false;
   // Tenant-scoped counts must be exact (or cached) — never whole-table stats.
-  if (options?.tenantId !== undefined && options.tenantId !== null && options.tenantId !== "") {
+  if (options?.tenantId !== undefined && options.tenantId !== "") {
     return false;
   }
   if (options?.includeDeleted) return false;

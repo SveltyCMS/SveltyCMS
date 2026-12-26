@@ -18,6 +18,7 @@ import { getPrivateEnv } from "@src/databases/db";
 import { getPrivateSetting } from "@src/services/core/settings-service";
 import { getCustomWidgetNames } from "@src/widgets/scanner";
 import { logger } from "@utils/logger";
+import { safeFetch, validateEgressUrl } from "@utils/egress-guard";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
 import { building, dev } from "$app/env";
 import pkg from "@root/package.json";
@@ -344,14 +345,15 @@ export class TelemetryService {
           process.env.TELEMETRY_ENDPOINT ||
           "https://telemetry.sveltycms.com/api/check-update";
 
-        const response = await fetch(telemetryEndpoint, {
+        await validateEgressUrl(telemetryEndpoint);
+        const response = await safeFetch(telemetryEndpoint, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "User-Agent": "SveltyCMS-Telemetry/1.0",
           },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(10_000),
+          timeoutMs: 10_000,
         });
 
         if (response.status === 403) {
@@ -373,8 +375,8 @@ export class TelemetryService {
             latest: pkg.version,
             security_issue: false,
           };
-        } else if (response.ok) {
-          const data = await response.json();
+        } else if (response.success) {
+          const data = JSON.parse(response.body || "{}");
           this.cachedUpdateInfo = {
             status: "active",
             latest: data.latest_version || data.latest || pkg.version,
@@ -385,9 +387,9 @@ export class TelemetryService {
         } else {
           // Surface the receiver's reason (`{ error, reason }`) instead of a bare
           // status — a contract mismatch previously read as "unreachable: 400".
-          const detail = await response.text().catch(() => "");
+          const detail = response.body || response.error || "";
           throw new Error(
-            `Update server unreachable: ${response.status}${detail ? ` — ${detail.slice(0, 200)}` : ""}`,
+            `Update server unreachable: ${response.status ?? "egress"}${detail ? ` — ${detail.slice(0, 200)}` : ""}`,
           );
         }
 
@@ -422,15 +424,16 @@ export class TelemetryService {
         process.env.TELEMETRY_REGISTRATION_URL ||
         "https://telemetry.sveltycms.com/api/register";
 
-      const response = await fetch(registrationUrl, {
+      await validateEgressUrl(registrationUrl);
+      const response = await safeFetch(registrationUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ installation_id: installationId }),
-        signal: AbortSignal.timeout(5000),
+        timeoutMs: 5000,
       });
 
-      if (response.ok) {
-        const { secret } = await response.json();
+      if (response.success) {
+        const { secret } = JSON.parse(response.body || "{}");
         if (secret) {
           const { setPrivateSetting } = await loadSettingsServiceModule();
           await setPrivateSetting("TELEMETRY_CLIENT_SECRET", secret);
@@ -465,15 +468,20 @@ export class TelemetryService {
     try {
       // Step 1: DNS & Basic Connectivity to endpoint (GET health check)
       addStep("ping_endpoint_start", "ok", `Pinging ${results.endpoint} via GET...`);
-      const getRes = await fetch(results.endpoint, {
+      await validateEgressUrl(results.endpoint);
+      const getRes = await safeFetch(results.endpoint, {
         method: "GET",
-        signal: AbortSignal.timeout(4000),
+        timeoutMs: 4000,
       });
-      if (getRes.ok) {
-        const data = await getRes.json();
+      if (getRes.success) {
+        const data = JSON.parse(getRes.body || "{}");
         addStep("ping_endpoint", "ok", `Received 200 OK: ${JSON.stringify(data)}`);
       } else {
-        addStep("ping_endpoint", "error", `Failed with HTTP status ${getRes.status}`);
+        addStep(
+          "ping_endpoint",
+          "error",
+          `Failed with HTTP status ${getRes.status ?? getRes.error ?? "egress blocked"}`,
+        );
       }
     } catch (err: any) {
       addStep("ping_endpoint", "error", `Connection failed: ${err.message || err}`);
@@ -486,14 +494,15 @@ export class TelemetryService {
         "ok",
         `Pinging ${results.registration_url} via OPTIONS...`,
       );
-      const optRes = await fetch(results.registration_url, {
+      await validateEgressUrl(results.registration_url);
+      const optRes = await safeFetch(results.registration_url, {
         method: "OPTIONS",
-        signal: AbortSignal.timeout(4000),
+        timeoutMs: 4000,
       });
       addStep(
         "ping_registration",
-        optRes.ok ? "ok" : "error",
-        `Received response code ${optRes.status}`,
+        optRes.success ? "ok" : "error",
+        `Received response code ${optRes.status ?? optRes.error ?? "egress blocked"}`,
       );
     } catch (err: any) {
       addStep("ping_registration", "error", `Registration ping failed: ${err.message || err}`);

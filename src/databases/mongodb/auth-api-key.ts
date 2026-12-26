@@ -88,7 +88,11 @@ export class ApiKeyAdapter {
   ): Promise<DatabaseResult<ApiKey | null>> {
     try {
       const tenantId = options?.tenantId;
-      const filter = safeQuery({ hash } as any, tenantId as string);
+      const filter = safeQuery({ hash } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
       const found = await this.ApiKeyModel.findOne(filter).lean();
       return { success: true, data: found as ApiKey | null };
     } catch (err) {
@@ -108,7 +112,11 @@ export class ApiKeyAdapter {
   ): Promise<DatabaseResult<ApiKey | null>> {
     try {
       const tenantId = options?.tenantId;
-      const filter = safeQuery({ _id: id } as any, tenantId as string);
+      const filter = safeQuery({ _id: id } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
       const found = await this.ApiKeyModel.findOne(filter).lean();
       return { success: true, data: (found as ApiKey) || null };
     } catch (err) {
@@ -124,14 +132,19 @@ export class ApiKeyAdapter {
 
   async listApiKeys(
     filter: { userId?: DatabaseId; tenantId?: DatabaseId | null } = {},
-    options?: { limit?: number; skip?: number },
+    options?: { limit?: number; skip?: number } & BaseQueryOptions,
   ): Promise<DatabaseResult<ApiKey[]>> {
     try {
       const query: Record<string, unknown> = { revoked: { $ne: true } };
       if (filter.userId) query.userId = filter.userId;
-      if (filter.tenantId) query.tenantId = filter.tenantId;
+      const resolvedTenantId = filter.tenantId !== undefined ? filter.tenantId : options?.tenantId;
+      const safeFilter = safeQuery(query, resolvedTenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
 
-      let q = this.ApiKeyModel.find(query).sort({ createdAt: -1 });
+      let q = this.ApiKeyModel.find(safeFilter).sort({ createdAt: -1 });
       if (options?.skip) q = q.skip(options.skip);
       if (options?.limit) q = q.limit(options.limit);
 
@@ -151,7 +164,11 @@ export class ApiKeyAdapter {
   async revokeApiKey(id: DatabaseId, options?: BaseQueryOptions): Promise<DatabaseResult<void>> {
     try {
       const tenantId = options?.tenantId;
-      const filter = safeQuery({ _id: id } as any, tenantId as string);
+      const filter = safeQuery({ _id: id } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
       const res = await this.ApiKeyModel.findOneAndUpdate(
         filter,
         { revoked: true },
@@ -178,7 +195,11 @@ export class ApiKeyAdapter {
   ): Promise<DatabaseResult<void>> {
     try {
       const tenantId = options?.tenantId;
-      const filter = safeQuery({ _id: id } as any, tenantId as string);
+      const filter = safeQuery({ _id: id } as any, tenantId as string, {
+        includeDeleted: true,
+        systemScope: options?.systemScope,
+        bypassSafeQuery: options?.bypassSafeQuery,
+      });
       const res = await this.ApiKeyModel.findOneAndUpdate(
         filter,
         {

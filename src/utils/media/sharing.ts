@@ -17,7 +17,7 @@ import { hashShareTokenHmac } from "@src/databases/auth/api-keys";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import { nowISODateString } from "@src/utils/date";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, stat, unlink } from "node:fs/promises";
+import { mkdir, realpath, stat, unlink } from "node:fs/promises";
 import { isAbsolute, join, resolve, normalize, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
@@ -402,12 +402,37 @@ export async function createBulkArchive(
 
     const tar = new TarBuilder();
     const usedNames = new Set<string>();
+    let realRootPrefix: string | null = null;
+    try {
+      const realRoot = await realpath(_resolveMediaRoot());
+      realRootPrefix = realRoot.endsWith(sep) ? realRoot : realRoot + sep;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
+    }
+
     for (const f of files) {
       if (!(f.path && f.size)) continue;
 
       const safePath = _safeResolve(f.path);
-      if (!safePath) {
+      if (!safePath || !realRootPrefix) {
         logger.warn(`[BulkDownload] Blocked path traversal: ${f.path}`);
+        blocked++;
+        continue;
+      }
+
+      let realSafePath: string;
+      try {
+        realSafePath = await realpath(safePath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+          logger.warn(`[BulkDownload] Skipping missing file: ${f.path}`);
+          blocked++;
+          continue;
+        }
+        throw err;
+      }
+      if (!realSafePath.startsWith(realRootPrefix)) {
+        logger.warn(`[BulkDownload] Blocked symlink traversal: ${f.path}`);
         blocked++;
         continue;
       }
@@ -422,7 +447,7 @@ export async function createBulkArchive(
       }
       usedNames.add(name);
 
-      tar.add(name, safePath);
+      tar.add(name, realSafePath);
     }
 
     if (tar.entries.length === 0) {

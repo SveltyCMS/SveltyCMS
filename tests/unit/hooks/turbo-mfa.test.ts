@@ -73,7 +73,12 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
-const MFA_USER = { _id: "user-mfa", email: "mfa@test.local", role: "admin" };
+const MFA_USER = {
+  _id: "user-mfa",
+  email: "mfa@test.local",
+  role: "admin",
+  tenantId: "tenant-a",
+};
 const MFA_ROLE = {
   _id: "admin",
   name: "Administrator",
@@ -97,7 +102,7 @@ function createEvent(
     sessionCookie: options.sessionCookie ?? null,
     userAgent: options.userAgent,
     headers: options.headers,
-    tenantId: options.tenantId,
+    tenantId: options.tenantId ?? "tenant-a",
   });
 }
 
