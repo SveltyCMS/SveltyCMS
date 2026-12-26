@@ -81,6 +81,16 @@ function makeFindModel(rows: Array<Record<string, unknown>>) {
   };
 }
 
+function makeThemeCreate() {
+  return {
+    name: "Default",
+    path: "default",
+    config: { assetsPath: "/assets", tailwindConfigPath: "/tailwind" },
+    isDefault: true,
+    isActive: true,
+  };
+}
+
 function makeTheme(overrides: Partial<Theme> = {}): Theme {
   const base: BaseEntity & Theme = {
     _id: "theme-1" as DatabaseId,
@@ -461,11 +471,66 @@ describe("MongoSystemModule theme writes await their inner promise", () => {
       settled = true;
     });
 
-    await Promise.resolve();
+    // Yield several microtasks: an un-awaited inner call would settle here.
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
     expect(settled).toBe(false);
     expect(innerStore).toHaveBeenCalledTimes(1);
     release();
     await pending;
     expect(settled).toBe(true);
+  });
+
+  it("themes.install stamps options.tenantId when the payload has none", async () => {
+    const innerInstall = vi.fn(async () => ({ success: true, data: makeTheme() }));
+    const system = withThemeMethods({ install: innerInstall });
+
+    await system.themes.install(makeThemeCreate(), { tenantId: "options-tenant" } as never);
+
+    expect(innerInstall).toHaveBeenCalledTimes(1);
+    expect((innerInstall.mock.calls[0] as unknown[])[0]).toMatchObject({
+      tenantId: "options-tenant",
+    });
+  });
+
+  it("themes.install keeps the payload tenantId over options", async () => {
+    const innerInstall = vi.fn(async () => ({ success: true, data: makeTheme() }));
+    const system = withThemeMethods({ install: innerInstall });
+
+    await system.themes.install(
+      { ...makeThemeCreate(), tenantId: "payload-tenant" } as never,
+      { tenantId: "options-tenant" } as never,
+    );
+
+    expect((innerInstall.mock.calls[0] as unknown[])[0]).toMatchObject({
+      tenantId: "payload-tenant",
+    });
+  });
+
+  it("themes.storeThemes stamps tenantId from options for payloads without one", async () => {
+    const innerStore = vi.fn(async () => undefined);
+    const system = withThemeMethods({ storeThemes: innerStore });
+
+    await system.themes.storeThemes([makeTheme({ tenantId: undefined })], {
+      tenantId: "options-tenant",
+    } as never);
+
+    expect(innerStore).toHaveBeenCalledTimes(1);
+    expect((innerStore.mock.calls[0] as unknown[])[0]).toEqual([
+      expect.objectContaining({ tenantId: "options-tenant" }),
+    ]);
+  });
+
+  it("themes.ensure stamps tenantId from options and resolves the inner data", async () => {
+    const innerEnsure = vi.fn(async () => ({ success: true, data: makeTheme() }));
+    const system = withThemeMethods({ ensure: innerEnsure });
+
+    const result = await system.themes.ensure(makeThemeCreate(), {
+      tenantId: "options-tenant",
+    } as never);
+
+    expect((innerEnsure.mock.calls[0] as unknown[])[0]).toMatchObject({
+      tenantId: "options-tenant",
+    });
+    expect(result).toEqual(makeTheme());
   });
 });
