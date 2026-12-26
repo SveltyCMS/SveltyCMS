@@ -542,8 +542,15 @@ export async function verifyBackupCode(code: string, hashedCode: string): Promis
 let cachedBackupCodeHmacSecret: string | null = null;
 async function getBackupCodeHmacSecret(): Promise<string> {
   if (cachedBackupCodeHmacSecret) return cachedBackupCodeHmacSecret;
-  const { getPrivateSettingSync } = await loadSettingsServiceModule();
-  const jwtSecret = getPrivateSettingSync("JWT_SECRET_KEY") as string;
+  const settings = await loadSettingsServiceModule();
+  let jwtSecret = settings.getPrivateSettingSync("JWT_SECRET_KEY") as string;
+  if (!jwtSecret && typeof settings.loadSettingsCache === "function") {
+    // Fresh process or post-reset: the sync settings cache has not been warmed
+    // yet. hashBackupCode is async, so pay the one-time settings load instead
+    // of failing a 2FA setup that would succeed on the very next request.
+    await settings.loadSettingsCache();
+    jwtSecret = settings.getPrivateSettingSync("JWT_SECRET_KEY") as string;
+  }
   if (!jwtSecret) throw new Error("HMAC secret unavailable — JWT_SECRET_KEY not configured");
   cachedBackupCodeHmacSecret = `backupcode-hmac:${jwtSecret}`;
   return cachedBackupCodeHmacSecret;

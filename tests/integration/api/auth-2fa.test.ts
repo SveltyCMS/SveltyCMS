@@ -132,12 +132,13 @@ describe("2FA Authentication API - Verify Setup", () => {
       }),
     });
 
-    // Missing TOTP secret is a client error; a 404 must not satisfy this check.
+    // Without a server-side pending setup, completing 2FA fails closed with
+    // TWO_FA_NOT_PENDING (client error) and ignores the client-supplied code.
     const body = await response.json();
     expect(response.status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.code).toBe("INTERNAL_ERROR");
-    expect(body.message).toBe("TOTP secret is required");
+    expect(body.code).toBe("TWO_FA_NOT_PENDING");
+    expect(body.message).toBe("No pending 2FA setup found");
   });
 
   it("should reject setup verification without authentication", async () => {
@@ -304,6 +305,23 @@ describe("2FA Authentication API - Backup Codes", () => {
     expect(response.status).toBe(401);
   });
 
+  it("should require re-authentication to generate backup codes", async () => {
+    const response = await safeFetch(`${BASE_URL}/api/auth/2fa/backup-codes`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: authCookie,
+      },
+    });
+
+    // Backup-code regeneration is a credential-adjacent action: a session
+    // cookie alone is not enough without a fresh password proof.
+    expect(response.status).toBe(401);
+    const body = await response.json();
+    expect(body.success).toBe(false);
+    expect(body.code).toBe("REAUTH_REQUIRED");
+  });
+
   it("should reject backup code generation when 2FA is not enabled", async () => {
     const response = await safeFetch(`${BASE_URL}/api/auth/2fa/backup-codes`, {
       method: "POST",
@@ -311,6 +329,7 @@ describe("2FA Authentication API - Backup Codes", () => {
         "Content-Type": "application/json",
         Cookie: authCookie,
       },
+      body: JSON.stringify({ password: testFixtures.users.admin.password }),
     });
 
     // regenerateBackupCodes explicitly throws when is2FAEnabled is false → 400.
