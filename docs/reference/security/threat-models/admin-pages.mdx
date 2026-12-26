@@ -25,6 +25,14 @@ pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
 
+> **Review 2026-12-26 (tenant lockout publishes a revocation marker)** — the
+> tenant status toggle (`src/routes/(app)/config/tenants/tenants-actions.server.ts`,
+> `toggleTenantStatus`) now calls `publishTenantRevocation(tenantId)` after a
+> status change to `suspended`. Same authorization gate as before (the action
+> already required the tenant admin permission); the addition only makes the
+> lockout reach every node's warm session cache instead of just the tenant record.
+> No page guard, layout payload or permission decision changed.
+
 > **Review 2026-12-23 (lazy TypeScript compiler)** — the Collection Builder route
 > module now loads the `typescript` compiler on demand inside
 > `rewriteCollectionIdentity` (the only consumer, called by the async collection

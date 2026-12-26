@@ -10,6 +10,12 @@
  *   issued before the change
  * - Fail-open only for the marker write (the DB/cache purge is authoritative)
  * - Memoized marker reads: one cache round-trip per scope per 5s window, never per request
+ *
+ * Memo bound: a revocation published on node A is observed by node B within
+ * `DISTRIBUTED_REVOKE_MEMO_MS` (5 s) of the publish — a peer may serve a stale
+ * "not revoked" answer for at most that window, never longer. The publishing
+ * node drops its own memo entry inside publish*(), so same-node revocation is
+ * immediate.
  */
 
 import { cacheService } from "@src/databases/cache/cache-service";
@@ -46,6 +52,26 @@ interface DistributedRevocationMemoEntry {
  */
 const distributedRevocationMemo = new Map<string, DistributedRevocationMemoEntry>();
 
+/** Memo key for a scope's advertised marker — mirrors resolveMarker(). */
+function memoKeyFor(scope: RevocationScope, id?: string | null, tenantId?: string | null): string {
+  const marker = resolveMarker(scope, id, tenantId);
+  if (!marker) return `${scope}:${id ?? ""}`;
+  return `${marker.tenantId ?? "default"}|${marker.key}`;
+}
+
+/**
+ * Drops the memo entry for the scope the publishing node just marked, so this
+ * node honours its own revocation immediately instead of serving a memoised ok
+ * for up to `DISTRIBUTED_REVOKE_MEMO_MS`.
+ */
+function invalidateMemo(
+  scope: RevocationScope,
+  id?: string | null,
+  tenantId?: string | null,
+): void {
+  distributedRevocationMemo.delete(memoKeyFor(scope, id, tenantId));
+}
+
 type TurboCacheEvictHooks = {
   clear: () => void;
   evictUser: (userId: string) => void;
@@ -68,6 +94,7 @@ export async function publishUserRevocation(
   tenantId?: string | null,
 ): Promise<number> {
   const epoch = revokeUserSessions(userId);
+  invalidateMemo("user", userId, tenantId);
   turboCacheEvictHooks?.evictUser(userId);
   try {
     await cacheService.set(
@@ -90,6 +117,7 @@ export async function publishUserRevocation(
  */
 export async function publishGlobalRevocation(): Promise<number> {
   const epoch = revokeAllSessions();
+  invalidateMemo("global");
   turboCacheEvictHooks?.clear();
   try {
     await cacheService.set(
@@ -114,6 +142,7 @@ export async function publishGlobalRevocation(): Promise<number> {
  */
 export async function publishTenantRevocation(tenantId: string): Promise<number> {
   const epoch = revokeTenantSessions(tenantId);
+  invalidateMemo("tenant", tenantId);
   turboCacheEvictHooks?.evictTenant(tenantId);
   if (epoch === 0) return 0;
   try {

@@ -145,6 +145,15 @@ export class TenantService {
       }
 
       logger.info(`Tenant ${tenantId} and all associated data successfully deleted.`);
+
+      // A deleted tenant's sessions must not survive on a peer node whose warm
+      // session snapshot predates the cascade. The DB rows are gone; the shared
+      // marker is what makes a remote cache reject the stale snapshot at once.
+      // publishTenantRevocation() is fail-open internally (it logs a cache
+      // failure and still returns the in-process epoch), so no wrapper is needed.
+      const { publishTenantRevocation } =
+        await import("@src/databases/auth/revocation-publish.server");
+      await publishTenantRevocation(String(tenantId));
     } catch (err) {
       logger.error(`Failed to cascade delete tenant ${tenantId}`, err);
       throw new AppError("Failed to delete organization and its data", 500, "DELETE_TENANT_ERROR");

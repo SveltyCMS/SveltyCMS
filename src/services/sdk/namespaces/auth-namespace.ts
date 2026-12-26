@@ -1346,6 +1346,22 @@ export class AuthNamespace {
       if (!batchResult.success)
         throw new AppError(batchResult.message || "Batch action failed", 500);
 
+      // A block or delete is an authorization change: publish the user-scope
+      // revocation marker before touching the caches so a peer node's warm
+      // session snapshot (and a re-primed LRU) rejects the blocked/deleted
+      // user's sessions instead of honouring them until the cache TTL.
+      if (action === "block" || action === "delete") {
+        try {
+          const { publishUserRevocation } =
+            await import("@src/databases/auth/revocation-publish.server");
+          for (const userId of userIds) {
+            await publishUserRevocation(String(userId), tenantId as string | null | undefined);
+          }
+        } catch (error) {
+          logger.debug("[auth-namespace] batch revocation publish failed", error);
+        }
+      }
+
       // Invalidate turbo-auth caches for affected users on block/delete/unblock
       if (action === "block" || action === "delete" || action === "unblock") {
         try {
