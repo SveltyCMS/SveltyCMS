@@ -488,6 +488,51 @@ describe("Product-path multi-node revocation", () => {
     ).toBe(true);
   });
 
+  it("a failing global publish does not fail the role change (fail-open)", async () => {
+    // A cache write outage must not block an authorized role change — the
+    // publish is wrapped in try/catch and only logged. The catch is only
+    // reachable when the publish module itself rejects (publish swallows cache
+    // errors), so drive it with a throwing module mock.
+    vi.resetModules();
+    const publishMock = vi.fn(async () => {
+      throw new Error("cache down");
+    });
+    vi.doMock("@src/databases/auth/revocation-publish.server", () => ({
+      publishGlobalRevocation: publishMock,
+      publishTenantRevocation: vi.fn(async () => 1),
+      publishUserRevocation: vi.fn(async () => 1),
+      getDistributedRevocationEpoch: vi.fn(async () => 0),
+      isDistributedSessionRevoked: vi.fn(async () => false),
+      isDistributedSessionRevokedSync: vi.fn(() => false),
+      registerTurboCacheEvictHooks: vi.fn(),
+    }));
+    const { AuthNamespace } = await import("@src/services/sdk/namespaces/auth-namespace");
+
+    const auth = {
+      getAllRoles: vi
+        .fn()
+        .mockResolvedValue([{ _id: "role_x", name: "Existing Role", permissions: ["read"] }]),
+      updateRole: vi.fn().mockResolvedValue({ success: true }),
+      createRole: vi.fn().mockResolvedValue({ _id: "role_new" }),
+      deleteRole: vi.fn().mockResolvedValue({ success: true }),
+    };
+    const namespace = new AuthNamespace({} as never);
+    (namespace as unknown as { getAuth: () => Promise<unknown> }).getAuth = vi.fn(async () => auth);
+    (namespace as unknown as { validateRoles: () => Promise<unknown> }).validateRoles = vi
+      .fn()
+      .mockResolvedValue({ isValid: true });
+
+    const result = await namespace.updateRoles(
+      [{ _id: "role_x" as never, name: "Updated Role", permissions: ["read", "write"] }],
+      { user: { _id: "admin_123", email: "admin@svelty.org", role: "admin" }, tenantId: null },
+    );
+
+    expect(publishMock).toHaveBeenCalled();
+    expect(result.success).toBe(true);
+    vi.doUnmock("@src/databases/auth/revocation-publish.server");
+    vi.resetModules();
+  });
+
   it("a failing marker write does not fail the tenant delete (fail-open)", async () => {
     const { TenantService } = await import("@src/services/core/tenant-service");
     const service = new TenantService();
