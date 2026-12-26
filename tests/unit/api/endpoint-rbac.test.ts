@@ -12,12 +12,24 @@
  * - AI endpoint (`ai:use`) and AI-builder (`system:settings`) gating
  */
 
-import { describe, it, expect } from "vitest";
-import { _checkEndpointPermission } from "@src/routes/api/[...path]/+server";
+import { describe, it, expect, vi } from "vitest";
+import { _checkEndpointPermission, GET } from "@src/routes/api/[...path]/+server";
 import { defaultRoles } from "@src/databases/auth/default-roles";
 import type { Role, User } from "@src/databases/auth/types";
 import type { DatabaseId, ISODateString } from "@src/content/types";
 import { createMockUser } from "../utils/mock-factories";
+import { createMockRequestEvent } from "../utils/mock-event";
+
+// The dispatcher path below reaches `getDb()`; the pure gate tests above never do.
+vi.mock("@src/databases/db", () => ({
+  getDb: () => ({
+    isConnected: () => true,
+    crud: { findMany: vi.fn(async () => ({ success: true, data: [] })) },
+    auth: { getSessionTokenData: vi.fn(), getUserById: vi.fn() },
+  }),
+  getDbInitPromise: async () => undefined,
+  isDbConnected: () => true,
+}));
 
 describe("rbac-endpoint-integration", () => {
   describe("RBAC Endpoint Pipeline Integration", () => {
@@ -412,5 +424,25 @@ describe("ai-permissions", () => {
         ]),
       ).toBe(true);
     });
+  });
+});
+
+describe("rbac-unmapped-namespace-fail-closed", () => {
+  it("denies an authenticated caller on an unmapped namespace at the gate, not by fallthrough", async () => {
+    // Regression pin for the `authz-endpoint-fail-closed` mutant: it flips the
+    // `if (!mapping) return false` branch of checkEndpointPermission to `true`.
+    // Status alone cannot catch it — a mutant that allows the namespace still
+    // fails later in the dispatcher with 403 NAMESPACE_FORBIDDEN (unknown
+    // namespace) — so assert the gate's own verdict/code.
+    const ev = createMockRequestEvent({
+      url: "http://localhost/api/not-a-real-namespace",
+      method: "GET",
+      bypass: false,
+      user: { _id: "u2", email: "e@x.com", role: "editor", isAdmin: false },
+      roles: [{ _id: "editor", name: "Editor", isAdmin: false, permissions: ["collections:read"] }],
+    });
+    const res = await GET(ev as never);
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain('"code":"FORBIDDEN"');
   });
 });

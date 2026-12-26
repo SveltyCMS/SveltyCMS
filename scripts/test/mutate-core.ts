@@ -995,7 +995,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
       "    return true;",
       "  }",
     ].join("\n"),
-    tests: ["tests/unit/api/ai-builder.test.ts"],
+    tests: ["tests/unit/api/endpoint-rbac.test.ts", "tests/unit/api/ai-builder.test.ts"],
   },
   // ── Login / token decision seams ─────────────────────────────────────
   {
