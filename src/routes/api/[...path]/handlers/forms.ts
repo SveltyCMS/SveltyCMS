@@ -89,7 +89,10 @@ interface FormFieldDefinition {
 /**
  * Strips honeypot fields and returns whether any honeypot was triggered.
  */
-function checkAndStripHoneypots(data: Record<string, unknown>): { isSpam: boolean; cleanData: Record<string, unknown> } {
+function checkAndStripHoneypots(data: Record<string, unknown>): {
+  isSpam: boolean;
+  cleanData: Record<string, unknown>;
+} {
   let isSpam = false;
   const cleanData: Record<string, unknown> = {};
 
@@ -153,7 +156,7 @@ function coerceScalarValue(key: string, value: unknown, type: string): unknown {
   switch (type) {
     case "number": {
       if (typeof value === "number" && Number.isFinite(value)) return value;
-      if (typeof value === "string" && value.trim().length > 0) {
+      if (typeof value === "string" && value.trim() !== "") {
         const parsed = Number(value);
         if (Number.isFinite(parsed)) return parsed;
       }
@@ -161,7 +164,7 @@ function coerceScalarValue(key: string, value: unknown, type: string): unknown {
     }
     case "boolean": {
       if (typeof value === "boolean") return value;
-      if (typeof value === "string" && value.trim().length > 0) {
+      if (typeof value === "string") {
         const normalized = value.trim().toLowerCase();
         if (["true", "on", "1", "yes"].includes(normalized)) return true;
         if (["false", "off", "0", "no", ""].includes(normalized)) return false;
@@ -173,8 +176,8 @@ function coerceScalarValue(key: string, value: unknown, type: string): unknown {
       if (value instanceof Date && !Number.isNaN(value.getTime())) {
         return value.toISOString();
       }
-      if (typeof value === "string" && value.trim().length > 0) {
-        if (!Number.isNaN(Date.parse(value))) return value;
+      if (typeof value === "string" && value.trim() !== "" && !Number.isNaN(Date.parse(value))) {
+        return value;
       }
       return invalidField(key, "date");
     }
@@ -388,7 +391,7 @@ async function handleFormSubmit(
     await enforceFormCaptcha({ tenantId, body: cleanData, remoteIp: clientIp });
   } catch (err: unknown) {
     if (err instanceof AppError) throw err;
-    logger.debug("[forms] Captcha gate unavailable — continuing with honeypot-only", err);
+    logger.debug("[Forms] Captcha gate unavailable — continuing with honeypot-only", err);
   }
 
   // 3. Strict allowlist sanitization (never trust client-managed fields)
@@ -462,7 +465,7 @@ async function handleFormSubmit(
       tenantId,
     });
   } catch (err) {
-    logger.warn(`[Forms] EventBus dispatch for "${collectionName}" encountered an error:`, err);
+    logger.warn(`[Forms] EventBus dispatch for "form:submit" encountered an error:`, err);
   }
 
   return createdResponse(event, {
