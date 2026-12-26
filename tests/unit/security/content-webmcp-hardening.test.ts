@@ -85,6 +85,7 @@ vi.mock("@src/services/background/webhook-service", () => ({
 vi.mock("@src/databases/cache/cache-service", () => ({
   cacheService: {
     invalidateCollection: mocks.cacheInvalidateCollection,
+    bumpCollectionEpoch: vi.fn().mockResolvedValue(undefined),
     get: vi.fn().mockResolvedValue(null),
     set: vi.fn().mockResolvedValue(undefined),
     clearByPattern: vi.fn().mockResolvedValue(undefined),
@@ -278,6 +279,292 @@ describe("2. WebMCP list_entries & create_entry hardening", () => {
     expect(res.success).toBe(true);
     expect(res.data?.[0]?.title).toBe("Public");
     expect(res.data?.[0]?.secretNote).toBeUndefined();
+  });
+});
+
+// ─── 2b. WebMCP content server edge paths ─────────────────────────────────
+
+describe("2b. WebMCP content server edge paths", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("handles non-envelope listings, maps schema fields, and surfaces failures", async () => {
+    const plainDb = {
+      collection: { listSchemas: vi.fn().mockResolvedValue([]) },
+    } as unknown as IDBAdapter;
+    registerServerTools(plainDb);
+    await expect(
+      getServerTool("get_collections")!.invoke!({}, { tenantId: "t1" } as never),
+    ).resolves.toEqual({ collections: [] });
+
+    const richDb = {
+      collection: {
+        listSchemas: vi.fn().mockResolvedValue({
+          success: true,
+          data: [
+            {
+              _id: "posts",
+              name: "posts",
+              label: "Posts",
+              description: "Articles",
+              instructions: "Use short titles",
+              fields: [
+                {
+                  label: "Only Label",
+                  widget: "text",
+                  required: true,
+                  agentInstructions: "Keep it short",
+                },
+                { name: "title", type: "text", instructions: "Max 80 chars" },
+              ],
+            },
+          ],
+        }),
+      },
+    } as unknown as IDBAdapter;
+    registerServerTools(richDb);
+    const rich = (await getServerTool("get_collections")!.invoke!({}, {
+      tenantId: "t1",
+    } as never)) as { collections: Array<{ id: string; fields: Array<Record<string, unknown>> }> };
+    expect(rich.collections[0].id).toBe("posts");
+    expect(rich.collections[0].fields[0]).toMatchObject({
+      name: "Only Label",
+      type: "text",
+      required: true,
+      instructions: "Keep it short",
+    });
+    expect(rich.collections[0].fields[1]).toMatchObject({
+      name: "title",
+      type: "text",
+      instructions: "Max 80 chars",
+    });
+
+    const errorDb = {
+      collection: { listSchemas: vi.fn().mockRejectedValue(new Error("schema store offline")) },
+    } as unknown as IDBAdapter;
+    registerServerTools(errorDb);
+    await expect(
+      getServerTool("get_collections")!.invoke!({}, { tenantId: "t1" } as never),
+    ).resolves.toEqual({ error: "schema store offline" });
+
+    const stringErrorDb = {
+      collection: { listSchemas: vi.fn().mockRejectedValue("plain failure") },
+    } as unknown as IDBAdapter;
+    registerServerTools(stringErrorDb);
+    await expect(
+      getServerTool("get_collections")!.invoke!({}, { tenantId: "t1" } as never),
+    ).resolves.toEqual({ error: "plain failure" });
+  });
+
+  it("returns direct schemas, reports missing collections, and catches lookup failures", async () => {
+    const schema = {
+      _id: "posts",
+      name: "posts",
+      label: "Posts",
+      description: "Articles",
+      agentInstructions: "Agent guide",
+      fields: [{ name: "title" }],
+      singleton: false,
+      status: "publish",
+    };
+    const directDb = {
+      collection: { getSchema: vi.fn().mockResolvedValue(schema) },
+    } as unknown as IDBAdapter;
+    registerServerTools(directDb);
+    await expect(
+      getServerTool("get_collection_schema")!.invoke!({ collectionId: "posts" }, {
+        tenantId: "t1",
+      } as never),
+    ).resolves.toMatchObject({
+      collectionId: "posts",
+      name: "posts",
+      instructions: "Agent guide",
+      fields: [{ name: "title" }],
+      singleton: false,
+      status: "publish",
+    });
+
+    const missingDb = {
+      collection: { getSchema: vi.fn().mockResolvedValue({ success: true, data: null }) },
+    } as unknown as IDBAdapter;
+    registerServerTools(missingDb);
+    await expect(
+      getServerTool("get_collection_schema")!.invoke!({ collectionId: "missing" }, {
+        tenantId: "t1",
+      } as never),
+    ).resolves.toEqual({ error: "Collection 'missing' not found" });
+
+    const failingDb = {
+      collection: { getSchema: vi.fn().mockRejectedValue(new Error("lookup exploded")) },
+    } as unknown as IDBAdapter;
+    registerServerTools(failingDb);
+    await expect(
+      getServerTool("get_collection_schema")!.invoke!({ collectionId: "posts" }, {
+        tenantId: "t1",
+      } as never),
+    ).resolves.toEqual({ error: "lookup exploded" });
+  });
+
+  it("returns per-collection instructions, reports unknown collections, and catches failures", async () => {
+    const listedDb = {
+      collection: {
+        listSchemas: vi.fn().mockResolvedValue({
+          success: true,
+          data: [
+            {
+              _id: "posts",
+              name: "posts",
+              instructions: "Main guide",
+              fields: [
+                { name: "title", instructions: "Short" },
+                { label: "Summary", agentInstructions: "Plain" },
+                { name: "plain" },
+              ],
+            },
+            { _id: "pages", name: "pages", fields: [] },
+          ],
+        }),
+      },
+    } as unknown as IDBAdapter;
+    registerServerTools(listedDb);
+    const tool = getServerTool("get_agent_instructions")!;
+    await expect(
+      tool.invoke!({ collectionId: "posts" }, { tenantId: "t1" } as never),
+    ).resolves.toMatchObject({
+      collection: "posts",
+      instructions: "Main guide",
+      fieldInstructions: [
+        { field: "title", instructions: "Short" },
+        { field: "Summary", instructions: "Plain" },
+      ],
+    });
+    await expect(
+      tool.invoke!({ collectionId: "nope" }, { tenantId: "t1" } as never),
+    ).resolves.toEqual({ error: "Collection 'nope' not found" });
+    await expect((tool.handler as () => Promise<unknown>)()).resolves.toMatchObject({
+      instructions: [{ collection: "posts" }, { collection: "pages" }],
+    });
+
+    const failingDb = {
+      collection: { listSchemas: vi.fn().mockRejectedValue(new Error("instructions unavailable")) },
+    } as unknown as IDBAdapter;
+    registerServerTools(failingDb);
+    await expect(
+      getServerTool("get_agent_instructions")!.invoke!({}, { tenantId: "t1" } as never),
+    ).resolves.toEqual({ error: "instructions unavailable" });
+  });
+
+  it("rejects a protected schema resolved behind an alias", async () => {
+    const usersSchema = { _id: "users", name: "users", fields: [] };
+    const db = {
+      collection: {
+        getSchema: vi.fn().mockResolvedValue({ success: true, data: usersSchema }),
+        listSchemas: vi.fn().mockResolvedValue({ success: true, data: [usersSchema] }),
+      },
+    } as unknown as IDBAdapter;
+    registerServerTools(db);
+
+    const res = (await (
+      getServerTool("list_entries")!.handler as (
+        ...a: unknown[]
+      ) => Promise<Record<string, unknown>>
+    )("public-alias", {}, "t1")) as { success: boolean; message: string };
+
+    expect(res.success).toBe(false);
+    expect(res.message).toMatch(/protected/i);
+  });
+
+  it("applies status filters and catches list/create failures", async () => {
+    const schema = { _id: "articles", name: "articles", fields: [] };
+    const okDb = {
+      collection: {
+        getSchema: vi.fn().mockResolvedValue({ success: true, data: schema }),
+        listSchemas: vi.fn().mockResolvedValue({ success: true, data: [schema] }),
+      },
+      crud: {
+        findMany: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        insert: vi.fn().mockResolvedValue({ success: true, data: { _id: "x" } }),
+      },
+    } as unknown as IDBAdapter;
+    registerServerTools(okDb);
+    const filtered = (await (
+      getServerTool("list_entries")!.handler as (...a: unknown[]) => Promise<{ success: boolean }>
+    )("articles", { status: "published" }, "t1", "actor-1"))!;
+    expect(filtered.success).toBe(true);
+
+    const failingDb = {
+      collection: { getSchema: vi.fn().mockRejectedValue(new Error("list lookup failed")) },
+    } as unknown as IDBAdapter;
+    registerServerTools(failingDb);
+    const listError = (await (
+      getServerTool("list_entries")!.handler as (
+        ...a: unknown[]
+      ) => Promise<Record<string, unknown>>
+    )("articles", {}, "t1")) as { success: boolean; message: string };
+    expect(listError).toEqual({ success: false, message: "list lookup failed" });
+
+    const createError = (await (
+      getServerTool("create_entry")!.handler as (
+        ...a: unknown[]
+      ) => Promise<Record<string, unknown>>
+    )("articles", { title: "x" }, "t1")) as { success: boolean; message: string };
+    expect(createError).toEqual({ success: false, message: "list lookup failed" });
+  });
+
+  it("routes list/create tool invocations through the cached LocalCMS", async () => {
+    const schema = { _id: "articles", name: "articles", fields: [] };
+    const db = {
+      collection: {
+        getSchema: vi.fn(async (collectionId: string) => ({
+          success: true,
+          data: { ...schema, _id: collectionId, name: collectionId },
+        })),
+        listSchemas: vi.fn(async () => ({ success: true, data: [schema] })),
+      },
+      crud: {
+        findMany: vi.fn(async () => ({ success: true, data: [] })),
+        insert: vi.fn(async (_collection: string, data: unknown) => ({
+          success: true,
+          data: { ...(data as Record<string, unknown>), _id: "entry-1" },
+        })),
+      },
+    } as unknown as IDBAdapter;
+    registerServerTools(db);
+    const context = { tenantId: "t1", apiKey: { userId: "actor-9" } } as never;
+
+    await expect(
+      getServerTool("list_entries")!.invoke!({ collectionId: "articles" }, context),
+    ).resolves.toMatchObject({ success: true });
+
+    const previousDisableOutbox = process.env.DISABLE_OUTBOX;
+    process.env.DISABLE_OUTBOX = "true";
+    let created: unknown;
+    try {
+      created = await getServerTool("create_entry")!.invoke!(
+        {
+          collectionId: "articles",
+          data: {
+            title: "Agent draft",
+            status: "published",
+            tenantId: "evil-tenant",
+            tenant_id: "evil_tenant",
+          },
+        },
+        context,
+      );
+    } finally {
+      if (previousDisableOutbox === undefined) delete process.env.DISABLE_OUTBOX;
+      else process.env.DISABLE_OUTBOX = previousDisableOutbox;
+    }
+    expect((created as { success: boolean }).success, JSON.stringify(created)).toBe(true);
+    expect(created).toMatchObject({ data: { status: "draft" } });
+    const insertCalls = (db as unknown as { crud: { insert: ReturnType<typeof vi.fn> } }).crud
+      .insert.mock.calls;
+    const insertedData = insertCalls[0][1] as Record<string, unknown>;
+    expect(insertedData.status).toBe("draft");
+    expect(insertedData.tenantId).toBe("t1");
+    expect(insertedData.tenant_id).toBeUndefined();
   });
 });
 
@@ -555,6 +842,83 @@ describe("4. Revisions access gate & redaction hardening", () => {
     expect(res.success).toBe(true);
     expect(res.data?.items?.[0]?.data?.title).toBe("Hi");
     expect(res.data?.items?.[0]?.data?.secret).toBeUndefined();
+  });
+
+  it("short-circuits getRevisions when the entry id is empty", async () => {
+    const adapter = {
+      content: { revisions: { getHistory: vi.fn() } },
+    } as unknown as IDBAdapter;
+    const ns = new CollectionsNamespace(adapter);
+    const findByIdSpy = vi
+      .spyOn(ns, "findById")
+      .mockResolvedValue({ success: true, data: { _id: "e1" } } as never);
+
+    const res = await ns.getRevisions("posts", "", { tenantId: "t1" as never });
+
+    expect(res).toEqual({
+      success: false,
+      error: { message: "Entry not found" },
+      data: { items: [], total: 0 },
+    });
+    expect(findByIdSpy).not.toHaveBeenCalled();
+    expect(adapter.content.revisions.getHistory as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
+  });
+
+  it("redacts non-integer legacy revision rows without snapshot reconstruction", async () => {
+    const schema: Schema = {
+      _id: "posts",
+      name: "posts",
+      fields: [
+        { db_fieldName: "title", name: "title", type: "text" } as never,
+        {
+          db_fieldName: "secret",
+          name: "secret",
+          type: "text",
+          omit: true,
+        } as never,
+      ],
+    };
+    const adapter = {
+      content: {
+        revisions: {
+          getHistory: vi.fn().mockResolvedValue({
+            success: true,
+            data: {
+              items: [
+                { version: 0, data: { title: "Legacy", secret: "LEAK" } },
+                { version: 1, data: { title: "Snap", secret: "SNAP_LEAK" } },
+              ],
+            },
+          }),
+          get: vi.fn().mockResolvedValue({
+            success: true,
+            data: { version: 1, data: { title: "Snap", secret: "SNAP_LEAK" } },
+          }),
+        },
+      },
+      crud: { findMany: vi.fn().mockResolvedValue({ success: true, data: [{ _id: "e1" }] }) },
+    } as unknown as IDBAdapter;
+
+    const { contentSystem } = await import("@src/content/index.server");
+    const csSpy = vi.spyOn(contentSystem, "getCollection").mockResolvedValue(schema as never);
+
+    const ns = new CollectionsNamespace(adapter, {
+      getCollection: () => schema,
+      getCollections: () => [schema],
+    } as unknown as typeof contentSystem);
+    vi.spyOn(ns, "findById").mockResolvedValue({ success: true, data: { _id: "e1" } } as never);
+
+    const res = (await ns.getRevisions("posts", "e1", {
+      tenantId: "t1" as never,
+      user: undefined,
+    })) as { success: boolean; data?: { items?: Array<{ data?: Record<string, unknown> }> } };
+
+    csSpy.mockRestore();
+    expect(res.success).toBe(true);
+    expect(res.data?.items?.[0]?.data?.title).toBe("Legacy");
+    expect(res.data?.items?.[0]?.data?.secret).toBeUndefined();
+    expect(res.data?.items?.[1]?.data?.title).toBe("Snap");
+    expect(res.data?.items?.[1]?.data?.secret).toBeUndefined();
   });
 });
 

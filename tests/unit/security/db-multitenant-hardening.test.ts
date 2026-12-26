@@ -12,6 +12,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CasingCache } from "drizzle-orm/casing";
+import { sveltyJobs } from "@src/databases/sqlite/schema";
 import type {
   BaseEntity,
   BaseQueryOptions,
@@ -734,6 +736,128 @@ describe("Wave E: Database adapters & multi-tenant isolation hardening", () => {
       );
       expect(matching.success).toBe(true);
       expect(findById).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // =========================================================================
+  // 7. Mutation-hardening: filter vs options tenant precedence
+  // =========================================================================
+  describe("7. Tenant scope precedence in jobs.count and Mongo listApiKeys", () => {
+    function renderSqlCondition(cond: unknown): string {
+      const renderable = cond as {
+        toQuery?: (config: {
+          casing: CasingCache;
+          escapeName: (name: string) => string;
+          escapeParam: (num: number, value: unknown) => string;
+          escapeString: (str: string) => string;
+        }) => { sql: unknown; params?: unknown[] };
+      };
+      if (cond && typeof renderable.toQuery === "function") {
+        try {
+          const rendered = renderable.toQuery({
+            casing: new CasingCache(),
+            escapeName: (name: string) => `"${name}"`,
+            escapeParam: (num: number) => `$${num}`,
+            escapeString: (str: string) => `'${str}'`,
+          });
+          return `${String(rendered.sql)} ${JSON.stringify(rendered.params ?? [])}`;
+        } catch {
+          /* fall through */
+        }
+      }
+      return String(cond);
+    }
+
+    function createSystemHarness() {
+      const whereConditions: unknown[] = [];
+      const db = {
+        select: vi.fn(() => ({
+          from: vi.fn(() => ({
+            $dynamic: vi.fn(() => ({
+              where: vi.fn((cond: unknown) => {
+                whereConditions.push(cond);
+                return Promise.resolve([{ count: 3 }]);
+              }),
+            })),
+          })),
+        })),
+      };
+      const wrap = async <T>(fn: () => Promise<T>) => {
+        try {
+          return { success: true as const, data: await fn() };
+        } catch (error) {
+          return {
+            success: false as const,
+            message: error instanceof Error ? error.message : String(error),
+            error: { code: "ERR", message: String(error) },
+          };
+        }
+      };
+      const mod = new RelationalSystemModule(
+        { type: "sqlite", db, wrap, getPhysicalSelection: () => ({}) } as never,
+        { sveltyJobs },
+      );
+      return { mod, whereConditions };
+    }
+
+    it("jobs.count uses options.tenantId when the filter carries no tenantId", async () => {
+      const { mod, whereConditions } = createSystemHarness();
+
+      const result = await mod.jobs.count(
+        { status: "pending" },
+        { tenantId: "tenant-a" as DatabaseId },
+      );
+
+      expect(result.success).toBe(true);
+      if (result.success) expect(result.data).toBe(3);
+      expect(whereConditions).toHaveLength(1);
+      expect(renderSqlCondition(whereConditions[0])).toContain("tenant-a");
+    });
+
+    it("jobs.count lets an explicit filter.tenantId override options.tenantId", async () => {
+      const { mod, whereConditions } = createSystemHarness();
+
+      const result = await mod.jobs.count(
+        { tenantId: "tenant-b" as DatabaseId },
+        { tenantId: "tenant-a" as DatabaseId },
+      );
+
+      expect(result.success).toBe(true);
+      const sql = renderSqlCondition(whereConditions[0]);
+      expect(sql).toContain("tenant-b");
+      expect(sql).not.toContain("tenant-a");
+    });
+
+    it("Mongo ApiKeyAdapter.listApiKeys scopes by options.tenantId when filter.tenantId is undefined", async () => {
+      const find = vi.fn((_filter: Record<string, unknown>) => ({
+        sort: vi.fn(() => ({ lean: async () => [{ _id: "key-1", tenantId: "tenant-a" }] })),
+      }));
+      const adapter = new ApiKeyAdapter();
+      adapter.setModel({ models: { auth_api_keys: { find } }, model: vi.fn() } as never);
+
+      const result = await adapter.listApiKeys({}, { tenantId: "tenant-a" as DatabaseId });
+
+      expect(result.success).toBe(true);
+      expect(find).toHaveBeenCalledTimes(1);
+      const filter = find.mock.calls[0][0] as Record<string, unknown>;
+      expect(filter.tenantId).toBe("tenant-a");
+    });
+
+    it("Mongo ApiKeyAdapter.listApiKeys prefers an explicit filter.tenantId over options.tenantId", async () => {
+      const find = vi.fn((_filter: Record<string, unknown>) => ({
+        sort: vi.fn(() => ({ lean: async () => [] })),
+      }));
+      const adapter = new ApiKeyAdapter();
+      adapter.setModel({ models: { auth_api_keys: { find } }, model: vi.fn() } as never);
+
+      await adapter.listApiKeys(
+        { tenantId: "tenant-b" as DatabaseId },
+        { tenantId: "tenant-a" as DatabaseId },
+      );
+      expect((find.mock.calls[0][0] as Record<string, unknown>).tenantId).toBe("tenant-b");
+
+      await adapter.listApiKeys({ tenantId: null }, { tenantId: "tenant-a" as DatabaseId });
+      expect(find.mock.calls[1][0]).toHaveProperty("tenantId", null);
     });
   });
 });

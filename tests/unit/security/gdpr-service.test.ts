@@ -12,7 +12,13 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { state, auditLogMock, dbAdapterMock } = vi.hoisted(() => {
+const {
+  state,
+  auditLogMock,
+  dbAdapterMock,
+  invalidateSessionCacheMock,
+  publishUserRevocationMock,
+} = vi.hoisted(() => {
   const dbAdapterMock = {
     auth: {
       getUserById: vi.fn(),
@@ -20,6 +26,8 @@ const { state, auditLogMock, dbAdapterMock } = vi.hoisted(() => {
       updateUserAttributes: vi.fn(),
       deleteUserAndSessions: vi.fn(),
       deleteUser: vi.fn(),
+      getActiveSessions: vi.fn(),
+      invalidateAllUserSessions: vi.fn(),
     },
     crud: {
       deleteMany: vi.fn(),
@@ -31,7 +39,15 @@ const { state, auditLogMock, dbAdapterMock } = vi.hoisted(() => {
     log: vi.fn().mockResolvedValue(undefined),
     queryLogs: vi.fn().mockResolvedValue({ success: true, data: [] }),
   };
-  return { state, auditLogMock, dbAdapterMock };
+  const invalidateSessionCacheMock = vi.fn();
+  const publishUserRevocationMock = vi.fn();
+  return {
+    state,
+    auditLogMock,
+    dbAdapterMock,
+    invalidateSessionCacheMock,
+    publishUserRevocationMock,
+  };
 });
 
 vi.mock("@src/databases/db", () => ({
@@ -53,6 +69,14 @@ vi.mock("@src/services/security/audit-service", () => ({
   AuditEventType: { DATA_EXPORT: "data_export", DATA_DELETION: "data_deletion" },
 }));
 
+vi.mock("@src/databases/auth/session-cache", () => ({
+  invalidateSessionCache: invalidateSessionCacheMock,
+}));
+
+vi.mock("@src/databases/auth/revocation-publish.server", () => ({
+  publishUserRevocation: publishUserRevocationMock,
+}));
+
 import { gdprService } from "@src/services/security/gdpr-service";
 
 describe("GDPRService", () => {
@@ -68,6 +92,13 @@ describe("GDPRService", () => {
     dbAdapterMock.auth.deleteUser.mockReset();
     dbAdapterMock.crud.deleteMany.mockReset();
     dbAdapterMock.crud.delete.mockReset();
+    dbAdapterMock.auth.getActiveSessions.mockReset();
+    dbAdapterMock.auth.getActiveSessions.mockResolvedValue({ success: true, data: [] });
+    dbAdapterMock.auth.invalidateAllUserSessions.mockReset();
+    dbAdapterMock.auth.invalidateAllUserSessions.mockResolvedValue(undefined);
+    invalidateSessionCacheMock.mockReset();
+    publishUserRevocationMock.mockReset();
+    publishUserRevocationMock.mockResolvedValue(1);
   });
 
   describe("exportUserData", () => {
@@ -226,6 +257,69 @@ describe("GDPRService", () => {
 
       expect(ok).toBe(false);
       expect(auditLogMock.log).not.toHaveBeenCalled();
+    });
+
+    it("falls back to no active sessions when the session lookup rejects", async () => {
+      dbAdapterMock.auth.getUserById.mockResolvedValue({
+        success: true,
+        data: { _id: "user-12345678", email: "alice@example.com" },
+      });
+      dbAdapterMock.auth.updateUserAttributes.mockResolvedValue({ success: true, data: {} });
+      dbAdapterMock.auth.getActiveSessions.mockRejectedValue(new Error("lookup failed"));
+
+      const ok = await gdprService.anonymizeUser("user-12345678", "tenant-1");
+
+      expect(ok).toBe(true);
+      expect(invalidateSessionCacheMock).not.toHaveBeenCalled();
+      expect(dbAdapterMock.auth.invalidateAllUserSessions).toHaveBeenCalledWith("user-12345678", {
+        tenantId: "tenant-1",
+      });
+    });
+
+    it("tolerates session invalidation and revocation publish failures", async () => {
+      dbAdapterMock.auth.getUserById.mockResolvedValue({
+        success: true,
+        data: { _id: "user-12345678", email: "alice@example.com" },
+      });
+      dbAdapterMock.auth.updateUserAttributes.mockResolvedValue({ success: true, data: {} });
+      dbAdapterMock.auth.getActiveSessions.mockResolvedValue({
+        success: true,
+        data: [{ _id: "sess-1" }],
+      });
+      dbAdapterMock.auth.invalidateAllUserSessions.mockRejectedValue(
+        new Error("invalidate failed"),
+      );
+      publishUserRevocationMock.mockRejectedValue(new Error("publish failed"));
+
+      const ok = await gdprService.anonymizeUser("user-12345678", "tenant-1");
+
+      expect(ok).toBe(true);
+      expect(invalidateSessionCacheMock).toHaveBeenCalledWith("sess-1", "tenant-1");
+    });
+
+    it("falls back to deleting auth_sessions when session invalidation is unavailable", async () => {
+      dbAdapterMock.auth.getUserById.mockResolvedValue({
+        success: true,
+        data: { _id: "user-12345678", email: "alice@example.com" },
+      });
+      dbAdapterMock.auth.updateUserAttributes.mockResolvedValue({ success: true, data: {} });
+      dbAdapterMock.crud.deleteMany.mockRejectedValue(new Error("session cleanup failed"));
+      const auth = dbAdapterMock.auth as unknown as Record<string, unknown>;
+      const original = auth.invalidateAllUserSessions;
+      delete auth.invalidateAllUserSessions;
+
+      try {
+        const ok = await gdprService.anonymizeUser("user-12345678", "tenant-1");
+
+        expect(ok).toBe(true);
+        expect(dbAdapterMock.crud.deleteMany).toHaveBeenCalledWith(
+          "auth_sessions",
+          { user_id: "user-12345678" },
+          { tenantId: "tenant-1" },
+        );
+      } finally {
+        auth.invalidateAllUserSessions = original;
+      }
     });
   });
 

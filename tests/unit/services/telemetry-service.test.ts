@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { telemetryService } from "@src/services/observability/telemetry-service";
+import { TelemetryService, telemetryService } from "@src/services/observability/telemetry-service";
 
 // Boundary mock: the payload path must not depend on worker-global DB state.
 // A sibling test file can register a *disconnected* adapter on the global
@@ -130,5 +130,144 @@ describe("TelemetryService Environment Checks", () => {
 
     safeFetchSpy.mockRestore();
     validateSpy.mockRestore();
+  });
+});
+
+describe("TelemetryService egress-guard paths", () => {
+  function enableOutboundTelemetry() {
+    vi.stubEnv("TEST_MODE", undefined);
+    vi.stubEnv("CI", undefined);
+    vi.stubEnv("VITEST", undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DO_NOT_TRACK", undefined);
+    vi.stubEnv("SVELTY_TELEMETRY_DISABLED", undefined);
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("surfaces the receiver detail when the update check response is unsuccessful", async () => {
+    enableOutboundTelemetry();
+    const settingsServiceMod = await import("@src/services/core/settings-service");
+    const egressMod = await import("@utils/egress-guard");
+    vi.spyOn(settingsServiceMod, "getPrivateSetting").mockResolvedValue("test-client-secret-123");
+    const validateSpy = vi
+      .spyOn(egressMod, "validateEgressUrl")
+      .mockResolvedValue(new URL("https://telemetry.sveltycms.com/api/check-update"));
+    const safeFetchSpy = vi.spyOn(egressMod, "safeFetch").mockResolvedValue({
+      success: false,
+      status: 400,
+      body: "Invalid version",
+      error: "rejected",
+      headers: {},
+    });
+
+    const service = new TelemetryService();
+    const result = (await service.checkUpdateStatus()) as { status: string };
+
+    expect(result.status).toBe("error");
+    expect(validateSpy).toHaveBeenCalledWith("https://telemetry.sveltycms.com/api/check-update");
+    expect(safeFetchSpy).toHaveBeenCalledWith(
+      "https://telemetry.sveltycms.com/api/check-update",
+      expect.objectContaining({ method: "POST", timeoutMs: 10_000 }),
+    );
+  });
+
+  it("registers an installation through the guarded registration endpoint", async () => {
+    const settingsServiceMod = await import("@src/services/core/settings-service");
+    const egressMod = await import("@utils/egress-guard");
+    const validateSpy = vi
+      .spyOn(egressMod, "validateEgressUrl")
+      .mockResolvedValue(new URL("https://telemetry.sveltycms.com/api/register"));
+    const safeFetchSpy = vi.spyOn(egressMod, "safeFetch").mockResolvedValue({
+      success: true,
+      status: 200,
+      body: JSON.stringify({ secret: "registered-secret" }),
+      headers: {},
+    });
+    const setPrivateSettingSpy = vi
+      .spyOn(settingsServiceMod, "setPrivateSetting")
+      .mockResolvedValue(undefined as never);
+
+    const service = new TelemetryService();
+    const secret = await service.register("install-123");
+
+    expect(secret).toBe("registered-secret");
+    expect(validateSpy).toHaveBeenCalledWith("https://telemetry.sveltycms.com/api/register");
+    expect(safeFetchSpy).toHaveBeenCalledWith(
+      "https://telemetry.sveltycms.com/api/register",
+      expect.objectContaining({ method: "POST", timeoutMs: 5000 }),
+    );
+    expect(setPrivateSettingSpy).toHaveBeenCalledWith(
+      "TELEMETRY_CLIENT_SECRET",
+      "registered-secret",
+    );
+  });
+
+  it("pings the update and registration endpoints through the egress guard", async () => {
+    const egressMod = await import("@utils/egress-guard");
+    const validateSpy = vi
+      .spyOn(egressMod, "validateEgressUrl")
+      .mockImplementation(async (url: string) => new URL(url));
+    const safeFetchSpy = vi.spyOn(egressMod, "safeFetch").mockImplementation(async (_url, init) => {
+      if (init?.method === "GET") {
+        return {
+          success: true,
+          status: 200,
+          body: JSON.stringify({ status: "ok" }),
+          headers: {},
+        };
+      }
+      return { success: false, status: 503, error: "registration down", headers: {} };
+    });
+
+    const service = new TelemetryService();
+    const results = (await service.diagnoseConnection()) as {
+      steps: Array<{ name: string; status: string; detail: string }>;
+    };
+
+    const endpointStep = results.steps.find((step) => step.name === "ping_endpoint");
+    expect(endpointStep).toMatchObject({ status: "ok" });
+    expect(endpointStep!.detail).toContain("Received 200 OK");
+    const registrationStep = results.steps.find((step) => step.name === "ping_registration");
+    expect(registrationStep).toMatchObject({ status: "error" });
+    expect(registrationStep!.detail).toContain("503");
+    expect(validateSpy).toHaveBeenCalledWith("https://telemetry.sveltycms.com/api/check-update");
+    expect(validateSpy).toHaveBeenCalledWith("https://telemetry.sveltycms.com/api/register");
+    expect(safeFetchSpy).toHaveBeenCalledWith(
+      "https://telemetry.sveltycms.com/api/check-update",
+      expect.objectContaining({ method: "GET", timeoutMs: 4000 }),
+    );
+    expect(safeFetchSpy).toHaveBeenCalledWith(
+      "https://telemetry.sveltycms.com/api/register",
+      expect.objectContaining({ method: "OPTIONS", timeoutMs: 4000 }),
+    );
+  });
+
+  it("records a failed health ping with the egress status", async () => {
+    const egressMod = await import("@utils/egress-guard");
+    vi.spyOn(egressMod, "validateEgressUrl").mockResolvedValue(
+      new URL("https://telemetry.sveltycms.com/api/check-update"),
+    );
+    vi.spyOn(egressMod, "safeFetch").mockResolvedValue({
+      success: false,
+      status: 502,
+      error: "bad gateway",
+      headers: {},
+    });
+
+    const service = new TelemetryService();
+    const results = (await service.diagnoseConnection()) as {
+      steps: Array<{ name: string; status: string; detail: string }>;
+    };
+
+    const endpointStep = results.steps.find((step) => step.name === "ping_endpoint");
+    expect(endpointStep).toMatchObject({ status: "error" });
+    expect(endpointStep!.detail).toContain("502");
+    const registrationStep = results.steps.find((step) => step.name === "ping_registration");
+    expect(registrationStep).toMatchObject({ status: "error" });
+    expect(registrationStep!.detail).toContain("502");
   });
 });

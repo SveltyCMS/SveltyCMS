@@ -44,6 +44,7 @@ import type { IDBAdapter } from "@src/databases/db-interface";
 import {
   parseRetentionSetting,
   runRetentionSweep,
+  supportsSoftDeleteSweep,
 } from "@src/services/background/jobs/retention-sweep";
 
 function createMockDb(options?: { tenants?: { _id: string }[] }): IDBAdapter & {
@@ -305,5 +306,108 @@ describe("Background retention sweep", () => {
     });
 
     expect(summary.errors).toEqual(["audit: audit store unavailable"]);
+  });
+
+  it("probes physical soft-delete columns and fails closed on schema lookup errors", () => {
+    expect(supportsSoftDeleteSweep(createMockDb(), "collection_posts")).toBe(true);
+
+    const throwingDb = {
+      getTable: () => {
+        throw new Error("schema unavailable");
+      },
+      getColumn: () => undefined,
+    } as unknown as IDBAdapter;
+    expect(supportsSoftDeleteSweep(throwingDb, "collection_posts")).toBe(false);
+
+    const missingTableDb = {
+      getTable: () => null,
+      getColumn: () => undefined,
+    } as unknown as IDBAdapter;
+    expect(supportsSoftDeleteSweep(missingTableDb, "collection_posts")).toBe(false);
+
+    const partialColumnsDb = {
+      getTable: () => ({ tableName: "collection_posts" }),
+      getColumn: (_table: unknown, field: string) =>
+        field === "isDeleted" ? { name: field } : undefined,
+    } as unknown as IDBAdapter;
+    expect(supportsSoftDeleteSweep(partialColumnsDb, "collection_posts")).toBe(false);
+
+    const fullColumnsDb = {
+      getTable: () => ({ tableName: "collection_posts" }),
+      getColumn: (_table: unknown, field: string) => ({ name: field }),
+    } as unknown as IDBAdapter;
+    expect(supportsSoftDeleteSweep(fullColumnsDb, "collection_posts")).toBe(true);
+  });
+
+  it("skips collection tables and media_items that lack soft-delete columns", async () => {
+    const db = createMockDb() as ReturnType<typeof createMockDb> & {
+      getTable: (name: string) => unknown;
+      getColumn: (table: unknown, name: string) => unknown;
+    };
+    db.getTable = (name: string) => ({ tableName: name });
+    db.getColumn = () => undefined;
+
+    const summary = await runRetentionSweep({
+      db,
+      softDeleteRetentionDays: 30,
+      mediaVersionRetention: 0,
+    });
+
+    expect(summary.collectionsSwept).toBe(0);
+    expect(summary.purgedEntries).toBe(0);
+    expect(summary.purgedMediaItems).toBe(0);
+    expect(db.crud.findMany).not.toHaveBeenCalled();
+  });
+
+  it("sweeps tables and media_items when both soft-delete columns exist", async () => {
+    const db = createMockDb() as ReturnType<typeof createMockDb> & {
+      getTable: (name: string) => unknown;
+      getColumn: (table: unknown, name: string) => unknown;
+    };
+    db.getTable = (name: string) => ({ tableName: name });
+    db.getColumn = (_table: unknown, name: string) => ({ name });
+    db.crud.findMany
+      .mockResolvedValueOnce({ success: true, data: [] })
+      .mockResolvedValueOnce({ success: true, data: [{ _id: "m1" }] });
+    db.crud.deleteMany.mockResolvedValueOnce({ success: true, data: { deletedCount: 1 } });
+
+    const summary = await runRetentionSweep({
+      db,
+      softDeleteRetentionDays: 30,
+      mediaVersionRetention: 0,
+    });
+
+    expect(summary.collectionsSwept).toBe(1);
+    expect(summary.purgedMediaItems).toBe(1);
+    expect(db.crud.findMany.mock.calls.map((call) => call[0])).toEqual([
+      "collection_colposts",
+      "media_items",
+    ]);
+  });
+
+  it("returns zero when a table loses its soft-delete columns before the purge pass", async () => {
+    const db = createMockDb() as ReturnType<typeof createMockDb> & {
+      getTable: (name: string) => unknown;
+      getColumn: (table: unknown, name: string) => unknown;
+    };
+    let collectionProbes = 0;
+    db.getTable = (name: string) => {
+      if (name === "collection_colposts" && collectionProbes++ === 0) {
+        return { tableName: name };
+      }
+      return null;
+    };
+    db.getColumn = () => ({ name: "present" });
+
+    const summary = await runRetentionSweep({
+      db,
+      softDeleteRetentionDays: 30,
+      mediaVersionRetention: 0,
+    });
+
+    expect(summary.collectionsSwept).toBe(1);
+    expect(summary.purgedEntries).toBe(0);
+    expect(summary.purgedMediaItems).toBe(0);
+    expect(db.crud.findMany).not.toHaveBeenCalled();
   });
 });

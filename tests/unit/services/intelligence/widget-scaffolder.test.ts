@@ -103,3 +103,111 @@ describe("widget-scaffolder pillar filenames", () => {
     expect(result.definition).toContain("@file src/widgets/core/ai-enrichment/index.ts");
   });
 });
+
+describe("widget-scaffolder validation and field-type rendering", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("rejects malformed config shapes, identifiers, and caller-supplied outputDir", () => {
+    expect(() => scaffoldWidget(null as never)).toThrow(/must be an object/i);
+    expect(() =>
+      scaffoldWidget({
+        name: "GoodWidget",
+        label: "Good",
+        description: "desc",
+        fields: "not-an-array" as never,
+      }),
+    ).toThrow(/fields must be an array/i);
+    expect(() =>
+      scaffoldWidget({
+        name: "GoodWidget",
+        label: "Good",
+        description: "desc",
+        fields: [null as never],
+      }),
+    ).toThrow(/Each widget field must be an object/i);
+    expect(() =>
+      scaffoldWidget({
+        name: "Bad Name!",
+        label: "Bad",
+        description: "desc",
+        fields: [],
+      }),
+    ).toThrow(/Invalid widget name/i);
+    expect(() =>
+      scaffoldWidget({
+        name: "GoodWidget",
+        label: "Good",
+        description: "desc",
+        fields: [{ name: "bad-field", label: "Bad", type: "text" }],
+      }),
+    ).toThrow(/Invalid field name/i);
+    expect(() =>
+      scaffoldWidget({
+        name: "GoodWidget",
+        label: "Good",
+        description: "desc",
+        fields: [],
+        outputDir: "../../etc/cron.d",
+      } as never),
+    ).toThrow(/outputDir/i);
+  });
+
+  it("rejects non-finite numeric bounds and names with invalid derived folders", () => {
+    const base = { name: "MetricCard", label: "Metric", description: "desc" };
+
+    expect(() =>
+      scaffoldWidget({
+        ...base,
+        fields: [{ name: "title", label: "Title", type: "text", maxLength: Number.NaN }],
+      }),
+    ).toThrow(/Invalid maxLength/i);
+    expect(() =>
+      scaffoldWidget({
+        ...base,
+        fields: [{ name: "count", label: "Count", type: "number", min: Number.NEGATIVE_INFINITY }],
+      }),
+    ).toThrow(/Invalid min/i);
+    expect(() =>
+      scaffoldWidget({
+        ...base,
+        fields: [{ name: "count", label: "Count", type: "number", max: Number.POSITIVE_INFINITY }],
+      }),
+    ).toThrow(/Invalid max/i);
+    expect(() =>
+      scaffoldWidget({
+        name: "Bad_Name",
+        label: "Bad",
+        description: "desc",
+        fields: [],
+      }),
+    ).toThrow(/not a valid kebab-case directory name/i);
+  });
+
+  it("renders toggle, richtext, select, and media fields in the generated pillars", () => {
+    const result = scaffoldWidget({
+      name: "RichCard",
+      label: "Rich Card",
+      description: "All field types",
+      fields: [
+        { name: "enabled", label: "Enabled", type: "toggle" },
+        { name: "body", label: "Body", type: "richtext", placeholder: "Write..." },
+        { name: "size", label: "Size", type: "select", options: ["s", "m"] },
+        { name: "image", label: "Image", type: "media" },
+      ],
+    });
+
+    expect(result.input).toContain('<Toggle label={"Enabled"} bind:checked={enabled} />');
+    expect(result.input).toContain('<RichTextEditor bind:value={body} placeholder={"Write..."} />');
+    expect(result.input).toContain(
+      '<Select label={"Size"} bind:value={size} options={["s","m"]} />',
+    );
+    expect(result.display).toContain(
+      '{#if value.enabled}<Badge variant="success">{"Enabled"}</Badge>{/if}',
+    );
+    expect(result.display).toContain('<img src={value.image} alt={"Image"}');
+    expect(result.display).toContain('{value.body || "—"}');
+    expect(result.display).toContain('{value.size || "—"}');
+  });
+});

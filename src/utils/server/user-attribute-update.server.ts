@@ -498,14 +498,28 @@ export async function applyUserAttributeUpdate(
 
   const hasPasswordField = "password" in updates || "password" in body;
   if (hasPasswordField || isEmailUpdating) {
-    const sessionId = event.locals.session_id as DatabaseId | undefined;
-    const sessionsResult = await cms.auth.getActiveSessions(targetIdStr, { tenantId });
-    const otherSessions = (
-      (sessionsResult as { data?: Array<{ _id?: string }> }).data || []
-    ).filter((s) => s._id !== sessionId);
-    await cms.auth.invalidateAllUserSessions(targetIdStr, { tenantId });
-    for (const s of otherSessions) {
-      if (s._id) invalidateSessionCache(s._id, tenantId);
+    if (isSelf && currentSessionId) {
+      // Self-service credential change: the caller just re-proved their password
+      // for this request, so keep THIS session and revoke every other device.
+      // `invalidateAllUserSessions` would also kill the caller's own session and
+      // log them out mid-profile-edit.
+      const sessionsResult = await cms.auth.getActiveSessions(targetIdStr, { tenantId });
+      const otherSessions = (
+        (sessionsResult as { data?: Array<{ _id?: string }> }).data || []
+      ).filter((s) => s._id && String(s._id) !== String(currentSessionId));
+      for (const s of otherSessions) {
+        const otherSessionId = String(s._id);
+        try {
+          await cms.auth.logout(otherSessionId);
+        } catch (err) {
+          logger.debug("[Auth] Failed to revoke peer session after credential change", err);
+        }
+        invalidateSessionCache(otherSessionId, tenantId);
+      }
+    } else {
+      // Admin-driven reset for another user, or a self-update with no resolvable
+      // current session: revoke every session belonging to the target.
+      await cms.auth.invalidateAllUserSessions(targetIdStr, { tenantId });
     }
   }
 

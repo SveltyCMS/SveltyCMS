@@ -813,7 +813,7 @@ describe("Wave A — Auth, Sessions, 2FA, Tokens, OAuth/SAML & GDPR Deep Hardeni
       expect(selfBody.data.password).toBeUndefined();
     });
 
-    it("applyUserAttributeUpdate revokes other active sessions when email is updated", async () => {
+    it("applyUserAttributeUpdate revokes other active sessions but keeps the current one when email is updated", async () => {
       const caller = createMockUser({
         _id: "u-self",
         email: "old@example.com",
@@ -828,6 +828,8 @@ describe("Wave A — Auth, Sessions, 2FA, Tokens, OAuth/SAML & GDPR Deep Hardeni
       });
       event.locals.session_id = "sess-current" as DatabaseId;
 
+      const logout = vi.fn(async () => ({ success: true }));
+      const invalidateAllUserSessions = vi.fn(async () => ({ success: true }));
       const cms = {
         auth: {
           getUserById: vi.fn(async () => ({
@@ -842,7 +844,8 @@ describe("Wave A — Auth, Sessions, 2FA, Tokens, OAuth/SAML & GDPR Deep Hardeni
             success: true,
             data: [{ _id: "sess-current" }, { _id: "sess-other" }],
           })),
-          invalidateAllUserSessions: vi.fn(async () => ({ success: true })),
+          logout,
+          invalidateAllUserSessions,
         },
       };
 
@@ -854,9 +857,49 @@ describe("Wave A — Auth, Sessions, 2FA, Tokens, OAuth/SAML & GDPR Deep Hardeni
         currentPassword: "valid-password",
       });
 
-      expect(cms.auth.invalidateAllUserSessions).toHaveBeenCalledWith("u-self", {
+      // Every OTHER device is revoked...
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(logout).toHaveBeenCalledWith("sess-other");
+      // ...and the caller's own session survives the profile edit.
+      expect(logout).not.toHaveBeenCalledWith("sess-current");
+      expect(invalidateAllUserSessions).not.toHaveBeenCalled();
+    });
+
+    it("applyUserAttributeUpdate revokes ALL target sessions when an admin resets another user's email", async () => {
+      const admin = createMockUser({
+        _id: "admin-1",
+        email: "admin@example.com",
+        role: "admin",
+        isAdmin: true,
+      });
+      const event = createMockRequestEvent({
+        method: "POST",
+        path: "user/update-user-attributes",
+        user: admin,
         tenantId: "t1",
       });
+      event.locals.session_id = "sess-admin" as DatabaseId;
+
+      const logout = vi.fn(async () => ({ success: true }));
+      const invalidateAllUserSessions = vi.fn(async () => ({ success: true }));
+      const cms = {
+        auth: {
+          updateUserAttributes: vi.fn(async () => ({
+            success: true,
+            data: { _id: "u-target", email: "reset@example.com" },
+          })),
+          logout,
+          invalidateAllUserSessions,
+        },
+      };
+
+      await applyUserAttributeUpdate(event, cms as never, "t1" as DatabaseId, {
+        user_id: "u-target",
+        newUserData: { email: "reset@example.com" },
+      });
+
+      expect(invalidateAllUserSessions).toHaveBeenCalledWith("u-target", { tenantId: "t1" });
+      expect(logout).not.toHaveBeenCalled();
     });
   });
 });

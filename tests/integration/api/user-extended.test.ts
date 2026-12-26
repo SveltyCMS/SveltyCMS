@@ -16,7 +16,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getApiBaseUrl, safeFetch } from "../helpers/server";
+import { getApiBaseUrl, loginAs, safeFetch } from "../helpers/server";
 import { prepareAuthenticatedContext, testFixtures } from "../helpers/test-setup";
 import { generateUUID } from "@utils/native-utils";
 
@@ -605,19 +605,81 @@ describe("User API Extended Integration", () => {
       });
       expect(sessionsRes.status).toBe(200);
 
-      const response = await safeFetch(
+      // Unknown session ids fail closed at the ownership lookup before any
+      // re-authentication decision is made.
+      const missingRes = await safeFetch(
         `${API_BASE_URL}/api/user/sessions/nonexistent-session-id-12345`,
         {
           method: "DELETE",
           headers: { Cookie: adminCookie, Origin: API_BASE_URL },
         },
       );
+      expect(missingRes.status).toBe(404);
+      const missingBody = await missingRes.json();
+      expect(missingBody.success).toBe(false);
 
-      // A non-current session id requires a fresh password proof before revocation.
-      expect(response.status).toBe(403);
-      const body = await response.json();
-      expect(body.success).toBe(false);
-      expect(body.code).toBe("REAUTH_REQUIRED");
+      // Mint a real second session for the same admin account so the
+      // cross-session path is exercised against a row that actually exists.
+      const secondLogin = await loginAs(
+        testFixtures.users.admin.email,
+        testFixtures.users.admin.password,
+      );
+      expect(secondLogin.status).toBe(200);
+
+      const listRes = await safeFetch(`${API_BASE_URL}/api/user/sessions`, {
+        method: "GET",
+        headers: { Cookie: adminCookie, Origin: API_BASE_URL },
+      });
+      expect(listRes.status).toBe(200);
+      const listBody = await listRes.json();
+      const sessions = listBody.sessions || listBody.data || [];
+      const otherSession = sessions.find((s: any) => s.isCurrent !== true);
+      expect(otherSession).toBeTruthy();
+      const otherSessionId = String(otherSession._id || otherSession.id);
+      expect(otherSessionId).toBeTruthy();
+
+      // Revoking another device without a fresh password proof is rejected.
+      const denied = await safeFetch(`${API_BASE_URL}/api/user/sessions/${otherSessionId}`, {
+        method: "DELETE",
+        headers: { Cookie: adminCookie, Origin: API_BASE_URL },
+      });
+      expect(denied.status).toBe(403);
+      const deniedBody = await denied.json();
+      expect(deniedBody.success).toBe(false);
+      expect(deniedBody.code).toBe("REAUTH_REQUIRED");
+
+      // A fresh password proof authorises cross-session revocation. Warm the
+      // settings cache (JWT_SECRET_KEY) first — a fresh harness process loads it
+      // only on a page load, so an unwarmed sign/verify pair mismatches.
+      await safeFetch(`${API_BASE_URL}/dashboard/__data.json?x-sveltekit-invalidated=111`, {
+        headers: { Accept: "application/json", Cookie: adminCookie },
+      });
+      const reauth = await safeFetch(`${API_BASE_URL}/api/user/sessions/reauth`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+          Origin: API_BASE_URL,
+        },
+        body: JSON.stringify({ password: testFixtures.users.admin.password }),
+      });
+      expect(reauth.status).toBe(200);
+      const reauthBody = await reauth.json();
+      // Cross-session revocation checks the session-bound token (not userToken).
+      const reauthToken = String(reauthBody.data.token);
+      expect(reauthToken.length).toBeGreaterThan(0);
+
+      const allowed = await safeFetch(`${API_BASE_URL}/api/user/sessions/${otherSessionId}`, {
+        method: "DELETE",
+        headers: {
+          Cookie: adminCookie,
+          Origin: API_BASE_URL,
+          "x-reauth-token": reauthToken,
+        },
+      });
+      expect(allowed.status).toBe(200);
+      const allowedBody = await allowed.json();
+      expect(allowedBody.success).toBe(true);
     });
 
     it("should reject unauthenticated session revocation", async () => {
