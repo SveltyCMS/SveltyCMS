@@ -647,6 +647,12 @@ export class ConfigService {
         // Turbo auth contexts cache per-session roles/bitsets — a role import can
         // affect any user, so drop all sessions to force fresh permission resolution.
         clearTurboAuthCache();
+        // Same authorization change across nodes: the local clear above only
+        // reaches this worker, so publish the global marker to invalidate warm
+        // contexts on peers (otherwise old roles/bitsets survive up to 60s).
+        const { publishGlobalRevocation } =
+          await import("@src/databases/auth/revocation-publish.server");
+        await publishGlobalRevocation();
       } catch (err) {
         logger.warn(
           `Role cache invalidation after config import failed: ${(err as Error).message}`,

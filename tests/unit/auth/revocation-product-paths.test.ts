@@ -367,6 +367,172 @@ describe("Product-path multi-node revocation", () => {
     expect(await managerAfter.get("session-deleted-tenant-after")).toBeNull();
   });
 
+  it("a role/permission change via SDK updateRoles makes node B refuse warm sessions (global scope)", async () => {
+    // Drive the real product path: AuthNamespace.updateRoles() clears the local
+    // turbo-auth cache for ALL sessions (a role change can affect any user) and
+    // must publish the GLOBAL marker so a peer node drops its warm contexts too.
+    const { AuthNamespace } = await import("@src/services/sdk/namespaces/auth-namespace");
+
+    const issuedAtMs = Date.now() - 60_000;
+    // Node B accepted a session before the role change (and its warm permission
+    // context / LRU snapshot must not survive the change).
+    const nodeB = loadNodeB();
+    const managerB = new nodeB.sessions.InMemorySessionManager();
+    await managerB.set("session-role-change", makeUser(), inOneHour(), { issuedAtMs });
+    expect(await managerB.get("session-role-change")).not.toBeNull();
+
+    const auth = {
+      getAllRoles: vi
+        .fn()
+        .mockResolvedValue([
+          { _id: "role_to_update", name: "Existing Role", permissions: ["read"] },
+        ]),
+      updateRole: vi.fn().mockResolvedValue({ success: true }),
+      createRole: vi.fn().mockResolvedValue({ _id: "role_new" }),
+      deleteRole: vi.fn().mockResolvedValue({ success: true }),
+    };
+    const namespace = new AuthNamespace({} as never);
+    (namespace as unknown as { getAuth: () => Promise<unknown> }).getAuth = vi.fn(async () => auth);
+    (namespace as unknown as { validateRoles: () => Promise<unknown> }).validateRoles = vi
+      .fn()
+      .mockResolvedValue({ isValid: true });
+
+    const result = await namespace.updateRoles(
+      [{ _id: "role_to_update" as never, name: "Updated Role", permissions: ["read", "write"] }],
+      { user: { _id: "admin_123", email: "admin@svelty.org", role: "admin" }, tenantId: null },
+    );
+    expect(result.success).toBe(true);
+
+    // The global marker landed in the DEFAULT namespace (readable from any tenant).
+    expect(cache.store.has("default:auth:revoke:global")).toBe(true);
+    expect(cache.store.get("default:auth:revoke:global")?.value).toBeGreaterThan(0);
+    // A role change is global — it must not be recorded as a tenant-only marker.
+    expect(cache.store.has("tenant-alpha:auth:revoke:tenant:tenant-alpha")).toBe(false);
+
+    // Node B's in-process epoch is empty (it never saw the role change)...
+    const nodeBAfter = loadNodeB();
+    expect(nodeBAfter.epoch.isSessionRevoked(issuedAtMs, "user-1", "tenant-alpha")).toBe(false);
+    // ...but the global marker refuses the warm session it held.
+    expect(
+      await revocationPublish.isDistributedSessionRevoked("user-1", issuedAtMs, "tenant-alpha"),
+    ).toBe(true);
+    const managerAfter = new nodeBAfter.sessions.InMemorySessionManager();
+    await managerAfter.set("session-role-change-after", makeUser(), inOneHour(), { issuedAtMs });
+    expect(await managerAfter.get("session-role-change-after")).toBeNull();
+  });
+
+  it("global revocation also refuses a session in an unrelated tenant (no tenant scoping)", async () => {
+    // A global marker is system-wide: a session in tenant-beta must be refused
+    // just like one in tenant-alpha after a global revocation.
+    const nodeB = loadNodeB();
+    const issuedAtMs = Date.now() - 60_000;
+    const managerB = new nodeB.sessions.InMemorySessionManager();
+    await managerB.set(
+      "session-beta",
+      makeUser({ _id: "user-9" as DatabaseId, tenantId: "tenant-beta" as DatabaseId }),
+      inOneHour(),
+      { issuedAtMs },
+    );
+    expect(await managerB.get("session-beta")).not.toBeNull();
+
+    await revocationPublish.publishGlobalRevocation();
+
+    const nodeBAfter = loadNodeB();
+    const manager = new nodeBAfter.sessions.InMemorySessionManager();
+    await manager.set(
+      "session-beta-after",
+      makeUser({ _id: "user-9" as DatabaseId, tenantId: "tenant-beta" as DatabaseId }),
+      inOneHour(),
+      { issuedAtMs },
+    );
+    expect(await manager.get("session-beta-after")).toBeNull();
+  });
+
+  it("bounds global-scope peer staleness: memo may pass inside the window, marker wins after it", async () => {
+    const issuedAtMs = Date.now() - 60_000;
+
+    // Separate module graph = separate node (its own memo map; shared cache).
+    const nodeA = await import("@src/databases/auth/revocation-publish.server");
+    vi.resetModules();
+    const peer = await import("@src/databases/auth/revocation-publish.server");
+    expect(peer).not.toBe(nodeA);
+
+    // Node B reads once with no global marker → memo holds "0" for 5 s.
+    expect(await peer.getDistributedRevocationEpoch("global")).toBe(0);
+
+    // Node A publishes a global revocation (the updateRoles path above calls this).
+    await nodeA.publishGlobalRevocation();
+
+    // Inside the memo window node B may still serve the memoised 0 (stale ok).
+    advanceMs(1_000);
+    expect(await peer.isDistributedSessionRevoked("user-1", issuedAtMs, "tenant-alpha")).toBe(
+      false,
+    );
+
+    // After the window the global marker is read and the session is refused.
+    advanceMs(MEMO_WINDOW_MS);
+    expect(await peer.isDistributedSessionRevoked("user-1", issuedAtMs, "tenant-alpha")).toBe(true);
+  });
+
+  it("re-priming the memo on the publishing node makes global revocation immediate", async () => {
+    // The updating node drops its own memo entries, so it never serves a stale ok.
+    // Prime the global memo with a "no marker" read.
+    expect(await revocationPublish.getDistributedRevocationEpoch("global")).toBe(0);
+    expect(cache.get).toHaveBeenCalled();
+
+    await revocationPublish.publishGlobalRevocation();
+    expect(await revocationPublish.getDistributedRevocationEpoch("global")).toBeGreaterThan(0);
+    const epoch = await revocationPublish.getDistributedRevocationEpoch("global");
+    expect(
+      await revocationPublish.isDistributedSessionRevoked("user-1", epoch - 1_000, "tenant-alpha"),
+    ).toBe(true);
+  });
+
+  it("a failing global publish does not fail the role change (fail-open)", async () => {
+    // A cache write outage must not block an authorized role change — the
+    // publish is wrapped in try/catch and only logged. The catch is only
+    // reachable when the publish module itself rejects (publish swallows cache
+    // errors), so drive it with a throwing module mock.
+    vi.resetModules();
+    const publishMock = vi.fn(async () => {
+      throw new Error("cache down");
+    });
+    vi.doMock("@src/databases/auth/revocation-publish.server", () => ({
+      publishGlobalRevocation: publishMock,
+      publishTenantRevocation: vi.fn(async () => 1),
+      publishUserRevocation: vi.fn(async () => 1),
+      getDistributedRevocationEpoch: vi.fn(async () => 0),
+      isDistributedSessionRevoked: vi.fn(async () => false),
+      isDistributedSessionRevokedSync: vi.fn(() => false),
+      registerTurboCacheEvictHooks: vi.fn(),
+    }));
+    const { AuthNamespace } = await import("@src/services/sdk/namespaces/auth-namespace");
+
+    const auth = {
+      getAllRoles: vi
+        .fn()
+        .mockResolvedValue([{ _id: "role_x", name: "Existing Role", permissions: ["read"] }]),
+      updateRole: vi.fn().mockResolvedValue({ success: true }),
+      createRole: vi.fn().mockResolvedValue({ _id: "role_new" }),
+      deleteRole: vi.fn().mockResolvedValue({ success: true }),
+    };
+    const namespace = new AuthNamespace({} as never);
+    (namespace as unknown as { getAuth: () => Promise<unknown> }).getAuth = vi.fn(async () => auth);
+    (namespace as unknown as { validateRoles: () => Promise<unknown> }).validateRoles = vi
+      .fn()
+      .mockResolvedValue({ isValid: true });
+
+    const result = await namespace.updateRoles(
+      [{ _id: "role_x" as never, name: "Updated Role", permissions: ["read", "write"] }],
+      { user: { _id: "admin_123", email: "admin@svelty.org", role: "admin" }, tenantId: null },
+    );
+
+    expect(publishMock).toHaveBeenCalled();
+    expect(result.success).toBe(true);
+    vi.doUnmock("@src/databases/auth/revocation-publish.server");
+    vi.resetModules();
+  });
+
   it("a failing marker write does not fail the tenant delete (fail-open)", async () => {
     const { TenantService } = await import("@src/services/core/tenant-service");
     const service = new TenantService();

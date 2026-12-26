@@ -25,6 +25,7 @@ const h = vi.hoisted(() => {
     invalidateTurboAuthForUser: vi.fn(),
     clearTurboAuthCache: vi.fn(),
     publishUserRevocation: vi.fn(async () => 1),
+    publishGlobalRevocation: vi.fn(async () => 1),
   };
 });
 
@@ -64,6 +65,7 @@ vi.mock("@src/databases/auth/session-manager", () => ({
 
 vi.mock("@src/databases/auth/revocation-publish.server", () => ({
   publishUserRevocation: h.publishUserRevocation,
+  publishGlobalRevocation: h.publishGlobalRevocation,
 }));
 
 import { AuthNamespace } from "@src/services/sdk/namespaces/auth-namespace";

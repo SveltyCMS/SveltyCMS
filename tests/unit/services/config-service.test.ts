@@ -47,8 +47,9 @@ const { mockInvalidateRolesCache, mockInvalidatePermissionCache } = vi.hoisted((
   mockInvalidatePermissionCache: vi.fn(),
 }));
 
-const { mockClearTurboAuthCache } = vi.hoisted(() => ({
+const { mockClearTurboAuthCache, mockPublishGlobalRevocation } = vi.hoisted(() => ({
   mockClearTurboAuthCache: vi.fn(),
+  mockPublishGlobalRevocation: vi.fn(async () => 1),
 }));
 
 const { mockGetAllRoles, mockGetAllThemes, mockFindAllWidgets } = vi.hoisted(() => ({
@@ -164,6 +165,10 @@ vi.mock("@src/databases/auth/permissions", () => ({
 
 vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   clearTurboAuthCache: mockClearTurboAuthCache,
+}));
+
+vi.mock("@src/databases/auth/revocation-publish.server", () => ({
+  publishGlobalRevocation: mockPublishGlobalRevocation,
 }));
 
 // Mock @src/content/index.server — used by source scanners
@@ -627,6 +632,7 @@ describe("ConfigService", () => {
       expect(mockInvalidateRolesCache).toHaveBeenCalledWith("t-1");
       expect(mockInvalidatePermissionCache).toHaveBeenCalled();
       expect(mockClearTurboAuthCache).toHaveBeenCalled();
+      expect(mockPublishGlobalRevocation).toHaveBeenCalled();
     });
 
     it("invalidates caches when a role is deleted via import", async () => {
@@ -642,6 +648,45 @@ describe("ConfigService", () => {
       expect(mockInvalidateRolesCache).toHaveBeenCalledWith("t-1");
       expect(mockInvalidatePermissionCache).toHaveBeenCalled();
       expect(mockClearTurboAuthCache).toHaveBeenCalled();
+      expect(mockPublishGlobalRevocation).toHaveBeenCalled();
+    });
+
+    it("awaits the global revocation publish before the import resolves", async () => {
+      // Removing the await would let the import resolve while the cross-node
+      // marker is still in flight — the peer node would keep serving the
+      // stale warm context. Pin that the publish settles before return.
+      let releasePublish: (() => void) | undefined;
+      mockPublishGlobalRevocation.mockImplementationOnce(
+        () =>
+          new Promise<number>((resolve) => {
+            releasePublish = () => resolve(1);
+          }),
+      );
+
+      const pending = service.performImport({
+        tenantId: "t-1",
+        changes: {
+          new: [makeConfigEntity("r1", { name: "editor", type: "role" })],
+          updated: [],
+          deleted: [],
+        },
+      });
+
+      let settled = false;
+      void pending.then(() => {
+        settled = true;
+      });
+      await vi.waitFor(() => expect(releasePublish).toBeTypeOf("function"));
+      expect(mockPublishGlobalRevocation).toHaveBeenCalledTimes(1);
+
+      // The import must NOT have resolved while the publish is still in flight.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      releasePublish?.();
+      await pending;
+      expect(mockPublishGlobalRevocation).toHaveBeenCalledTimes(1);
     });
 
     it("does not invalidate caches when no role entities are imported", async () => {
@@ -657,6 +702,7 @@ describe("ConfigService", () => {
       expect(mockInvalidateRolesCache).not.toHaveBeenCalled();
       expect(mockInvalidatePermissionCache).not.toHaveBeenCalled();
       expect(mockClearTurboAuthCache).not.toHaveBeenCalled();
+      expect(mockPublishGlobalRevocation).not.toHaveBeenCalled();
     });
   });
 
