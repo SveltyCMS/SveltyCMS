@@ -634,6 +634,27 @@ describe("isRuntimeStubChunk", () => {
     );
   });
 
+  it("rejects executable code inside an export list", () => {
+    // The export clause is a specifier list, not a wildcard: an assignment, a call or a
+    // second statement inside the braces means the chunk computes and must stay fatal.
+    expect(isRuntimeStubChunk("export{a=b(),c}")).toBe(false);
+    expect(isRuntimeStubChunk("export{a;b}")).toBe(false);
+    expect(isRuntimeStubChunk("export{a()};")).toBe(false);
+    expect(isRuntimeStubChunk("export{a=b}")).toBe(false);
+    expect(isRuntimeStubChunk('import{a}from"./x.js";export{a=b(),c};')).toBe(false);
+  });
+
+  it("rejects executable code inside an import clause", () => {
+    expect(isRuntimeStubChunk('import{a=b()}from"./x.js";export{a};')).toBe(false);
+    expect(isRuntimeStubChunk('import{a;b}from"./x.js";export{a};')).toBe(false);
+  });
+
+  it("accepts aliased specifiers and the side-effect import form", () => {
+    expect(isRuntimeStubChunk('import{a as b}from"./x.js";export{b};')).toBe(true);
+    expect(isRuntimeStubChunk("export{default as x}")).toBe(true);
+    expect(isRuntimeStubChunk('import"./DgrK8UCQ.js";')).toBe(true);
+  });
+
   it("never tolerates a re-export shell that declares a sourceMappingURL", () => {
     expect(
       isRuntimeStubChunk(

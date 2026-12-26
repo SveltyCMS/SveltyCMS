@@ -504,8 +504,20 @@ export const STUB_RATIO_MIN_APP_CHUNKS = 8;
  * clause. A chunk that computes anything (`const x=…`, `fn()`, …) is rejected
  * and stays fatal.
  */
-const IMPORT_CLAUSE = /^import\b[\s\S]*\bfrom\s*["'][^"']+["']$/;
-const EXPORT_CLAUSE = /^export\s*\{[^{}]*\}$/;
+const IDENT = String.raw`[A-Za-z_$][\w$]*`;
+/** `a` or `a as b` — an import/export specifier with an optional alias, nothing else. */
+const SPECIFIER = String.raw`${IDENT}(?:\s+as\s+${IDENT})?`;
+const CLAUSE_LIST = String.raw`(?:\s*${SPECIFIER}\s*(?:,\s*${SPECIFIER}\s*)*,?\s*)`;
+/**
+ * `import{a as b,c}from"./x.js"` or the side-effect form `import"./x.js"`. Only specifiers
+ * are allowed inside the braces: an `=`, `(`, `;` or any other operator there is a
+ * computed expression, not an import clause, and must keep the chunk fatal.
+ */
+const IMPORT_CLAUSE = new RegExp(
+  String.raw`^import\s*\{${CLAUSE_LIST}\}\s*from\s*["'][^"']+["']$|^import\s*["'][^"']+["']$`,
+);
+/** `export{a as default,b}` — an export *list* of specifiers, never an expression. */
+const EXPORT_CLAUSE = new RegExp(String.raw`^export\s*\{${CLAUSE_LIST}\}$`);
 function isReexportShell(code: string): boolean {
   const trimmed = code.trim();
   if (!trimmed) return false;
