@@ -62,7 +62,7 @@ SveltyCMS uses "Soft Deletes": a delete sets `isDeleted` and keeps the row.
 - **Restore**: `POST /api/trash/restore` (with `{ collectionId, entryId }`) reverses the soft delete and restores the mangled unique fields.
 
 > [!NOTE]
-> Soft-deleted content and media are permanently removed by the scheduled `retention-sweep` job once they exceed `SOFT_DELETE_RETENTION_DAYS` (default 30 days), and media versions beyond `MEDIA_VERSION_RETENTION` (default 10) are pruned. There is still no user-facing "empty trash" action; permanent removal happens through the sweep or by deleting through the collection. The E2E harness's `purge-trash` action on the fail-closed `/api/testing` backdoor is a test aid, not a product feature.
+> Soft-deleted content rows are permanently removed by the scheduled `retention-sweep` job once they exceed `SOFT_DELETE_RETENTION_DAYS` (default 30 days), and media versions beyond `MEDIA_VERSION_RETENTION` (default 10) are pruned. The sweep only purges tables whose physical schema carries the soft-delete columns (`isDeleted` + `deletedAt`) — dynamic collection tables do; `media_items` has no trash columns and is never row-swept. There is still no user-facing "empty trash" action; permanent removal happens through the sweep or by deleting through the collection. The E2E harness's `purge-trash` action on the fail-closed `/api/testing` backdoor is a test aid, not a product feature.
 
 ---
 
@@ -72,7 +72,7 @@ SveltyCMS uses "Soft Deletes": a delete sets `isDeleted` and keeps the row.
 
 The `retention-sweep` background job (`src/services/background/jobs/retention-sweep.ts`) is dispatched by the job queue approximately 5 minutes after boot and then every 6 hours (`JobQueueService.startPolling()` in `src/services/background/jobs/job-queue-service.ts`). It:
 
-- **Permanently purges soft-deleted rows** whose `deletedAt` is older than `SOFT_DELETE_RETENTION_DAYS` (default `30`; `0` disables) across tenant collection tables and `media_items`.
+- **Permanently purges soft-deleted rows** whose `deletedAt` is older than `SOFT_DELETE_RETENTION_DAYS` (default `30`; `0` disables) across tenant collection tables. Before querying a table the sweep checks that both soft-delete columns exist in its physical schema (`supportsSoftDeleteSweep()`); a table without them (e.g. `media_items`, which has no `isDeleted` / `deletedAt`) is skipped with a debug log. This guard is load-bearing: SQL query translation silently drops conditions on unknown columns, so the old filter on `media_items` matched every row and hard-deleted the entire media library on the first pass after boot.
 - **Prunes media versions** beyond `MEDIA_VERSION_RETENTION` kept versions per asset (default `10`; `0` disables) and releases unreferenced original/variant blobs via `cleanupMediaVersions()` (`src/utils/media/media-lifecycle.server.ts`).
 - Runs in bounded batches (`batchSize = 100`, up to 50 batches per table) with event-loop yields, under per-tenant scopes; it is skipped when both retention settings are `0` and during `BENCHMARK=true`.
 

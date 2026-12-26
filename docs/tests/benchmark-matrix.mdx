@@ -237,7 +237,10 @@ When `BENCHMARK=true`, outbound side-effects are disabled so load tests never fi
 - **AI translation** — `ai-translation.ts` returns `null`
 - **Webhooks** — `webhook-service.ts` and `automation-service.ts` skip triggers
 
-**Redis L2 cache** is controlled by `BENCHMARK_NO_REDIS=1` alone (set by default in `getBenchmarkTestEnv`). Set `BENCHMARK_NO_REDIS=0` + `USE_REDIS=true` to benchmark the real Redis L2 path. Background jobs (`job-queue-service`) and the watchdog now run during benchmarks — production parity.
+**Redis L2 cache** is controlled by `BENCHMARK_NO_REDIS=1` alone (set by default in `getBenchmarkTestEnv`). Set `BENCHMARK_NO_REDIS=0` + `USE_REDIS=true` to benchmark the real Redis L2 path; `getBenchmarkTestEnv()` then also passes `REDIS_HOST` / `REDIS_PORT` (defaults `127.0.0.1` / `6379`, optional `REDIS_PASSWORD`) to the spawned server so `cacheService.initializeL2()` can connect. Background jobs (`job-queue-service`) and the watchdog now run during benchmarks — production parity.
+
+> [!IMPORTANT]
+> **Flush Redis between engines when comparing databases.** L2 cache keys (`tenant:…`, `tag:…`) are DB-independent, so a shared Redis would serve the previous engine's cached documents to the next one. Run one `--db=` per invocation and `redis-cli FLUSHDB` before each; tune Redis per [Performance Architecture → Redis](../reference/database/performance-architecture.mdx#redis) (`maxmemory`, `allkeys-lru`, `tcp-keepalive 60`, `timeout 300`, `save ""`).
 
 ### Preflight (`scripts/verify-benchmark-local.ts`)
 
@@ -624,6 +627,12 @@ bun run scripts/benchmark-matrix/index.ts --db=mongodb
 
 # With Redis caching layer (env-controlled — there is no `--redis` flag)
 USE_REDIS=true bun run scripts/benchmark-matrix/index.ts --db=sqlite
+
+# All four engines with Redis: one invocation per engine, flush L2 between them
+for db in sqlite mariadb postgresql mongodb; do
+  redis-cli FLUSHDB
+  USE_REDIS=true bun run scripts/benchmark-matrix/index.ts --db="$db" --tier=competitive --no-build
+done
 
 # Continue past individual test failures (still records + finalizes report)
 bun run scripts/benchmark-matrix/index.ts --db=sqlite --continue-on-error

@@ -70,7 +70,7 @@ SveltyCMS includes the **Smart AI-Driven Migration Pro** plugin — a visual mig
 3. **Auto-detection runs** — SveltyCMS identifies the source format, extracts content types, and suggests field mappings.
 4. **Review the mapping** — Adjust field mappings in the visual transformation tree. You can remap, skip, or transform any field.
 5. **Preview the import** — See exactly which entries will be created, updated, or skipped before running.
-6. **Run the import** — Content streams in via SSE with real-time progress. Failed rows go to a dead-letter queue for manual review.
+6. **Run the import** — Content streams in via SSE with real-time progress. Failed rows go to a dead-letter queue for manual review. When media mirroring is enabled, the completion event carries `media: { mirrored, failed }` from the ingestion run: any image download that fails marks the result **"Completed with errors"** with a reason line such as `1 media file could not be downloaded — the affected entries keep the original URL`, instead of reporting `0 failed` while an image is missing.
 
 > [!NOTE]
 > The Smart Importer is a marketplace plugin. See the [plugin documentation](https://github.com/SveltyCMS/SveltyCMS/blob/next/src/plugins/smart-importer/smart-importer.mdx) for installation and platform-specific guides (WordPress, Drupal). WooCommerce and Shopify catalogs import into the ecommerce **preset** `products` collection — see [E-Commerce Overview](./ecommerce.mdx). After import, the **Commerce Inventory** dashboard widget (14-day trial) shows low-stock SKUs.

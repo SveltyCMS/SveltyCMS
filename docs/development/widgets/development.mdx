@@ -6,7 +6,7 @@ order: 3
 icon: "mdi:code-tags"
 author: "SveltyCMS Team"
 created: "2025-10-17"
-updated: "2026-05-06"
+updated: "2026-12-26"
 tags:
   - "widgets"
   - "development"
@@ -114,6 +114,17 @@ const MyWidget = createWidget({
 - Never access `fetch()` or API routes directly from a widget input/display component
 - Always use the provided `value` and `update` props — they maintain tenant context
 - If your widget definition has a `modifyRequest` hook, always pass `tenantId` through
+
+---
+
+## 🎛️ Programmatic Value Writes & the Dirty Gate
+
+The entry form only reports unsaved changes (`collections.hasChanges`) when the value differs from the normalised snapshot **and** the user has interacted (`collections.interacted`). Native `input`/`change` events arm that gate automatically; a widget that writes its bound `value` from a button, picker or editor command does not fire one, so it must call `collections.markInteracted()` in the same handler before writing (see `src/stores/collection-store.svelte.ts`). Built-in examples:
+
+- **Media widget** (`src/widgets/core/media-upload/input.svelte`): `commitSelection()` (picker confirm, remove, reorder) marks the interaction before `syncCollectionValue()`. Its standalone picker overlay is promoted to the top layer with `popover="manual"` + `showPopover()` so a persistent admin toast (also a manual popover) cannot cover the Cancel/Select footer.
+- **Rich-text toolbar** (`src/widgets/core/rich-text/input.svelte`): the TipTap `update` handler marks the interaction for image inserts and formatting commands. Hold the TipTap `Editor` instance in `$state.raw` and run the value→editor `setContent()` inside `untrack()` — a deep `$state` proxy tracks ProseMirror reads and re-runs the sync effect forever (`effect_update_depth_exceeded`) for any document TipTap re-serialises differently (images, imported WordPress markup).
+
+Regression: `tests/unit/components/dom/media-widget-selection-dirty.test.ts`, `tests/unit/components/dom/rich-text-image-document.test.ts`.
 
 ---
 

@@ -6,7 +6,7 @@ order: 3
 icon: "mdi:rocket-launch"
 author: "SveltyCMS Team"
 created: "2024-01-15"
-updated: "2026-12-25"
+updated: "2026-12-26"
 tags:
   - "performance"
   - "optimization"
@@ -907,6 +907,19 @@ Redis is used for caching layers (L2 cache, rate limiting, session store). In-me
 > - `tcp-keepalive=60` detects dead connections **5x faster**, preventing socket exhaustion under concurrent load
 > - `timeout=300` auto-reclaims **idle connections** that would otherwise accumulate over days of uptime
 > - Disabling RDB (`save ""`) avoids **fork pauses** that can spike p99 latency by 100ms+
+
+#### Four-engine matrix with tuned Redis (2026-12-26, self-measured)
+
+`USE_REDIS=true` competitive workload replica (500-doc profile, warm concurrent 8c, `listLarge` limit 100), run per engine with the Redis cache flushed before each run so L2 keys (`tenant:…`, `tag:…`) cannot leak across databases. The benchmark env now forwards `REDIS_HOST` / `REDIS_PORT` to the spawned server (`getBenchmarkTestEnv`); before that the `+REDIS` variants received `USE_REDIS=true` without coordinates and silently measured the no-Redis path.
+
+| Engine     | findById | listLarge | listPlain | listPopulated | create | update | graphql | mixed |
+| :--------- | -------: | --------: | --------: | ------------: | -----: | -----: | ------: | ----: |
+| SQLite     |    42.0k |     24.0k |     44.0k |         34.8k |   4.9k |   2.7k |    6.5k |  2.7k |
+| MariaDB    |    21.2k |     29.0k |     38.1k |         31.5k |   4.3k |   4.0k |   12.8k |  3.3k |
+| PostgreSQL |    27.7k |     22.9k |     29.2k |         30.2k |   5.1k |   5.2k |   19.0k |  5.7k |
+| MongoDB    |    39.4k |     29.3k |     42.7k |         39.6k |   1.8k |   1.8k |   19.3k |  5.9k |
+
+RPS, warm concurrent 8c. All four runs passed (SQLite 45.0s, MariaDB 54.5s, PostgreSQL 44.6s, MongoDB 42.6s) with 32–58 Redis L2 keys present afterwards. Against the stored November baselines, list lanes improved **+21% to +302%** (`listLarge` +202% SQLite, +224% MariaDB, +200% PostgreSQL, +302% MongoDB). `findById`/`findByIdRandom` on MariaDB/PostgreSQL and the MongoDB write lanes measured below the November baselines (different day, non-Redis baselines) and are tracked for a longer re-measurement — not claimed as wins or regressions.
 
 **Docker Compose override example** (`docker-compose.override.yml`):
 

@@ -6,7 +6,7 @@ order: 100
 icon: "mdi:chart-box-outline"
 author: "SveltyCMS Team"
 created: "2026-01-18"
-updated: "2026-12-25"
+updated: "2026-12-26"
 tags:
   - "achievements"
   - "log"
@@ -1000,3 +1000,17 @@ To cement its position as the undisputed category leader against platforms like 
 ## 2026-12-26 — Internal deep security audit
 
 Five-domain internal code audit (auth, media/cache, content pipeline, API/GraphQL/egress, database/tenancy) with fixes and regression suites added to `bun run test:security` (36 files / 889 tests). Self-assessment, not an independent penetration test; see [Security Posture](../reference/security/security-posture.mdx).
+
+## 2026-12-26 — QA retest pass (8 findings) + four-engine Redis benchmark
+
+Fixed every finding in the December QA retest report and pinned each with a regression test:
+
+- **Background retention sweep emptied the media library** — `retention-sweep` now verifies the physical soft-delete columns (`isDeleted` + `deletedAt`) before querying and skips tables that lack them (`media_items` has no trash columns). Previously the SQL query translator dropped both unknown-column conditions, so the filter matched every row and permanently deleted all media rows on the first pass after boot. (`tests/unit/services/retention-sweep.test.ts`; docs: [Maintenance](../guides/configuration/maintenance.mdx), [Data Retention](../guides/legal/data-processing-and-retention.mdx))
+- **Imported WordPress entries and image pages returned 500 in the editor** — TipTap editor instances are held in `$state.raw` and the value→editor sync runs in `untrack()`, so ProseMirror transactions can no longer re-schedule the sync `$effect` forever (`effect_update_depth_exceeded`). (`tests/unit/components/dom/rich-text-image-document.test.ts`; docs: [Widget Development](../development/widgets/development.mdx))
+- **Adding only a photo to an existing entry was not saved** — media widget `commitSelection()` (picker confirm, remove, reorder) and rich-text `update` events mark the form's interaction gate so `collections.hasChanges` arms without a native input event. (`tests/unit/components/dom/media-widget-selection-dirty.test.ts`)
+- **German lists and German edit reloads gave 404** — the `reroute` hook re-applies `AVAILABLE_CONTENT_LANGUAGES` to the language matcher on every request; `initPublicEnv` only updates the matcher for non-empty arrays; `(app)` layout ships the real `loadSettingsCache()` snapshot; the settings cache no longer caches an empty pre-boot snapshot for the 5-minute TTL. (`tests/unit/hooks/reroute-languages.test.ts`, `tests/unit/routes/app-layout-server.test.ts`, `tests/unit/services/settings-service-boot-race.test.ts`; docs: [Language Architecture](../reference/architecture/language-architecture.mdx))
+- **Live Preview on Home never connected** — the bootstrap `/` early exit keeps the signed preview framing allowance (`frame-ancestors 'self'` / signed parent origin) instead of overwriting it with `frame-ancestors 'none'`. (`tests/unit/hooks/handle-turbo-pipeline-deep.test.ts`; docs: [Live Preview Architecture](../reference/architecture/live-preview-architecture.mdx), [Content Security Policy](../reference/security/content-security-policy.mdx))
+- **Import did not report images it could not download** — the SSE completion event carries `media: { mirrored, failed }`; the wizard summary reports "Completed with errors" and the failed count instead of `0 failed`. (`tests/unit/plugins/migration-form-actions.test.ts`, `tests/unit/plugins/smart-importer.test.ts`; docs: [Migration & Import](../guides/content/migration-and-import.mdx))
+- **"Available Widgets" notice covered the media picker footer** — the standalone picker overlay is promoted to the top layer (`popover="manual"` + `showPopover()` after the Portal move) so it stacks above the persistent admin toast.
+
+Benchmark harness: `getBenchmarkTestEnv()` now forwards `REDIS_HOST` / `REDIS_PORT` (defaults `127.0.0.1` / `6379`) when `USE_REDIS=true`, so the `+REDIS` matrix variants actually connect the L2 cache (`tests/unit/ci/db-credential-parity.test.ts`). Redis was tuned per [Performance Architecture → Redis](../reference/database/performance-architecture.mdx#redis) (`maxmemory 4gb`, `allkeys-lru`, `tcp-keepalive 60`, `timeout 300`, `save ""`) and the competitive workload replica was re-run on all four engines with the cache flushed between engines; all four passed (see [Performance Architecture](../reference/database/performance-architecture.mdx) for the table and [Benchmark Matrix](../tests/benchmark-matrix.mdx) for the run recipe).

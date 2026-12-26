@@ -96,6 +96,7 @@
 	let selectedFiles = $state<MediaFile[]>([]);
 	let syncRequestToken = 0;
 	let showMediaLibrary = $state(false);
+	let mediaPickerOverlay = $state<HTMLDivElement | null>(null);
 	let aspectPreviewFile = $state<MediaFile | null>(null);
 	const focalPointPluginEnabled = $derived(page.data?.pluginStates?.['focal-point'] === true);
 	const fieldKey = $derived(getFieldName(field, false));
@@ -121,8 +122,14 @@
 	 * user actions (picker confirm, remove, reorder) — never from the hydrate
 	 * effect, which mirrors `value` into `selectedFiles` and would otherwise fight
 	 * it during initial edit-mode loading.
+	 *
+	 * Marking the interaction is what lets the form's dirty tracker (which only
+	 * arms on native input/change events) report the picker selection as an
+	 * unsaved change — otherwise Save stayed a no-op unless a text field was
+	 * edited too.
 	 */
 	function commitSelection() {
+		collections.markInteracted();
 		const ids = selectedFiles.map((file) => file._id).filter(Boolean);
 		syncCollectionValue(field.multiupload ? ids : ids[0] || null);
 	}
@@ -284,6 +291,26 @@
 	function openMediaLibrary() {
 		showMediaLibrary = true;
 	}
+
+	// Promote the picker overlay to the browser top layer so it paints above the
+	// admin toast region (also a manual popover). Without this the persistent
+	// "Available Widgets" notice overlapped the picker's Cancel/Select footer:
+	// top-layer content always wins over z-index. The rAF lets the Portal finish
+	// moving the overlay into <body> first — moving a showing popover in the DOM
+	// drops it back out of the top layer.
+	$effect(() => {
+		if (!showMediaLibrary || !mediaPickerOverlay) return;
+		const overlay = mediaPickerOverlay;
+		if (typeof overlay.showPopover !== 'function') return;
+		const frame = requestAnimationFrame(() => {
+			try {
+				if (overlay.isConnected && !overlay.matches(':popover-open')) overlay.showPopover();
+			} catch {
+				// catch-allow: older browsers without the Popover API keep the plain fixed overlay
+			}
+		});
+		return () => cancelAnimationFrame(frame);
+	});
 
 	function closeMediaLibrary() {
 		showMediaLibrary = false;
@@ -618,7 +645,11 @@
 
 {#if showMediaLibrary}
 	<Portal>
-		<div class="fixed inset-0 z-99999 flex h-dvh w-screen overflow-hidden bg-(--admin-bg-overlay)">
+		<div
+			bind:this={mediaPickerOverlay}
+			popover="manual"
+			class="fixed inset-0 z-99999 m-0 flex h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-(--admin-bg-overlay) p-0"
+		>
 			<svelte:boundary>
 				{const { default: MediaLibraryModal } = await loadMediaLibraryModal()}
 				<MediaLibraryModal

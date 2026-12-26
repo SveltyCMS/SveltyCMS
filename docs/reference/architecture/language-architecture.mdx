@@ -345,6 +345,17 @@ export async function load({ params }) {
 </script>
 ```
 
+**5. Route matcher & cold start (updated 2026-12-26):**
+
+The `[language=language]` route matcher (`src/params/language.ts`) is dependency-free so SvelteKit can import it during build; it falls back to `['en']` until configured. Two writers keep it in sync and must not fight each other:
+
+- **Server `reroute` hook** (`src/hooks.server.ts`) reads `AVAILABLE_CONTENT_LANGUAGES` from the settings cache before route resolution. On a cold start (cache not loaded yet, first path segment looks like a language) it awaits one coalesced `loadSettingsCache()`. It re-applies the languages on **every** request — `setConfiguredLanguages()` compares by value — because an SSR render of an `(app)` page calls `initPublicEnv()` with a layout payload; a reference-equality shortcut here let that call reset the matcher to `['en']` and every `/de/...` URL fell through to the public catch-all 404 until the process restarted.
+- **Client `initPublicEnv()`** (`src/stores/global-settings.svelte.ts`) only calls `setConfiguredLanguages()` when the payload carries a non-empty `AVAILABLE_CONTENT_LANGUAGES` array, so a partial payload can never wipe the matcher.
+- **`(app)/+layout.server.ts`** ships the real `loadSettingsCache()` public snapshot (`publicSettings`) to the client — the reactive `publicEnv` store is never hydrated on the server, so shipping it produced an empty payload that cleared the client matcher.
+- **Settings cache boot race** (`src/services/core/settings-service.ts`): if the adapter's `system.preferences` namespace is not ready yet, `loadSettingsCache()` returns a transient empty snapshot **without** stamping `loaded = true`. Previously that early return cached an empty snapshot for the full 5-minute TTL, hiding `AVAILABLE_CONTENT_LANGUAGES`, `SITE_STARTER_ENABLED` and even `PREVIEW_SECRET` on every request after a cold boot.
+
+Regression: `tests/unit/hooks/reroute-languages.test.ts`, `tests/unit/routes/app-layout-server.test.ts`, `tests/unit/services/settings-service-boot-race.test.ts`.
+
 ### Adding New Content Language
 
 <Callout type="info">
