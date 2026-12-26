@@ -34,10 +34,11 @@ import { eventBus } from "@utils/event-bus";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { isAdmin } from "@src/databases/auth/constants";
 import { assertCollectionMatrixAllowsForActor } from "@src/services/sdk/namespaces/collections/collection-permission-matrix";
+import { actorCanReadDrafts } from "@utils/security/publication-policy";
 import { validateRequiredFields } from "@src/widgets/widget-validation";
 import { successResponse, createdResponse } from "./base";
 import { createHash } from "node:crypto";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { resolveTestMode } from "@utils/hook-utils";
 
 const HONEYPOT_FIELDS = ["_hp", "_gotcha", "honeypot", "_honey"];
@@ -88,10 +89,7 @@ interface FormFieldDefinition {
 /**
  * Strips honeypot fields and returns whether any honeypot was triggered.
  */
-function checkAndStripHoneypots(data: Record<string, unknown>): {
-  isSpam: boolean;
-  cleanData: Record<string, unknown>;
-} {
+function checkAndStripHoneypots(data: Record<string, unknown>): { isSpam: boolean; cleanData: Record<string, unknown> } {
   let isSpam = false;
   const cleanData: Record<string, unknown> = {};
 
@@ -155,7 +153,7 @@ function coerceScalarValue(key: string, value: unknown, type: string): unknown {
   switch (type) {
     case "number": {
       if (typeof value === "number" && Number.isFinite(value)) return value;
-      if (typeof value === "string" && value.trim() !== "") {
+      if (typeof value === "string" && value.trim().length > 0) {
         const parsed = Number(value);
         if (Number.isFinite(parsed)) return parsed;
       }
@@ -163,7 +161,7 @@ function coerceScalarValue(key: string, value: unknown, type: string): unknown {
     }
     case "boolean": {
       if (typeof value === "boolean") return value;
-      if (typeof value === "string") {
+      if (typeof value === "string" && value.trim().length > 0) {
         const normalized = value.trim().toLowerCase();
         if (["true", "on", "1", "yes"].includes(normalized)) return true;
         if (["false", "off", "0", "no", ""].includes(normalized)) return false;
@@ -175,8 +173,8 @@ function coerceScalarValue(key: string, value: unknown, type: string): unknown {
       if (value instanceof Date && !Number.isNaN(value.getTime())) {
         return value.toISOString();
       }
-      if (typeof value === "string" && value.trim() !== "" && !Number.isNaN(Date.parse(value))) {
-        return value;
+      if (typeof value === "string" && value.trim().length > 0) {
+        if (!Number.isNaN(Date.parse(value))) return value;
       }
       return invalidField(key, "date");
     }
@@ -390,7 +388,7 @@ async function handleFormSubmit(
     await enforceFormCaptcha({ tenantId, body: cleanData, remoteIp: clientIp });
   } catch (err: unknown) {
     if (err instanceof AppError) throw err;
-    logger.debug("[Forms] Captcha gate unavailable — continuing with honeypot-only", err);
+    logger.debug("[forms] Captcha gate unavailable — continuing with honeypot-only", err);
   }
 
   // 3. Strict allowlist sanitization (never trust client-managed fields)
@@ -464,7 +462,7 @@ async function handleFormSubmit(
       tenantId,
     });
   } catch (err) {
-    logger.warn(`[Forms] EventBus dispatch for "form:submit" encountered an error:`, err);
+    logger.warn(`[Forms] EventBus dispatch for "${collectionName}" encountered an error:`, err);
   }
 
   return createdResponse(event, {
@@ -474,7 +472,16 @@ async function handleFormSubmit(
 }
 
 /**
- * Lists submissions for an authenticated user with `collections:read` permission.
+ * Lists submissions for an actor that may read drafts on the collection.
+ *
+ * Submissions are stored as `status: draft`, so listing them is a draft read and
+ * is governed by the platform's draft-read capability
+ * (`collections:read_drafts` / `content:read_drafts` on the assigned role row —
+ * admins always pass). RBAC `collections:read` alone is NOT enough: guests and
+ * developers hold it and must never see other users' pending submissions.
+ *
+ * No `system: true` bypass: matrix, ownership, guarded-field and `omit:true`
+ * restrictions all apply through the normal read pipeline.
  */
 async function handleGetSubmissions(
   event: RequestEvent,
@@ -495,12 +502,23 @@ async function handleGetSubmissions(
 
   // Only opt-in form collections expose their submissions through this endpoint.
   const schema = await resolveFormCollection(cms, collectionName, tenantId);
+
+  // Enforce the per-collection role permission matrix before any query: a role
+  // the builder's matrix does not grant `view` must be refused, not silently
+  // handed the rows.
   assertCollectionMatrixAllowsForActor(
-    schema.permissions,
+    schema?.permissions,
     { user, roles, system: false },
     "read",
     collectionName,
   );
+
+  // Pending submissions are draft rows. Reading them requires the platform's
+  // draft-read grant (`collections:read_drafts` / `content:read_drafts` on the
+  // role, or admin). Without it the actor must not receive the pending queue.
+  if (!adminUser && !actorCanReadDrafts({ user, roles })) {
+    raise(403, "Forbidden: draft-read permission required to review form submissions", "FORBIDDEN");
+  }
 
   const url = event.url;
   const limit = Math.min(Math.max(1, Number(url.searchParams.get("limit") || 50)), 100);
@@ -510,11 +528,11 @@ async function handleGetSubmissions(
     const submissions = await cms.collections.find(collectionName, {
       tenantId,
       user,
+      // `roles` lets the read pipeline evaluate the draft-read, matrix and
+      // ownership rules for this actor. `publicationFilter: "all"` keeps the
+      // pending (draft) rows visible ONLY because the draft grant was verified
+      // above; the pipeline still clamps anyone without it to "published".
       roles,
-      // Do not pass `system: true`: it bypasses the collection permission matrix,
-      // row ownership, guarded-field and `omit` redaction, and draft clamps.
-      // Passing `roles` lets `resolvePublicationFilter` allow drafts only for
-      // admins and roles carrying `collections:read_drafts` / `content:read_drafts`.
       publicationFilter: "all",
       limit,
       page,
