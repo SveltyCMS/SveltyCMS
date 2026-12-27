@@ -200,6 +200,37 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
       expect(ok).toBe(true);
     });
 
+    it("completes when the adapter drops twoFactorPending (SQL: no such column)", async () => {
+      const fake = createFakeAuth();
+      // SQL adapters silently drop columns they do not have - emulate the row.
+      fake.spies.updateUserAttributes.mockImplementation(
+        async (id: string, patch: Record<string, unknown>) => {
+          const user = fake.users.get(id);
+          if (!user) return { success: false, error: { message: "User not found" } };
+          const { twoFactorPending: _dropped, ...rest } = patch;
+          Object.assign(user, rest);
+          return { success: true };
+        },
+      );
+      const setup = await serviceFor(fake).initiate2FASetup(
+        USER_ID,
+        "developer@test.com",
+        "t1" as DatabaseId,
+      );
+      expect(fake.users.get(USER_ID)!.twoFactorPending).toBeUndefined();
+
+      const ok = await serviceFor(fake).complete2FASetup(
+        USER_ID,
+        "",
+        await getCurrentTOTPCode(setup.secret),
+        [],
+      );
+
+      expect(ok).toBe(true);
+      expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(true);
+      expect(fake.users.get(USER_ID)!.twoFactorPending).toBeUndefined();
+    });
+
     it("returns false for a wrong code without enabling 2FA", async () => {
       const secret = await generateTOTPSecret();
       const fake = createFakeAuth({
@@ -375,10 +406,12 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
       const stored = fake.users.get(USER_ID)!;
       expect(stored.is2FAEnabled).toBe(false);
       expect(stored.twoFactorPending).toBe(false);
-      expect(stored.totpSecret).toBeUndefined();
-      expect(stored.backupCodes).toBeUndefined();
-      expect(stored.last2FAVerification).toBeUndefined();
-      expect(stored.twoFactorTrustedDevices).toBeUndefined();
+      // SQL adapters drop `undefined` from the update set, so the service
+      // writes null to clear the columns.
+      expect(stored.totpSecret).toBeNull();
+      expect(stored.backupCodes).toBeNull();
+      expect(stored.last2FAVerification).toBeNull();
+      expect(stored.twoFactorTrustedDevices).toBeNull();
     });
 
     it("logs and rethrows when the disable update reports failure", async () => {

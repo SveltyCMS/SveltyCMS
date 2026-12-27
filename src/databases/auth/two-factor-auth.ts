@@ -87,10 +87,13 @@ export class TwoFactorAuthService {
           "TWO_FA_ALREADY_ENABLED",
         );
       }
+      // Pending = a stored secret that is not promoted yet. The SQL adapters
+      // have no `twoFactorPending` column (drizzle drops unknown keys silently),
+      // so the flag alone never survives on sqlite/postgres/mariadb.
       if (
         existingUser.success &&
-        existingUser.data?.twoFactorPending &&
-        existingUser.data?.totpSecret
+        existingUser.data?.totpSecret &&
+        existingUser.data?.is2FAEnabled !== true
       ) {
         const existingSecret = await resolveTotpSecret(existingUser.data.totpSecret, userId);
         if (existingSecret) {
@@ -190,7 +193,9 @@ export class TwoFactorAuthService {
           "TWO_FA_ALREADY_ENABLED",
         );
       }
-      if (existingUser.twoFactorPending !== true || !existingUser.totpSecret) {
+      // A stored secret that is not enabled yet is the pending marker; the
+      // `twoFactorPending` flag does not exist on the SQL adapters.
+      if (!existingUser.totpSecret) {
         raise(400, "No pending 2FA setup found", "TWO_FA_NOT_PENDING");
       }
 
@@ -501,13 +506,16 @@ export class TwoFactorAuthService {
       logger.info("Disabling 2FA", { userId, tenantId });
 
       // Update user to disable 2FA and clear secrets
+      // `undefined` is dropped by drizzle's update-set builder, so the SQL row
+      // would keep the old secret/codes. null is what clears the column.
+      const cleared = null as unknown as undefined;
       const updateData: Partial<User> = {
         is2FAEnabled: false,
         twoFactorPending: false,
-        totpSecret: undefined,
-        backupCodes: undefined,
-        last2FAVerification: undefined,
-        twoFactorTrustedDevices: undefined,
+        totpSecret: cleared,
+        backupCodes: cleared,
+        last2FAVerification: cleared,
+        twoFactorTrustedDevices: cleared,
       };
 
       const result = await this.db.updateUserAttributes(userId, updateData, {
@@ -600,7 +608,7 @@ export class TwoFactorAuthService {
 
       return {
         enabled: Boolean(user.is2FAEnabled),
-        pending: Boolean(user.twoFactorPending),
+        pending: Boolean(user.totpSecret) && !user.is2FAEnabled,
         hasBackupCodes: Boolean(user.backupCodes && user.backupCodes.length > 0),
         backupCodesCount: user.backupCodes ? user.backupCodes.length : 0,
         lastVerification: user.last2FAVerification,
