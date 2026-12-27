@@ -309,7 +309,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
   },
   {
     id: "auth-dashboard-grant-never",
-    file: "src/databases/auth/dashboard-access.ts",
+    file: "src/databases/auth/permissions.ts",
     description: "rolesGrantDashboardAccess: a matching permission stops returning true",
     find: [
       "    for (const permission of permissions) {",
@@ -419,7 +419,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
   },
   {
     id: "auth-api-permission-fail-open",
-    file: "src/databases/auth/api-permissions.ts",
+    file: "src/databases/auth/endpoint-authorization.ts",
     description: "hasApiPermission: an endpoint absent from the map/trie is allowed",
     find: "  if (!entry) return false;",
     replace: "  if (!entry) return true;",
@@ -929,7 +929,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
   // ── MFA policy predicates ────────────────────────────────────────────
   {
     id: "auth-mfa-interactive-amr",
-    file: "src/databases/auth/mfa-policy.ts",
+    file: "src/databases/auth/two-factor-auth.ts",
     description:
       "hasInteractiveMfaAmr: accept any non-empty AMR array instead of requiring mfa/webauthn",
     find: '  return Boolean(amr && (amr.includes("mfa") || amr.includes("webauthn")));',
@@ -938,7 +938,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
   },
   {
     id: "auth-mfa-login-role-required",
-    file: "src/databases/auth/mfa-policy.ts",
+    file: "src/databases/auth/two-factor-auth.ts",
     description:
       "requiresSecondFactorForLogin: ignore enrollment and role-mandated MFA (never challenge)",
     find: "  return Boolean(user.is2FAEnabled) || isMfaRequiredForUser(user as User, roles);",
@@ -947,7 +947,7 @@ export const SECURITY_TARGETS: readonly Mutation[] = [
   },
   {
     id: "auth-mfa-role-rejects-amr",
-    file: "src/databases/auth/mfa-policy.ts",
+    file: "src/databases/auth/two-factor-auth.ts",
     description: "roleMfaRejectsSessionAmr: accept every session AMR for MFA-mandating roles",
     find: "  return isMfaRequiredForUser(user as User, roles) && !hasInteractiveMfaAmr(sessionAmr);",
     replace: "  return false;",
