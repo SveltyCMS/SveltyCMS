@@ -224,7 +224,7 @@ bun run dev  # or npm run dev / pnpm run dev
 
 ### Development and Production
 
-We use the unified **Vite+ (VoidZero)** toolchain and support dual-target execution for both **Node.js (>=26)** and **Bun (>=1.3)**:
+We use the unified **Vite+ (VoidZero)** toolchain and support dual-target execution for both **Node.js (>=26)** and **Bun (>=1.5)**:
 
 - **Development**: `bun run dev` (or `npm run dev` / `pnpm run dev` on `localhost:5173`)
 - **Production Build**: `bun run build` (or `npm run build`)
