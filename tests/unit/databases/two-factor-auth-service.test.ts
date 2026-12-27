@@ -202,12 +202,14 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
 
     it("completes when the adapter drops twoFactorPending (SQL: no such column)", async () => {
       const fake = createFakeAuth();
-      const persist = fake.spies.updateUserAttributes.getMockImplementation()!;
       // SQL adapters silently drop columns they do not have - emulate the row.
       fake.spies.updateUserAttributes.mockImplementation(
         async (id: string, patch: Record<string, unknown>) => {
+          const user = fake.users.get(id);
+          if (!user) return { success: false, error: { message: "User not found" } };
           const { twoFactorPending: _dropped, ...rest } = patch;
-          return persist(id, rest);
+          Object.assign(user, rest);
+          return { success: true };
         },
       );
       const setup = await serviceFor(fake).initiate2FASetup(
