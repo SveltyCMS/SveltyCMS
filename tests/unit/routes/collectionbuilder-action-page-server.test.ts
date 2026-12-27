@@ -741,4 +741,45 @@ describe("collectionbuilder [action]/[...contentPath] +page.server", () => {
       }),
     );
   });
+
+  it("refuses renaming FROM a system collection before any file operation (guard)", async () => {
+    // The builder must not rename away users, sessions, apikeys, etc. even when
+    // the form posts an originalName that looks like a real collection file.
+    const oldPath = `${state.collectionsPath}/users.ts`;
+    state.files.set(oldPath, 'export default { _id: "users", name: "Users", fields: [] };\n');
+
+    const form = makeCollectionForm("RenamedAway", TITLE_FIELDS);
+    form.set("originalName", "users"); // isSystemCollection("users") → true
+    const outcome = (await actions.saveCollection(
+      makeSaveEvent(form, makeLocals(), "/config/collectionbuilder/edit/users"),
+    )) as unknown as ActionOutcome;
+
+    expect(outcome.status).toBe(400);
+    expect(outcome.data?.error).toContain("Cannot rename system collection");
+    // The original file must survive untouched — no fs.renameSync happened.
+    expect(state.files.get(oldPath)).toBeDefined();
+    expect(state.files.has(`${state.collectionsPath}/RenamedAway.ts`)).toBe(false);
+  });
+
+  it("refuses deletion of a system collection before any filesystem operation (guard)", async () => {
+    // The delete action must check isSystemCollection BEFORE fs.unlinkSync, so a
+    // rogue POST to ?/deleteCollections with name=users returns 400 and the file stays.
+    const usersPath = `${state.collectionsPath}/users.ts`;
+    state.files.set(usersPath, 'export default { _id: "users", name: "Users", fields: [] };\n');
+
+    const form = new FormData();
+    form.set("name", "users"); // isSystemCollection("users") → true
+    const outcome = (await actions.deleteCollections({
+      request: new Request("http://localhost/config/collectionbuilder?action=deleteCollections", {
+        method: "POST",
+        body: form,
+      }),
+      locals: makeLocals(),
+    } as unknown as Parameters<typeof actions.deleteCollections>[0])) as unknown as ActionOutcome;
+
+    expect(outcome.status).toBe(400);
+    expect(outcome.data?.error).toContain("Cannot delete system collection");
+    // The file must survive — unlinkSync was never reached.
+    expect(state.files.get(usersPath)).toBeDefined();
+  });
 });
