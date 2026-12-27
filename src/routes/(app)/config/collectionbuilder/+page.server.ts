@@ -18,6 +18,7 @@ import { AuditEventType, auditLogService } from "@src/services/security/audit-se
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import type { Actions, PageServerLoad } from "./$types";
 import { serializeStructureNodes } from "./collectionbuilder-local.server";
+import { isSystemCollection } from "@utils/system-collections";
 import { parseIdList, parseJsonArray, parseOperations } from "./collectionbuilder-utils";
 
 /**
@@ -163,6 +164,17 @@ export const actions: Actions = {
         "flat",
         locals.tenantId,
       );
+
+      // Guard: reject deletion of any system collection BEFORE upsertContentNodes
+      for (const id of ids) {
+        const node = (currentStructure || []).find(
+          (n: { _id?: { toString(): string } }) => n._id?.toString() === id,
+        );
+        if (node && "path" in node && isSystemCollection(node.path)) {
+          return fail(400, { message: `System collection cannot be deleted: ${node.path}` });
+        }
+      }
+
       const idSet = new Set(ids);
       const operations = (currentStructure || [])
         .filter((node: { _id?: { toString(): string }; path?: string }) =>
