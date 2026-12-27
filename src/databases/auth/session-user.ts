@@ -19,7 +19,12 @@
 
 import { logger } from "@utils/logger";
 import { isAdmin } from "./constants";
-import { ADMIN_PERM_MASK, computeUserPermMask, toPersistablePermMask } from "./permission-bitmask";
+import {
+  ADMIN_PERM_MASK,
+  computeUserPermMask,
+  getRoleBitsetVersion,
+  toPersistablePermMask,
+} from "./permission-bitmask";
 import type { Role, User } from "./types";
 
 /** Credential / secret fields that must never ride in session caches or stores. */
@@ -252,10 +257,10 @@ export async function resolveSessionPermissions(args: {
   user: User;
   permMask?: bigint;
   permRev?: number;
+  epoch?: number;
   loadRoles: () => Promise<Role[]>;
 }): Promise<SessionPermissionResolution> {
-  const { getPermissionEpoch } = await import("./revocation-publish.server");
-  const epoch = await getPermissionEpoch();
+  const epoch = args.epoch ?? getRoleBitsetVersion();
   // A session must never move backwards: a worker whose distributed memo still
   // carries the previous value must not un-stamp a session another worker just
   // refreshed (that would flap between two epoch values on every request).

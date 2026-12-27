@@ -43,7 +43,10 @@ import { getCallerRoles, validateSessionMfaRequirement } from "@src/databases/au
 import { hasInteractiveMfaAmr } from "@src/databases/auth/two-factor-auth";
 import { resolveSessionPermissions } from "@src/databases/auth/session-user";
 import { isSessionRevoked } from "@src/databases/auth/revocation-epoch";
-import { isDistributedSessionRevoked as isRevokedDistributed } from "@src/databases/auth/revocation-publish.server";
+import {
+  getPermissionEpoch,
+  isDistributedSessionRevoked as isRevokedDistributed,
+} from "@src/databases/auth/revocation-publish.server";
 import {
   getApiKeyAuthCacheSync,
   getWebsiteTokenAuthCacheSync,
@@ -602,6 +605,7 @@ async function getUserFromSession(
       user: memCached.user,
       permMask: memCached.permMask,
       permRev: memCached.permRev,
+      epoch: await getPermissionEpoch(),
       loadRoles: () => loadRolesForSessionRefresh(tenantId),
     });
     if (freshPerm.refreshed) {
@@ -649,6 +653,7 @@ async function getUserFromSession(
           user: safeStoredUser as User,
           permMask: storedPermMask,
           permRev: storedData.permRev,
+          epoch: await getPermissionEpoch(),
           loadRoles: () => loadRolesForSessionRefresh(tenantId),
         });
         if (freshPerm.refreshed) {
