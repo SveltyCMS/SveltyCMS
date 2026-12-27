@@ -155,20 +155,27 @@ async function uploadToS3(
 ): Promise<string> {
   const key = `migrated/${asset.originalId}/${sanitizeFilename(asset.externalUrl)}`;
   const buffer = Buffer.from(bodyBytes);
+  const targetUrl = `${endpoint}/${bucket}/${key}`;
 
-  const res = await fetch(`${endpoint}/${bucket}/${key}`, {
+  // S3/MinIO endpoints may live on a private LAN; allowPrivate permits RFC1918
+  // while keeping cloud metadata and link-local ranges blocked unconditionally.
+  await validateEgressUrl(targetUrl, { allowHttp: true, allowPrivate: true });
+  const res = await safeFetch(targetUrl, {
     method: "PUT",
     headers: {
       "Content-Type": contentType || "application/octet-stream",
       "Content-Length": String(buffer.byteLength),
     },
     body: new Uint8Array(buffer),
+    allowHttp: true,
+    allowPrivate: true,
+    maxRedirects: 0,
   });
-  if (!res.ok) {
-    throw new Error(`S3 upload failed (${res.status}) for ${key}`);
+  if (!res.success) {
+    throw new Error(`S3 upload failed (${res.status ?? res.error ?? "egress blocked"}) for ${key}`);
   }
 
-  return `${endpoint}/${bucket}/${key}`;
+  return targetUrl;
 }
 
 function sanitizeFilename(url: string): string {

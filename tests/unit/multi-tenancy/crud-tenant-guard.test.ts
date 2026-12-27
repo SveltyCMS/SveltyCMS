@@ -206,9 +206,6 @@ describe("crud-tenant-guard", () => {
   });
 
   describe("createTenantGuardedNamespace (collection.createModel reconcile)", () => {
-    // The guard inspects the LAST argument as the options bag. `createModel(schema)`
-    // therefore handed the schema to the guard and failed closed — physical-model
-    // reconcile logged "Security Violation on collection.createModel" on every boot.
     const makeNamespace = async () => {
       const { createTenantGuardedNamespace } = await import("@src/databases/crud-tenant-guard");
       const inner = {
@@ -227,15 +224,59 @@ describe("crud-tenant-guard", () => {
       expect(inner.createModel).toHaveBeenCalledTimes(1);
     });
 
-    it("still fails closed when no options bag is supplied", async () => {
+    it("treats an entity/schema payload as data, not a tenant-less options bag", async () => {
       const { inner, ns } = await makeNamespace();
 
-      // The guard throws synchronously from the proxy; invoke the thunk so the
-      // result is a Promise (Bun's runner rejects a bare function, unlike Vitest).
-      await expect((async () => ns.createModel({ _id: "products", fields: [] }))()).rejects.toThrow(
+      // `createModel(schema)` has no options arg at all — the schema carries data
+      // keys (`_id`, `fields`), so the guard must not fail closed on it.
+      await expect(ns.createModel({ _id: "products", fields: [] })).resolves.toBeUndefined();
+      expect(inner.createModel).toHaveBeenCalledTimes(1);
+    });
+
+    it("still fails closed on an options-shaped trailing object without tenantId", async () => {
+      const { inner, ns } = await makeNamespace();
+
+      await expect(
+        (async () => ns.createModel({ _id: "products", fields: [] }, {}))(),
+      ).rejects.toThrow(/Security Violation|tenant/i);
+      expect(inner.createModel).not.toHaveBeenCalled();
+    });
+
+    it("passes entity payloads through and still gates options bags", async () => {
+      const { createTenantGuardedNamespace } = await import("@src/databases/crud-tenant-guard");
+      const ensure = vi.fn(async (theme: Record<string, unknown>) => theme);
+      const register = vi.fn(async (widget: Record<string, unknown>) => widget);
+      const list = vi.fn(async (options: Record<string, unknown>) => options);
+      const update = vi.fn(async (id: string, patch: Record<string, unknown>) => ({ id, patch }));
+      const ns = createTenantGuardedNamespace(
+        { ensure, register, list, update },
+        "reject",
+        "system",
+      );
+
+      const theme = {
+        _id: "theme-1",
+        name: "Default",
+        isActive: false,
+        isDefault: true,
+        config: {},
+      };
+      await expect(ns.ensure(theme)).resolves.toBe(theme);
+      const widget = { name: "w", isActive: false, dependencies: [], instances: {} };
+      await expect(ns.register(widget)).resolves.toBe(widget);
+      // A status-only patch is entity data, not an options bag.
+      await expect(ns.update("t1", { status: "suspended" })).resolves.toEqual({
+        id: "t1",
+        patch: { status: "suspended" },
+      });
+
+      // Sort-only options are still gated when no tenant scope is present.
+      await expect((async () => ns.list({ sort: { createdAt: "desc" } }))()).rejects.toThrow(
         /Security Violation|tenant/i,
       );
-      expect(inner.createModel).not.toHaveBeenCalled();
+      await expect(ns.list({ sort: { createdAt: "desc" }, tenantId: "tenant-a" })).resolves.toEqual(
+        { sort: { createdAt: "desc" }, tenantId: "tenant-a" },
+      );
     });
   });
 

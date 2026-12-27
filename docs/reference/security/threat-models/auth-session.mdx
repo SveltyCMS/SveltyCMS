@@ -6,7 +6,7 @@ order: 71
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-23"
+updated: "2026-12-26"
 tags:
   - "security"
   - "threat-model"
@@ -26,6 +26,17 @@ test gates), admin-pages (page guards). **Critical paths:** the permission
 bitmask/catalog, `can()`, the auth service, the session manager, SSO, and the
 authentication/authorization/security hooks — a change there fails the gate even
 when the rest of the surface is unchanged.
+
+> **Review 2026-12-26 (pending-2FA enrollment state hidden from client payloads)** —
+> `auth_users` gained the `twoFactorPending` column (boolean, default false) so a
+> 2FA enrollment in progress (encrypted pending TOTP secret persisted, first code
+> not yet verified) survives a reload; `initiate2FASetup` now refuses to start a
+> second enrollment of an already-enabled account and `complete2FASetup` verifies
+> strictly against the stored pending secret. `sanitizeUserForClient()` adds
+> `twoFactorPending` to the client-hidden set alongside `failedAttempts` /
+> `lockoutUntil` — it is server-side enrollment bookkeeping and never part of a
+> REST/GraphQL user payload. Session issuance, AMR, and the STRIDE controls below
+> are unchanged.
 
 > **Review 2026-12-22 (verify2FA adapter + tenant scope)** — the remote
 > `verify2FA` completion path now passes the adapter auth interface (the

@@ -26,6 +26,7 @@ import { versionTokenString } from "@utils/optimistic-lock";
 import { testWorkerContext } from "@src/utils/test-worker-context";
 import { isAutomatedTestHarness } from "@utils/private-config-policy";
 import { getHardwareProfile } from "@utils/hardware-profile";
+import { getFlacPolicyRev } from "@src/services/security/field-permission-service";
 
 /** One-time harness check — `getStore()` is an ALS call that is always empty in prod. */
 let testHarnessChecked = false;
@@ -621,6 +622,12 @@ function resolveEffectiveGraphqlScope(
   return rootField;
 }
 
+export interface UserResponseCacheKeyContext {
+  role?: string | null;
+  permRev?: number | null;
+  flacPolicyRev?: number;
+}
+
 export function buildGraphQLResponseCacheKey(
   query: string,
   variables?: unknown,
@@ -628,6 +635,7 @@ export function buildGraphQLResponseCacheKey(
   userId?: unknown,
   collectionScope?: string | null,
   tenantId?: string | null,
+  authContext?: UserResponseCacheKeyContext,
 ): string {
   const normalizedUserId = userId ? String(userId) : null;
   const rawVariables =
@@ -641,13 +649,22 @@ export function buildGraphQLResponseCacheKey(
 
   const resolvedScope = resolveEffectiveGraphqlScope(query, collectionScope, tenantId);
   const scopeSegment = resolvedScope ?? "";
-  const memoKey = graphqlMemoKey(
+  const flacRev =
+    typeof authContext?.flacPolicyRev === "number" && Number.isFinite(authContext.flacPolicyRev)
+      ? authContext.flacPolicyRev
+      : getFlacPolicyRev();
+  const authSegment = `${authContext?.role ?? ""}|${
+    typeof authContext?.permRev === "number" && Number.isFinite(authContext.permRev)
+      ? authContext.permRev
+      : ""
+  }|${flacRev}`;
+  const memoKey = `${graphqlMemoKey(
     query,
     rawVariables,
     publicationFilter,
     normalizedUserId,
     scopeSegment,
-  );
+  )}\x1f${authSegment}`;
   const memoized = graphqlResponseKeyMemo.get(memoKey);
   if (memoized !== undefined) {
     graphqlResponseKeyMemoHits++;
@@ -674,7 +691,11 @@ export function buildGraphQLResponseCacheKey(
   const search = resolvedScope
     ? `?q=${queryHash}&c=${encodeURIComponent(resolvedScope)}`
     : `?q=${queryHash}`;
-  const key = buildUserResponseCacheKey("/api/graphql", search, normalizedUserId);
+  const key = buildUserResponseCacheKey("/api/graphql", search, normalizedUserId, {
+    role: authContext?.role,
+    permRev: authContext?.permRev,
+    flacPolicyRev: flacRev,
+  });
 
   if (graphqlResponseKeyMemo.size >= GRAPHQL_RESPONSE_KEY_MEMO_MAX) {
     const oldest = graphqlResponseKeyMemo.keys().next().value;
@@ -687,14 +708,26 @@ export function buildGraphQLResponseCacheKey(
 /**
  * Single Shared User-Scoped Cache Key Builder.
  * Ensures write paths (base.ts) and read paths (handle-turbo-get.ts) use identical keys.
+ * Folds `role`, `permRev`, and `flacPolicyRev` into the prefix so role downgrades
+ * or FLAC policy changes immediately miss stale cached entries.
  */
 export function buildUserResponseCacheKey(
   pathname: string,
   search: string,
   userId?: unknown,
+  context?: UserResponseCacheKeyContext,
 ): string {
   const userSegment = userId ? `u:${String(userId)}` : "anon";
-  return `${userSegment}:${pathname}${search}`;
+  const rolePart = context?.role ? `:r:${String(context.role)}` : "";
+  const permPart =
+    typeof context?.permRev === "number" && Number.isFinite(context.permRev)
+      ? `:p:${context.permRev}`
+      : "";
+  const flacRev =
+    typeof context?.flacPolicyRev === "number" && Number.isFinite(context.flacPolicyRev)
+      ? context.flacPolicyRev
+      : getFlacPolicyRev();
+  return `${userSegment}${rolePart}${permPart}:f:${flacRev}:${pathname}${search}`;
 }
 
 /** Path segments that are collection actions, not document ids. */

@@ -70,7 +70,7 @@ vi.mock("@src/databases/auth/permissions", () => ({
   hasPermissionWithRoles: vi.fn(() => state.canWrite),
 }));
 
-vi.mock("@src/hooks/handle-rate-limit", () => ({
+vi.mock("@utils/rate-limit/rate-limiter", () => ({
   RateLimiter: class {
     isLimited = vi.fn(async () => state.limited);
   },
@@ -138,7 +138,7 @@ const webauthnMocks = vi.hoisted(() => ({
   ),
 }));
 
-vi.mock("@src/databases/auth/webauthn/webauthn-service", () => webauthnMocks);
+vi.mock("@src/databases/auth/webauthn", () => webauthnMocks);
 
 import {
   updateProfile,

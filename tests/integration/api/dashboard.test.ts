@@ -48,7 +48,7 @@ describe("System Health (via /health)", () => {
   const HEALTH_URL = `${BASE_URL}/health`;
 
   test("should return system health status", async () => {
-    const response = await safeFetch(HEALTH_URL);
+    const response = await safeFetch(HEALTH_URL, { skipTestSecret: true });
 
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -63,7 +63,7 @@ describe("System Health (via /health)", () => {
   });
 
   test("should return 200 for operational states", async () => {
-    const response = await safeFetch(HEALTH_URL);
+    const response = await safeFetch(HEALTH_URL, { skipTestSecret: true });
     await response.json();
 
     // The health endpoint returns 200 even during non-operational states.
@@ -71,7 +71,7 @@ describe("System Health (via /health)", () => {
   });
 
   test("does not expose service health details anonymously", async () => {
-    const response = await safeFetch(HEALTH_URL);
+    const response = await safeFetch(HEALTH_URL, { skipTestSecret: true });
     const body = await response.json();
 
     // Diagnostics (database/lanes/uptime) are opt-in behind the diagnostics gate.
@@ -200,7 +200,9 @@ describe("Dashboard API - System Info Endpoint", () => {
   });
 
   test("should require authentication", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/dashboard/system-info`);
+    const response = await safeFetch(`${BASE_URL}/api/dashboard/system-info`, {
+      skipTestSecret: true,
+    });
     expect(response.status).toBe(401);
   });
 });
@@ -322,7 +324,9 @@ describe("Dashboard API - Last 5 Content Endpoint", () => {
   });
 
   test("should require authentication", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/dashboard/last5-content`);
+    const response = await safeFetch(`${BASE_URL}/api/dashboard/last5-content`, {
+      skipTestSecret: true,
+    });
     expect(response.status).toBe(401);
   });
 });

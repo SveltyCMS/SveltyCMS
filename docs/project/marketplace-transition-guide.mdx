@@ -22,7 +22,7 @@ tags:
 > extensions out of the core Git repo, and give external developers a clear
 > authoring / trial / publishing workflow.
 > Nothing in `apps/demo` or `apps/docs` is modified by this guide — both are
-> deployed from Git by `scripts/update-demo.sh`.
+> deployed from Git by the marketplace deployment repo's `update-demo.sh`.
 
 ---
 
@@ -33,7 +33,7 @@ not as a production licensing/payment service.
 
 **What already works**
 
-- Catalog generation/parity: `scripts/sync-marketplace-catalog.mjs` builds
+- Catalog generation/parity: the marketplace deployment repo's `sync-marketplace-catalog.mjs` builds
   `apps/marketplace/src/lib/mock-catalog.ts` and
   `apps/marketplace/catalog/catalog.spec.json` from the synced SveltyCMS source
   and checks 1-to-1 parity with SveltyCMS `scripts/sync-marketplace-catalog.ts`.
@@ -64,7 +64,7 @@ not as a production licensing/payment service.
    `libs/db/src/index.ts` exports `packages`, `purchases`, `users`, etc. as
    **strings**, not Drizzle table objects. Any `db.select().from(packages)` or
    `eq(packages.id, …)` in real mode will throw. The `.env` comment already
-   admits this TODO.
+   flags this as a known gap.
 5. **Developer test licences exist only in code paths that cannot work yet** —
    `POST /api/packages` issues a **30-day `SLM-DEMO-…` key** in real mode and
    stores it in `purchases`, but real mode is broken (point 4) and mock mode
@@ -382,7 +382,7 @@ Canonical values to use everywhere (manifests, mock catalog, API, DB):
 - [ ] Add tests for license fail-open/fail-closed, 404 handling, and expired
       keys.
 
-### 3.3 Deployment (`scripts/update-demo.sh` and marketplace)
+### 3.3 Deployment (`update-demo.sh` and marketplace)
 
 - `update-demo.sh` already refreshes the marketplace catalog from the synced
   SveltyCMS checkout, checks parity, builds `apps/marketplace`, and restarts
@@ -670,7 +670,7 @@ bun run lint:marketplace
    `.tgz` ≤ 50 MB; `packageId`; `version`; `changelog`).
 5. Reviewer runs certification/security checks and moves the package from
    `pending_review` to `published`.
-6. Catalog refresh: `scripts/sync-marketplace-catalog.mjs` + parity check (in
+6. Catalog refresh: the marketplace deployment repo's `sync-marketplace-catalog.mjs` + parity check (in
    this deployment `update-demo.sh` does it automatically after the Git sync).
 
 ### 5.6 Update an existing extension
@@ -750,7 +750,7 @@ Use them as-is (with these corrections):
    flow, and licensing contract.
 5. **Doc stubs:** every extension removed from core leaves a redirect stub so
    `docs.sveltycms.com` URLs keep resolving (example in extension-lifecycle.mdx).
-6. **Sync:** these docs are produced on `main`; `scripts/update-demo.sh` clones
+6. **Sync:** these docs are produced on `main`; `update-demo.sh` clones
    `main/docs` into `apps/docs/.cache/docs`, clears caches, and restarts docs.
    Paste the drafts into the SveltyCMS Git repository (`docs/development/...`),
    never into `apps/demo/docs` or `apps/docs` directly.

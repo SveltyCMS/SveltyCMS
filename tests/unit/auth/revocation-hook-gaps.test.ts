@@ -116,7 +116,7 @@ import {
 } from "@src/databases/auth/revocation-epoch";
 import { handleAuthentication } from "@src/hooks/handle-authentication";
 import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
-import { clearTurboAuthCache } from "@src/hooks/handle-turbo-get";
+import { clearTurboAuthCache } from "@src/databases/auth/turbo-auth-cache";
 
 type PublishModule = typeof revocationPublish;
 type HookModule = typeof import("@src/hooks/handle-authentication");

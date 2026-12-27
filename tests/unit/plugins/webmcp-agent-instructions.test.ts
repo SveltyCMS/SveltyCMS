@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { registerContentTools } from "@src/plugins/webmcp/tools/content";
+import { registerServerTools } from "@src/plugins/webmcp/tools/content.server";
 import { getServerTool, searchServerTools } from "@src/plugins/webmcp/tool-registry";
 import type { IDBAdapter } from "@src/databases/db-interface";
 
@@ -62,7 +62,7 @@ describe("WebMCP Agent Instructions & Schema Tools", () => {
   } as unknown as IDBAdapter;
 
   beforeEach(() => {
-    registerContentTools(mockDbAdapter);
+    registerServerTools(mockDbAdapter);
   });
 
   it("registers get_collections, get_collection_schema and get_agent_instructions", () => {

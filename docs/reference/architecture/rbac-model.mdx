@@ -228,7 +228,7 @@ Two things to keep in mind when converting one of them:
 
 ## Tests
 
-`tests/unit/auth/rbac-can.test.ts` is the contract:
+`tests/unit/auth/rbac-revocation.test.ts` is the contract:
 
 - mask widening: bits 45, 100 and 255 representable, the allocator leaves the 64-bit window, bit 63
   never allocated;
@@ -240,5 +240,5 @@ Two things to keep in mind when converting one of them:
 - a revoked session is denied even holding the grant; a cross-tenant subject is denied.
 
 ```bash
-node ./node_modules/vitest/vitest.mjs run tests/unit/auth/rbac-can.test.ts
+node ./node_modules/vitest/vitest.mjs run tests/unit/auth/rbac-revocation.test.ts
 ```

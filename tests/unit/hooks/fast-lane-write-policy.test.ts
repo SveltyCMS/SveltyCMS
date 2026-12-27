@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { FAST_LANE_REGISTRY } from "@src/hooks/fast-lane-liveness";
+import { FAST_LANE_REGISTRY } from "@utils/server/fast-lane-liveness";
 
 const mocks = vi.hoisted(() => ({
   tryCollectionWriteLane: vi.fn(),

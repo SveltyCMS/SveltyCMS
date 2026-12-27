@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   describeApiError,
+  describeImportCompletion,
   postPluginPageAction,
 } from "@plugins/smart-importer/ui/migration-form-actions";
 
@@ -49,6 +50,44 @@ describe("describeApiError", () => {
   it("falls back to a status message and explains 413", () => {
     expect(describeApiError(null, 500)).toBe("Request failed (HTTP 500).");
     expect(describeApiError(null, 413)).toContain("upload limit");
+  });
+});
+
+describe("describeImportCompletion", () => {
+  it("reports failed media downloads even when every entry imported", () => {
+    const summary = describeImportCompletion({
+      failed: 0,
+      failures: [],
+      media: { mirrored: 2, failed: 1 },
+    });
+
+    expect(summary.heading).toBe("Completed with errors");
+    expect(summary.failed).toBe(0);
+    expect(summary.mediaFailed).toBe(1);
+    expect(summary.reasons.join(" ")).toContain("1 media file could not be downloaded");
+  });
+
+  it("stays clean when entries and media all succeeded", () => {
+    expect(describeImportCompletion({ failed: 0, media: { mirrored: 3, failed: 0 } })).toEqual({
+      heading: "Migration Complete",
+      failed: 0,
+      mediaFailed: 0,
+      reasons: [],
+    });
+  });
+
+  it("keeps entry failure reasons and adds the media reason first", () => {
+    const summary = describeImportCompletion({
+      failed: 1,
+      failures: [{ title: "Post A", reason: "write failed" }],
+      media: { mirrored: 0, failed: 2 },
+    });
+
+    expect(summary.heading).toBe("Completed with errors");
+    expect(summary.failed).toBe(1);
+    expect(summary.mediaFailed).toBe(2);
+    expect(summary.reasons[0]).toContain("2 media files could not be downloaded");
+    expect(summary.reasons[1]).toBe("Post A: write failed");
   });
 });
 

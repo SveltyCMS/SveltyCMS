@@ -16,7 +16,11 @@
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { compressSync, hasNativeCompression } from "@src/hooks/handle-compression";
+import {
+  compressSync,
+  handleCompression,
+  hasNativeCompression,
+} from "@src/hooks/handle-compression";
 
 // Same settings mock as tests/unit/databases/cache-service.test.ts — keeps the
 // CacheService from dialing a real Redis / leaking settings factories into other suites.
@@ -44,6 +48,31 @@ vi.mock("@src/services/core/settings-service", () => ({
 process.env.ENABLE_HOOK_TIMING = "1";
 
 const SYNC_MAX_SIZE = 64 * 1024;
+
+async function waitForNativeCompression(): Promise<boolean> {
+  if (hasNativeCompression()) return true;
+  // `handleCompression` awaits the module's lazy initNativeModules() before
+  // resolving, so one trivial request deterministically settles the eager init
+  // without polling timers.
+  const event = {
+    url: new URL("http://localhost/api/articles"),
+    request: new Request("http://localhost/api/articles", { method: "GET" }),
+    locals: {
+      __flags: {
+        isStatic: false,
+        isApi: true,
+        isBootstrap: false,
+        isPublic: false,
+        isTestMode: false,
+      },
+    },
+  } as unknown as Parameters<typeof handleCompression>[0]["event"];
+  await handleCompression({
+    event,
+    resolve: async () => new Response(null, { status: 204 }),
+  });
+  return hasNativeCompression();
+}
 
 type CacheServiceModule = typeof import("@src/databases/cache/cache-service");
 type CacheServiceInstance = InstanceType<CacheServiceModule["CacheService"]>;
@@ -105,12 +134,9 @@ describe("Cache stability / concurrency (FIX 10)", () => {
 
   describe("FIX 7/8: sync-compression size guard", () => {
     it("returns null (serves raw) for bodies above SYNC_MAX_SIZE", async () => {
-      // lazy-initNativeModules() is fire-and-forget; wait until node:zlib is ready
+      // lazy-initNativeModules() is fire-and-forget; settle it deterministically
       // so the small-body branch below is deterministic (not the `!zlib` early-out).
-      const deadline = Date.now() + 3000;
-      while (!hasNativeCompression() && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      await waitForNativeCompression();
 
       const big = JSON.stringify({ data: "x".repeat(SYNC_MAX_SIZE + 1024) });
       // Must be >1KB (MIN_COMPRESSION_SIZE threshold) but <= SYNC_MAX_SIZE so the

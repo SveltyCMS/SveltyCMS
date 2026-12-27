@@ -18,7 +18,7 @@ import {
   escapeSqliteLiteral,
   resolveHasIsDeletedColumn,
   unwrapFtsQueryResults,
-} from "@src/databases/core/sql-fts-helpers";
+} from "@src/databases/core/sql-query-builder";
 
 describe("sql-fts-helpers", () => {
   it("clamps limit and offset to safe bounds", () => {

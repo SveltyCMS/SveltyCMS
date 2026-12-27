@@ -29,9 +29,9 @@ import {
   getRoleBitsetVersion,
   hasPermissionBitmask,
 } from "@src/databases/auth/permission-bitmask";
-import { publishPermissionEpoch } from "@src/databases/auth/permission-epoch.server";
+import { publishPermissionEpoch } from "@src/databases/auth/revocation-publish.server";
 import { getDefaultSessionStore } from "@src/databases/auth/session-manager";
-import { resolveSessionPermissions } from "@src/databases/auth/session-permissions";
+import { resolveSessionPermissions } from "@src/databases/auth/session-user";
 import type { Role, User } from "@src/databases/auth/types";
 
 const GRANTED = ["collections:read", "collections:update"];

@@ -30,7 +30,7 @@ import {
   resolveStaticAesKey,
 } from "@utils/security/crypto";
 import { hashApiKey } from "@src/databases/auth/api-keys";
-import { buildRegistrationOptions } from "@src/databases/auth/webauthn/webauthn-service";
+import { buildRegistrationOptions } from "@src/databases/auth/webauthn";
 
 describe("documented crypto inventory", () => {
   it("uses AES-256-GCM with a 32-byte key and 16-byte IV/tag", () => {

@@ -4,9 +4,13 @@
  * Verifies core domain logic bypassing the HTTP handlers.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch } from "../helpers/server";
-import { initializeTestEnvironment, testFixtures } from "../helpers/test-setup";
+import {
+  cleanupTestDatabase,
+  initializeTestEnvironment,
+  testFixtures,
+} from "../helpers/test-setup";
 
 const API_BASE_URL = getApiBaseUrl();
 const TEST_API_SECRET = process.env.TEST_API_SECRET || "SVELTYCMS_TEST_SECRET_2026";
@@ -14,6 +18,10 @@ const TEST_API_SECRET = process.env.TEST_API_SECRET || "SVELTYCMS_TEST_SECRET_20
 describe("LocalCMS SDK Integration (via Bridge)", () => {
   beforeAll(async () => {
     await initializeTestEnvironment();
+  });
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
   });
 
   /**

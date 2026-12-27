@@ -15,13 +15,13 @@ import type { RequestEvent } from "@sveltejs/kit";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
 import { handleAuthentication } from "@src/hooks/handle-authentication";
 import { clearAllSessionCaches, primeSessionMemoryCache } from "@src/databases/auth/session-cache";
+import { handleTurboGet } from "@src/hooks/handle-turbo-get";
 import {
-  handleTurboGet,
   clearTurboAuthCache,
   getTurboAuthContext,
   rememberTurboSessionSurface,
   setTurboAuthContext,
-} from "@src/hooks/handle-turbo-get";
+} from "@src/databases/auth/turbo-auth-cache";
 import { dbAdapter } from "@src/databases/db";
 import { cacheService } from "@src/databases/cache/cache-service";
 import { createMockEvent } from "./hooks-fixtures";
@@ -73,7 +73,12 @@ vi.mock("@src/databases/cache/cache-service", () => ({
   },
 }));
 
-const MFA_USER = { _id: "user-mfa", email: "mfa@test.local", role: "admin" };
+const MFA_USER = {
+  _id: "user-mfa",
+  email: "mfa@test.local",
+  role: "admin",
+  tenantId: "tenant-a",
+};
 const MFA_ROLE = {
   _id: "admin",
   name: "Administrator",
@@ -97,7 +102,7 @@ function createEvent(
     sessionCookie: options.sessionCookie ?? null,
     userAgent: options.userAgent,
     headers: options.headers,
-    tenantId: options.tenantId,
+    tenantId: options.tenantId ?? "tenant-a",
   });
 }
 

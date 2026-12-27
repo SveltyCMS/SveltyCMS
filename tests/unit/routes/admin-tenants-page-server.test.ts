@@ -99,6 +99,8 @@ describe("/config/tenants +page.server load", () => {
   it("returns the tenant list for a super-admin", async () => {
     await expect(load(makeLoadEvent(makeLocals()))).resolves.toEqual({ tenants: TENANTS });
     expect(h.getDbInitPromise).toHaveBeenCalledWith(false, "CORE");
-    expect(h.listTenants).toHaveBeenCalledWith({ sort: { createdAt: "desc" } });
+    expect(h.listTenants).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: { createdAt: "desc" }, systemScope: expect.any(Object) }),
+    );
   });
 });

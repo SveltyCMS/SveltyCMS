@@ -66,7 +66,9 @@ Docs-only pushes skip build + integration. The multi-engine DB matrix and benchm
 
 Workflow: `.github/workflows/ci.yml`
 
-bootstrap → whitebox ×2 (policy/quality + unit) → build → db-tests × 4 → bench-core × 4 → e2e-prep → e2e × 8 named groups → all-green
+bootstrap → whitebox ×6 (01-policy, 01-deploy, 04-unit, 04-components, 04-extensions, 04-kernel) → build → db-tests × 4 → bench-core × 4 → e2e-prep → e2e × 8 named groups → all-green
+
+The whitebox matrix is always-on in both tiers; only the full-tier `04-unit` entry adds P0 coverage (`bun run test:unit:coverage`) and the per-area `bun run test:coverage:budget` ratchet.
 
 ## Manual commands
 

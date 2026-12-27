@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { registerSystemModels } from "@src/databases/mongodb/model-registration";
+import { registerSystemModels } from "@src/databases/mongodb/adapter-core";
 import { MongoSystemModule } from "@src/databases/mongodb/system-module";
 
 interface RegisteredModel {

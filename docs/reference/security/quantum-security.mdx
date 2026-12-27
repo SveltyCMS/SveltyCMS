@@ -214,7 +214,7 @@ procedure. The primitive itself does not need a new dependency.
 bun run vitest run tests/unit/security/crypto-inventory.test.ts \
   tests/unit/security/key-ring.test.ts \
   tests/unit/security/hybrid-kem.test.ts \
-  tests/unit/security/checksum-profile.test.ts
+  tests/unit/security/security-hashing.test.ts
 
 # Direct inspection:
 rg -n "ARGON2_CONFIG|DUMMY_ARGON2_HASH|ENCRYPTION_CONFIG|AES256_HKDF_INFO" src/utils/security/crypto.ts

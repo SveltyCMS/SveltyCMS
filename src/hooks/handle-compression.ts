@@ -662,38 +662,44 @@ export const handleCompression: Handle = async ({ event, resolve }) => {
   if (!algorithm) return response;
 
   try {
-    // Clone before reading so a failed compression can fall back to the
-    // original (undisturbed) body instead of cascading a "disturbed body"
-    // error into downstream middleware (e.g. handleTurboPipeline).
-    const source = response.clone();
-    const sourceBody = source.body as ReadableStream<Uint8Array>;
     let compressedBody: BodyInit;
     let compressedSize = 0;
 
     // Buffer small known payloads for sync compression fast path
     if (hasZlib && contentLength > 0 && contentLength <= SYNC_MAX_SIZE) {
-      const reader = sourceBody.getReader();
-      const chunks: Uint8Array[] = [];
-      let totalBytes = 0;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        totalBytes += value.byteLength;
-      }
-
+      const fastBody = (response as { __fastBody?: unknown }).__fastBody;
       let full: Uint8Array;
-      if (chunks.length === 1) {
-        full = chunks[0];
+
+      if (!response.bodyUsed && (typeof fastBody === "string" || fastBody instanceof Uint8Array)) {
+        full = typeof fastBody === "string" ? Buffer.from(fastBody, "utf8") : fastBody;
       } else {
-        const merged = new Uint8Array(totalBytes);
-        let offset = 0;
-        for (const c of chunks) {
-          merged.set(c, offset);
-          offset += c.byteLength;
+        // Clone before reading so a failed compression can fall back to the
+        // original (undisturbed) body instead of cascading a "disturbed body"
+        // error into downstream middleware (e.g. handleTurboPipeline).
+        const source = response.clone();
+        const sourceBody = source.body as ReadableStream<Uint8Array>;
+        const reader = sourceBody.getReader();
+        const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          totalBytes += value.byteLength;
         }
-        full = merged;
+
+        if (chunks.length === 1) {
+          full = chunks[0];
+        } else {
+          const merged = new Uint8Array(totalBytes);
+          let offset = 0;
+          for (const c of chunks) {
+            merged.set(c, offset);
+            offset += c.byteLength;
+          }
+          full = merged;
+        }
       }
 
       const compressed = compressSync(full, algorithm, contentLength);
@@ -707,17 +713,29 @@ export const handleCompression: Handle = async ({ event, resolve }) => {
           headers: response.headers,
         });
       }
-    } else if (hasZlib) {
-      compressedBody = compressWithZlib(sourceBody, algorithm, contentLength, event.request.signal);
-    } else if (algorithm === "gzip" || algorithm === "deflate") {
-      compressedBody = compressWithWebStreams(sourceBody, algorithm);
-    } else if (algorithm === "br") {
-      // CompressionStream has no Brotli — degrade
-      algorithm = acceptEncoding.includes("gzip") ? "gzip" : "deflate";
-      compressedBody = compressWithWebStreams(sourceBody, algorithm);
     } else {
-      // zstd without native zlib: no web-stream equivalent
-      return response;
+      // Clone before reading so a failed compression can fall back to the
+      // original (undisturbed) body instead of cascading a "disturbed body"
+      // error into downstream middleware (e.g. handleTurboPipeline).
+      const source = response.clone();
+      const sourceBody = source.body as ReadableStream<Uint8Array>;
+      if (hasZlib) {
+        compressedBody = compressWithZlib(
+          sourceBody,
+          algorithm,
+          contentLength,
+          event.request.signal,
+        );
+      } else if (algorithm === "gzip" || algorithm === "deflate") {
+        compressedBody = compressWithWebStreams(sourceBody, algorithm);
+      } else if (algorithm === "br") {
+        // CompressionStream has no Brotli — degrade
+        algorithm = acceptEncoding.includes("gzip") ? "gzip" : "deflate";
+        compressedBody = compressWithWebStreams(sourceBody, algorithm);
+      } else {
+        // zstd without native zlib: no web-stream equivalent
+        return response;
+      }
     }
 
     const headers = new Headers(response.headers);

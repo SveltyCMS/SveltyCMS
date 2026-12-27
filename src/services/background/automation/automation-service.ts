@@ -33,6 +33,7 @@ import type {
 } from "./types";
 import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
+import { contentStore } from "@stores/content-registry.svelte";
 import type { DatabaseId } from "@src/content/types";
 
 const loadDbModule = /* @__PURE__ */ lazyModule(() => import("@src/databases/db"));
@@ -513,11 +514,47 @@ export class AutomationService {
     return message;
   }
 
+  /** Protected system fields that automations must never mutate via set_field or agentic_task. */
+  private static readonly PROTECTED_MUTATION_FIELDS = new Set([
+    "_id",
+    "id",
+    "tenantId",
+    "tenant_id",
+    "status",
+    "isDeleted",
+    "deletedAt",
+    "createdBy",
+    "updatedBy",
+    "createdAt",
+    "updatedAt",
+    "__proto__",
+    "constructor",
+    "prototype",
+  ]);
+
+  /** Sensitive key pattern redacted from persisted automation execution logs. */
+  private static readonly SENSITIVE_LOG_KEY_REGEX =
+    /^(?:password|passwordhash|passwd|secret|token|apikey|api_key|accesstoken|access_token|refreshtoken|refresh_token|privatekey|private_key|salt|hash|twofactorsecret|backupcodes|sessionid|session_id|cookie|authorization|creditcard|credit_card|ssn)$/i;
+
+  private isProtectedMutationField(field: string | undefined): boolean {
+    if (typeof field !== "string" || field.trim().length === 0) return true;
+    const trimmed = field.trim();
+    return (
+      AutomationService.PROTECTED_MUTATION_FIELDS.has(trimmed) || trimmed.startsWith("_scheduled")
+    );
+  }
+
   /** Execute a set_field operation */
   private async executeSetField(
     config: SetFieldOperationConfig,
     payload: AutomationEventPayload,
   ): Promise<void> {
+    if (this.isProtectedMutationField(config.field)) {
+      throw new Error(
+        `set_field: Cannot modify protected system field "${String(config.field ?? "")}"`,
+      );
+    }
+
     if (!(payload.entryId && payload.collection)) {
       logger.warn("set_field: No entry context available");
       return;
@@ -626,6 +663,11 @@ export class AutomationService {
 
     // Optionally write result back to the entry
     if (config.targetField && payload.entryId && payload.collection) {
+      if (this.isProtectedMutationField(config.targetField)) {
+        throw new Error(
+          `agentic_task: Cannot write to protected system field "${String(config.targetField)}"`,
+        );
+      }
       const db = await getDbAdapter();
       if (db) {
         await db.crud.update(
@@ -764,25 +806,58 @@ export class AutomationService {
   }
 
   /**
-   * Sanitizes the payload to prevent memory leaks from large document snapshots.
+   * Sanitizes the payload to prevent memory leaks from large document snapshots
+   * and to redact sensitive / `omit: true` fields before persisting logs.
    * Truncates strings over 5KB and limits nested object depth.
    */
-  private sanitizePayload(payload: any, depth = 0): any {
+  private sanitizePayload(payload: unknown, depth = 0, omittedKeys?: ReadonlySet<string>): any {
     if (depth > 3 || payload === null || typeof payload !== "object") {
       return payload;
     }
 
-    if (Array.isArray(payload)) {
-      return payload.slice(0, 10).map((item) => this.sanitizePayload(item, depth + 1));
+    let resolvedOmitted = omittedKeys;
+    if (depth === 0 && !resolvedOmitted && !Array.isArray(payload)) {
+      const rec = payload as Record<string, unknown>;
+      const colName = typeof rec.collection === "string" ? rec.collection : undefined;
+      const tid = typeof rec.tenantId === "string" ? rec.tenantId : null;
+      if (colName) {
+        try {
+          // Best-effort lookup of schema `omit: true` / guarded fields.
+          const schema = contentStore.getCollection(colName, tid);
+          if (schema?.fields && Array.isArray(schema.fields)) {
+            const set = new Set<string>();
+            for (const rawField of schema.fields) {
+              const f = rawField as unknown as Record<string, unknown>;
+              const perm = f.permissions as { omit?: unknown } | undefined;
+              const isOmitted = f.omit === true || perm?.omit === true;
+              if (isOmitted) {
+                const name = String(f.db_fieldName ?? f.name ?? "");
+                if (name) set.add(name);
+              }
+            }
+            if (set.size > 0) resolvedOmitted = set;
+          }
+        } catch {
+          // catch-allow: best-effort schema lookup for log redaction
+        }
+      }
     }
 
-    const sanitized: any = {};
-    for (const [key, value] of Object.entries(payload)) {
-      if (typeof value === "string") {
+    if (Array.isArray(payload)) {
+      return payload
+        .slice(0, 10)
+        .map((item) => this.sanitizePayload(item, depth + 1, resolvedOmitted));
+    }
+
+    const sanitized: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+      if (AutomationService.SENSITIVE_LOG_KEY_REGEX.test(key) || resolvedOmitted?.has(key)) {
+        sanitized[key] = "[REDACTED]";
+      } else if (typeof value === "string") {
         // Truncate large strings (e.g. base64 images or massive text fields)
         sanitized[key] = value.length > 5120 ? value.substring(0, 5120) + "... [Truncated]" : value;
-      } else if (typeof value === "object") {
-        sanitized[key] = this.sanitizePayload(value, depth + 1);
+      } else if (value !== null && typeof value === "object") {
+        sanitized[key] = this.sanitizePayload(value, depth + 1, resolvedOmitted);
       } else {
         sanitized[key] = value;
       }

@@ -141,9 +141,9 @@ function createApiEvent(pathAndQuery: string, options: ApiEventOptions = {}): Re
 }
 
 async function flushMicrotasks(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-  await new Promise((r) => setTimeout(r, 15));
+  // Drain the hook's fire-and-forget background cache write; every await in
+  // that chain is a resolved mock promise in these tests.
+  for (let i = 0; i < 10; i++) await Promise.resolve();
 }
 
 describe("handleApiRequests — endpoint parsing & RBAC edge cases", () => {
@@ -161,9 +161,12 @@ describe("handleApiRequests — endpoint parsing & RBAC edge cases", () => {
     mocks.getCollectionFields.mockResolvedValue([]);
     mocks.hasGuardedFields.mockReturnValue(false);
     mocks.assertWriteAllowed.mockResolvedValue(undefined);
+    vi.useFakeTimers();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Flush the 50ms pattern-clear debounce armed by the logout mutation test.
+    await vi.advanceTimersByTimeAsync(55);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -569,7 +572,7 @@ describe("handleApiRequests — request coalescing (stampede prevention)", () =>
   });
 });
 
-let pendingRealDebounce = false;
+let pendingDebounce = false;
 
 describe("handleApiRequests — field-level write guard", () => {
   beforeEach(() => {
@@ -579,6 +582,18 @@ describe("handleApiRequests — field-level write guard", () => {
     mocks.assertWriteAllowed.mockResolvedValue(undefined);
     mocks.responseCacheInvalidateCollection.mockResolvedValue(undefined);
     mocks.cacheClearByPattern.mockResolvedValue(undefined);
+    vi.useFakeTimers();
+  });
+
+  afterEach(async () => {
+    // Flush the 50ms pattern-clear debounce these mutation tests arm while fake
+    // timers are active so no real timer waits and module state stays clean.
+    await vi.advanceTimersByTimeAsync(55);
+    if (pendingDebounce) {
+      expect(mocks.cacheClearByPattern).toHaveBeenCalled();
+      pendingDebounce = false;
+    }
+    vi.useRealTimers();
   });
 
   it("enforces field-level write guard for non-admin creates on guarded collections and returns 403 on violation", async () => {
@@ -628,7 +643,7 @@ describe("handleApiRequests — field-level write guard", () => {
     expect(res.status).toBe(200);
     expect(mocks.assertWriteAllowed).not.toHaveBeenCalled();
     expect(resolve).toHaveBeenCalled();
-    pendingRealDebounce = true;
+    pendingDebounce = true;
   });
 
   it("handles invalid JSON body on guarded collection without crashing and skips guard for admin/system", async () => {
@@ -659,19 +674,12 @@ describe("handleApiRequests — field-level write guard", () => {
       resolve: vi.fn().mockResolvedValue(new Response("ok", { status: 200 })),
     });
     expect(mocks.getCollectionFields).not.toHaveBeenCalled();
-    pendingRealDebounce = true;
+    pendingDebounce = true;
   });
 });
 
 describe("handleApiRequests — mutation invalidation and debounced schedulePatternClear", () => {
-  beforeEach(async () => {
-    // Ensure any real-timer debounce from earlier describe blocks has settled before faking timers
-    if (pendingRealDebounce) {
-      await vi.waitFor(() => {
-        expect(mocks.cacheClearByPattern).toHaveBeenCalled();
-      });
-      pendingRealDebounce = false;
-    }
+  beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
     mocks.getCollectionFields.mockResolvedValue([]);

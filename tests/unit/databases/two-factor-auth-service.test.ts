@@ -19,6 +19,7 @@
 
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TwoFactorAuthService } from "@src/databases/auth/two-factor-auth";
+import { logger } from "@utils/logger";
 import type { DatabaseId, IDBAdapter } from "@src/databases/db-interface";
 import {
   decryptTotpSecret,
@@ -31,7 +32,7 @@ import {
   verifyBackupCode,
   verifyTrustedDeviceToken,
 } from "@src/databases/auth/totp";
-import { resetTotpReplayRegistry } from "@src/databases/auth/totp-replay-registry";
+import { resetTotpReplayRegistry } from "@src/databases/auth/totp";
 
 const USER_ID = "user-1" as DatabaseId;
 const ENCRYPTION_KEY = "0123456789abcdef".repeat(4); // 64 hex chars = 32 bytes
@@ -159,22 +160,25 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
 
   describe("complete2FASetup", () => {
     it("enables 2FA, clears pending, and stores only hashed backup codes", async () => {
-      const secret = await generateTOTPSecret();
-      const code = await getCurrentTOTPCode(secret);
       const fake = createFakeAuth();
+      const service = serviceFor(fake);
+      const setup = await service.initiate2FASetup(
+        USER_ID,
+        "developer@test.com",
+        "t1" as DatabaseId,
+      );
+      const code = await getCurrentTOTPCode(setup.secret);
 
-      const ok = await serviceFor(fake).complete2FASetup(USER_ID, secret, code, PLAIN_BACKUP_CODES);
+      const ok = await service.complete2FASetup(USER_ID, "", code, []);
 
       expect(ok).toBe(true);
       const stored = fake.users.get(USER_ID)!;
       expect(stored.is2FAEnabled).toBe(true);
       expect(stored.twoFactorPending).toBe(false);
-      expect(stored.backupCodes).toHaveLength(2);
-      for (const plain of PLAIN_BACKUP_CODES) {
+      expect(stored.backupCodes).toHaveLength(setup.backupCodes.length);
+      for (const [index, plain] of setup.backupCodes.entries()) {
         expect(stored.backupCodes).not.toContain(plain);
-        expect(
-          await verifyBackupCode(plain, stored.backupCodes[PLAIN_BACKUP_CODES.indexOf(plain)]),
-        ).toBe(true);
+        expect(await verifyBackupCode(plain, stored.backupCodes[index])).toBe(true);
       }
       expect(stored.last2FAVerification).toBeTruthy();
     });
@@ -196,21 +200,71 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
       expect(ok).toBe(true);
     });
 
+    it("completes when the adapter drops twoFactorPending (SQL: no such column)", async () => {
+      const fake = createFakeAuth();
+      // SQL adapters silently drop columns they do not have - emulate the row.
+      fake.spies.updateUserAttributes.mockImplementation(
+        async (id: string, patch: Record<string, unknown>) => {
+          const user = fake.users.get(id);
+          if (!user) return { success: false, error: { message: "User not found" } };
+          const { twoFactorPending: _dropped, ...rest } = patch;
+          Object.assign(user, rest);
+          return { success: true };
+        },
+      );
+      const setup = await serviceFor(fake).initiate2FASetup(
+        USER_ID,
+        "developer@test.com",
+        "t1" as DatabaseId,
+      );
+      expect(fake.users.get(USER_ID)!.twoFactorPending).toBeUndefined();
+
+      const ok = await serviceFor(fake).complete2FASetup(
+        USER_ID,
+        "",
+        await getCurrentTOTPCode(setup.secret),
+        [],
+      );
+
+      expect(ok).toBe(true);
+      expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(true);
+      expect(fake.users.get(USER_ID)!.twoFactorPending).toBeUndefined();
+    });
+
     it("returns false for a wrong code without enabling 2FA", async () => {
       const secret = await generateTOTPSecret();
-      const fake = createFakeAuth();
+      const fake = createFakeAuth({
+        twoFactorPending: true,
+        totpSecret: await encryptTotpSecret(secret),
+      });
 
-      const ok = await serviceFor(fake).complete2FASetup(USER_ID, secret, "000000", []);
+      const ok = await serviceFor(fake).complete2FASetup(USER_ID, "", "000000", []);
 
       expect(ok).toBe(false);
       expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(false);
     });
 
-    it("rejects an invalid secret with no pending fallback", async () => {
+    it("ignores a client-supplied secret and rejects completion with no pending setup", async () => {
+      const secret = await generateTOTPSecret();
+      const code = await getCurrentTOTPCode(secret);
       const fake = createFakeAuth();
+
       await expect(
-        serviceFor(fake).complete2FASetup(USER_ID, "not-base32!", "123456", []),
-      ).rejects.toThrow(/Invalid TOTP secret/);
+        serviceFor(fake).complete2FASetup(USER_ID, secret, code, PLAIN_BACKUP_CODES),
+      ).rejects.toThrow(/No pending 2FA setup/);
+      expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(false);
+    });
+
+    it("rejects a malformed stored pending secret", async () => {
+      const fake = createFakeAuth({
+        twoFactorPending: true,
+        totpSecret: await encryptTotpSecret("not-base32!"),
+      });
+
+      await expect(serviceFor(fake).complete2FASetup(USER_ID, "", "123456", [])).rejects.toThrow(
+        /Invalid TOTP secret/,
+      );
+      expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(false);
     });
   });
 
@@ -352,10 +406,53 @@ describe("TwoFactorAuthService (real crypto + registry)", () => {
       const stored = fake.users.get(USER_ID)!;
       expect(stored.is2FAEnabled).toBe(false);
       expect(stored.twoFactorPending).toBe(false);
-      expect(stored.totpSecret).toBeUndefined();
-      expect(stored.backupCodes).toBeUndefined();
-      expect(stored.last2FAVerification).toBeUndefined();
-      expect(stored.twoFactorTrustedDevices).toBeUndefined();
+      // SQL adapters drop `undefined` from the update set, so the service
+      // writes null to clear the columns.
+      expect(stored.totpSecret).toBeNull();
+      expect(stored.backupCodes).toBeNull();
+      expect(stored.last2FAVerification).toBeNull();
+      expect(stored.twoFactorTrustedDevices).toBeNull();
+    });
+
+    it("logs and rethrows when the disable update reports failure", async () => {
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+      const fake = createFakeAuth({ is2FAEnabled: true });
+      fake.spies.updateUserAttributes.mockResolvedValueOnce({
+        success: false,
+        error: { message: "write rejected" },
+      });
+
+      try {
+        await expect(serviceFor(fake).disable2FA(USER_ID, null)).rejects.toThrow(
+          "Failed to disable 2FA: Failed to disable 2FA",
+        );
+        expect(errorSpy).toHaveBeenCalledWith("Failed to disable 2FA: Failed to disable 2FA", {
+          userId: USER_ID,
+          tenantId: null,
+        });
+        expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(true);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it("stringifies a non-Error rejection from the disable update", async () => {
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+      const fake = createFakeAuth({ is2FAEnabled: true });
+      fake.spies.updateUserAttributes.mockRejectedValueOnce("adapter offline");
+
+      try {
+        await expect(serviceFor(fake).disable2FA(USER_ID)).rejects.toThrow(
+          "Failed to disable 2FA: adapter offline",
+        );
+        expect(errorSpy).toHaveBeenCalledWith("Failed to disable 2FA: adapter offline", {
+          userId: USER_ID,
+          tenantId: undefined,
+        });
+        expect(fake.users.get(USER_ID)!.is2FAEnabled).toBe(true);
+      } finally {
+        errorSpy.mockRestore();
+      }
     });
 
     it("regenerates 10 hashed codes and rejects when 2FA is off", async () => {

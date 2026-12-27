@@ -19,6 +19,7 @@ import {
   type SqlTransactionDialect,
   type SqlTxnHandle,
 } from "../core/sql-transaction-module";
+import { getRequestDbAdapter } from "../tenant-adapter";
 import type { PostgresAdapterCore } from "./adapter-core";
 
 export interface PostgresTransactionOptions extends SqlTransactionBaseOptions {
@@ -100,10 +101,10 @@ const PG_TRANSACTION_DIALECT: SqlTransactionDialect<
           }
         : undefined;
     const timeoutMs = Number(options?.timeout);
-    // An explicit tenant wins over the process-global "current tenant": the RLS
-    // wrapper passes it per call, so two concurrent requests for different
-    // tenants cannot bind each other's context.
-    const tenantId = options?.tenantId ?? core.currentTenantId;
+    // Resolve tenant from explicit option or request-scoped ALS — never mutable
+    // process-wide singleton state.
+    const tenantId =
+      options?.tenantId ?? (getRequestDbAdapter()?.boundTenantId as string | undefined) ?? null;
 
     return core.db.transaction(async (tx) => {
       // 🚀 RAW-PATH HANDLE: drizzle's postgres-js session exposes the
@@ -115,6 +116,7 @@ const PG_TRANSACTION_DIALECT: SqlTransactionDialect<
 
       // 🚀 GUC BATCHING: tenant context + statement_timeout in ONE round trip.
       // SET LOCAL (third param = true) auto-reverts on commit/rollback.
+      // Never call core.setTenantContext() or session-level set_config(..., false).
       const hasTenant = Boolean(txSql && tenantId);
       const hasTimeout = Boolean(txSql && Number.isFinite(timeoutMs) && timeoutMs > 0);
       if (hasTenant && hasTimeout) {
@@ -122,7 +124,8 @@ const PG_TRANSACTION_DIALECT: SqlTransactionDialect<
             SELECT set_config('app.tenant_id', ${tenantId}, true),
                    set_config('statement_timeout', ${String(Math.floor(timeoutMs))}, true)`;
       } else if (hasTenant) {
-        await core.setTenantContext(tenantId, txSql as PostgresAdapterCore["sql"]);
+        await (txSql as (strings: TemplateStringsArray, ...values: unknown[]) => unknown)`
+            SELECT set_config('app.tenant_id', ${tenantId}, true)`;
       } else if (hasTimeout) {
         await (txSql as (strings: TemplateStringsArray, ...values: unknown[]) => unknown)`
             SELECT set_config('statement_timeout', ${String(Math.floor(timeoutMs))}, true)`;

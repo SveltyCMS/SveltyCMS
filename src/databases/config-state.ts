@@ -239,7 +239,7 @@ async function loadConfigFromFileIfNeeded(svelteEnv: any): Promise<any | null> {
  * env-only assembly). Only then may the sqlite branch inject a DB_HOST default —
  * file-based configs keep full ownership of DB_HOST and a real private.ts missing
  * DB_HOST still fails schema validation.
- * Exported for the regression tests in tests/unit/databases/config-state-env-only.test.ts.
+ * Exported for the regression tests in tests/unit/databases/config-state.test.ts.
  */
 export function getEnvOverrides(envOnly = false): Record<string, any> {
   const overrides: Record<string, any> = {};

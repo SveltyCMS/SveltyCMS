@@ -323,14 +323,25 @@ export class PostgreSQLAdapter extends PostgresAdapterCore implements IDBAdapter
       // Pooled connections still hold prepared plans for the dropped OIDs.
       // Recycle the pool so subsequent queries acquire clean connections.
       if (this._rawConnectionConfig) {
-        await this.sql.end({ timeout: 5 });
-        this.sql = postgres(
-          this._rawConnectionConfig.finalConnection,
-          this._rawConnectionConfig.options,
-        );
-        this._db = drizzle(this.sql, { schema });
-        await this.sql`SELECT 1`;
-        this.connected = true;
+        // The old pool's `onclose` handler probes `this.sql` — during the swap it
+        // still points at the just-ended pool, so the probe failed and escalated
+        // to `scheduleAdapterReconnection()`, marking a healthy adapter
+        // disconnected (`connection-closed` cascade after every reset). Flag the
+        // swap as intentional so the probe/scheduler stand down; the handle is
+        // cleared once the replacement pool answers `SELECT 1`.
+        this.markIntentionalDisconnect();
+        try {
+          await this.sql.end({ timeout: 5 });
+          this.sql = postgres(
+            this._rawConnectionConfig.finalConnection,
+            this._rawConnectionConfig.options,
+          );
+          this._db = drizzle(this.sql, { schema });
+          await this.sql`SELECT 1`;
+          this.connected = true;
+        } finally {
+          (this as { __intentionalDisconnect__?: boolean }).__intentionalDisconnect__ = false;
+        }
       }
 
       logger.info("[PostgreSQL Adapter] Fast single-shot database clear completed");

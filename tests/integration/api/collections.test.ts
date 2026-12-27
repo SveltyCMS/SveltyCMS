@@ -12,8 +12,9 @@
  * assertions actually executed.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  cleanupTestDatabase,
   getApiBaseUrl,
   prepareAuthenticatedContext,
   safeFetch,
@@ -33,6 +34,10 @@ const SCHEMA = {
     { db_fieldName: "status", label: "Status", widget: { Name: "Input" }, type: "string" },
   ],
 };
+
+afterAll(async () => {
+  await cleanupTestDatabase();
+});
 
 describe("Collections & Content API", () => {
   let adminCookie: string;
@@ -70,7 +75,9 @@ describe("Collections & Content API", () => {
       });
 
       it("should fail without authentication", async () => {
-        const response = await safeFetch(`${API_BASE_URL}${endpoint}`);
+        const response = await safeFetch(`${API_BASE_URL}${endpoint}`, {
+          skipTestSecret: true,
+        });
         expect(response.status).toBe(401);
       });
     });
@@ -165,6 +172,7 @@ describe("Collections & Content API", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/content-structure`, {
         method: "POST",
         headers: { "Content-Type": "application/json" }, // No Cookie
+        skipTestSecret: true,
         body: JSON.stringify({ action: "recompile" }),
       });
       expect(response.status).toBe(401);

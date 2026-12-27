@@ -13,11 +13,17 @@ import type { DatabaseId } from "@src/databases/db-interface";
 
 // Stub mongoose
 vi.mock("mongoose", () => {
+  const Schema = class {
+    static Types = { Mixed: Object };
+    index() {}
+  };
   return {
+    Schema,
     default: {
       connection: {},
       model: vi.fn(),
-      Schema: class {},
+      models: {},
+      Schema,
       Types: { ObjectId: class {} },
     },
   };

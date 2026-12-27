@@ -6,10 +6,10 @@
  * **External data source:** In-process WordPress REST mock (no Docker/staging required).
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INTEGRATION_DB_MATRIX } from "@src/utils/test-db-credentials";
 import { getApiBaseUrl, safeFetch } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const API_BASE_URL = getApiBaseUrl();
 const TEST_API_SECRET = process.env.TEST_API_SECRET || "SVELTYCMS_TEST_SECRET_2026";
@@ -78,6 +78,10 @@ describe(`Unified Data Hub REST federation (CMS: ${CMS_DB_TYPE})`, () => {
     }
     fixtureAvailable = true;
   }, 180_000);
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
+  });
 
   it("lists wp-articles virtual collection after REST hub seed", async () => {
     if (!fixtureAvailable) {

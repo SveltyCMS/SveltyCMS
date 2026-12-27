@@ -117,9 +117,13 @@ vi.mock("@src/databases/auth/session-cache", () => ({
   invalidateSessionCache: boundarySpies.invalidateSessionCache,
 }));
 
-vi.mock("@src/hooks/handle-turbo-get", () => ({
-  invalidateTurboAuthForUser: boundarySpies.invalidateTurboAuthForUser,
-}));
+vi.mock("@src/databases/auth/turbo-auth-cache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/auth/turbo-auth-cache")>();
+  return {
+    ...actual,
+    invalidateTurboAuthForUser: boundarySpies.invalidateTurboAuthForUser,
+  };
+});
 
 vi.mock("@utils/server/layout-caches.server", () => ({
   invalidateLayoutUserCache: boundarySpies.invalidateLayoutUserCache,

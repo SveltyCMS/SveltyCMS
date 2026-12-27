@@ -59,7 +59,7 @@ vi.mock("@src/services/content/importer/source-adapters", () => ({
   fetchWordPressData: h.fetchWordPressData,
 }));
 
-vi.mock("@src/databases/auth/credential-auth-cache", () => ({
+vi.mock("@src/databases/auth/turbo-auth-cache", () => ({
   invalidateWebsiteTokenAuth: h.invalidateWebsiteTokenAuth,
 }));
 

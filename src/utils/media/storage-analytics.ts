@@ -12,7 +12,7 @@
  * ### Why pipelines
  * The previous implementation loaded up to 2,000 media rows into JS just to count
  * them. The builders below group in the database — MongoDB natively, SQL through
- * `core/aggregation-translator.ts` / `core/sql-aggregate.ts` — so only one row per
+ * `core/aggregation.ts` — so only one row per
  * group key crosses the adapter boundary.
  *
  * ### Bounded sample

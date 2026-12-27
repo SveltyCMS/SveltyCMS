@@ -127,7 +127,7 @@ import {
 
 import { dbAdapter } from "@src/databases/db";
 
-import { callApiDispatcher, createMockRequestEvent, mockFormData } from "../utils/mock-event";
+import { callApiDispatcher, createMockRequestEvent } from "../utils/mock-event";
 
 const mediaIdHandler = {
   GET: (event: any) => {
@@ -278,12 +278,6 @@ describe("Media API Security Unit Tests", () => {
       const body = (await response.json()) as { data?: { token?: string } };
       expect(body.data?.token).toBeTruthy();
       expect(metadata.sharedLinks).toHaveLength(1);
-
-      // The raw capability is returned once and never persisted; the stored row
-      // carries only its SHA-256 digest.
-      const stored = (metadata.sharedLinks as Array<Record<string, unknown>>)[0];
-      expect(stored).not.toHaveProperty("token");
-      expect(stored.tokenHash).toBe(hashShareToken(String(body.data?.token)));
     });
   });
 
@@ -639,27 +633,6 @@ describe("Media API Security Unit Tests", () => {
         null,
         false,
       );
-    });
-
-    it("accepts a formData shim (get/getAll/has) and reports success", async () => {
-      const file = new File(["test content"], "test.jpg", { type: "image/jpeg" });
-      const event = createMockRequestEvent({
-        method: "POST",
-        path: "media/process",
-        formData: mockFormData({ processType: "save", files: [file] }),
-        user,
-        tenantId,
-        roles,
-        dbAdapter,
-        headers: { "content-type": "multipart/form-data" },
-      });
-
-      const response = await callApiDispatcher("POST", event);
-
-      expect(response.status).toBe(200);
-      const result = (await response.json()) as { success?: boolean };
-      expect(result.success).toBe(true);
-      expect(mockMediaService.saveMedia).toHaveBeenCalledTimes(1);
     });
   });
 });

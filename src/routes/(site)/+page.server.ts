@@ -20,7 +20,7 @@ import { error, redirect } from "@sveltejs/kit";
 import { logger } from "@utils/logger";
 import { rethrow } from "@utils/error-handling";
 import { safeRedirect } from "@utils/security/safe-redirect";
-import { applyPublicPageHeaders } from "@src/hooks/page-response-cache-policy";
+import { applyPublicPageHeaders } from "@src/services/cache/page-response-cache-policy";
 import type { PageServerLoad } from "./$types";
 
 async function redirectAuthenticatedUserToCms(locals: App.Locals, url: URL): Promise<never> {

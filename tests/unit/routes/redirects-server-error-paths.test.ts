@@ -41,7 +41,7 @@ vi.mock("@src/services/sdk", () => ({
   },
 }));
 
-vi.mock("@src/hooks/handle-redirects", () => ({
+vi.mock("@src/services/cache/redirect-cache.server", () => ({
   invalidateRedirectCache: vi.fn(),
 }));
 

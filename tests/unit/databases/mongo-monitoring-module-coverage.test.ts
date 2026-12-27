@@ -13,7 +13,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseId } from "@src/databases/db-interface";
 import type { CacheCategory } from "@src/databases/cache/types";
-import { MongoMonitoringModule } from "@src/databases/mongodb/monitoring-module";
+import { MongoMonitoringModule } from "@src/databases/mongodb/mongo-db-adapter";
 
 const cacheMocks = vi.hoisted(() => ({
   get: vi.fn(),

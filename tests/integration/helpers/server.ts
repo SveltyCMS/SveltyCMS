@@ -526,6 +526,7 @@ export async function prepareAuthenticatedContext(
 export async function testingAction(
   action: "reset" | "seed" | string,
   params?: string | Record<string, unknown>,
+  options?: { tenantId?: string },
 ): Promise<any> {
   // Legacy: testingAction("seed", presetString)
   const preset = typeof params === "string" ? params : undefined;
@@ -537,14 +538,20 @@ export async function testingAction(
     body.email = body.email ?? testFixtures.adminUser.email;
     body.password = body.password ?? testFixtures.adminUser.password;
   }
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-test-secret": TEST_API_SECRET,
+    "x-test-mode": "true",
+    Origin: getApiBaseUrl(),
+  };
+  // Tenant-scoped seed: the testing bypass honours x-test-tenant-id for the
+  // request's tenant context (same resolution the login boundary uses from the
+  // hostname). Without it a MULTI_TENANT seed writes a tenantless (global) row
+  // that the tenant-scoped login lookup can never find.
+  if (options?.tenantId) headers["x-test-tenant-id"] = options.tenantId;
   const response = await safeFetch(`${getApiBaseUrl()}/api/testing`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-test-secret": TEST_API_SECRET,
-      "x-test-mode": "true",
-      Origin: getApiBaseUrl(),
-    },
+    headers,
     body: JSON.stringify(body),
   });
   const text = await response.text();

@@ -95,8 +95,8 @@ describe("Audit Fixes Verification", () => {
     });
   });
 
-  describe("Fix 8: Tenant context deduplication", () => {
-    it("skips setTenantContext if the tenant is already active", async () => {
+  describe("Fix 8: Tenant context is request-scoped (no process-wide setTenantContext)", () => {
+    it("never mutates tenant context via setTenantContext", async () => {
       const mockSetTenantContext = vi.fn().mockResolvedValue(undefined);
       const mockAdapter = {
         _currentTenantId: "tenant_alpha",
@@ -104,11 +104,12 @@ describe("Audit Fixes Verification", () => {
       } as any;
 
       const first = applyAdapterTenantContext(mockAdapter, "tenant_alpha" as any);
-      expect(first).toBeUndefined();
+      expect(first).toBe(false);
       expect(mockSetTenantContext).not.toHaveBeenCalled();
 
-      await applyAdapterTenantContext(mockAdapter, "tenant_beta" as any);
-      expect(mockSetTenantContext).toHaveBeenCalledWith("tenant_beta");
+      const second = applyAdapterTenantContext(mockAdapter, "tenant_beta" as any);
+      expect(second).toBe(false);
+      expect(mockSetTenantContext).not.toHaveBeenCalled();
     });
   });
 });

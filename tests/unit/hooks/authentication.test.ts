@@ -67,12 +67,19 @@ vi.mock("@src/databases/cache/cache-service", () => ({
 const futureExpiry = new Date(Date.now() + 86400000).toISOString();
 
 function setupSessionMock(userData: Record<string, unknown>) {
+  const normalizedUser: Record<string, unknown> = {
+    isAdmin: userData.role === "admin",
+    ...userData,
+  };
   (dbAdapter as any).auth = {
     getSessionTokenData: vi.fn().mockResolvedValue({
       success: true,
-      data: { user_id: userData._id, expiresAt: futureExpiry },
+      data: {
+        user_id: normalizedUser._id,
+        expiresAt: futureExpiry,
+      },
     }),
-    getUserById: vi.fn().mockResolvedValue({ success: true, data: userData }),
+    getUserById: vi.fn().mockResolvedValue({ success: true, data: normalizedUser }),
   };
 }
 

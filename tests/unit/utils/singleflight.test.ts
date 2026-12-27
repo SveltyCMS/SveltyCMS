@@ -11,17 +11,19 @@ describe("SingleflightGroup", () => {
     const group = new SingleflightGroup<string>();
     let calls = 0;
 
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const fn = async () => {
       calls++;
-      await new Promise((r) => setTimeout(r, 15));
+      await gate;
       return "value";
     };
 
-    const [a, b, c] = await Promise.all([
-      group.do("k1", fn),
-      group.do("k1", fn),
-      group.do("k1", fn),
-    ]);
+    const pending = Promise.all([group.do("k1", fn), group.do("k1", fn), group.do("k1", fn)]);
+    release();
+    const [a, b, c] = await pending;
 
     expect(a).toBe("value");
     expect(b).toBe("value");

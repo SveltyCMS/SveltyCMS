@@ -50,8 +50,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-sveltycms
-        with:
-          node-version: "24.22.3"
 
       - name: Generate Paraglide & SvelteKit types
         run: bun run paraglide && bun x svelte-kit sync

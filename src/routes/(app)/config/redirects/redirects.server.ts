@@ -24,7 +24,7 @@ import {
   isRedirectStorageReady,
   upsertRedirectMvRow,
 } from "@src/services/core/redirect-service";
-import { invalidateRedirectCache } from "@src/hooks/handle-redirects";
+import { invalidateRedirectCache } from "@src/services/cache/redirect-cache.server";
 import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { generateUUID } from "@utils/native-utils";
 import { logger } from "@utils/logger";

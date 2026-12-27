@@ -14,7 +14,7 @@
 
 import { logger } from "@utils/logger";
 import type { IDBAdapter } from "@src/databases/db-interface";
-import { registerContentTools } from "./tools/content";
+import { registerServerTools } from "./tools/content.server";
 import { registerNavigationTools } from "./tools/navigation";
 import { registerVirtualCollectionTools } from "./tools/virtual-collections";
 import { registerBuilderServerTools } from "./tools/builder.server";
@@ -31,7 +31,7 @@ export async function initWebMCPServer(db?: IDBAdapter): Promise<void> {
       logger.warn("[WebMCP] No db adapter provided for server-side registration.");
       return;
     }
-    registerContentTools(db);
+    registerServerTools(db);
     registerNavigationTools(db);
     registerVirtualCollectionTools(db);
     registerBuilderServerTools();

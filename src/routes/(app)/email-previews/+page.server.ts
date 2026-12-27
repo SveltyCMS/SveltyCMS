@@ -26,7 +26,7 @@ import { getEmailTemplate, renderEmailToStrings } from "@utils/email.server";
 import { createEmail, emailList, sendEmail } from "@better-svelte-email/preview";
 import { LocalCMS } from "@src/services/sdk";
 import { preparePreviewHtml } from "@utils/email-preview.server";
-import { publicEnv } from "@src/stores/global-settings.svelte";
+import { getPublicSettingSync } from "@src/services/core/settings-service";
 import { lazyModule } from "@utils/lazy-module";
 
 /** Template directory, relative to the project root. */
@@ -56,7 +56,6 @@ const PREVIEW_PROPS = {
   magicLink: "http://localhost:5173/magic-link?token=preview-token",
   resetLink: "http://localhost:5173/reset-password?token=preview-token",
   role: "admin",
-  sitename: publicEnv.SITE_NAME || "SveltyCMS",
   token: "preview-token",
   tokenLink: "http://localhost:5173/token?token=preview-token",
   user: { firstName: "Preview", username: "preview", email: "preview@example.com" },
@@ -124,7 +123,10 @@ export async function load({
       if (!component) {
         throw new Error(`Email template '${selectedEmail}' was not found.`);
       }
-      const rendered = await renderEmailToStrings(component, selectedEmail, PREVIEW_PROPS);
+      const rendered = await renderEmailToStrings(component, selectedEmail, {
+        ...PREVIEW_PROPS,
+        sitename: getPublicSettingSync("SITE_NAME") || "SveltyCMS",
+      });
       previewHtml = preparePreviewHtml(rendered.html, url.origin);
     } catch (err: unknown) {
       rethrow(err);
@@ -181,7 +183,7 @@ const previewerActions = {
       const previewProps = {
         username: "Preview User",
         email: to,
-        sitename: publicEnv.SITE_NAME || "SveltyCMS",
+        sitename: getPublicSettingSync("SITE_NAME") || "SveltyCMS",
         hostLink: "http://localhost:5173",
       };
 

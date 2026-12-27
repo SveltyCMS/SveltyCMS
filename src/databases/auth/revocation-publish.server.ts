@@ -10,11 +10,22 @@
  *   issued before the change
  * - Fail-open only for the marker write (the DB/cache purge is authoritative)
  * - Memoized marker reads: one cache round-trip per scope per 5s window, never per request
+ *
+ * Memo bound: a revocation published on node A is observed by node B within
+ * `DISTRIBUTED_REVOKE_MEMO_MS` (5 s) of the publish — a peer may serve a stale
+ * "not revoked" answer for at most that window, never longer. The publishing
+ * node drops its own memo entry inside publish*(), so same-node revocation is
+ * immediate.
  */
 
 import { cacheService } from "@src/databases/cache/cache-service";
 import { logger } from "@utils/logger";
 import { revokeAllSessions, revokeTenantSessions, revokeUserSessions } from "./revocation-epoch";
+import {
+  getRoleBitsetVersion,
+  invalidateRoleBitsetsGlobally,
+  primePermissionEpoch,
+} from "./permission-bitmask";
 
 /** Must match the reader in `src/hooks/handle-authentication.ts`. */
 export const USER_REVOCATION_CACHE_PREFIX = "auth:revoke:user:";
@@ -46,6 +57,26 @@ interface DistributedRevocationMemoEntry {
  */
 const distributedRevocationMemo = new Map<string, DistributedRevocationMemoEntry>();
 
+/** Memo key for a scope's advertised marker — mirrors resolveMarker(). */
+function memoKeyFor(scope: RevocationScope, id?: string | null, tenantId?: string | null): string {
+  const marker = resolveMarker(scope, id, tenantId);
+  if (!marker) return `${scope}:${id ?? ""}`;
+  return `${marker.tenantId ?? "default"}|${marker.key}`;
+}
+
+/**
+ * Drops the memo entry for the scope the publishing node just marked, so this
+ * node honours its own revocation immediately instead of serving a memoised ok
+ * for up to `DISTRIBUTED_REVOKE_MEMO_MS`.
+ */
+function invalidateMemo(
+  scope: RevocationScope,
+  id?: string | null,
+  tenantId?: string | null,
+): void {
+  distributedRevocationMemo.delete(memoKeyFor(scope, id, tenantId));
+}
+
 type TurboCacheEvictHooks = {
   clear: () => void;
   evictUser: (userId: string) => void;
@@ -68,6 +99,7 @@ export async function publishUserRevocation(
   tenantId?: string | null,
 ): Promise<number> {
   const epoch = revokeUserSessions(userId);
+  invalidateMemo("user", userId, tenantId);
   turboCacheEvictHooks?.evictUser(userId);
   try {
     await cacheService.set(
@@ -90,6 +122,7 @@ export async function publishUserRevocation(
  */
 export async function publishGlobalRevocation(): Promise<number> {
   const epoch = revokeAllSessions();
+  invalidateMemo("global");
   turboCacheEvictHooks?.clear();
   try {
     await cacheService.set(
@@ -114,6 +147,7 @@ export async function publishGlobalRevocation(): Promise<number> {
  */
 export async function publishTenantRevocation(tenantId: string): Promise<number> {
   const epoch = revokeTenantSessions(tenantId);
+  invalidateMemo("tenant", tenantId);
   turboCacheEvictHooks?.evictTenant(tenantId);
   if (epoch === 0) return 0;
   try {
@@ -255,4 +289,75 @@ export async function isDistributedSessionRevoked(
     (tenantEpoch > 0 && issuedAtMs < tenantEpoch) ||
     (globalEpoch > 0 && issuedAtMs < globalEpoch)
   );
+}
+
+// ─── Permission Epoch (merged from permission-epoch.server.ts) ──────────────
+
+const PERMISSION_EPOCH_CACHE_KEY = "auth:perm:epoch";
+/** Longest possible session lifetime (30 days) — the marker must outlive every session. */
+const PERMISSION_EPOCH_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+/** One shared-cache read per process per window (mirrors the revocation memo). */
+const DISTRIBUTED_EPOCH_MEMO_MS = 5_000;
+
+let _memoCheckedAt = 0;
+let _memoEpoch = 0;
+
+/**
+ * Publishes "role/permission state changed" to every worker.
+ *
+ * Bumps and invalidates locally first (same-worker requests must see the change
+ * immediately), then writes the epoch to the shared cache. A cache failure is
+ * logged, never thrown: the caller is a DB write that has already succeeded.
+ */
+export async function publishPermissionEpoch(): Promise<number> {
+  const epoch = invalidateRoleBitsetsGlobally();
+  _memoEpoch = epoch;
+  _memoCheckedAt = Date.now();
+  try {
+    await cacheService.set(PERMISSION_EPOCH_CACHE_KEY, epoch, PERMISSION_EPOCH_TTL_SECONDS);
+  } catch (error) {
+    logger.debug("[permission-epoch] distributed publish unavailable", error);
+  }
+  return epoch;
+}
+
+/**
+ * Current permission epoch: the highest value this worker knows, locally or from
+ * the shared cache.
+ *
+ * Fail-open to the local epoch — a cache outage must not force every request to
+ * recompute a mask, and it must never resolve to a value that looks newer than
+ * reality (which would invalidate every session on every request).
+ */
+export async function getPermissionEpoch(): Promise<number> {
+  const now = Date.now();
+  const memoFresh = _memoCheckedAt > 0 && now - _memoCheckedAt < DISTRIBUTED_EPOCH_MEMO_MS;
+  if (!memoFresh) {
+    try {
+      const stored = await cacheService.get<number>(PERMISSION_EPOCH_CACHE_KEY);
+      const parsed = typeof stored === "number" ? stored : Number(stored);
+      _memoEpoch = Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 0;
+    } catch (error) {
+      logger.debug("[permission-epoch] distributed epoch unreadable", error);
+      _memoEpoch = 0;
+    }
+    _memoCheckedAt = now;
+  }
+  if (_memoEpoch > 0) primePermissionEpoch(_memoEpoch);
+  return getRoleBitsetVersion();
+}
+
+/**
+ * Sync view of the last resolved epoch — for callers that already awaited
+ * `getPermissionEpoch()` in the same request.
+ */
+export function getPermissionEpochSync(): number {
+  return getRoleBitsetVersion();
+}
+
+/** Test seam: forget the memoized distributed read. */
+export function resetPermissionEpochMemoForTests(): void {
+  _memoCheckedAt = 0;
+  _memoEpoch = 0;
 }

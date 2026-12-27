@@ -13,7 +13,7 @@ import { DatabaseModule } from "../core/base-adapter";
 import { applyTenantFilterToMongoQuery, sameBatchPayload } from "../core/relational-utils";
 import { nowISODateString } from "@src/utils/date";
 import { normalizeCollectionName } from "./mongodb-utils";
-import { normalizeWriteConcern, type NormalizedWriteConcern } from "./connection-options";
+import { normalizeWriteConcern, type NormalizedWriteConcern } from "./adapter-core";
 import type {
   BaseEntity,
   BaseQueryOptions,

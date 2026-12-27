@@ -25,6 +25,14 @@ pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
 
+> **Review 2026-12-26 (tenant lockout publishes a revocation marker)** — the
+> tenant status toggle (`src/routes/(app)/config/tenants/tenants-actions.server.ts`,
+> `toggleTenantStatus`) now calls `publishTenantRevocation(tenantId)` after a
+> status change to `suspended`. Same authorization gate as before (the action
+> already required the tenant admin permission); the addition only makes the
+> lockout reach every node's warm session cache instead of just the tenant record.
+> No page guard, layout payload or permission decision changed.
+
 > **Review 2026-12-23 (lazy TypeScript compiler)** — the Collection Builder route
 > module now loads the `typescript` compiler on demand inside
 > `rewriteCollectionIdentity` (the only consumer, called by the async collection
@@ -169,6 +177,9 @@ when a supporting page changes.
 > initializes `ThemeManager` after theme file sync. The lookup is read-only
 > and scoped to `locals.tenantId`; no auth guard, permission or write path
 > changed.
+
+> **Review 2026-12-27 (system collections protected from deletion and rename)** — the Collection Builder's delete and rename paths now refuse to operate on system collections. In `(app)/config/collectionbuilder/+page.server.ts`, `deleteCollections` checks each node against `isSystemCollection()` before any upsert; in `(app)/config/collectionbuilder/[action]/[...contentPath]/+page.server.ts`, both the rename action (`originalName`) and the delete action (`rawName`) call `isSystemCollection()` and return 400 if true. The canonical registry lives at `src/utils/system-collections.ts` (13 names: users, sessions, tokens, apikeys, …). No new server route was added; every existing path still enforces the same permission gate — only system collections are now rejected before they reach storage.
+> **Related:** content-sync-service already blocked writes to these tables at DB level via drizzle-sql-helpers; this guard moves that protection into user-space so an admin cannot accidentally wipe auth records through the builder GUI without going behind it.
 
 ## STRIDE
 

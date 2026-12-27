@@ -55,9 +55,12 @@ describe("Invitation-Based Signup Tests", () => {
       const response = await safeFetch(`${API_BASE}/login`, {
         method: "GET",
         redirect: "manual",
-      } as RequestInit);
+        skipTestSecret: true,
+      });
 
-      expect([200, 301, 302, 303, 307, 308]).toContain(response.status);
+      // Setup is complete after seeding an admin user and there is no session cookie,
+      // so src/routes/login/+page.server.ts deterministically renders the login page.
+      expect(response.status).toBe(200);
     });
   });
 
@@ -96,9 +99,9 @@ describe("Invitation-Based Signup Tests", () => {
         }),
       });
 
-      // Unauthenticated create must not succeed
-      expect(response.status).not.toBe(200);
-      expect([401, 403, 400, 422, 503]).toContain(response.status);
+      // Unauthenticated POST to non-public /api/user/create-user fails closed at the
+      // auth gate (handle-authorization.ts / handle-api-requests.ts / +server.ts).
+      expect(response.status).toBe(401);
     });
 
     it("should reject weak password on create-user", async () => {
@@ -125,15 +128,20 @@ describe("Invitation-Based Signup Tests", () => {
   });
 
   describe("OAuth entrypoints", () => {
-    it("should respond to OAuth start without crashing", async () => {
+    it("should respond to OAuth start with token-required page once an admin exists", async () => {
+      await cleanupTestDatabase();
+      await seedViaTestingApi("admin@example.com", "Password123!");
+
       const response = await safeFetch(`${API_BASE}/login/oauth?provider=google`, {
         method: "GET",
         redirect: "manual",
-      } as RequestInit);
+        skipTestSecret: true,
+      });
 
-      // Provider may be unconfigured in CI — any non-5xx is acceptable
-      if ([404, 500, 501, 503].includes(response.status)) return;
-      expect([200, 301, 302, 303, 307, 308, 400]).toContain(response.status);
+      // With an admin already seeded and no invite token, src/routes/login/oauth/+page.server.ts
+      // returns { isFirstUser: false, requiresToken: true } (HTTP 200) regardless of whether
+      // Google OAuth credentials are configured.
+      expect(response.status).toBe(200);
     });
   });
 });

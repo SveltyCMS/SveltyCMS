@@ -146,6 +146,7 @@ export interface VirtualWriteResult {
 export interface VirtualCollectionWriteOptions {
   tenantId?: string | DatabaseId | null;
   user?: { _id?: string; role?: string; isAdmin?: boolean };
+  roles?: unknown[];
   data?: Record<string, unknown>;
 }
 
@@ -182,6 +183,7 @@ export class FederationError extends Error {
 export interface VirtualCollectionReadOptions {
   tenantId?: string | DatabaseId | null;
   user?: { _id?: string; role?: string; isAdmin?: boolean };
+  roles?: unknown[];
   filter?: Record<string, unknown>;
   sort?: { field: string; direction: "asc" | "desc" };
   limit?: number;

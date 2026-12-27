@@ -103,12 +103,12 @@ import {
   invalidateRoleBitsetsGlobally,
   isPermissionBitsetStale,
 } from "@src/databases/auth/permission-bitmask";
-import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
-import { can, actorFromLocals } from "@src/databases/auth/can";
+import { clearTurboAuthCache, setTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
+import { can, actorFromLocals } from "@src/databases/auth/endpoint-authorization";
 import { handleAuthentication } from "@src/hooks/handle-authentication";
 import { clearAllSessionCaches } from "@src/databases/auth/session-cache";
 import { resetRevocationEpochs } from "@src/databases/auth/revocation-epoch";
-import { resetPermissionEpochMemoForTests } from "@src/databases/auth/permission-epoch.server";
+import { resetPermissionEpochMemoForTests } from "@src/databases/auth/revocation-publish.server";
 
 const SESSION_ID = "sess-epoch-1";
 const ROLE: Role = {

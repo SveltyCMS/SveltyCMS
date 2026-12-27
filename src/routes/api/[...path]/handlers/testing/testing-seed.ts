@@ -34,7 +34,7 @@ async function invalidateRoleGrantCaches(tenantId: DatabaseId): Promise<void> {
   invalidatePermissionCache();
   const [{ clearTurboAuthCache }, { invalidateRolesCache }] = await Promise.all([
     loadHandleTurboGetModule(),
-    import("@src/hooks/handle-authorization"),
+    import("@src/databases/auth/turbo-auth-cache"),
   ]);
   clearTurboAuthCache();
   await invalidateRolesCache(tenantId);
@@ -118,7 +118,13 @@ export async function handleTestingSeedRoutes(ctx: TestingContext): Promise<Resp
 
     // 🚀 HARDENING: Ensure all DEFAULT_THEME properties are strings or null (no undefined)
     const safeTheme = deepClone(DEFAULT_THEME);
-    await initializedAdapter.system.themes.ensure(safeTheme);
+    // Explicit scope: a tenant-scoped seed uses its tenant, a tenantless seed
+    // writes the global layer. Without it the tenant guard (which reads the last
+    // argument as options) rejects the call in MULTI_TENANT mode.
+    await initializedAdapter.system.themes.ensure(
+      safeTheme,
+      tenantId ? { tenantId } : withSystemScope("bootstrap"),
+    );
 
     const { ThemeManager } = await import("@src/databases/theme-manager");
     const themeManager = ThemeManager.getInstance();
@@ -150,7 +156,7 @@ export async function handleTestingSeedRoutes(ctx: TestingContext): Promise<Resp
     // Invalidate roles and user count caches so they are reloaded after seeding
     try {
       const { invalidateUserCountCache, invalidateRolesCache } =
-        await import("@src/hooks/handle-authorization");
+        await import("@src/databases/auth/turbo-auth-cache");
       await invalidateUserCountCache(tenantId);
       await invalidateRolesCache(tenantId);
     } catch (err: any) {
@@ -396,7 +402,7 @@ export async function handleTestingSeedRoutes(ctx: TestingContext): Promise<Resp
       } as any);
 
       // Clear redirect cache
-      const { invalidateRedirectCache } = await import("@src/hooks/handle-redirects");
+      const { invalidateRedirectCache } = await import("@src/services/cache/redirect-cache.server");
       invalidateRedirectCache(tenantId);
 
       return rawResponse({ success: true });

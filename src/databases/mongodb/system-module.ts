@@ -25,7 +25,7 @@ import { withSystemScope } from "../system-tenant-scope";
 import { logger } from "@utils/logger";
 import type { Model } from "mongoose";
 import type { MongoAdapterCore } from "./adapter-core";
-import { MongoCrudMethods } from "./crud-methods";
+import { MongoCrudMethods } from "./crud-module";
 import { createDatabaseError } from "./mongodb-utils";
 import {
   systemSettingSchema,
@@ -39,10 +39,13 @@ import {
   tenantSchema,
   jobSchema,
 } from "./schema";
-import { MongoThemeMethods } from "./theme";
-import { MongoSystemVirtualFolderMethods } from "./system-virtual-folder";
-import { MongoWidgetMethods, widgetSchema } from "./widget";
-import { MongoWebsiteTokenMethods } from "./website-token";
+import {
+  MongoThemeMethods,
+  MongoSystemVirtualFolderMethods,
+  MongoWidgetMethods,
+  widgetSchema,
+  MongoWebsiteTokenMethods,
+} from "./system-entities";
 import { nowISODateString } from "@utils/date";
 
 /** Dual-shape tenant parameter accepted by legacy and options-bag callers. */
@@ -855,8 +858,12 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
     },
     install: async (
       theme: EntityCreate<Theme>,
-      _options?: BaseQueryOptions,
-    ): Promise<DatabaseResult<Theme>> => (await this._getMethods()).themes.install(theme),
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<Theme>> =>
+      (await this._getMethods()).themes.install({
+        ...theme,
+        tenantId: theme.tenantId ?? options?.tenantId ?? null,
+      }),
     uninstall: async (
       themeId: DatabaseId,
       _options?: BaseQueryOptions,
@@ -886,11 +893,23 @@ export class MongoSystemModule extends DatabaseModule<MongoAdapterCore> implemen
       const r = await (await this._getMethods()).themes.getAllThemes(options);
       return r.success ? r.data : [];
     },
-    storeThemes: async (themes: Theme[], _options?: BaseQueryOptions): Promise<void> => {
-      await (await this._getMethods()).themes.storeThemes(themes);
+    storeThemes: async (themes: Theme[], options?: BaseQueryOptions): Promise<void> => {
+      await (
+        await this._getMethods()
+      ).themes.storeThemes(
+        themes.map((t) => ({
+          ...t,
+          tenantId: t.tenantId ?? options?.tenantId ?? null,
+        })),
+      );
     },
-    ensure: async (theme: EntityCreate<Theme>, _options?: BaseQueryOptions): Promise<Theme> => {
-      const r = await (await this._getMethods()).themes.ensure(theme);
+    ensure: async (theme: EntityCreate<Theme>, options?: BaseQueryOptions): Promise<Theme> => {
+      const r = await (
+        await this._getMethods()
+      ).themes.ensure({
+        ...theme,
+        tenantId: theme.tenantId ?? options?.tenantId ?? null,
+      });
       if (!r.success) throw r.error;
       return r.data;
     },

@@ -1,14 +1,17 @@
 /**
  * @file tests/integration/api/metrics.test.ts
- * @description Integration tests for Performance Metrics API endpoints
+ * @description Integration tests for Performance Metrics API endpoints.
  *
- * The /api/metrics endpoint wraps cms.telemetry.checkUpdateStatus(); the
- * admin session created for the suite receives the metrics envelope with 200.
+ * Features:
+ * - Admin GET /api/metrics envelope contract
+ * - Filtered GET /api/metrics?type=system check
+ * - Unauthenticated 401 fail-closed check (without x-test-secret)
  */
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
 import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { expectErrorEnvelope } from "../helpers/negative-assertions";
 
 const BASE_URL = getApiBaseUrl();
 let authCookie: string;
@@ -27,28 +30,8 @@ describe("Metrics API - Performance Metrics", () => {
     expect(response.status).toBe(200);
 
     const data = await response.json();
-    // Assert the payload, not just `typeof data === "object"` (true for any JSON).
     expect(data.success).toBe(true);
     expect(data.data).toBeDefined();
-  });
-
-  it("should include system metrics when available", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/metrics`, {
-      headers: { Cookie: authCookie, Origin: BASE_URL },
-    });
-
-    expect(response.status).toBe(200);
-
-    const data = await response.json();
-    expect(data.success).toBe(true);
-    expect(data.data).toBeDefined();
-  });
-
-  it("should require authentication", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/metrics`, {
-      headers: { Origin: BASE_URL },
-    });
-    expect(response.status).toBe(401);
   });
 
   it("should support metric filtering", async () => {
@@ -61,24 +44,16 @@ describe("Metrics API - Performance Metrics", () => {
     expect(data.success).toBe(true);
     expect(data.data).toBeDefined();
   });
-});
 
-describe("Metrics API - Admin Access", () => {
-  it("should allow admin to access metrics", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/metrics`, {
-      headers: { Cookie: authCookie, Origin: BASE_URL },
-    });
-
-    expect(response.status).toBe(200);
-    const data = await response.json();
-    expect(data.success).toBe(true);
-    expect(data.data).toBeDefined();
-  });
-
-  it("should require authentication for metrics", async () => {
+  it("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/metrics`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
-    expect(response.status).toBe(401);
+    await expectErrorEnvelope(
+      response,
+      { status: 401, code: "UNAUTHORIZED" },
+      "unauth GET /api/metrics",
+    );
   });
 });

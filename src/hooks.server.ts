@@ -100,7 +100,7 @@ import {
 import { generateUUID } from "@utils/native-utils";
 import { startCpuProfilerIfEnabled } from "@utils/cpu-profiler";
 import { installFastLanes } from "./hooks/fast-lane.server";
-import { getFastLaneLiveness } from "./hooks/fast-lane-liveness";
+import { getFastLaneLiveness } from "@utils/server/fast-lane-liveness";
 import { normalizeHttpMethod } from "@utils/http/method";
 import { Policy, hasPolicy } from "./hooks/policy";
 import { resolveRoutePolicy } from "./hooks/route-table";
@@ -129,9 +129,7 @@ function classifyLoadShedPriority(
   }
   if (
     !hasAuth &&
-    (pathname.startsWith("/api/search") ||
-      pathname.startsWith("/api/analytics") ||
-      pathname.startsWith("/api/telemetry"))
+    (pathname.startsWith("/api/analytics") || pathname.startsWith("/api/telemetry"))
   ) {
     return "low";
   }
@@ -934,9 +932,17 @@ export const reroute: Reroute = async ({ url }) => {
       await rerouteLanguagesLoad;
       languages = settings.getPublicSettingSync("AVAILABLE_CONTENT_LANGUAGES");
     }
-    if (Array.isArray(languages) && languages.length > 0 && languages !== rerouteLanguages) {
+    if (Array.isArray(languages) && languages.length > 0) {
+      // Always re-apply (value-compared inside the setter): an SSR render of an
+      // `(app)` page calls `initPublicEnv` with a layout payload that can lack
+      // AVAILABLE_CONTENT_LANGUAGES and resets the matcher to the ['en'] fallback.
+      // A reference-equality guard here then skipped every later sync, so `/de/...`
+      // fell through to the public catch-all 404 until the process restarted.
       rerouteLanguages = languages;
       setConfiguredLanguages(languages);
+    } else if (rerouteLanguages === null) {
+      // Nothing configured yet (setup/missing setting): keep the ['en'] fallback.
+      setConfiguredLanguages(null);
     }
   } catch (err) {
     // Settings unavailable (setup not finished, DB booting): keep the fallback.
@@ -1390,7 +1396,7 @@ export const handleError: HandleServerError = (input) => {
 export const getHealthMetrics = () => metricsService.getReport();
 
 // Re-export turbo-auth cache invalidation helper
-export { invalidateTurboAuthForUser } from "./hooks/handle-turbo-get";
+export { invalidateTurboAuthForUser } from "@src/databases/auth/turbo-auth-cache";
 
 import { TokenRegistry } from "@src/services/token/engine";
 import { lazyModule } from "@utils/lazy-module";

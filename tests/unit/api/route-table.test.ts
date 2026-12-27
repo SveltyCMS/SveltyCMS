@@ -1,13 +1,21 @@
 /**
  * @file tests/unit/api/route-table.test.ts
  * @description Unit tests for the declarative API route table: method-aware
- * permission resolvers, alias inheritance, and the three derived maps
- * (`NAMESPACE_CONFIG`, fail-closed `ENDPOINT_PERMISSIONS`, tenant namespaces).
+ * permission resolvers, alias inheritance, the three derived maps
+ * (`NAMESPACE_CONFIG`, fail-closed `ENDPOINT_PERMISSIONS`, tenant namespaces),
+ * endpoint-permission parity, and the integration HTTP coverage manifest.
+ *
+ * Features:
+ * - Method-aware route permission resolvers, aliases, and tenant namespaces
+ * - `ENDPOINT_PERMISSIONS` parity with every routable `_API_NAMESPACE_KEYS` entry
+ * - HTTP coverage manifest completeness against `API_ROUTE_TABLE`
  */
 
 import { describe, expect, it } from "vitest";
 import {
   API_ROUTE_TABLE,
+  buildCacheableNamespaces,
+  buildCacheablePrefixes,
   buildEndpointPermissions,
   buildNamespaceConfig,
   buildTenantRequiredNamespaces,
@@ -15,6 +23,8 @@ import {
   type EndpointPermission,
 } from "@src/routes/api/[...path]/route-table";
 import { ENDPOINT_PERMISSIONS } from "@src/routes/api/[...path]/endpoint-permissions";
+import { _API_NAMESPACE_KEYS } from "@src/routes/api/[...path]/+server";
+import { API_NAMESPACE_COVERAGE } from "../../integration/api/api-namespace-coverage.manifest";
 
 function resolvePermission(entry: ApiRouteEntry, method: string): string {
   const permission: EndpointPermission | undefined = entry.permission;
@@ -220,5 +230,166 @@ describe("buildTenantRequiredNamespaces", () => {
     });
 
     expect([...tenants].sort()).toEqual(["scoped", "scoped-alias"]);
+  });
+});
+
+describe("buildCacheableNamespaces and buildCacheablePrefixes", () => {
+  it("derives dispatcher-cacheable namespaces and their aliases", () => {
+    const namespaces = buildCacheableNamespaces();
+
+    expect(namespaces.has("collections")).toBe(true);
+    expect(namespaces.has("content")).toBe(true);
+    expect(namespaces.has("content-structure")).toBe(true);
+    expect(namespaces.has("settings")).toBe(true);
+    expect(namespaces.has("system-settings")).toBe(true);
+    expect(namespaces.has("system")).toBe(true);
+    expect(namespaces.has("config")).toBe(true);
+    expect(namespaces.has("config-sync")).toBe(true);
+    expect(namespaces.has("config_sync")).toBe(true);
+    // Classifier-only cacheable namespaces stay out of the narrower dispatcher set
+    expect(namespaces.has("workflows")).toBe(false);
+    expect(namespaces.has("media")).toBe(false);
+    expect(namespaces.has("graphql")).toBe(false);
+    expect(namespaces.has("auth")).toBe(false);
+  });
+
+  it("derives /api/<namespace> prefixes for all cacheable routes and aliases", () => {
+    const prefixes = buildCacheablePrefixes();
+
+    expect(prefixes).toContain("/api/collections");
+    expect(prefixes).toContain("/api/content");
+    expect(prefixes).toContain("/api/content-structure");
+    expect(prefixes).toContain("/api/graphql");
+    expect(prefixes).toContain("/api/media");
+    expect(prefixes).toContain("/api/website-tokens");
+    expect(prefixes).toContain("/api/workflows");
+    expect(prefixes).not.toContain("/api/auth");
+    expect(prefixes).not.toContain("/api/setup");
+  });
+
+  it("handles custom tables for both cacheability builders", () => {
+    const table: Record<string, ApiRouteEntry> = {
+      hot: { tenantScoped: false, cacheable: true, dispatcherCacheable: true, aliases: ["hot-a"] },
+      laneOnly: { tenantScoped: false, cacheable: true, aliases: ["lane-a"] },
+      uncached: { tenantScoped: false },
+    };
+
+    expect([...buildCacheableNamespaces(table)].sort()).toEqual(["hot", "hot-a"]);
+    expect([...buildCacheablePrefixes(table)].sort()).toEqual([
+      "/api/hot",
+      "/api/hot-a",
+      "/api/lane-a",
+      "/api/laneOnly",
+    ]);
+  });
+});
+
+describe("endpoint-permissions-parity", () => {
+  const norm = (s: string) => s.toLowerCase().replace(/[_-]/g, "");
+
+  /** Intentionally unmapped in ENDPOINT_PERMISSIONS (fail-closed / public / setup / test-bypass). */
+  const INTENTIONALLY_UNMAPPED = new Set([
+    "auth",
+    "user",
+    "scim",
+    "setup",
+    "health",
+    "gettokensprovided",
+    "reset",
+    "seed",
+    "reinitialize",
+  ]);
+
+  describe("ENDPOINT_PERMISSIONS parity with _API_NAMESPACE_KEYS", () => {
+    it("maps every non-exempt routable namespace in NAMESPACE_CONFIG", () => {
+      const mapped = new Set(Object.keys(ENDPOINT_PERMISSIONS).map(norm));
+      const missing = _API_NAMESPACE_KEYS.filter((k) => {
+        const n = norm(k);
+        return !mapped.has(n) && !INTENTIONALLY_UNMAPPED.has(n);
+      });
+      expect(missing).toEqual([]);
+    });
+  });
+});
+
+describe("api-namespace-coverage-contract", () => {
+  function expectedKeys(): string[] {
+    const keys: string[] = [];
+    for (const [namespace, entry] of Object.entries(API_ROUTE_TABLE)) {
+      keys.push(namespace);
+      for (const alias of entry.aliases ?? []) keys.push(alias);
+    }
+    return keys.sort();
+  }
+
+  describe("API namespace HTTP coverage manifest contract", () => {
+    const routeKeys = expectedKeys();
+    const manifestKeys = Object.keys(API_NAMESPACE_COVERAGE).sort();
+
+    it("covers every canonical API_ROUTE_TABLE key and alias", () => {
+      const missing = routeKeys.filter((key) => !(key in API_NAMESPACE_COVERAGE));
+      expect(
+        missing,
+        `Add a coverage entry in api-namespace-coverage.manifest.ts for: ${missing.join(", ")}`,
+      ).toEqual([]);
+    });
+
+    it("has no stale manifest entries outside API_ROUTE_TABLE", () => {
+      const known = new Set(routeKeys);
+      const stale = manifestKeys.filter((key) => !known.has(key));
+      expect(stale, `Remove stale manifest entries: ${stale.join(", ")}`).toEqual([]);
+    });
+
+    it("pins the exact dispatcher binding for every covered key", () => {
+      const bindings = buildNamespaceConfig(API_ROUTE_TABLE);
+      const mismatches: string[] = [];
+      for (const key of routeKeys) {
+        const expected = bindings[key] ?? null;
+        const actual = API_NAMESPACE_COVERAGE[key]?.dispatch ?? null;
+        if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+          mismatches.push(
+            `${key}: expected ${JSON.stringify(expected)} but manifest has ${JSON.stringify(actual)}`,
+          );
+        }
+      }
+      expect(mismatches).toEqual([]);
+    });
+
+    it("gives every key at least one unauth probe plus an exact-status probe", () => {
+      const problems: string[] = [];
+      for (const key of routeKeys) {
+        const entry = API_NAMESPACE_COVERAGE[key];
+        if (!entry || entry.probes.length === 0) {
+          problems.push(`${key}: no probes`);
+          continue;
+        }
+        if (!entry.probes.some((probe) => probe.auth === "none")) {
+          problems.push(`${key}: no unauthenticated probe`);
+        }
+        for (const probe of entry.probes) {
+          if (!Number.isInteger(probe.expect.status)) {
+            problems.push(`${key}: probe "${probe.name}" has non-integer status`);
+          }
+          const prefix = `/api/${key}`;
+          const inNamespace =
+            probe.path === prefix ||
+            probe.path.startsWith(`${prefix}/`) ||
+            probe.path.startsWith(`${prefix}?`);
+          if (!inNamespace) {
+            problems.push(`${key}: probe path "${probe.path}" is outside ${prefix}`);
+          }
+        }
+      }
+      expect(problems).toEqual([]);
+    });
+
+    it("uses unique probe names inside each namespace entry", () => {
+      const duplicates: string[] = [];
+      for (const [key, entry] of Object.entries(API_NAMESPACE_COVERAGE)) {
+        const names = entry.probes.map((probe) => probe.name);
+        if (new Set(names).size !== names.length) duplicates.push(key);
+      }
+      expect(duplicates).toEqual([]);
+    });
   });
 });

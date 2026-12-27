@@ -37,14 +37,22 @@ const mocks = vi.hoisted(() => ({
   unreadCount: vi.fn(async () => 2),
   getUserCount: vi.fn(async () => 3),
   getPrivateSetting: vi.fn(async () => null),
+  loadSettingsCache: vi.fn(async () => ({
+    public: {
+      AVAILABLE_CONTENT_LANGUAGES: ["en", "de"],
+      SITE_STARTER_ENABLED: true,
+    },
+  })),
   getCollectionOrder: vi.fn(async () => ["posts"]),
 }));
 
 vi.mock("@src/content/index.server", () => ({
-  contentSystem: { initialize: mocks.initializeContent },
-}));
-vi.mock("@stores/content-registry.svelte", () => ({
-  contentStore: mocks.contentStore,
+  contentSystem: {
+    get isInitialized() {
+      return mocks.contentStore.initState === "initialized";
+    },
+    initialize: mocks.initializeContent,
+  },
 }));
 vi.mock("@src/databases/db", () => ({
   auth: { getUserCount: mocks.getUserCount },
@@ -60,6 +68,7 @@ vi.mock("@src/stores/global-settings.svelte", () => ({
 }));
 vi.mock("@src/services/core/settings-service", () => ({
   getPrivateSetting: mocks.getPrivateSetting,
+  loadSettingsCache: mocks.loadSettingsCache,
 }));
 vi.mock("@src/databases/auth/permissions", () => ({
   resolveCallerRoles: vi.fn(() => []),
@@ -144,6 +153,12 @@ beforeEach(() => {
   mocks.unreadCount.mockResolvedValue(2);
   mocks.getUserCount.mockResolvedValue(3);
   mocks.getPrivateSetting.mockResolvedValue(null);
+  mocks.loadSettingsCache.mockResolvedValue({
+    public: {
+      AVAILABLE_CONTENT_LANGUAGES: ["en", "de"],
+      SITE_STARTER_ENABLED: true,
+    },
+  });
   mocks.getCollectionOrder.mockResolvedValue(["posts"]);
 });
 
@@ -152,6 +167,18 @@ afterEach(() => {
 });
 
 describe("(app) layout load content capabilities", () => {
+  it("ships the real public settings snapshot to the client (languages survive hydration)", async () => {
+    // The layout used to return the server-side reactive store, which is never
+    // hydrated on the server — the client then initialised the store and the
+    // route-language matcher with an empty payload (every `/de/...` URL 404'd).
+    const result = (await load(makeEvent(baseLocals()))) as Record<string, unknown>;
+
+    expect(mocks.loadSettingsCache).toHaveBeenCalledWith("t1");
+    expect(result.publicSettings).toMatchObject({
+      AVAILABLE_CONTENT_LANGUAGES: ["en", "de"],
+      SITE_STARTER_ENABLED: true,
+    });
+  });
   it("resolves role-derived publish/delete capabilities for the normal shell", async () => {
     const locals = {
       theme: { name: "theme" },

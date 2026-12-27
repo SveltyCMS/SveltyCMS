@@ -25,7 +25,17 @@ const { execFileSync: realExecFileSync } =
   await vi.importActual<typeof import("node:child_process")>("node:child_process");
 
 function git(cwd: string, ...args: string[]): string {
-  return realExecFileSync("git", args, { cwd, encoding: "utf8" });
+  // Git exports GIT_DIR/GIT_INDEX_FILE/GIT_WORK_TREE to hook processes. They
+  // override `cwd` and make these fixture commands operate on the real repo
+  // (the hook's own worktree), committing throwaway files onto the branch.
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_INDEX_FILE;
+  delete env.GIT_WORK_TREE;
+  delete env.GIT_COMMON_DIR;
+  delete env.GIT_OBJECT_DIRECTORY;
+  delete env.GIT_ALTERNATE_OBJECT_DIRECTORIES;
+  return realExecFileSync("git", args, { cwd, encoding: "utf8", env });
 }
 
 let templateRepo = "";

@@ -130,7 +130,8 @@ describe("pre-push hook", () => {
     expect(prePush).toContain("test:push:coverage");
     expect(prePush).toContain("test:unit:components");
     expect(prePush).toContain("scripts/test/mutate-core.ts");
-    // Pre-commit runs changed-only unit tests for speed; pre-push runs the full suite.
+    // Pre-commit runs changed-only unit tests for speed; pre-push runs the
+    // diff-scoped coverage plan (full suite only for coverage tooling/flags).
     expect(prePush).toContain("test:push:coverage");
     expect(prePush).toContain("run-integration.ts");
     expect(prePush).not.toContain("run-integration-tests");
@@ -205,6 +206,67 @@ describe("pre-push hook", () => {
     expect(preCommit).toContain("record_gate --index components");
   });
 
+  it("keeps manifest-only pushes on the diff-scoped coverage plan", () => {
+    const prePush = readFileSync(join(ROOT, ".githooks/pre-push"), "utf8");
+    const unitCorePaths = /UNIT_CORE_PATHS='([^']+)'/.exec(prePush)?.[1] ?? "";
+    expect(unitCorePaths).not.toBe("");
+
+    // Coverage tooling and the test harness still force the full P0 suite.
+    expect(unitCorePaths).toContain("tests/config/");
+    expect(unitCorePaths).toContain("tests/unit/setup");
+    expect(unitCorePaths).toContain("vitest");
+    for (const tooling of [
+      "check-coverage-budget",
+      "check-patch-coverage",
+      "run-push-coverage",
+      "coverage-budget",
+      "lib/p0-coverage",
+      "lib/diff-scope",
+    ]) {
+      expect(unitCorePaths, `missing coverage tooling ${tooling}`).toContain(tooling);
+    }
+
+    // A dependency/script manifest bump or another scripts/test helper does
+    // not: CI's full tier enforces all P0 areas + the coverage budget.
+    expect(unitCorePaths).not.toContain("package");
+    expect(unitCorePaths).not.toContain("bun");
+    expect(unitCorePaths).not.toContain("scripts/test/|");
+    expect(unitCorePaths).not.toContain("src/");
+
+    // The default branch keeps the diff-scoped invocation; `--full` is reserved
+    // for the explicit full branch (PREPUSH_FULL/FULL_GATE/coverage tooling).
+    expect(prePush).toContain("pm_run test:push:coverage --full");
+    expect(prePush).toMatch(/pm_run test:push:coverage\s*; then/);
+  });
+
+  it("runs the independent read-only gates in parallel before mutation", () => {
+    const prePush = readFileSync(join(ROOT, ".githooks/pre-push"), "utf8");
+    const lib = readFileSync(join(ROOT, ".githooks/lib.sh"), "utf8");
+
+    expect(lib).toContain("run_parallel()");
+    expect(lib).toContain("run_parallel_queued()");
+    expect(lib).toContain("report_failure");
+    expect(lib).toContain("ACTIVE_CHILD_PIDS");
+    expect(lib).toContain("cleanup_on_interrupt");
+
+    for (const spec of [
+      'queue_parallel_job "tenant|',
+      'queue_parallel_job "components|',
+      'queue_parallel_job "marketplace|',
+      'queue_parallel_job "extensions|',
+      'queue_parallel_job "kernel|',
+    ]) {
+      expect(prePush).toContain(spec);
+    }
+    // Mutation rewrites `src/`, so it must never be queued into the parallel group.
+    expect(prePush).not.toMatch(/queue_parallel_job "[^"]*mutat/i);
+
+    const parallelAt = prePush.indexOf("run_parallel_queued");
+    expect(parallelAt).toBeGreaterThan(prePush.indexOf("test:push:coverage"));
+    expect(parallelAt).toBeLessThan(prePush.indexOf("Deploy Backdoor Probe (A01)"));
+    expect(parallelAt).toBeLessThan(prePush.indexOf("Mutation (changed seams)"));
+  });
+
   it("runs the independent probes concurrently and keeps the deploy probe late", () => {
     const prePush = readFileSync(join(ROOT, ".githooks/pre-push"), "utf8");
     expect(prePush).toContain("scripts/runs/run-probe-group.ts");
@@ -238,13 +300,16 @@ describe("hook parity with CI gates", () => {
   it("wires frozen-lockfile, workflow-yaml, docs lint, and risk-audit parity into .githooks", () => {
     const preCommit = readFileSync(join(ROOT, ".githooks", "pre-commit"), "utf8");
     const prePush = readFileSync(join(ROOT, ".githooks", "pre-push"), "utf8");
+    const hooksLib = readFileSync(join(ROOT, ".githooks", "lib.sh"), "utf8");
 
     expect(existsSync(join(ROOT, ".githooks", "pre-commit"))).toBe(true);
-    expect(preCommit).toContain("bun install --frozen-lockfile --dry-run");
+    // Hooks are PM-agnostic: the frozen-lockfile check lives in the shared lib helper.
+    expect(preCommit).toContain("pm_check_lockfile");
     expect(preCommit).toContain("lint:docs");
     expect(preCommit).toContain("paraglide");
 
-    expect(prePush).toContain("bun install --frozen-lockfile --dry-run");
+    expect(prePush).toContain("pm_check_lockfile");
+    expect(hooksLib).toContain("bun install --frozen-lockfile --dry-run");
     expect(prePush).toContain("scripts/check/check-workflow-yaml.ts");
     expect(prePush).toContain("lint:docs");
     expect(prePush).toContain("gate_cached risk");

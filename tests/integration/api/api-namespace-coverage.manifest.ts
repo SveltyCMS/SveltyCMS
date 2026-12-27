@@ -1049,7 +1049,7 @@ export const API_NAMESPACE_COVERAGE: Readonly<Record<string, NamespaceCoverage>>
         {
           status: 400,
           success: false,
-          message: "planId is required for verification",
+          message: "planId is required for verification (or migrationId from apply)",
         },
         { body: {} },
       ),

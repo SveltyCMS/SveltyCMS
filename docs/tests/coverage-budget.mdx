@@ -67,6 +67,8 @@ bun run test:coverage          # unit coverage + global floors + this gate
 bun run test:coverage:budget   # check the existing report only
 ```
 
+In CI, the full-tier `04-unit` whitebox entry runs `bun run test:unit:coverage` followed by `bun run test:coverage:budget`; the fast tier runs the plain `bun run test:unit` without v8 coverage, so it skips this gate.
+
 A passing run prints one row per area plus the report total:
 
 ```text

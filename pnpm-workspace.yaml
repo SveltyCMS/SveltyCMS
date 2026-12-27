@@ -1,0 +1,10 @@
+# pnpm workspace configuration.
+#
+# `package.json#packageManager` pins bun as the default package manager, so
+# pnpm >= 12 refuses to run in this checkout with ERR_PNPM_OTHER_PM_EXPECTED.
+# Setting pmOnFail to "warn" downgrades that abort to a warning, which is what
+# makes the pnpm path of .githooks/lib.sh (pm_run / pm_exec / pm_bench /
+# pm_check_lockfile) usable. bun stays the default; nothing changes for bun
+# users. Documented in docs/contributing/contributing.mdx (package manager
+# support matrix).
+pmOnFail: warn

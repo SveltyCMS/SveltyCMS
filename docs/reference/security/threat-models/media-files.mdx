@@ -6,7 +6,7 @@ order: 73
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-23"
+updated: "2026-12-26"
 tags:
   - "security"
   - "threat-model"
@@ -23,6 +23,11 @@ media handlers (`media.ts`, `media-permissions.ts`, `media-transcode.ts`).
 fields), system-ops (file delivery and security headers). **Critical paths:** the
 media handlers, permission checks, file-delivery routes and `src/utils/media/**` —
 a change there fails the gate even when the rest of the surface is unchanged.
+
+> **Review 2026-12-26 (comment-only: aggregation helper path)** —
+> `src/utils/media/storage-analytics.ts` only updated a file-header comment to point
+> at the consolidated `core/aggregation.ts` module. No executable code, permission
+> gate, upload/serve path or share-link logic changed on this critical path.
 
 > **Review 2026-12-23 (pooled result envelope snapshot)** — `handleMediaList` now
 > takes a shallow snapshot of the `DatabaseResult` envelope before awaiting

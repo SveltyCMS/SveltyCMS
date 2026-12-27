@@ -66,7 +66,7 @@ describe("Settings API Security Unit Tests", () => {
     expect(settingsService.getAllSettings).toHaveBeenCalled();
   });
 
-  it("handles unauthenticated settings request without crashing (test mode)", async () => {
+  it("rejects unauthenticated settings request with 401", async () => {
     const event = {
       locals: { user: null, tenantId: null },
       params: { path: "settings" },
@@ -75,13 +75,14 @@ describe("Settings API Security Unit Tests", () => {
       cookies: { get: vi.fn() },
     } as any;
 
-    let threw = false;
+    let response: Response | undefined;
     try {
-      await dispatcherGET(event);
-    } catch {
-      threw = true;
+      response = await dispatcherGET(event);
+    } catch (e: unknown) {
+      expect((e as { status?: number }).status).toBe(401);
+      return;
     }
-    expect(typeof threw).toBe("boolean");
+    expect(response?.status).toBe(401);
   });
 
   it("returns 403 for editor trying to access GET settings", async () => {

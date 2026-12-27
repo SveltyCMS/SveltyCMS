@@ -1,16 +1,12 @@
 /**
- * @file tests/bun/api/settings.test.ts
- * @description Integration tests for Settings & Configuration API endpoints
+ * @file tests/integration/api/settings.test.ts
+ * @description Integration tests for Settings & Configuration API endpoints.
  *
- * Tests settings management endpoints:
- * - GET /api/settings/[group] - Get settings by group
- * - PUT /api/settings/[group] - Update settings group
- * - GET /api/settings/public - Get public settings
- * - GET /api/settings/public/stream - Stream public settings (SSE)
- * - POST /api/system-settings/export - Export system settings
- * - POST /api/system-settings/import - Import system settings
- * - GET /api/system-preferences - Get user preferences
- * - POST /api/system-preferences - Update user preferences
+ * Features:
+ * - GET/PUT /api/settings/[group] (including /api/settings/site validation and unauth 401)
+ * - GET /api/settings/public and /api/settings/public/stream (SSE)
+ * - POST /api/system-settings/export and /api/system-settings/import
+ * - GET/POST/DELETE /api/system-preferences round-trip
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -72,6 +68,7 @@ describe("Settings API - Get Settings by Group", () => {
   it("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/settings/general`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
     expect(response.status).toBe(401);
     const data = await response.json();
@@ -89,18 +86,69 @@ describe("Settings API - Get Settings by Group", () => {
     expect(data.success).toBe(false);
     expect(String(data.message)).toContain("nonexistent-group");
   });
+});
 
-  it("should include all settings in group", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/settings/general`, {
+describe("Settings API - Site Settings", () => {
+  it("should return site settings with authentication", async () => {
+    const response = await safeFetch(`${BASE_URL}/api/settings/site`, {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.success).toBe(true);
+    expect(data).toHaveProperty("values");
+  });
 
-    if (response.ok) {
-      const data = await response.json();
-      // Settings groups are key-value pairs under `values`.
-      expect(data.success).toBe(true);
-      expect(typeof data.values).toBe("object");
-    }
+  it("should fail GET /api/settings/site without authentication", async () => {
+    const response = await safeFetch(`${BASE_URL}/api/settings/site`, {
+      headers: { Origin: BASE_URL },
+      skipTestSecret: true,
+    });
+    expect(response.status).toBe(401);
+    const data = await response.json();
+    expect(data.success).toBe(false);
+    expect(data.code).toBe("UNAUTHORIZED");
+  });
+
+  it("should update site settings with admin authentication", async () => {
+    const getResponse = await safeFetch(`${BASE_URL}/api/settings/site`, {
+      headers: { Cookie: authCookie, Origin: BASE_URL },
+    });
+    expect(getResponse.status).toBe(200);
+    const current = await getResponse.json();
+    const originalSiteName =
+      typeof current.values?.SITE_NAME === "string" ? current.values.SITE_NAME : "SveltyCMS";
+
+    const response = await safeFetch(`${BASE_URL}/api/settings/site`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: authCookie,
+        Origin: BASE_URL,
+      },
+      body: JSON.stringify({
+        SITE_NAME: `${originalSiteName} (Updated)`,
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.success).toBe(true);
+  });
+
+  it("should reject invalid setting keys on PUT /api/settings/site", async () => {
+    const response = await safeFetch(`${BASE_URL}/api/settings/site`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: authCookie,
+        Origin: BASE_URL,
+      },
+      body: JSON.stringify({
+        INVALID_KEY: "some value",
+      }),
+    });
+    expect(response.status).toBe(400);
   });
 });
 
@@ -148,6 +196,7 @@ describe("Settings API - Update Settings Group", () => {
     const response = await safeFetch(`${BASE_URL}/api/settings/general`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", Origin: BASE_URL },
+      skipTestSecret: true,
       body: JSON.stringify({ siteName: "Test" }),
     });
 
@@ -162,28 +211,26 @@ describe("Settings API - Update Settings Group", () => {
     const getResponse = await safeFetch(`${BASE_URL}/api/settings/general`, {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
+    expect(getResponse.status).toBe(200);
+    const currentSettings = await getResponse.json();
 
-    if (getResponse.ok) {
-      const currentSettings = await getResponse.json();
+    // Update one setting
+    const updateResponse = await safeFetch(`${BASE_URL}/api/settings/general`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: authCookie,
+        Origin: BASE_URL,
+      },
+      body: JSON.stringify({
+        ...currentSettings,
+        testSetting: "test value",
+      }),
+    });
 
-      // Update one setting
-      const updateResponse = await safeFetch(`${BASE_URL}/api/settings/general`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Cookie: authCookie,
-          Origin: BASE_URL,
-        },
-        body: JSON.stringify({
-          ...currentSettings,
-          testSetting: "test value",
-        }),
-      });
-
-      expect(updateResponse.status).toBe(200);
-      const updated = await updateResponse.json();
-      expect(updated.success).toBe(true);
-    }
+    expect(updateResponse.status).toBe(200);
+    const updated = await updateResponse.json();
+    expect(updated.success).toBe(true);
   });
 });
 
@@ -191,6 +238,7 @@ describe("Settings API - Public Settings", () => {
   it("should serve public settings without authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/settings/public`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
     // Public settings endpoint is intentionally unauthenticated
     expect(response.status).toBe(200);
@@ -201,52 +249,28 @@ describe("Settings API - Public Settings", () => {
     expect(data.data.BASE_LOCALE).toBeDefined();
   });
 
-  it("should allow admin access to public settings", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/settings/public`, {
-      headers: { Cookie: authCookie, Origin: BASE_URL },
-    });
-
-    expect(response.status).toBe(200);
-    const data = await response.json();
-    expect(data.success).toBe(true);
-    expect(typeof data.data).toBe("object");
-  });
-
   it("should not expose sensitive settings", async () => {
     const response = await safeFetch(`${BASE_URL}/api/settings/public`, {
       headers: { Cookie: authCookie, Origin: BASE_URL },
     });
+    expect(response.status).toBe(200);
 
-    if (response.ok) {
-      const data = await response.json();
-      // The old `data.privateKey` / `data.apiSecret` checks read keys that live
-      // under `data.data` now, so they were trivially undefined. Scan the whole
-      // serialized payload for secret-bearing names instead.
-      const serialized = JSON.stringify(data).toLowerCase();
-      for (const secret of [
-        "smtppassword",
-        "privatekey",
-        "apisecret",
-        "databaseurl",
-        "jwt_secret_key",
-        "encryption_key",
-        "test_api_secret",
-        "db_password",
-      ]) {
-        expect(serialized).not.toContain(secret);
-      }
-    }
-  });
-
-  it("should include theme settings in data", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/settings/public`, {
-      headers: { Cookie: authCookie, Origin: BASE_URL },
-    });
-
-    if (response.ok) {
-      const data = await response.json();
-      expect(data.success).toBe(true);
-      expect(data.data).toBeDefined();
+    const data = await response.json();
+    // The old `data.privateKey` / `data.apiSecret` checks read keys that live
+    // under `data.data` now, so they were trivially undefined. Scan the whole
+    // serialized payload for secret-bearing names instead.
+    const serialized = JSON.stringify(data).toLowerCase();
+    for (const secret of [
+      "smtppassword",
+      "privatekey",
+      "apisecret",
+      "databaseurl",
+      "jwt_secret_key",
+      "encryption_key",
+      "test_api_secret",
+      "db_password",
+    ]) {
+      expect(serialized).not.toContain(secret);
     }
   });
 });
@@ -296,6 +320,7 @@ describe("Settings API - Export System Settings", () => {
     const response = await safeFetch(`${BASE_URL}/api/system-settings/export`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: BASE_URL },
+      skipTestSecret: true,
       body: JSON.stringify({}),
     });
 
@@ -315,12 +340,11 @@ describe("Settings API - Export System Settings", () => {
       },
       body: JSON.stringify({ includeSettings: true }),
     });
+    expect(response.status).toBe(200);
 
-    if (response.ok) {
-      const data = await response.json();
-      expect(data.success).toBe(true);
-      expect(data.data).toBeDefined();
-    }
+    const data = await response.json();
+    expect(data.success).toBe(true);
+    expect(data.data).toBeDefined();
   });
 
   it("should sanitize sensitive data in export", async () => {
@@ -333,15 +357,38 @@ describe("Settings API - Export System Settings", () => {
       },
       body: JSON.stringify({}),
     });
+    expect(response.status).toBe(200);
 
-    if (response.ok) {
-      const data = await response.json();
+    const data = await response.json();
+    const exported = data.data ?? data;
 
-      // Should not export passwords in plain text
-      if (data.email) {
-        expect(data.email.smtpPassword).toBeUndefined();
+    // Every secret-bearing key must have an empty string or [REDACTED] value —
+    // never a plaintext secret.
+    const secretKeyPattern = /password|secret|private_?key|encryption_?key/i;
+    const walk = (node: unknown, path: string): void => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach((item, index) => walk(item, `${path}[${index}]`));
+        return;
       }
-    }
+      for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+        const fullKey = path ? `${path}.${key}` : key;
+        if (secretKeyPattern.test(key) && typeof value === "string") {
+          expect(
+            value === "" || value === "[REDACTED]",
+            `Export leaked plaintext secret at ${fullKey}`,
+          ).toBe(true);
+        } else {
+          walk(value, fullKey);
+        }
+      }
+    };
+    walk(exported, "");
+
+    const serialized = JSON.stringify(exported);
+    const testSecret = process.env.TEST_API_SECRET || "SVELTYCMS_TEST_SECRET_2026";
+    expect(serialized).not.toContain(testSecret);
+    expect(serialized).not.toContain("SVELTYCMS_TEST_SECRET");
   });
 });
 
@@ -410,6 +457,7 @@ describe("Settings API - Import System Settings", () => {
     const response = await safeFetch(`${BASE_URL}/api/system-settings/import`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: BASE_URL },
+      skipTestSecret: true,
       body: JSON.stringify({}),
     });
 
@@ -501,6 +549,7 @@ describe("Settings API - User Preferences", () => {
   it("should require authentication for preferences", async () => {
     const response = await safeFetch(`${BASE_URL}/api/system-preferences`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
     expect(response.status).toBe(401);
     const data = await response.json();
@@ -518,35 +567,5 @@ describe("Settings API - User Preferences", () => {
     // Envelope invariant: the success flag must agree with the HTTP status.
     expect(data.success).toBe(response.ok);
     expect(typeof data).toBe("object");
-  });
-});
-
-describe("Settings API - Multi-Tenant Support", () => {
-  it("should scope settings to tenant", async () => {
-    const response = await safeFetch(`${BASE_URL}/api/settings/general`, {
-      headers: { Cookie: authCookie, Origin: BASE_URL },
-    });
-
-    // In multi-tenant mode, settings should be tenant-scoped
-    expect(response.status).toBe(200);
-  });
-
-  it("denies unauthenticated setting access (fail-closed boundary)", async () => {
-    // A true cross-tenant probe needs a second tenant; what is testable here is the
-    // fail-closed boundary. The old `expect(status).toBeGreaterThanOrEqual(200)`
-    // passed for ANY status, including 500.
-    const unauth = await safeFetch(`${BASE_URL}/api/settings/general`, {
-      headers: { Origin: BASE_URL },
-      skipTestSecret: true,
-    });
-    expect(unauth.status).toBe(401);
-    const unauthBody = await unauth.json();
-    expect(unauthBody.success).toBe(false);
-    expect(unauthBody.code).toBe("UNAUTHORIZED");
-
-    const authed = await safeFetch(`${BASE_URL}/api/settings/general`, {
-      headers: { Cookie: authCookie, Origin: BASE_URL },
-    });
-    expect(authed.status).toBe(200);
   });
 });

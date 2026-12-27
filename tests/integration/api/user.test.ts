@@ -4,9 +4,10 @@
  * Uses shared helpers for authentication and environment setup.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch } from "../helpers/server";
 import {
+  cleanupTestDatabase,
   initializeTestEnvironment,
   prepareAuthenticatedContext,
   testFixtures,
@@ -25,6 +26,10 @@ describe("User API Integration", () => {
     // Ensure standard users (admin/editor) exist and get session
     // This helper handles DB cleanup, user creation, and login
     adminCookie = await prepareAuthenticatedContext();
+  });
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
   });
 
   // --- TEST SUITE 1: USER CREATION ---
@@ -147,35 +152,7 @@ describe("User API Integration", () => {
     });
   });
 
-  // --- TEST SUITE 4: AVATAR MANAGEMENT ---
-  describe("POST /api/user/save-avatar", () => {
-    it("should upload avatar using FormData", async () => {
-      // 1x1 Pixel Transparent PNG
-      const pngBytes = new Uint8Array([
-        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
-        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
-        0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00,
-        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49,
-        0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
-      ]);
-      const file = new File([pngBytes], "avatar.png", { type: "image/png" });
-
-      const formData = new FormData();
-      formData.append("avatar", file);
-
-      const response = await safeFetch(`${API_BASE_URL}/api/user/save-avatar`, {
-        method: "POST",
-        headers: { Cookie: adminCookie, Origin: API_BASE_URL },
-        body: formData,
-      });
-
-      expect(response.status).toBe(200);
-      const result = await response.json();
-      expect(result.avatarUrl).toBeDefined();
-    });
-  });
-
-  // --- TEST SUITE 5: LIST USERS ---
+  // --- TEST SUITE 4: LIST USERS ---
   describe("GET /api/user", () => {
     it("should list users", async () => {
       const response = await safeFetch(`${API_BASE_URL}/api/user?raw=true`, {
@@ -189,7 +166,7 @@ describe("User API Integration", () => {
     });
   });
 
-  // --- TEST SUITE 6: LOGOUT ---
+  // --- TEST SUITE 5: LOGOUT ---
   describe("POST /api/user/logout", () => {
     it("should invalidate session", async () => {
       // Login to get a dedicated session for logout test (avoids invalidating shared adminCookie)

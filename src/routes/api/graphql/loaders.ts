@@ -7,6 +7,9 @@
 
 import type { User } from "@src/databases/auth/types";
 import type { DatabaseAdapter, DatabaseId, MediaItem } from "@src/databases/db-interface";
+import { isAdmin } from "@src/databases/auth/constants";
+import { contentSystem } from "@src/content/index.server";
+import { collectionMatrixDecisionForActor } from "@src/services/sdk/namespaces/collections/collection-permission-matrix";
 import { BatchLoader } from "@src/utils/server/batch-loader";
 import { logger } from "@utils/logger";
 import { applyPublicationToQuery } from "@utils/security/publication-policy";
@@ -21,6 +24,7 @@ export function createLoaders(
   dbAdapter: DatabaseAdapter,
   tenantId: string | null,
   publicationFilter: "published" | "draft" | "all" = "all",
+  actor?: { user?: User | null; roles?: unknown },
 ) {
   let userLoaderInstance: BatchLoader<string | DatabaseId, User | null> | null = null;
   let mediaLoaderInstance: BatchLoader<string | DatabaseId, MediaItem | null> | null = null;
@@ -101,12 +105,34 @@ export function createLoaders(
   // --- 4. Inverse Relation Loader Factory ---
   // Relation resolvers call this once per parent row; caching per request keeps
   // those calls on one batch queue so `$in` receives every parent id.
-  const createInverseLoaderInstance = (collectionName: string, foreignKeyField: string) =>
+  const createInverseLoaderInstance = (
+    collectionName: string,
+    foreignKeyField: string,
+    collectionPermissions?: unknown,
+  ) =>
     new BatchLoader<string | DatabaseId, any[]>(async (parentIds) => {
       try {
+        // Enforce collection read permission matrix for non-admin actors.
+        if (!isAdmin(actor?.user)) {
+          const resolvedPermissions =
+            collectionPermissions ??
+            contentSystem.getCollection(collectionName, tenantId ?? undefined)?.permissions;
+          if (
+            resolvedPermissions &&
+            collectionMatrixDecisionForActor(
+              resolvedPermissions as Record<string, Record<string, boolean>>,
+              { user: actor?.user, roles: actor?.roles },
+              "read",
+            ) === "deny"
+          ) {
+            return parentIds.map(() => []);
+          }
+        }
+
         const query: Record<string, unknown> = {
           [foreignKeyField]: { $in: parentIds },
         };
+        applyPublicationToQuery(query, publicationFilter);
         const result = await dbAdapter.crud.findMany(collectionName, query, {
           tenantId: tenantId as DatabaseId,
           limit: Math.max(parentIds.length * 50, 1000),
@@ -138,12 +164,16 @@ export function createLoaders(
 
   const inverseLoaders = new Map<string, ReturnType<typeof createInverseLoaderInstance>>();
 
-  const getInverseLoader = (collectionName: string, foreignKeyField: string) => {
+  const getInverseLoader = (
+    collectionName: string,
+    foreignKeyField: string,
+    collectionPermissions?: unknown,
+  ) => {
     // NUL separator: no collection name or field name can forge another pair's key.
     const key = `${collectionName}\u0000${foreignKeyField}`;
     let loader = inverseLoaders.get(key);
     if (!loader) {
-      loader = createInverseLoaderInstance(collectionName, foreignKeyField);
+      loader = createInverseLoaderInstance(collectionName, foreignKeyField, collectionPermissions);
       inverseLoaders.set(key, loader);
     }
     return loader;

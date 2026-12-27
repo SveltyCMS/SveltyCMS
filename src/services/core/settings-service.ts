@@ -55,6 +55,8 @@ const CACHE_TTL = 5 * 60 * 1000; // 5 minutes TTL
 export class SettingsService {
   private caches = new Map<string, SettingsCache>();
   private pkgVersionPromise: Promise<string> | null = null;
+  /** One-shot log latch for the pre-boot "preferences not ready" retry path. */
+  private warnedPreferencesNotReady = false;
 
   constructor() {}
 
@@ -190,12 +192,20 @@ export class SettingsService {
         !freshAdapter?.system?.preferences ||
         typeof (freshAdapter.system as any).preferences?.getMany !== "function"
       ) {
-        logger.warn(
-          `Database adapter "system.preferences" module not ready, using empty settings cache for tenant ${tenantId}`,
-        );
-        cache.loaded = true;
-        cache.loadedAt = Date.now();
-        cache.configStamp = currentConfigStamp;
+        // NOT loaded yet: do NOT stamp `loaded = true` here. A request that
+        // arrives while the adapter is still booting (preferences not mounted)
+        // used to cache an empty public snapshot for the full 5-minute TTL —
+        // which wiped AVAILABLE_CONTENT_LANGUAGES, SITE_STARTER_ENABLED and
+        // PREVIEW_SECRET for every request in that window, and also made the
+        // boot-time warm below (`loadSettingsCache()`) short-circuit on the
+        // poisoned entry. Returning the transient snapshot lets the next call
+        // retry once the boot completes.
+        if (!this.warnedPreferencesNotReady) {
+          this.warnedPreferencesNotReady = true;
+          logger.warn(
+            `Database adapter "system.preferences" module not ready, using transient empty settings cache for tenant ${tenantId}`,
+          );
+        }
         cache.public.PKG_VERSION = await this.loadPkgVersion();
         return cache;
       }

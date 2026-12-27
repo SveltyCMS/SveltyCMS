@@ -4,7 +4,7 @@ title: "Competitive Security Overview"
 description: "An EU-compliant, documentation-based comparison of security and compliance controls across SveltyCMS, Payload CMS, Strapi, and Directus."
 author: "SveltyCMS Team"
 created: "2026-08-25"
-updated: "2026-12-09"
+updated: "2026-12-26"
 tags:
   - "security"
   - "compliance"
@@ -78,7 +78,7 @@ with? How fast do permission changes propagate?_
   and automatically require step-up authentication (`STEP_UP_MFA_REQUIRED`) for high-privilege
   administrative operations, lifting device trust directly to the session MFA level.
 - **Distributed Token-Bucket rate limiting & adaptive throttling** — continuous token replenishment with Redis L2 primary via atomic Lua script (15ms timeout), automatic instantaneous circuit-breaker fallback to local memory (< 2 µs), adaptive user quotas, process+host pressure EWMA (`cpuUsage` delta and `os.loadavg` when reported), 24h predictive histogram, and per-endpoint token costs. Admin tier is never scaled down. Self-described, September 2026. See [API Security](../reference/security/api-security.mdx).
-- **Automated security assurance & open-source disclosure (`v0.21.0`, December 2026)** — every commit and push runs `bun run risk:audit` (`30+` custom TypeScript AST rules in `scan-security-risk.ts`, `6` secret-misuse rules, `5` slop/XSS rules, `4` tenant-isolation AST rules, `bun audit`, and `OSV.dev` lockfile scanning), paired with a fail-closed `ENDPOINT_PERMISSIONS` parity gate, `230+` security tests, and an automated `threat-model.json` drift gate. As an unfunded open-source project, SveltyCMS does not offer paid bug bounties and instead relies on automated in-repo enforcement plus coordinated responsible disclosure (see [Security Testing](../tests/security-testing.mdx)).
+- **Automated security assurance & open-source disclosure (`v0.21.0`, December 2026)** — every commit and push runs `bun run risk:audit` (`30+` custom TypeScript AST rules in `scan-security-risk.ts`, `6` secret-misuse rules, `5` slop/XSS rules, `4` tenant-isolation AST rules, `bun audit`, and `OSV.dev` lockfile scanning), paired with a fail-closed `ENDPOINT_PERMISSIONS` parity gate, `889` security tests across `36` suites (as of 2026-12-26), and an automated `threat-model.json` drift gate. As an unfunded open-source project, SveltyCMS does not offer paid bug bounties and instead relies on automated in-repo enforcement plus coordinated responsible disclosure (see [Security Testing](../tests/security-testing.mdx)).
 - **Streamed collection export** — `GET /api/collections/{id}/export` streams
   NDJSON, CSV, or chunked JSON from database cursors / paged SQL reads so the
   process does not hold the full export in memory. Self-described, September 2026.
@@ -91,7 +91,7 @@ with? How fast do permission changes propagate?_
 - **Single-hash login parity (2026-11-07)** — every failed authentication path (unknown email, missing password, blocked account, wrong password) runs exactly one Argon2id verification. Previously a valid account with a wrong password paid two hashes and was measurably slower than an unknown email (a CWE-208 timing inversion). Pinned by `tests/unit/auth/authenticate-hash-count.test.ts`.
 - **Cloud KMS envelope encryption (2026-11-04)** — AWS KMS, HashiCorp Vault and Local HKDF are implemented behind one interface, with in-memory DEK caching: <0.008 ms/op and no network call on the hot path. `gcp-kms` and `azure-kv` are declared but fail closed with `KMS_PROVIDER_UNSUPPORTED` (they are not shipped). Shipped in `src/utils/security/cloud-kms.ts`.
 - **Hybrid post-quantum envelopes (opt-in)** — AES-256-GCM payload under a random DEK, DEK wrapped with ML-KEM-768 + HKDF (`PQC_HYBRID_BACKUPS` / `PQC_HYBRID_FIELDS`). Key-ID envelopes and a configured decrypt ring make rotation a two-phase operation.
-- **Assurance artifacts (2026-11)** — advisory ledger + generated patch-latency table, mutation-score floors (measured baseline **19/19 killed**), a 35-payload executable red-team corpus, a threat-model drift gate covering **58/58** server route files, and executable invariants (no barrel imports, no `Math.random()` in security paths, a no-growth `new Date().toISOString()` ratchet). These are evidence artifacts, not a third-party audit.
+- **Assurance artifacts (2026-11)** — advisory ledger + generated patch-latency table, mutation-score floors (measured baseline **19/19 killed**), a 35-payload executable red-team corpus, a threat-model drift gate covering **67/67** server route files (2026-12-26), and executable invariants (no barrel imports, no `Math.random()` in security paths, a no-growth `new Date().toISOString()` ratchet). These are evidence artifacts, not a third-party audit.
 - **Unified upload allowlist & write-time MIME defense** — `isAllowedUploadMime()` enforces a unified upload allowlist derived from `MIME_MAP` (blocking scriptable and office types while admitting HEIC/AVIF/FLAC). Write-time `assertMimeAgreement()` inspects magic bytes (first 512 bytes) to reject polyglots (`MIME_MISMATCH`). Remote imports and `saveRemoteMedia` use the same `resolveRemoteAssetMime()` path. All media responses send `X-Content-Type-Options: nosniff`. Self-described, September 2026.
 
 ### Payload CMS
@@ -153,14 +153,15 @@ A common assumption in web architecture is that adding enterprise security contr
 ## Known gaps & roadmap (SveltyCMS)
 
 - **Implemented and continuously verified in core:** per-role MFA enforcement, trusted-device session elevation, native field-level AES-256-GCM encryption, cloud KMS envelopes, hybrid PQC envelopes (opt-in), cryptographic RBAC audit trail, SCIM 2.0, SAML 2.0/OIDC, and instant RBAC invalidation.
-- **Still open — do not read as delivered:** an independent third-party penetration test has **not** been performed; there is no public bug-bounty programme; SLSA provenance and Sigstore signing remain pending; the AI-triage/human-sign-off workflow is policy only. Tracked in [Enterprise, Security & Community](./roadmap-2026.mdx#8-enterprise-security-community-active-backlog) and the [security case](../reference/security/security-case.mdx).
+- **Still open — do not read as delivered:** an independent third-party penetration test has **not** been performed; there is no public bug-bounty programme; SLSA provenance is at Build Level 2 (Sigstore-backed release attestations are enabled) while Build Level 3 is not claimed; the AI-triage/human-sign-off workflow is policy only. Tracked in [Enterprise, Security & Community](./roadmap-2026.mdx#8-enterprise-security-community-active-backlog) and the [security case](../reference/security/security-case.mdx).
 - **Scope of the claim:** this page compares documented controls. It is not a certification (no SOC 2 / HIPAA attestation) and no competitor instance was tested under our harness.
 
 ## Sources & methodology (self-described)
 
 - **Date of assessment:** July 2026 (tier/packaging); overview refreshed
   **2026-11-08** (SveltyCMS control rows updated with the November 2026 shipments;
-  competitor rows remain July/September 2026 public documentation).
+  competitor rows remain July/September 2026 public documentation); assurance counts
+  refreshed **2026-12-26**.
 - SveltyCMS rows are **self-reported** from our docs; competitor rows are from
   their **public documentation and pricing pages**.
 - No competitor instance was run under our benchmark harness; treat all

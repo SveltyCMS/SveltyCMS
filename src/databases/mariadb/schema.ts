@@ -59,6 +59,7 @@ export const authUsers = mysqlTable(
     role: varchar("role", { length: 50 }).notNull().default("user"),
     isRegistered: boolean("isRegistered").notNull().default(false),
     is2FAEnabled: boolean("is2FAEnabled").notNull().default(false),
+    twoFactorPending: boolean("twoFactorPending").notNull().default(false),
     totpSecret: varchar("totpSecret", { length: 255 }),
     backupCodes: json("backupCodes").$type<string[]>(),
     last2FAVerification: datetime("last2FAVerification"),

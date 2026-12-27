@@ -13,7 +13,6 @@
  */
 
 import dns from "node:dns/promises";
-import { lookup as dnsCallbackLookup } from "node:dns";
 import net from "node:net";
 import { logger } from "@utils/logger";
 
@@ -29,6 +28,7 @@ interface DnsPinEntry {
   address: string;
   family: number;
   expiresAt: number;
+  allowPrivate?: boolean;
 }
 
 const dnsPinCache = new Map<string, DnsPinEntry>();
@@ -37,12 +37,18 @@ const dnsPinCache = new Map<string, DnsPinEntry>();
  * Pins a pre-resolved safe IP for a hostname to prevent DNS rebinding TOCTOU attacks
  * and eliminate secondary DNS lookup latency during outbound HTTP connections.
  */
-export function pinDnsResolution(hostname: string, address: string, family = 4): void {
+export function pinDnsResolution(
+  hostname: string,
+  address: string,
+  family = 4,
+  allowPrivate?: boolean,
+): void {
   const now = Date.now();
   dnsPinCache.set(hostname.toLowerCase(), {
     address,
     family,
     expiresAt: now + PINNED_DNS_TTL_MS,
+    ...(allowPrivate !== undefined ? { allowPrivate } : {}),
   });
   if (dnsPinCache.size > 1000) {
     for (const [key, entry] of dnsPinCache) {
@@ -83,8 +89,19 @@ function pinnedLookup(
     family?: number,
   ) => void,
 ): void {
-  const pinned = getPinnedDnsResolution(hostname);
+  const cleanHost = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const pinned = getPinnedDnsResolution(cleanHost);
   if (pinned) {
+    // Re-validate pinned IP before socket connect (fail closed on always-blocked
+    // ranges, and enforce private-IP policy whenever explicitly recorded).
+    if (isBlockedIP(pinned.address, pinned.allowPrivate ?? true)) {
+      cb(
+        new EgressError(`Pinned address is blocked (${pinned.address}): ${cleanHost}`),
+        opts?.all ? [] : "",
+        4,
+      );
+      return;
+    }
     if (opts?.all) {
       cb(null, [{ address: pinned.address, family: pinned.family }], 0);
     } else {
@@ -92,21 +109,9 @@ function pinnedLookup(
     }
     return;
   }
-  dnsCallbackLookup(
-    hostname,
-    opts as never,
-    (
-      err: NodeJS.ErrnoException | null,
-      address: string | Array<{ address: string; family: number }>,
-      family?: number,
-    ) => {
-      if (err) {
-        cb(err, "", 4);
-        return;
-      }
-      cb(null, address, family);
-    },
-  );
+
+  // Fail closed on cache miss: never fall through to an unvalidated DNS lookup.
+  cb(new EgressError(`DNS pin missing for host: ${cleanHost}`), opts?.all ? [] : "", 4);
 }
 
 function normalizeRequestHeaders(headersInit: RequestInit["headers"]): Record<string, string> {
@@ -238,21 +243,136 @@ export async function createNodePinnedFetch(): Promise<typeof globalThis.fetch> 
 }
 
 /**
+ * Direct-IP `node:http`/`node:https` fetch wrapper for runtimes (such as Bun)
+ * where custom `lookup` callbacks on `fetch`/undici are unavailable or ignored.
+ * Connects directly to the pre-validated `pinned.address` (zero secondary DNS),
+ * preserves the `Host: url.host` header, and sets TLS `servername: url.hostname`
+ * for SNI and certificate verification. Fails closed if no valid pin exists.
+ */
+export async function createBunPinnedFetch(): Promise<typeof globalThis.fetch> {
+  const [httpMod, httpsMod] = await Promise.all([import("node:http"), import("node:https")]);
+
+  return (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const rawUrl =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const url = new URL(rawUrl);
+    const isHttps = url.protocol === "https:";
+    const cleanHost = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const pinned = getPinnedDnsResolution(cleanHost);
+    if (!pinned) {
+      throw new EgressError(`DNS pin missing for host: ${cleanHost}`);
+    }
+    if (isBlockedIP(pinned.address, pinned.allowPrivate ?? true)) {
+      throw new EgressError(`Pinned address is blocked (${pinned.address}): ${cleanHost}`);
+    }
+
+    const headers = normalizeRequestHeaders(init?.headers);
+    if (!Object.keys(headers).some((k) => k.toLowerCase() === "host")) {
+      headers["host"] = url.host;
+    }
+    const bodyBuf = await normalizeRequestBody(init?.body);
+    if (bodyBuf && !Object.keys(headers).some((k) => k.toLowerCase() === "content-length")) {
+      headers["content-length"] = String(bodyBuf.byteLength);
+    }
+
+    return new Promise<Response>((resolve, reject) => {
+      const transport = isHttps ? httpsMod : httpMod;
+      const req = transport.request(
+        {
+          protocol: url.protocol,
+          host: pinned.address,
+          family: pinned.family,
+          port: url.port || (isHttps ? 443 : 80),
+          path: `${url.pathname}${url.search}`,
+          method: init?.method || "GET",
+          headers,
+          ...(isHttps ? { servername: cleanHost } : {}),
+        },
+        (res) => {
+          const status = res.statusCode ?? 502;
+          const resHeaders = new Headers();
+          for (const [k, v] of Object.entries(res.headers)) {
+            if (Array.isArray(v)) {
+              for (const item of v) resHeaders.append(k, item);
+            } else if (v !== undefined) {
+              resHeaders.set(k, v);
+            }
+          }
+
+          if (NULL_BODY_STATUSES.has(status)) {
+            res.resume();
+            resolve(
+              new Response(null, { status, statusText: res.statusMessage, headers: resHeaders }),
+            );
+            return;
+          }
+
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              res.on("data", (chunk: Buffer) => {
+                controller.enqueue(
+                  new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength),
+                );
+              });
+              res.on("end", () => controller.close());
+              res.on("error", (err) => controller.error(err));
+            },
+            cancel() {
+              res.destroy();
+            },
+          });
+
+          resolve(
+            new Response(stream, { status, statusText: res.statusMessage, headers: resHeaders }),
+          );
+        },
+      );
+
+      const signal = init?.signal;
+      const onAbort = () => {
+        req.destroy(signal?.reason instanceof Error ? signal.reason : new Error("Request aborted"));
+      };
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+        req.once("close", () => signal.removeEventListener("abort", onAbort));
+      }
+
+      req.on("error", reject);
+      if (bodyBuf) req.write(bodyBuf);
+      req.end();
+    });
+  }) as typeof globalThis.fetch;
+}
+
+/**
  * Node's built-in `fetch` uses its own bundled undici instance, which rejects a
  * dispatcher created by the npm `undici` package (`invalid onRequestStart method`).
  * Pair the pinned Agent with the matching undici `fetch`; when the optional `undici`
  * package is absent on Node, fall back to the zero-dependency `node:http`/`node:https`
  * pinned client so DNS-rebinding pinning stays active without external packages.
+ * Under Bun, use the direct-IP `node:http`/`node:https` transport so DNS rebinding
+ * cannot bypass `validateEgressUrl()`.
  */
 async function getPinnedFetch(): Promise<PinnedFetch | undefined> {
-  if (
-    typeof process === "undefined" ||
-    (process as { versions?: { bun?: string } }).versions?.bun
-  ) {
+  if (typeof process === "undefined") {
     return undefined;
   }
+  const isBunRuntime = Boolean((process as { versions?: { bun?: string } }).versions?.bun);
   if (!pinnedFetchPromise) {
     pinnedFetchPromise = (async () => {
+      if (isBunRuntime) {
+        try {
+          const bunFetch = await createBunPinnedFetch();
+          return { fetch: bunFetch };
+        } catch (err) {
+          logger.warn("[EgressGuard] Failed to initialize Bun direct-IP pinned HTTP client.", err);
+          return undefined;
+        }
+      }
       try {
         const { Agent, fetch: undiciFetch } = await import("undici");
         const dispatcher = new Agent({
@@ -315,6 +435,7 @@ const ALWAYS_BLOCKED_HOSTS = new Set(["metadata.google.internal", "169.254.169.2
 const ALWAYS_BLOCKED_IP_RANGES = [
   /^169\.254\./, // Link-local (includes the 169.254.169.254 metadata endpoint)
   /^fe80:/i, // IPv6 link-local
+  /^fd00:ec2::254$/i, // AWS IMDSv2 IPv6 metadata endpoint
   /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, // CGNAT / shared address space
   /^0\./, // 0.0.0.0/8 unspecified
   /^::$/, // IPv6 unspecified
@@ -468,7 +589,15 @@ export async function validateEgressUrl(url: string, options: EgressOptions = {}
   // Test-only exact-origin allowance for in-process peers (see
   // allowTestEgressOrigin). Checked before the protocol/host rules so a local
   // http test server can be reached without widening them for anything else.
-  if (TEST_ALLOWED_ORIGINS.has(parsed.origin)) return parsed;
+  if (TEST_ALLOWED_ORIGINS.has(parsed.origin)) {
+    const testHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (net.isIP(testHost)) {
+      pinDnsResolution(testHost, testHost, net.isIPv6(testHost) ? 6 : 4, true);
+    } else if (testHost === "localhost") {
+      pinDnsResolution(testHost, "127.0.0.1", 4, true);
+    }
+    return parsed;
+  }
 
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new EgressError(`Blocked protocol: ${parsed.protocol}`);
@@ -520,7 +649,8 @@ export async function validateEgressUrl(url: string, options: EgressOptions = {}
 
   if (allowPrivate && BLOCKED_HOSTS.has(hostname)) {
     // Only `localhost` remains here (metadata hosts are always blocked above).
-    // It is a loopback alias, so skip DNS — minimal containers may not resolve it.
+    // It is a loopback alias, so pin 127.0.0.1 directly — minimal containers may not resolve it.
+    pinDnsResolution(hostname, "127.0.0.1", 4, true);
     return parsed;
   }
 
@@ -530,7 +660,7 @@ export async function validateEgressUrl(url: string, options: EgressOptions = {}
     if (isBlockedIP(hostname, allowPrivate)) {
       throw new EgressError(`Blocked private IP: ${hostname}`);
     }
-    pinDnsResolution(hostname, hostname, net.isIPv6(hostname) ? 6 : 4);
+    pinDnsResolution(hostname, hostname, net.isIPv6(hostname) ? 6 : 4, allowPrivate);
     return parsed;
   }
 
@@ -566,7 +696,7 @@ export async function validateEgressUrl(url: string, options: EgressOptions = {}
   }
 
   if (safeAddress) {
-    pinDnsResolution(hostname, safeAddress, safeFamily);
+    pinDnsResolution(hostname, safeAddress, safeFamily, allowPrivate);
   }
 
   return parsed;
@@ -632,20 +762,10 @@ export async function safeFetch(
       }
 
       const pinned = fetchImpl ? undefined : await getPinnedFetch();
-      const fetchToUse = fetchImpl ?? pinned?.fetch ?? fetch;
-      const isBunRuntime =
-        typeof process !== "undefined" &&
-        Boolean((process as { versions?: { bun?: string } }).versions?.bun);
-      if (!pinned && !fetchImpl && isBunRuntime && !net.isIP(validatedUrl.hostname)) {
-        // Re-verify DNS pin immediately before socket dispatch under Bun to narrow
-        // the DNS-rebinding window when undici's custom lookup Agent is unavailable.
-        const freshPin = getPinnedDnsResolution(validatedUrl.hostname);
-        if (freshPin && isBlockedIP(freshPin.address, Boolean(allowPrivate))) {
-          throw new EgressError(
-            `Pinned address is blocked (${freshPin.address}): ${validatedUrl.hostname}`,
-          );
-        }
+      if (!fetchImpl && !pinned) {
+        throw new EgressError("DNS-pinned HTTP transport unavailable");
       }
+      const fetchToUse = fetchImpl ?? pinned!.fetch;
       let hopHeaders = fetchOptions.headers;
       if (initialOrigin && validatedUrl.origin !== initialOrigin && hopHeaders) {
         // Strip sensitive credentials when redirecting cross-origin

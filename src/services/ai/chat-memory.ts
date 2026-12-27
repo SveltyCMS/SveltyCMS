@@ -50,6 +50,7 @@ const CONVERSATION_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_MIRROR_CONVERSATIONS = 256;
 
 const GLOBAL_TENANT = "global";
+const ANONYMOUS_USER = "anonymous";
 
 export function isValidConversationId(value: unknown): value is string {
   return typeof value === "string" && CONVERSATION_ID_PATTERN.test(value);
@@ -61,6 +62,25 @@ export function assertConversationId(value: unknown): string {
     raise(400, "Invalid conversationId", "VALIDATION_FAILED");
   }
   return value;
+}
+
+/**
+ * Enforces ownership on `user-*` conversation ids so a caller cannot read or
+ * reset another user's conversation by guessing `user-<otherId>`.
+ */
+export function assertConversationOwnership(
+  conversationId: string,
+  userId?: string | null,
+): string {
+  const validId = assertConversationId(conversationId);
+  if (validId.startsWith("user-")) {
+    const expected =
+      typeof userId === "string" && userId.trim() ? createConversationId(userId) : null;
+    if (!expected || validId !== expected) {
+      raise(403, "Forbidden: cannot access another user's conversation", "FORBIDDEN");
+    }
+  }
+  return validId;
 }
 
 /**
@@ -94,8 +114,20 @@ function resolveTenantScope(tenantId: string | null | undefined): string {
   return String(tenantId);
 }
 
-function memoryKey(tenantScope: string, conversationId: string): string {
-  return `ai:chat:memory:${tenantScope}:${conversationId}`;
+/** The user key segment used in cache keys — scopes memory per user. */
+function resolveUserScope(userId: string | null | undefined): string {
+  if (typeof userId !== "string" || !userId.trim()) {
+    return ANONYMOUS_USER;
+  }
+  const safe = userId
+    .trim()
+    .replace(/[^A-Za-z0-9_-]/g, "-")
+    .slice(0, 100);
+  return safe || ANONYMOUS_USER;
+}
+
+function memoryKey(tenantScope: string, userScope: string, conversationId: string): string {
+  return `ai:chat:memory:${tenantScope}:${userScope}:${conversationId}`;
 }
 
 /** Strictly normalizes cached payloads — corrupt entries are treated as empty. */
@@ -167,8 +199,12 @@ export class ChatMemory {
     }
   }
 
-  private async read(tenantScope: string, conversationId: string): Promise<ChatTurn[]> {
-    const key = memoryKey(tenantScope, conversationId);
+  private async read(
+    tenantScope: string,
+    userScope: string,
+    conversationId: string,
+  ): Promise<ChatTurn[]> {
+    const key = memoryKey(tenantScope, userScope, conversationId);
     const mirrored = this.mirror.get(key);
     if (mirrored) return mirrored;
 
@@ -186,10 +222,11 @@ export class ChatMemory {
 
   private async write(
     tenantScope: string,
+    userScope: string,
     conversationId: string,
     turns: ChatTurn[],
   ): Promise<void> {
-    const key = memoryKey(tenantScope, conversationId);
+    const key = memoryKey(tenantScope, userScope, conversationId);
     const snapshot = turns.slice();
     this.remember(key, snapshot);
 
@@ -201,11 +238,16 @@ export class ChatMemory {
     }
   }
 
-  /** Returns the bounded memory for a tenant + conversation. */
-  async get(tenantId: string | null | undefined, conversationId: string): Promise<ChatTurn[]> {
+  /** Returns the bounded memory for a tenant + user + conversation. */
+  async get(
+    tenantId: string | null | undefined,
+    conversationId: string,
+    userId?: string | null,
+  ): Promise<ChatTurn[]> {
     const tenantScope = resolveTenantScope(tenantId);
+    const userScope = resolveUserScope(userId);
     const id = assertConversationId(conversationId);
-    return this.read(tenantScope, id);
+    return this.read(tenantScope, userScope, id);
   }
 
   /**
@@ -216,17 +258,19 @@ export class ChatMemory {
     tenantId: string | null | undefined,
     conversationId: string,
     turn: ChatTurnInput,
+    userId?: string | null,
   ): Promise<ChatTurn[]> {
     const tenantScope = resolveTenantScope(tenantId);
+    const userScope = resolveUserScope(userId);
     const id = assertConversationId(conversationId);
 
     if (turn.role !== "user" && turn.role !== "assistant") {
       raise(400, "Invalid chat turn role", "VALIDATION_FAILED");
     }
 
-    const key = memoryKey(tenantScope, id);
+    const key = memoryKey(tenantScope, userScope, id);
     return this.enqueue(key, async () => {
-      const existing = await this.read(tenantScope, id);
+      const existing = await this.read(tenantScope, userScope, id);
       const next = boundTurns([
         ...existing,
         {
@@ -235,16 +279,21 @@ export class ChatMemory {
           at: turn.at ?? nowISODateString(),
         },
       ]);
-      await this.write(tenantScope, id, next);
+      await this.write(tenantScope, userScope, id, next);
       return next;
     });
   }
 
-  /** Deletes both L1 and L2 entries for a tenant + conversation. */
-  async reset(tenantId: string | null | undefined, conversationId: string): Promise<void> {
+  /** Deletes both L1 and L2 entries for a tenant + user + conversation. */
+  async reset(
+    tenantId: string | null | undefined,
+    conversationId: string,
+    userId?: string | null,
+  ): Promise<void> {
     const tenantScope = resolveTenantScope(tenantId);
+    const userScope = resolveUserScope(userId);
     const id = assertConversationId(conversationId);
-    const key = memoryKey(tenantScope, id);
+    const key = memoryKey(tenantScope, userScope, id);
 
     this.mirror.delete(key);
 

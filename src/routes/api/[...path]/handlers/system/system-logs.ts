@@ -3,13 +3,15 @@
  * @description Admin log export and audit-log query routes.
  */
 
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import { safeContentDispositionFilename } from "@utils/security/constants";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
 import { successResponse } from "../base";
 import { requireAdmin } from "./system-shared";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
+import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { buildLogExport, type LogExportFormat, type LogExportType } from "@src/utils/log-export";
 
 const VALID_LOG_LEVELS = new Set(["debug", "info", "warn", "error", "fatal"]);
@@ -31,6 +33,17 @@ export async function handleLogsRoutes(
   if (action === "download") {
     if (method !== "GET")
       throw new AppError(`Method ${method} not allowed`, 405, "METHOD_NOT_ALLOWED");
+
+    if (isMultiTenantEnabled()) {
+      const sysAdmin = evaluateSystemAdmin(event.locals.user, event.locals.roles ?? []);
+      if (!sysAdmin.isSystemAdmin) {
+        raise(
+          403,
+          "Forbidden: instance log downloads require system administrator privileges in multi-tenant mode",
+          "FORBIDDEN",
+        );
+      }
+    }
 
     const { url } = event;
     const type = (url.searchParams.get("type") || "latest") as LogExportType;

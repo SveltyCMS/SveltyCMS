@@ -71,8 +71,12 @@ Manages actions (edit, delete, block, unblock) with debounced submissions.
 	import { page } from '$app/state';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
 	import { convertDateToExpiresFormat } from '../user-remote-utils';
-	import ModalEditForm from '@components/user/modal-edit-form.svelte';
-	import ModalEditToken from './modal-edit-token.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+
+	const loadModalEditForm = memoizeLazyLoader(
+		() => import('@components/user/modal-edit-form.svelte')
+	);
+	const loadModalEditToken = memoizeLazyLoader(() => import('./modal-edit-token.svelte'));
 
 	// 🛡️ REFINED TYPE GUARDS: Prevent collisions between User and Token
 	const isUser = (row: any): row is User => {
@@ -380,6 +384,7 @@ Manages actions (edit, delete, block, unblock) with debounced submissions.
 		if (action === 'edit') {
 			if (type === 'user') {
 				const u = safeSelectedRows[0] as User;
+				const { default: ModalEditForm } = await loadModalEditForm();
 				modalState.trigger(
 					ModalEditForm as any,
 					{
@@ -394,6 +399,7 @@ Manages actions (edit, delete, block, unblock) with debounced submissions.
 				);
 			} else {
 				const t = safeSelectedRows[0] as Token;
+				const { default: ModalEditToken } = await loadModalEditToken();
 				modalState.trigger(
 					ModalEditToken as any,
 					{

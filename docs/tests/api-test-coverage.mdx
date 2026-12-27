@@ -6,7 +6,7 @@ order: 99
 icon: "mdi:file-document"
 author: "SveltyCMS Team"
 created: "2025-10-05"
-updated: "2026-07-15"
+updated: "2026-12-25"
 tags:
   - "documentation"
 ---
@@ -29,6 +29,24 @@ API testing in SveltyCMS covers the REST and GraphQL endpoints, ensuring correct
 | Setup API Routes      | `tests/unit/hooks/setup.test.ts`                                                                       |
 | Black-box HTTP API    | `tests/integration/api/*.test.ts`                                                                      |
 | E2E API Coverage      | `tests/e2e/routes/config/`, `tests/e2e/routes/system/`                                                 |
+
+### Wave 1–4 HTTP Integration Security Suites
+
+All real-HTTP integration security suites live under `tests/integration/api/` and authenticate with real session cookies (passing `skipTestSecret: true` on unauthenticated/RBAC probes so requests traverse the real dispatcher and auth pipeline):
+
+| Suite (`tests/integration/api/*.test.ts`)   | Scope                                                                            |
+| ------------------------------------------- | -------------------------------------------------------------------------------- |
+| `auth-sso-scim.test.ts`                     | SAML, SCIM v2 CRUD/RBAC, `PUT /api/user/:id` privilege-field stripping           |
+| `drafts-security.test.ts`                   | Draft lifecycle, RBAC, author isolation, stale `If-Match` `409` on promotion     |
+| `collections-export-trash-security.test.ts` | Streamed export, bulk/permanent delete RBAC, `/api/trash` cross-tenant isolation |
+| `media-security.test.ts`                    | Guest read-only RBAC, HTTP SVG sanitization, path traversal, TUS/spoofed-MIME    |
+| `system-security.test.ts`                   | Post-setup gating, editor `403` on admin mutations, real-DB GDPR & IDOR checks   |
+| `ai.test.ts`                                | `/api/ai/*` `ai:use` RBAC & validation, `/api/ai-builder/*` admin-only gate      |
+| `api-keys-security.test.ts`                 | `sck_` minting, non-echo, Bearer auth, immediate revocation                      |
+| `preview-collab-security.test.ts`           | Preview token/open-redirect guards, Yjs channel injection/RBAC/payload size cap  |
+| `permission-enforcement.test.ts`            | Granular permission-removal API probes (promoted from E2E in Wave 4)             |
+| `ops-backup-sync-security.test.ts`          | Backup and sync operations auth, RBAC, and security boundary probes              |
+| `ops-migrations-transfer-security.test.ts`  | Migrations and transfer operations auth, RBAC, and security boundary probes      |
 
 > **Note**: API test coverage documentation is actively being expanded. See the [Test Status dashboard](./test-status.mdx), [Hook Test Coverage](./hook-test-coverage.mdx), and [E2E Coverage Matrix](./e2e-coverage-matrix.mdx) for route-level detail.
 

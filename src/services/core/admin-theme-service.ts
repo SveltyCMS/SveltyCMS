@@ -59,6 +59,56 @@ export interface ThemeSummary {
 }
 
 const ADMIN_THEME_KEY = "adminTheme";
+const THEME_LIST_CACHE_TTL_MS = 60_000;
+const THEME_LIST_CACHE_MAX_ENTRIES = 500;
+
+interface CachedThemeEntry {
+  id: string;
+  name: string;
+  adminTheme: StoredAdminTheme;
+}
+
+interface CachedThemeList {
+  summaries: ThemeSummary[];
+  byId: Map<string, CachedThemeEntry>;
+  expiresAt: number;
+  globalEpoch: number;
+  tenantVersion: number;
+}
+
+const themeListCacheByDb = new WeakMap<object, Map<string, CachedThemeList>>();
+const tenantInvalidationVersion = new Map<string, number>();
+let globalThemeCacheEpoch = 0;
+
+function getThemeListCacheForDb(db: object): Map<string, CachedThemeList> {
+  let cache = themeListCacheByDb.get(db);
+  if (!cache) {
+    cache = new Map<string, CachedThemeList>();
+    themeListCacheByDb.set(db, cache);
+  }
+  return cache;
+}
+
+function themeListCacheKey(tenantId?: string | null): string {
+  return tenantId ? String(tenantId) : "global";
+}
+
+function invalidateThemeListCache(tenantId?: string | null): void {
+  const key = themeListCacheKey(tenantId);
+  if (
+    tenantInvalidationVersion.size >= THEME_LIST_CACHE_MAX_ENTRIES &&
+    !tenantInvalidationVersion.has(key)
+  ) {
+    const oldest = tenantInvalidationVersion.keys().next().value;
+    if (oldest !== undefined) tenantInvalidationVersion.delete(oldest);
+  }
+  tenantInvalidationVersion.set(key, (tenantInvalidationVersion.get(key) ?? 0) + 1);
+}
+
+/** Clear all cached theme list summaries (for tests or global invalidation). */
+export function clearThemeListCache(): void {
+  globalThemeCacheEpoch++;
+}
 
 function stripScriptBlocks(str: string): string {
   if (!str.includes("<")) return str;
@@ -143,29 +193,79 @@ export class AdminThemeService {
   //  Theme CRUD
   // ═══════════════════════════════════════════════
 
-  /** List all themes with their admin config summaries */
-  async listThemes(tenantId?: string | null): Promise<ThemeSummary[]> {
+  /** Clear all cached theme list summaries */
+  clearThemeListCache(): void {
+    clearThemeListCache();
+  }
+
+  /** Load and L1-cache tenant themes (shared by listThemes and getThemeById). */
+  private async loadTenantThemesCached(tenantId?: string | null): Promise<CachedThemeList | null> {
     const { getDb } = await loadDbModule();
     const db = getDb();
-    if (!db) throw new Error("ThemeManager DB not available");
+    if (!db) return null;
+
+    const themeListCache = getThemeListCacheForDb(db);
+    const cacheKey = themeListCacheKey(tenantId);
+    const currentTenantVersion = tenantInvalidationVersion.get(cacheKey) ?? 0;
+    const cached = themeListCache.get(cacheKey);
+    if (cached) {
+      if (
+        cached.expiresAt > Date.now() &&
+        cached.globalEpoch === globalThemeCacheEpoch &&
+        cached.tenantVersion === currentTenantVersion
+      ) {
+        return cached;
+      }
+      themeListCache.delete(cacheKey);
+    }
 
     const themes: Theme[] = await db.system.themes.getAllThemes({
       tenantId: tenantId as unknown as DatabaseId,
     });
-    if (!Array.isArray(themes)) return [];
+    const summaries: ThemeSummary[] = [];
+    const byId = new Map<string, CachedThemeEntry>();
+    if (Array.isArray(themes)) {
+      for (let i = 0; i < themes.length; i++) {
+        const t = themes[i]!;
+        const id = String(t._id);
+        const admin = extractAdminTheme(t);
+        summaries.push({
+          id,
+          name: t.name,
+          isActive: t.isActive,
+          isDefault: t.isDefault,
+          density: admin?.density,
+          variant: admin?.variant,
+          updatedAt: admin?.updatedAt,
+        });
+        byId.set(id, {
+          id,
+          name: t.name,
+          adminTheme: admin || buildDefaults(t.name),
+        });
+      }
+    }
 
-    return themes.map((t) => {
-      const admin = extractAdminTheme(t);
-      return {
-        id: String(t._id),
-        name: t.name,
-        isActive: t.isActive,
-        isDefault: t.isDefault,
-        density: admin?.density,
-        variant: admin?.variant,
-        updatedAt: admin?.updatedAt,
-      };
-    });
+    if (themeListCache.size >= THEME_LIST_CACHE_MAX_ENTRIES) {
+      const oldestKey = themeListCache.keys().next().value;
+      if (oldestKey !== undefined) themeListCache.delete(oldestKey);
+    }
+    const entry: CachedThemeList = {
+      summaries,
+      byId,
+      expiresAt: Date.now() + THEME_LIST_CACHE_TTL_MS,
+      globalEpoch: globalThemeCacheEpoch,
+      tenantVersion: currentTenantVersion,
+    };
+    themeListCache.set(cacheKey, entry);
+    return entry;
+  }
+
+  /** List all themes with their admin config summaries */
+  async listThemes(tenantId?: string | null): Promise<ThemeSummary[]> {
+    const entry = await this.loadTenantThemesCached(tenantId);
+    if (!entry) throw new Error("ThemeManager DB not available");
+    return entry.summaries.map((s) => ({ ...s }));
   }
 
   /** Get a single theme's admin config by id (tenant-scoped, for per-user overrides). */
@@ -173,18 +273,14 @@ export class AdminThemeService {
     themeId: string,
     tenantId?: string | null,
   ): Promise<{ id: string; name: string; adminTheme: StoredAdminTheme } | null> {
-    const { getDb } = await loadDbModule();
-    const db = getDb();
-    if (!db) return null;
-    const themes: Theme[] = await db.system.themes.getAllThemes({
-      tenantId: tenantId as unknown as DatabaseId,
-    });
-    const match = Array.isArray(themes) ? themes.find((t) => String(t._id) === themeId) : undefined;
+    const entry = await this.loadTenantThemesCached(tenantId);
+    if (!entry) return null;
+    const match = entry.byId.get(themeId);
     if (!match) return null;
     return {
-      id: String(match._id),
+      id: match.id,
       name: match.name,
-      adminTheme: extractAdminTheme(match) || buildDefaults(match.name),
+      adminTheme: { ...match.adminTheme },
     };
   }
 
@@ -261,6 +357,7 @@ export class AdminThemeService {
       await tm.refresh();
     }
 
+    invalidateThemeListCache(tenantId);
     logger.info("Admin theme saved", { themeId: String(theme._id), tenantId });
     return merged;
   }
@@ -307,6 +404,7 @@ export class AdminThemeService {
     }
 
     await tm.refresh();
+    invalidateThemeListCache(tenantId);
     logger.info("Theme created", { name, tenantId });
 
     return {
@@ -337,6 +435,7 @@ export class AdminThemeService {
 
     await db.system.themes.uninstall(themeId as DatabaseId);
     await tm.refresh();
+    invalidateThemeListCache(tenantId);
     logger.info("Theme deleted", { themeId, tenantId });
   }
 
@@ -356,6 +455,7 @@ export class AdminThemeService {
     // Deactivate all, then activate target
     await db.system.themes.setDefault(themeId as DatabaseId);
     await tm.refresh();
+    invalidateThemeListCache(tenantId);
 
     const admin = extractAdminTheme(target) || buildDefaults(target.name);
     logger.info("Theme activated", { themeId, name: target.name, tenantId });
@@ -380,7 +480,9 @@ export class AdminThemeService {
 
     const sourceAdmin = extractAdminTheme(source) || buildDefaults(source.name);
 
-    return this.createTheme(newName, { ...sourceAdmin, name: newName }, tenantId);
+    const cloned = await this.createTheme(newName, { ...sourceAdmin, name: newName }, tenantId);
+    invalidateThemeListCache(tenantId);
+    return cloned;
   }
 
   // ═══════════════════════════════════════════════
@@ -416,7 +518,9 @@ export class AdminThemeService {
   }
 
   async resetToDefaults(tenantId?: string | null): Promise<StoredAdminTheme> {
-    return this.saveAdminTheme(buildDefaults("Default"), tenantId);
+    const reset = await this.saveAdminTheme(buildDefaults("Default"), tenantId);
+    invalidateThemeListCache(tenantId);
+    return reset;
   }
 }
 

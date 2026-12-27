@@ -6,7 +6,6 @@
  * fully mocked here so the dispatcher/handler wiring is tested hermetically.
  *
  * ### Features:
- * - fail-closed dispatcher registration (ai-builder → system:settings)
  * - defense-in-depth admin gate (401 unauthenticated / 403 non-admin)
  * - input guards (prompt / previousProposal)
  * - quota enforcement delegated to the service layer (exactly one consumption)
@@ -18,7 +17,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AppError } from "@utils/error-handling";
 import { createMockUser } from "../utils/mock-factories";
 import { invokeApi } from "../utils/mock-event";
-import { _checkEndpointPermission } from "@src/routes/api/[...path]/+server";
+import {
+  checkEndpointPermission,
+  isMappedEndpointNamespace,
+} from "@src/databases/auth/endpoint-authorization";
 
 const aiBuilder = vi.hoisted(() => ({
   designCollection: vi.fn(),
@@ -70,6 +72,14 @@ describe("AI Builder API (POST /api/ai-builder)", () => {
   });
 
   describe("Defense-in-depth gates", () => {
+    it("checkEndpointPermission fails closed for an unmapped API namespace", () => {
+      // Non-admin user so the admin fast-path does not short-circuit the map
+      // lookup: an unmapped namespace must never be pre-authorized.
+      expect(isMappedEndpointNamespace("unmapped-canary")).toBe(false);
+      expect(
+        checkEndpointPermission(editor, [], "GET", "unmapped-canary", ["unmapped-canary"]),
+      ).toBe(false);
+    });
     it("rejects unauthenticated requests with 401 before touching the service", async () => {
       const response = await invokeApi("POST", {
         path: "ai-builder/design-collection",
@@ -255,59 +265,5 @@ describe("AI Builder API (POST /api/ai-builder)", () => {
       });
       expect(response.status).toBe(404);
     });
-  });
-});
-
-describe("AI Builder fail-closed dispatcher registration (ENDPOINT_PERMISSIONS)", () => {
-  it("maps ai-builder to system:settings through the real permission gate", () => {
-    const editorNoPerms = createMockUser({
-      _id: "np-user",
-      role: "editor-np",
-      isAdmin: false,
-    } as any);
-    const editorWithPerms = createMockUser({
-      _id: "wp-user",
-      role: "editor-wp",
-      isAdmin: false,
-    } as any);
-    const noPermsRoles: any[] = [
-      { _id: "editor-np", name: "Editor", isAdmin: false, permissions: [] },
-    ];
-    const withPermsRoles: any[] = [
-      { _id: "editor-wp", name: "Editor", isAdmin: false, permissions: ["system:settings"] },
-    ];
-
-    expect(
-      _checkEndpointPermission(editorNoPerms, noPermsRoles, "POST", "ai-builder", [
-        "ai-builder",
-        "design-collection",
-      ]),
-    ).toBe(false);
-
-    expect(
-      _checkEndpointPermission(editorWithPerms, withPermsRoles, "POST", "ai-builder", [
-        "ai-builder",
-        "design-collection",
-      ]),
-    ).toBe(true);
-
-    // Admin fast-path bypasses the mapping.
-    expect(
-      _checkEndpointPermission(admin, [], "POST", "ai-builder", [
-        "ai-builder",
-        "design-collection",
-      ]),
-    ).toBe(true);
-  });
-
-  it("keeps unmapped namespaces fail-closed", () => {
-    const stranger = createMockUser({
-      _id: "stranger",
-      role: "stranger",
-      isAdmin: false,
-    } as any);
-    expect(
-      _checkEndpointPermission(stranger, [], "POST", "not-a-namespace", ["not-a-namespace"]),
-    ).toBe(false);
   });
 });

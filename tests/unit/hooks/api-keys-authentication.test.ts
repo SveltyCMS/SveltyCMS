@@ -10,10 +10,7 @@ import { dbAdapter } from "@src/databases/db";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { DatabaseId } from "@src/content/types";
 import { generateApiKey } from "@src/databases/auth/api-keys";
-import {
-  flushNow,
-  resetApiKeyUsageAccumulator,
-} from "@src/databases/auth/api-key-usage-accumulator";
+import { flushNow, resetApiKeyUsageAccumulator } from "@src/databases/auth/api-keys";
 
 // Mock dependencies
 vi.mock("$app/environment", () => ({

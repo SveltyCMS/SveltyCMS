@@ -362,7 +362,7 @@ describe("AutomationService", () => {
         name: "Set Field Flow",
         tenantId: "tenant-1",
         operations: [
-          { id: "op-set", type: "set_field", config: { field: "status", value: "published" } },
+          { id: "op-set", type: "set_field", config: { field: "summary", value: "Auto-filled" } },
         ],
       } as any;
       const payload = {
@@ -380,7 +380,7 @@ describe("AutomationService", () => {
       expect(mockDbAdapter.crud.update).toHaveBeenCalledWith(
         "posts",
         "entry-1",
-        { status: "published" },
+        { summary: "Auto-filled" },
         { tenantId: "tenant-1" },
       );
     });

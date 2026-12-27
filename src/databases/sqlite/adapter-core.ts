@@ -22,12 +22,12 @@ import {
   type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { getJsonDataPatch, parseJsonDataBlob } from "../core/query-primitives";
-import { executeSqlAtomicIncrement } from "../core/sql-atomic-increment";
+import { executeSqlAtomicIncrement } from "../core/sql-write";
 import {
   buildDynamicColumnAdditions,
   buildJsonDataReadSql,
   buildPublishedListIndexDdl,
-} from "@databases/shared/sql-adapter-helpers";
+} from "@databases/core/sql-adapter-helpers";
 import type {
   BaseEntity,
   BaseQueryOptions,
@@ -39,8 +39,8 @@ import type {
   EntityCreate,
   IDBAdapter,
   ISqlAdapter,
+  SchemaData,
 } from "../db-interface";
-import type { SchemaData } from "../core/schema-data";
 import { shouldMaterializeField } from "../core/drizzle-sql-helpers";
 import { buildSqliteJsonPath, escapeSqliteJsonPathLabel } from "./json-path";
 import { resolveSqliteAdapterPath } from "./path-resolver";
@@ -2012,7 +2012,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     supportsTransactions: true,
     supportsIndexing: true,
     supportsFullTextSearch: true,
-    // The documented pipeline subset runs through `core/aggregation-translator.ts`;
+    // The documented pipeline subset runs through `core/aggregation.ts`;
     // stages SQL cannot express fail closed with `NOT_SUPPORTED`.
     supportsAggregation: true,
     supportsStreaming: false,
@@ -2157,7 +2157,7 @@ export abstract class SQLiteAdapterCore extends SqlAdapterCore implements ISqlAd
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<Record<string, unknown>>> {
     const buildSqliteQuery = (
-      plan: import("../core/sql-atomic-increment").SqlAtomicIncrementPlan,
+      plan: import("../core/sql-write").SqlAtomicIncrementPlan,
       returning: boolean,
     ) => {
       const useJson = plan.hasDataCol && !plan.fieldIsColumn;

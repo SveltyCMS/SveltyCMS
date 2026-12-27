@@ -14,14 +14,22 @@
  * request with 429 before the account-lockout branch could be exercised.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext, testingAction } from "../helpers/test-setup";
+import {
+  cleanupTestDatabase,
+  prepareAuthenticatedContext,
+  testingAction,
+} from "../helpers/test-setup";
 import { expectErrorResult } from "../helpers/negative-assertions";
 import { generateUUID } from "@src/utils/native-utils";
 
 const API_BASE_URL = getApiBaseUrl();
 const LOCKOUT_MESSAGE = /^Account is temporarily locked\. Please try again in \d+ minutes\.$/;
+
+afterAll(async () => {
+  await cleanupTestDatabase();
+});
 
 describe("Authentication Lockout Integration", () => {
   let testUserEmail: string;

@@ -33,10 +33,12 @@ import { nowISODateString } from "@utils/date";
 import { eventBus } from "@utils/event-bus";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { isAdmin } from "@src/databases/auth/constants";
+import { assertCollectionMatrixAllowsForActor } from "@src/services/sdk/namespaces/collections/collection-permission-matrix";
+import { actorCanReadDrafts } from "@utils/security/publication-policy";
 import { validateRequiredFields } from "@src/widgets/widget-validation";
 import { successResponse, createdResponse } from "./base";
 import { createHash } from "node:crypto";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { resolveTestMode } from "@utils/hook-utils";
 
 const HONEYPOT_FIELDS = ["_hp", "_gotcha", "honeypot", "_honey"];
@@ -473,7 +475,16 @@ async function handleFormSubmit(
 }
 
 /**
- * Lists submissions for an authenticated user with `collections:read` permission.
+ * Lists submissions for an actor that may read drafts on the collection.
+ *
+ * Submissions are stored as `status: draft`, so listing them is a draft read and
+ * is governed by the platform's draft-read capability
+ * (`collections:read_drafts` / `content:read_drafts` on the assigned role row —
+ * admins always pass). RBAC `collections:read` alone is NOT enough: guests and
+ * developers hold it and must never see other users' pending submissions.
+ *
+ * No `system: true` bypass: matrix, ownership, guarded-field and `omit:true`
+ * restrictions all apply through the normal read pipeline.
  */
 async function handleGetSubmissions(
   event: RequestEvent,
@@ -486,27 +497,48 @@ async function handleGetSubmissions(
     throw new AppError("Authentication required to view form submissions", 401, "UNAUTHORIZED");
   }
 
+  const roles = event.locals.roles ?? [];
   const adminUser = event.locals.isAdmin === true || isAdmin(user);
-  if (!adminUser && !hasPermissionWithRoles(user, "collections:read", event.locals.roles ?? [])) {
+  if (!adminUser && !hasPermissionWithRoles(user, "collections:read", roles)) {
     raise(403, "Forbidden: Insufficient permissions", "FORBIDDEN");
   }
 
   // Only opt-in form collections expose their submissions through this endpoint.
-  await resolveFormCollection(cms, collectionName, tenantId);
+  const schema = await resolveFormCollection(cms, collectionName, tenantId);
+
+  // Enforce the per-collection role permission matrix before any query: a role
+  // the builder's matrix does not grant `view` must be refused, not silently
+  // handed the rows.
+  assertCollectionMatrixAllowsForActor(
+    schema?.permissions,
+    { user, roles, system: false },
+    "read",
+    collectionName,
+  );
+
+  // Pending submissions are draft rows. Reading them requires the platform's
+  // draft-read grant (`collections:read_drafts` / `content:read_drafts` on the
+  // role, or admin). Without it the actor must not receive the pending queue.
+  if (!adminUser && !actorCanReadDrafts({ user, roles })) {
+    raise(403, "Forbidden: draft-read permission required to review form submissions", "FORBIDDEN");
+  }
 
   const url = event.url;
-  const limit = Math.min(Math.max(1, Number(url.searchParams.get("limit") || 50)), 100);
-  const page = Math.max(1, Number(url.searchParams.get("page") || 1));
+  const rawLimit = Number(url.searchParams.get("limit"));
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.trunc(rawLimit), 100) : 50;
+  const rawPage = Number(url.searchParams.get("page"));
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.trunc(rawPage) : 1;
 
   try {
     const submissions = await cms.collections.find(collectionName, {
       tenantId,
       user,
-      // The explicit `collections:read` gate above authorizes this view. `system`
-      // disables the published-only clamp so pending submissions (stored as
-      // drafts) remain reviewable; the dedicated endpoint never exposes them
-      // to unauthenticated callers.
-      system: true,
+      // `roles` lets the read pipeline evaluate the draft-read, matrix and
+      // ownership rules for this actor. `publicationFilter: "all"` keeps the
+      // pending (draft) rows visible ONLY because the draft grant was verified
+      // above; the pipeline still clamps anyone without it to "published".
+      roles,
       publicationFilter: "all",
       limit,
       page,

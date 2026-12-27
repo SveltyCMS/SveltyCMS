@@ -490,15 +490,57 @@ export const STUB_RATIO_MAX = 0.2;
 export const STUB_RATIO_MIN_APP_CHUNKS = 8;
 
 /**
+ * A pure re-export shell: Rollup emits these when a dynamic `import()` of a
+ * SvelteKit remote function resolves to a lazily loaded module that only
+ * forwards named exports, e.g.
+ * `import{n as t}from"./CIXGwYqK.js";export{t as default};`.
+ * The chunk carries no statements of its own — every statement is an import
+ * clause or an export list — so Rollup emits no source map for it: there are
+ * no mappings to write. The module it re-exports keeps its own `.map`, so the
+ * coverage of the real code is still mapped back to `src/`.
+ *
+ * The check is structural, not one literal shape: split on `;`, drop empties,
+ * and require every remaining statement to be an `import …` or `export …`
+ * clause. A chunk that computes anything (`const x=…`, `fn()`, …) is rejected
+ * and stays fatal.
+ */
+const IDENT = String.raw`[A-Za-z_$][\w$]*`;
+/** `a` or `a as b` — an import/export specifier with an optional alias, nothing else. */
+const SPECIFIER = String.raw`${IDENT}(?:\s+as\s+${IDENT})?`;
+const CLAUSE_LIST = String.raw`(?:\s*${SPECIFIER}\s*(?:,\s*${SPECIFIER}\s*)*,?\s*)`;
+/**
+ * `import{a as b,c}from"./x.js"` or the side-effect form `import"./x.js"`. Only specifiers
+ * are allowed inside the braces: an `=`, `(`, `;` or any other operator there is a
+ * computed expression, not an import clause, and must keep the chunk fatal.
+ */
+const IMPORT_CLAUSE = new RegExp(
+  String.raw`^import\s*\{${CLAUSE_LIST}\}\s*from\s*["'][^"']+["']$|^import\s*["'][^"']+["']$`,
+);
+/** `export{a as default,b}` — an export *list* of specifiers, never an expression. */
+const EXPORT_CLAUSE = new RegExp(String.raw`^export\s*\{${CLAUSE_LIST}\}$`);
+function isReexportShell(code: string): boolean {
+  const trimmed = code.trim();
+  if (!trimmed) return false;
+  const statements = trimmed
+    .split(";")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  if (statements.length === 0) return false;
+  return statements.every((s) => IMPORT_CLAUSE.test(s) || EXPORT_CLAUSE.test(s));
+}
+
+/**
  * A map-less `_app/` chunk is a runtime stub when it carries no app code: a tiny
  * SvelteKit/Vite helper (modulepreload, esm-interop, `load_css` re-export, JSDOM
- * shim) or an empty chunk. A chunk that declares its own `//# sourceMappingURL=`
+ * shim), an empty chunk, or a pure re-export shell that only forwards exports
+ * from another chunk. A chunk that declares its own `//# sourceMappingURL=`
  * is never a stub — the map is declared but missing, which is a broken build.
  */
 export function isRuntimeStubChunk(code: string): boolean {
   if (code.includes("sourceMappingURL=")) return false;
   if (Buffer.byteLength(code, "utf8") > RUNTIME_STUB_MAX_BYTES) return false;
   if (code.trim().length === 0) return true;
+  if (isReexportShell(code)) return true;
   return /\b(modulepreload|load_css|JSDOM)\b|Symbol\.toStringTag/.test(code);
 }
 

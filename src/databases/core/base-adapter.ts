@@ -25,7 +25,7 @@ const loadCacheServiceModule = /* @__PURE__ */ lazyModule(
 // Namespace import on purpose: the module is exposed wholesale as the public `utils` field below.
 import * as relationalUtils from "./relational-utils";
 import { buildCollectionCacheTags } from "./collection-name";
-import type { WriteOperationKind } from "./write-coalescer";
+import type { WriteOperationKind } from "./write-scheduling";
 import { nowISODateString } from "@utils/date";
 import { lazyModule } from "@utils/lazy-module";
 
@@ -43,7 +43,7 @@ export interface DatabaseHook {
 export abstract class BaseAdapter {
   public readonly utils: any = relationalUtils;
   /** Optional in-app bounded concurrency queue gate for network database connection pools (PostgreSQL / MariaDB). */
-  public queueGate?: import("./network-db-queue-gate").NetworkDbQueueGate;
+  public queueGate?: import("./write-scheduling").NetworkDbQueueGate;
   protected hooks: DatabaseHook[] = [];
   private hookCache = new Map<string, DatabaseHook[]>();
   private compiledHooks = new Map<

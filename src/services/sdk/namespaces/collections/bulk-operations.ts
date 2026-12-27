@@ -19,9 +19,11 @@ import type { Role, User } from "@src/databases/auth/types";
 import { prepareCollectionFields } from "@src/content/content-write-prep.server";
 import { copyDataWithFreshRowIds } from "@utils/data-utils";
 import {
+  getReadConstraint,
   getWriteConstraint,
   rowMatchesConstraint,
 } from "@src/services/security/access-rule-service";
+import { isPublishedStatus, resolvePublicationFilter } from "@utils/security/publication-policy";
 import { workflowKnownAbsent } from "@src/services/background/workflow-presence";
 import type {
   BaseEntity,
@@ -50,7 +52,10 @@ import { ensureSchemaHotFlags, type SchemaHotFlags } from "./schema-store";
 import { shouldSkipWriteSideEffects, invalidateCache } from "./post-write";
 import { getWorkflowServiceLazy, getPubSubLazy } from "./lazy-services";
 import { ownershipFilter, ownerValue } from "./access-filter";
-import { assertCollectionMatrixAllowsForActor } from "./collection-permission-matrix";
+import {
+  assertCollectionMatrixAllowsForActor,
+  collectionMatrixDecisionForActor,
+} from "./collection-permission-matrix";
 
 export interface BulkContext {
   _dbAdapter: IDBAdapter;
@@ -833,14 +838,79 @@ export async function executeFindByIds(
   if (!ids.length) return { success: true, data: [] };
   const { tenantId } = options;
   const schema = await ctx.schemaOf(collectionId, tenantId);
+
+  let ownFilter: Record<string, unknown> | false | null = false;
+  let readConstraint: Record<string, unknown> | null = null;
+  let publicationFilter: "published" | "draft" | "all" = "all";
+
+  if (!options.system) {
+    if (
+      collectionMatrixDecisionForActor(
+        schema.permissions,
+        { user: options.user, roles: options.roles, system: options.system },
+        "read",
+      ) === "deny"
+    ) {
+      return { success: true, data: [] };
+    }
+
+    ownFilter = ownershipFilter(schema, options.user, options.system);
+    if (ownFilter === null) {
+      return { success: true, data: [] };
+    }
+
+    const userRole = (options.user as { role?: unknown } | null | undefined)?.role;
+    readConstraint = getReadConstraint(schema.name || String(schema._id), {
+      user: options.user as { _id?: unknown; role?: unknown } | null | undefined,
+      role: typeof userRole === "string" ? userRole : undefined,
+      tenantId: tenantId ? String(tenantId) : null,
+    });
+
+    publicationFilter = resolvePublicationFilter(
+      { user: options.user, roles: options.roles, system: options.system },
+      null,
+    );
+  }
+
   const result = await ctx._dbAdapter.crud.findByIds(
     ctx.getCollectionName(schema._id as string),
     ids as DatabaseId[],
     { tenantId: tenantId as DatabaseId, limit: ids.length },
   );
-  const envelope = result?.success
-    ? result
-    : { success: false, data: [], message: (result as { message?: string })?.message };
+  let envelope: { success: boolean; data: unknown[]; total?: number; message?: string } =
+    result?.success
+      ? (result as { success: boolean; data: unknown[]; total?: number; message?: string })
+      : { success: false, data: [], message: (result as { message?: string })?.message };
+
+  if (!options.system && envelope.success && Array.isArray(envelope.data)) {
+    const ownerEntry = ownFilter ? Object.entries(ownFilter)[0] : null;
+    const filtered = envelope.data.filter((row) => {
+      if (!row || typeof row !== "object") return false;
+      if (ownerEntry) {
+        const [field, expectedOwner] = ownerEntry;
+        const actualOwner = ownerValue(row, field);
+        if (
+          actualOwner === undefined ||
+          actualOwner === null ||
+          String(actualOwner) !== String(expectedOwner)
+        ) {
+          return false;
+        }
+      }
+      if (readConstraint && !rowMatchesConstraint(row as Record<string, unknown>, readConstraint)) {
+        return false;
+      }
+      if (publicationFilter === "published" && !isPublishedStatus(row)) {
+        return false;
+      }
+      if (publicationFilter === "draft" && isPublishedStatus(row)) {
+        return false;
+      }
+      return true;
+    });
+    envelope = { ...envelope, data: filtered, total: filtered.length };
+  }
+
   const hot = ensureSchemaHotFlags(schema);
   return presentRead(
     envelope,

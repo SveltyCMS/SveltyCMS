@@ -47,8 +47,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-sveltycms
-        with:
-          node-version: "24.22.3"
 
       # === STEP 1: LINTING (The quick check) ===
       - name: Run Documentation Linter (Semantic Check)

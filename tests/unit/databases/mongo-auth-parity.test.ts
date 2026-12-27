@@ -15,7 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoAuthModule } from "@src/databases/mongodb/auth-module";
-import { TokenAdapter } from "@src/databases/mongodb/auth-token";
+import { TokenAdapter } from "@src/databases/mongodb/auth-module";
 import { getPrivateEnv, setPrivateEnv, type AppPrivateConfig } from "@src/databases/config-state";
 import {
   withSystemScope,

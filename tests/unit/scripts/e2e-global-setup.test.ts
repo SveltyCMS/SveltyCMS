@@ -18,7 +18,13 @@ describe("e2e global setup paths", () => {
   test("creates only harness-owned directories", () => {
     const dirs = requiredE2EDirs().map(toPosix);
 
-    expect(dirs.some((dir) => dir.endsWith("tests/e2e/.media"))).toBe(true);
+    // The media root honors MEDIA_FOLDER (per-shard E2E isolation), so the unit
+    // test env's MEDIA_FOLDER override is legitimate as long as it stays a
+    // harness-owned `.media` root — never the live `mediaFolder`.
+    expect(
+      dirs.some((dir) => dir.endsWith("/.media") && !dir.includes("/mediaFolder")),
+      `harness-owned media root missing from: ${dirs.join(", ")}`,
+    ).toBe(true);
     expect(dirs.some((dir) => dir.endsWith("config/test-database"))).toBe(true);
     expect(dirs.some((dir) => dir.endsWith("config/test-collections"))).toBe(true);
 

@@ -38,10 +38,6 @@ vi.mock("mongoose", () => {
   return { default: mongooseStub, ...mongooseStub };
 });
 
-vi.mock("@src/databases/mongodb/model-registration", () => ({
-  registerSystemModels: mocks.registerSystemModels,
-}));
-
 import { MongoAdapterCore } from "@src/databases/mongodb/adapter-core";
 
 class TestMongoCore extends MongoAdapterCore {
@@ -57,6 +53,7 @@ interface FakeModel {
   modelName: string;
   schema: { indexes: () => Array<[Record<string, unknown>, Record<string, unknown>?]> };
   createIndexes: ReturnType<typeof vi.fn>;
+  discriminator: ReturnType<typeof vi.fn>;
   collection: {
     name: string;
     createIndexes: ReturnType<typeof vi.fn>;
@@ -75,6 +72,7 @@ function makeModel(
       indexes: () => (overrides.indexes === false ? [] : [[{ tenantId: 1 }, { unique: true }]]),
     },
     createIndexes: overrides.createIndexes ?? vi.fn().mockResolvedValue(undefined),
+    discriminator: vi.fn(),
     collection: {
       name,
       createIndexes: vi.fn().mockResolvedValue(undefined),
@@ -213,7 +211,7 @@ describe("MongoAdapterCore server-version gate (fail-closed)", () => {
       (model) => model.collection.createIndex.mock.calls.length > 0,
     );
     expect(guardModel).toBeDefined();
-    expect(mocks.registerSystemModels).toHaveBeenCalledWith(connection);
+    expect(connection.model).toHaveBeenCalled();
   });
 
   it("aborts connect with a clear error when index provisioning fails", async () => {
@@ -376,12 +374,14 @@ describe("MongoAdapterCore connection env and cleanup branches", () => {
   });
 
   it("logs a close failure when connect fails after the connection opened", async () => {
-    const { close } = armConnection({
+    const { close, connection } = armConnection({
       buildInfo: { version: "8.0.12", versionArray: [8, 0, 12, 0] },
       hello: {},
     });
     close.mockRejectedValueOnce(new Error("close failed"));
-    mocks.registerSystemModels.mockRejectedValueOnce(new Error("model registration failed"));
+    connection.model.mockImplementationOnce(() => {
+      throw new Error("model registration failed");
+    });
     const adapter = new TestMongoCore();
 
     const res = await adapter.connect("mongodb://127.0.0.1:27017/test");

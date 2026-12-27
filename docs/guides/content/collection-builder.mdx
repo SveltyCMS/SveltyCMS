@@ -872,7 +872,7 @@ When saving a collection with breaking changes, a **confirmation modal** display
 
 ### Code-Level Warnings
 
-The programmatic schema-comparison entry point (`analyzeSchemaChanges`) was removed; the breaking-change types (`BreakingChange`, `BreakingChangeType`, `SchemaDiffResult`) remain exported from `src/utils/collection-schema-warnings.ts` for tooling that needs to describe a detected change.
+The programmatic entry point is `compareSchemas()` in `src/utils/schema/comparison.ts`: it returns a `ComparisonResult` (`changes: SchemaChange[]`, `hasDrift`, `requiresMigration`), where each `SchemaChange` carries a `SchemaChangeType` and a `severity` (`critical` | `warning` | `info`). The migration engine (`src/services/core/migration-engine.ts`) consumes the same change set to plan and apply migrations.
 
 ---
 

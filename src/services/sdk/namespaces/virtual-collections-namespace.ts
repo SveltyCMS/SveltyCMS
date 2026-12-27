@@ -28,6 +28,8 @@ import type {
   VirtualCollectionReadOptions,
   VirtualCollectionWriteOptions,
 } from "@plugins/unified-data-hub/types";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import type { Role, User } from "@src/databases/auth/types";
 import { pluginRegistry } from "@src/plugins/registry";
 
 export class VirtualCollectionsNamespace {
@@ -45,7 +47,12 @@ export class VirtualCollectionsNamespace {
 
   async find(collectionId: string, options: VirtualCollectionReadOptions = {}) {
     await this.assertEnabled(options.tenantId);
-    const result = await executeVirtualRead(this._dbAdapter, collectionId, options);
+    const result = await executeVirtualRead(
+      this._dbAdapter,
+      collectionId,
+      options,
+      options.roles ?? [],
+    );
     return { success: true, data: result.data, meta: result.meta, total: result.total };
   }
 
@@ -60,6 +67,7 @@ export class VirtualCollectionsNamespace {
       collectionId,
       nativeKeys,
       options,
+      options.roles ?? [],
     );
     return { success: true, data: result.data, meta: result.meta };
   }
@@ -70,12 +78,27 @@ export class VirtualCollectionsNamespace {
     options: VirtualCollectionReadOptions = {},
   ) {
     await this.assertEnabled(options.tenantId);
-    const result = await executeVirtualFindById(this._dbAdapter, collectionId, entryId, options);
+    const result = await executeVirtualFindById(
+      this._dbAdapter,
+      collectionId,
+      entryId,
+      options,
+      options.roles ?? [],
+    );
     return { success: true, data: result.data };
   }
 
   async listSchemas(options: VirtualCollectionReadOptions = {}) {
     await this.assertEnabled(options.tenantId);
+    if (options.user) {
+      const roles = (options.roles ?? []) as Role[];
+      if (
+        !hasPermissionWithRoles(options.user as User, "collections:read", roles) &&
+        !hasPermissionWithRoles(options.user as User, "collection:read", roles)
+      ) {
+        throw new Error("Forbidden: collections:read permission required");
+      }
+    }
     const tenantId = String(options.tenantId ?? "default") as unknown as DatabaseId;
     const schemas = await listVirtualCollections(this._dbAdapter, tenantId);
     return { success: true, data: schemas };
@@ -93,7 +116,7 @@ export class VirtualCollectionsNamespace {
       "create",
       { ...options, data },
       undefined,
-      [],
+      options.roles ?? [],
     );
     return { success: true, data: result.data, meta: result.meta };
   }
@@ -111,7 +134,7 @@ export class VirtualCollectionsNamespace {
       "update",
       { ...options, data },
       entryId,
-      [],
+      options.roles ?? [],
     );
     return { success: true, data: result.data, meta: result.meta };
   }
@@ -124,7 +147,7 @@ export class VirtualCollectionsNamespace {
       "delete",
       options,
       entryId,
-      [],
+      options.roles ?? [],
     );
     return { success: true, data: result.data, meta: result.meta };
   }

@@ -42,7 +42,12 @@ import {
 import { alignMediaFilenameExtension } from "./media-format";
 import { getUrl } from "./storage-adapters";
 import { validateEgressUrl, safeFetch } from "../egress-guard";
-import { assertMimeAgreement, resolveRemoteAssetMime, sniffMimeType } from "./slim-sniffer.server";
+import {
+  assertMimeAgreement,
+  hasSvgMarkupInHead,
+  resolveRemoteAssetMime,
+  sniffMimeType,
+} from "./slim-sniffer.server";
 import { getSharp, MAX_INPUT_PIXELS, runWithSharpSlot } from "./sharp-loader.server";
 import { MediaReferenceIndex, type MediaReference } from "./media-reference-index";
 import { eventBus, SystemEvents } from "@utils/event-bus";
@@ -998,10 +1003,8 @@ export class MediaService {
 
         const sniffedLarge = sniffMimeType(headerBuffer);
         // Block SVG polyglots that declare a non-SVG type but contain SVG markup
-        if (
-          sniffedLarge?.mime === "image/svg+xml" ||
-          headerBuffer.toString("utf-8", 0, Math.min(headerBuffer.length, 256)).includes("<svg")
-        ) {
+        // anywhere in the 2048-byte sniff window (even after whitespace/comments).
+        if (sniffedLarge?.mime === "image/svg+xml" || hasSvgMarkupInHead(headerBuffer)) {
           throw new Error(
             "SVG content cannot use the streaming upload path — upload as image/svg+xml (≤5MB, sanitized)",
           );

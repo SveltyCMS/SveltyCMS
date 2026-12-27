@@ -6,7 +6,7 @@ order: 15
 icon: "🔧"
 author: "SveltyCMS Team"
 created: "2026-07-04"
-updated: "2026-11-13"
+updated: "2026-12-25"
 tags:
   - "testing"
   - "scripts"
@@ -63,7 +63,7 @@ scripts/
 ## Git Hooks
 
 > [!IMPORTANT]
-> **Local hooks are enforced** (owner decision 2026-10-24). A commit only lands when format/lint/typecheck, the unit suite and the component interaction suite pass; a push re-runs the CI Unit job (coverage + components + mutation), the build, SQLite integration, DB parity when adapter code changed, and the browser gate. There is no opt-out environment variable.
+> **Local hooks are enforced** (owner decision 2026-10-24). A commit only lands when format/lint/typecheck, the unit suite and the component interaction suite pass; a push runs the diff-scoped unit + coverage plan (full suite only for coverage-tooling changes or `PREPUSH_FULL=1`), the parallel tenant/components/marketplace/extensions/kernel gates, the build, SQLite integration, DB parity when adapter code changed, the browser gate, and mutation last. There is no opt-out environment variable.
 >
 > ```bash
 > bun run git commit -m "…"   # ~2 min
@@ -84,7 +84,7 @@ Runs before every commit. Steps:
 6. **Component interactions (conditional)** — `bun run test:unit:components` (runs when `.svelte` or UI/component/route/widget/store files are staged)
 7. **SBOM sync** — when `bun.lock` / `package.json` changed
 
-### `.githooks/pre-push` (Stage 2) — Smart Build → CI Unit Parity → Integration → Browser → Changed Mutations (~10–15 min warm)
+### `.githooks/pre-push` (Stage 2) — Smart Build → Diff-Scoped Coverage → Parallel Gates → Integration → Browser → Changed Mutations (~10–15 min warm)
 
 Runs before every push, in this order:
 
@@ -93,13 +93,14 @@ Runs before every push, in this order:
 3. **Bundle size gate** — `scripts/check/check-bundle-size.ts`
 4. **Build & security probes (parallel)** — `scripts/runs/run-probe-group.ts` runs prod-backdoor, secret-misuse, hardware-tiers and tenant-isolation concurrently (~13 s measured instead of ~30 s serial)
 5. **Quality Gate** — `bun run check` (includes `version:verify` and `security:assurance`); skipped when this exact tree already passed it at commit time
-6. **CI Unit parity** — `test:coverage` (`test:unit:coverage` + `test:coverage:budget`) + `test:unit:components`; coverage is skipped when the push changes no `src/`, `tests/` or coverage config
-7. **CVE audit** — `bun audit --severity=high` (informational)
+6. **Unit tests + coverage (diff-scoped)** — `test:push:coverage` (`scripts/test/run-push-coverage.ts`): related tests via `--changed` with P0-scoped / patch-only / scoped modes. Manifest-only changes (`package.json`, `bun.lock`) stay scoped; the full P0 suite (`--full`, all areas + budget) runs only when coverage tooling changed (`tests/config/`, `tests/unit/setup*`, Vitest configs, the `scripts/test/` coverage/patch/budget files) or `FULL_GATE=1` / `PREPUSH_FULL=1`
+   6b. **Parallel read-only gates** — after the unit/coverage pass, `queue_parallel_job` / `run_parallel` (`.githooks/lib.sh`) run tenant isolation (`test:tenant`), component interactions (`test:unit:components`), marketplace/extensions (`lint:marketplace`, `test:extensions`) and the SQLite kernel (`test:kernel`) concurrently; each step captures its own output, prints ETA/status, and records its gate key in the parent after completion
+7. **CVE audit** — `bun audit --audit-level=high` (informational)
 8. **SQLite integration** — `run-integration.ts --no-build --diff` (full suite when no diff mapping or when harness/helpers changed)
 9. **DB parity** — only when adapter/service code changed (plus a non-UTC clock run)
 10. **Browser gate** — `smoke.spec.ts` plus the changed-path accessibility, visual, behavioural and media-server specs (identical mapping on `next` and `main`); then `check-flake-budget.ts --max-flaky=0`
 11. **Deploy backdoor probe** — `scripts/probe/probe-deploy-testing-api.ts` runs after the browser gate because it rebuilds `build/` without the testing harness
-12. **Mutation** — `scripts/test/mutate-core.ts --changed` runs **last** (`FULL_MUTATION=true` runs all 31 seams); it dynamically queries `--list-targets`, rewrites affected source files, restores them atomically, and the hook restores any dirty target from HEAD as a second line of defence
+12. **Mutation** — `scripts/test/mutate-diff.ts` runs **last and exclusively** (`FULL_MUTATION=true` runs `mutate-core.ts`); it rewrites affected source files, restores them atomically, and the hook restores any dirty target from HEAD as a second line of defence
 
 **Tree-scoped cache.** `scripts/runs/gate-cache.ts` records each passing gate in `.git/svelty-gate-cache.json` (tree hash + manifest/lock/test-config hashes + runtime + DB mode; diff-scoped gates also include the diff base). Pre-commit records `check`/unit/components against the index tree; pre-push reuses them. A dirty or untracked worktree never records or hits — every gate reads the filesystem. `bun run scripts/runs/gate-cache.ts clear` forces a full run.
 
@@ -142,17 +143,32 @@ A deliberate exception needs `// trivial-assert-ok: <reason>` on the assertion l
 
 ### `scripts/runs/run-e2e.ts` — E2E Test Runner
 
-Unified E2E runner with CI and dev modes.
+Unified E2E runner with CI, sharded CI, and dev modes.
 
 ```bash
 bun run test:e2e                        # CI mode (production build, :4173)
+bun run test:e2e --shards=4             # Parallel CI mode (4 isolated shards on :4174..:4177)
+bun run test:e2e --shards=auto          # Auto-select shard count from CPU budget
 bun run test:e2e:dev                    # Dev mode (Vite dev server, :5173)
 bun run test:e2e:quick                  # CI mode, reuse existing build
 bun run test:e2e --dev --grep=login     # Dev mode + filter
 ```
 
 **CI mode**: Builds with `COMPILE_ALL_ADAPTERS=true`, starts production preview, runs wizard → auth-setup → chromium.
+**Sharded mode (`--shards=N` / `--shards=auto`)**: Builds and runs Phase 1 once on `:4173` (or restores `.auth/.snapshot`), stops the Phase 1 server cleanly, then runs `N` parallel shards. Each shard gets an isolated port (`4174..4173+N`), SQLite DB (`e2e_auth_test_shard_i`), media dir (`tests/e2e/.media/shard-i`), collections & compiled dir (`config/test-collections/shard-i`, `.compiledCollections/test-collections/shard-i`), config-sync dir (`test-config-sync/shard-i`), and auth dir (`tests/e2e/.auth/shard-{i}` with origin-rewritten `admin.json`/`editor.json`). Per-shard JSON reports merge into `tests/playwright-results.json`. Requires CI/preview mode (cannot combine with `--dev` or manual Playwright `--shard=i/N`).
 **Dev mode**: Starts Vite dev server, runs Playwright directly. Faster but not CI-identical.
+
+### `scripts/runs/run-integration.ts` — Integration Test Runner
+
+Runs integration suites against the preview server with optional multi-process sharding:
+
+```bash
+bun run test:integration                # Single preview server
+bun run test:integration --shards=4     # Parallel shards (isolated per shard)
+bun run test:integration --shards=auto  # Auto-select shard count from CPU budget
+```
+
+**Sharded mode (`--shards=N` / `--shards=auto`)**: Isolates each shard's port, SQLite DB, media dir, collections/compiled dir, and config-sync dir so parallel integration workers never share mutable state.
 
 ### `scripts/test/test-doctor.ts` — Local Health Check
 
@@ -371,7 +387,7 @@ bun run scripts/probe/probe-deploy-testing-api.ts
 bun run scripts/probe/probe-deploy-testing-api.ts --skip-build
 ```
 
-**Used by**: CI whitebox job (`07-deploy-backdoor`).
+**Used by**: CI whitebox job (`01-deploy`).
 
 ---
 
@@ -665,7 +681,7 @@ Self-bundles the real `src/utils/hardware-profile.ts` and runs it inside memory/
 bun run scripts/probe/probe-hardware-tiers.ts          # needs a reachable Docker daemon
 ```
 
-**Used by**: CI whitebox job (`08-hardware-tiers`).
+**Used by**: CI whitebox job `01-policy` (via `run-policy-gates.ts`).
 
 ### `scripts/probe/wait-for-ready.ts` — Readiness Gate Probe
 

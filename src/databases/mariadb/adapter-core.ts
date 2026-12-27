@@ -33,7 +33,7 @@ import {
 } from "../core/sql-adapter-core";
 import { MariadbWireStreamEngine } from "./mariadb-wire-stream";
 import { MARIADB_DIALECT, type SqlDialect } from "../core/sql-query-builder";
-import { executeSqlAtomicIncrement } from "../core/sql-atomic-increment";
+import { executeSqlAtomicIncrement } from "../core/sql-write";
 import {
   buildDynamicColumnAdditions,
   buildJsonDataReadSql,
@@ -42,7 +42,7 @@ import {
   computeRowChunkSize,
   quoteSqlIdentifier,
   quoteSqlIdentifierList,
-} from "@databases/shared/sql-adapter-helpers";
+} from "@databases/core/sql-adapter-helpers";
 import { PROFILE_WRITE_ENABLED, profileMark } from "@utils/write-profiler";
 import {
   getJsonDataPatch,
@@ -61,8 +61,8 @@ import type {
   EntityCreate,
   EntityUpdate,
   QueryFilter,
+  SchemaData,
 } from "../db-interface";
-import type { SchemaData } from "../core/schema-data";
 import { provisionMariadbTable } from "./schema-sync";
 import { getTableName, type Table } from "drizzle-orm";
 // Namespace import on purpose: exposed as `adapter.schema` (public surface, see the class field).
@@ -90,6 +90,7 @@ import { generateUUID } from "@src/utils/native-utils";
 import { parseISODateStringStrict } from "@utils/date";
 import { extractPkConflictId } from "../core/query-primitives";
 import { TenantPoolManager } from "../core/tenant-pool-manager";
+import { getRequestDbAdapter } from "../tenant-adapter";
 
 /** Options bag accepted by the inherited `BaseAdapter.wrap` error wrapper. */
 type AdapterWrapOptions = NonNullable<Parameters<SqlAdapterCore["wrap"]>[3]>;
@@ -256,7 +257,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     supportsTransactions: true,
     supportsIndexing: true,
     supportsFullTextSearch: true,
-    // The documented pipeline subset runs through `core/aggregation-translator.ts`;
+    // The documented pipeline subset runs through `core/aggregation.ts`;
     // stages SQL cannot express fail closed with `NOT_SUPPORTED`.
     supportsAggregation: true,
     supportsStreaming: true,
@@ -287,9 +288,9 @@ export abstract class AdapterCore extends SqlAdapterCore {
   private _rawPoolConfig: MysqlPoolConfig | null = null;
   private _serverVersion: MariaDbServerVersion | null = null;
 
-  /** Active tenant for pool routing (null = unset). */
+  /** Active tenant for the current async request context (ALS), never process-wide mutable state. */
   public get currentTenantId(): string | null {
-    return this._tenantPools.currentTenantId;
+    return (getRequestDbAdapter()?.boundTenantId as string | undefined) ?? null;
   }
 
   /**
@@ -927,7 +928,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
     params: readonly unknown[],
     options?: BaseQueryOptions,
   ): Promise<unknown[]> {
-    const tenantId = this._tenantPools.currentTenantId;
+    const tenantId =
+      (options?.tenantId as string | undefined) ??
+      (getRequestDbAdapter()?.boundTenantId as string | undefined) ??
+      null;
     const pool = (tenantId && this._tenantPools.get(tenantId)) || this.pool;
     if (!pool) throw new Error("Database not connected");
     const run = async () => {
@@ -944,7 +948,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     execute: (sql: string, params?: unknown[]) => Promise<unknown>;
     client: mysql.Pool | null;
   } {
-    const tenantId = this._tenantPools.currentTenantId;
+    const tenantId = (getRequestDbAdapter()?.boundTenantId as string | undefined) ?? null;
     const pool = (tenantId && this._tenantPools.get(tenantId)) || this.pool;
     return {
       execute: async (sqlText: string, params: unknown[] = []) => {
@@ -1338,7 +1342,10 @@ export abstract class AdapterCore extends SqlAdapterCore {
         return rows as unknown[];
       };
     }
-    const tenantId = (options?.tenantId as string) || this._tenantPools.currentTenantId;
+    const tenantId =
+      (options?.tenantId as string | undefined) ??
+      (getRequestDbAdapter()?.boundTenantId as string | undefined) ??
+      null;
     const pool = (tenantId && this._tenantPools.get(tenantId)) || this.pool;
     return async (sqlText: string, params: unknown[] = []) => {
       if (!pool) throw new Error("Database not connected");
@@ -2077,9 +2084,7 @@ export abstract class AdapterCore extends SqlAdapterCore {
     amount: number,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<Record<string, unknown>>> {
-    const execMariaUpdate = async (
-      plan: import("../core/sql-atomic-increment").SqlAtomicIncrementPlan,
-    ) => {
+    const execMariaUpdate = async (plan: import("../core/sql-write").SqlAtomicIncrementPlan) => {
       if (plan.hasDataCol && !plan.fieldIsColumn) {
         return this.mariaExecJsonIncrement(
           (token) =>
@@ -2186,11 +2191,12 @@ export abstract class AdapterCore extends SqlAdapterCore {
   // --------------------------------------------------------------------------
 
   /**
-   * Sets the tenant context for the current request context.
-   * Directs raw statement execution to the dedicated tenant pool slice when configured.
+   * Safe no-op kept for interface compatibility.
+   * Pool routing resolves tenantId from explicit options or request-scoped ALS
+   * (`getRequestDbAdapter()?.boundTenantId`), never process-wide mutable state.
    */
-  public setTenantContext(tenantId: string | null): void {
-    this._tenantPools.currentTenantId = tenantId;
+  public setTenantContext(_tenantId: string | null): void {
+    // Intentional no-op: never mutate process-wide singleton tenant state.
   }
 
   /**

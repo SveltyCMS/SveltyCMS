@@ -11,16 +11,12 @@
  * ### Features:
  * - evaluateCorporateAlignment: Fast (<2ms) deterministic and semantic policy auditing
  * - adaptContentForPlatform: Automated channel formatting and constraint adaptation
- * - syndicateMasterContent: Controlled cross-tenant draft replication with master lineage
  * - workflowAlignmentGuard: FSM review transition guard ensuring brand & legal safety
  */
 
-import type { DatabaseId, EntityCreate } from "@src/databases/db-interface";
+import type { DatabaseId } from "@src/databases/db-interface";
 import type { BaseEntity } from "@src/content/types";
 import { withSystemScope } from "@src/databases/system-tenant-scope";
-import { logger } from "@utils/logger";
-import { eventBus } from "@src/services/background/automation/event-bus";
-import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
 import { lazyModule } from "@utils/lazy-module";
 import { stripHtml } from "@utils/sanitize-html";
 
@@ -509,157 +505,6 @@ export function adaptContentForPlatform<T extends Record<string, unknown>>(
   }
 
   return adapted;
-}
-
-// ─── CROSS-TENANT SYNDICATION ORCHESTRATION ───────────────────────────────
-
-/**
- * Syndicates a master content entry from the Global Hub (tenantId: null)
- * to multiple spoke tenants with channel-specific adaptation and governance.
- */
-export async function syndicateMasterContent(params: {
-  masterCollectionId: string;
-  masterEntryId: string;
-  targets: SyndicationTarget[];
-  options?: SyndicationOptions;
-}): Promise<SyndicationResult> {
-  const { dbAdapter } = await loadDbModule();
-  if (!dbAdapter) {
-    throw new Error("[Syndication] Database adapter is unavailable.");
-  }
-
-  const minScore = params.options?.minComplianceScore ?? 75;
-  const autoAdapt = params.options?.autoAdaptConstraints ?? true;
-
-  // 1. Fetch Master Entry from Global Hub
-  const masterResult = await dbAdapter.crud.findOne<SyndicatedContentEntity>(
-    params.masterCollectionId,
-    { _id: params.masterEntryId as DatabaseId },
-    withSystemScope("bootstrap"),
-  );
-
-  if (!masterResult?.success || !masterResult.data) {
-    throw new Error(
-      `[Syndication] Master entry '${params.masterEntryId}' in collection '${params.masterCollectionId}' not found.`,
-    );
-  }
-
-  const masterData = masterResult.data;
-  const syncedTenants: SyndicationResult["syncedTenants"] = [];
-  const errors: SyndicationResult["errors"] = [];
-  let skipped = 0;
-
-  // 2. Iterate through Target Spoke Tenants
-  for (const target of params.targets) {
-    try {
-      // Adapt content to target channel
-      const adaptedContent = autoAdapt
-        ? adaptContentForPlatform(masterData, target.platform, target.targetLocale)
-        : { ...masterData };
-
-      // Evaluate compliance for target tenant
-      const alignment = evaluateCorporateAlignment({
-        content: adaptedContent,
-        targetPlatform: target.platform,
-        targetLocale: target.targetLocale,
-        tenantId: target.tenantId,
-      });
-
-      if (!alignment.compliant || alignment.score < minScore) {
-        logger.warn(
-          `[Syndication] Skipped tenant '${target.tenantId}' (${target.platform}) due to compliance score ${alignment.score} < ${minScore}`,
-        );
-        skipped++;
-        continue;
-      }
-
-      // Record Lineage
-      const targetPayload: EntityCreate<SyndicatedContentEntity> = {
-        ...adaptedContent,
-        _masterEntryId: params.masterEntryId,
-        _masterCollectionId: params.masterCollectionId,
-        _syndicatedAt: Date.now(),
-        _alignmentScore: alignment.score,
-        // Spoke copies always land in draft or in_review to respect the human-in-the-loop airgap
-        status: params.options?.createInReviewState ? "in_review" : "draft",
-      };
-
-      delete (targetPayload as Partial<SyndicatedContentEntity>)._id; // Ensure new ID generation per tenant
-
-      const insertResult = await dbAdapter.crud.insert<SyndicatedContentEntity>(
-        target.collectionId,
-        targetPayload,
-        {
-          tenantId: target.tenantId as DatabaseId,
-        },
-      );
-
-      if (insertResult?.success && insertResult.data) {
-        const createdId = String(insertResult.data._id);
-
-        syncedTenants.push({
-          tenantId: target.tenantId,
-          entryId: createdId,
-          platform: target.platform,
-          locale: target.targetLocale,
-          alignmentScore: alignment.score,
-          status: String(targetPayload.status),
-        });
-
-        // Audit Trail
-        await auditLogService.logEvent({
-          eventType: AuditEventType.WORKFLOW_TRANSITION,
-          action: `Syndicated master content to tenant '${target.tenantId}' [${target.platform}]`,
-          actorId: (params.options?.actorUserId || "system:syndication") as DatabaseId,
-          actorEmail: params.options?.actorEmail || "syndication@internal",
-          severity: "low",
-          result: "success",
-          details: {
-            masterEntryId: params.masterEntryId,
-            childEntryId: createdId,
-            platform: target.platform,
-            locale: target.targetLocale,
-            alignmentScore: alignment.score,
-          },
-          targetType: target.collectionId,
-          targetId: createdId as DatabaseId,
-          tenantId: target.tenantId as DatabaseId,
-        });
-      } else {
-        errors.push({
-          tenantId: target.tenantId,
-          error: "Database insert failed for target tenant.",
-        });
-      }
-    } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      logger.error(`[Syndication] Failed to sync to tenant '${target.tenantId}': ${errMsg}`);
-      errors.push({ tenantId: target.tenantId, error: errMsg });
-    }
-  }
-
-  // 3. Emit Syndication Event
-  eventBus.emit("entry:update", {
-    tenantId: "system",
-    collection: params.masterCollectionId,
-    entryId: params.masterEntryId,
-    data: {
-      syndication: {
-        masterEntryId: params.masterEntryId,
-        masterCollectionId: params.masterCollectionId,
-        syncedCount: syncedTenants.length,
-        skippedCount: skipped,
-      },
-    },
-  });
-
-  return {
-    success: syncedTenants.length > 0,
-    masterEntryId: params.masterEntryId,
-    syncedTenants,
-    skipped,
-    errors,
-  };
 }
 
 // ─── FSM WORKFLOW TRANSITION GUARD ────────────────────────────────────────

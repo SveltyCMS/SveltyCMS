@@ -8,9 +8,9 @@ import { safeFetch } from "../helpers/server";
  * and ensures proper handling of the SVELTYCMS_TELEMETRY setting.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const API_BASE_URL = getApiBaseUrl();
 
@@ -23,6 +23,10 @@ describe("Telemetry API Endpoints", () => {
     await waitForServer();
     authCookie = await prepareAuthenticatedContext();
   }, 120_000);
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
+  });
 
   describe("POST /api/telemetry/report", () => {
     it("should accept telemetry data when telemetry is enabled", async () => {
@@ -145,6 +149,7 @@ describe("Telemetry API Endpoints", () => {
         headers: {
           "Content-Type": "application/json",
         },
+        skipTestSecret: true,
         body: JSON.stringify({
           version: "0.5.0",
           current_version: "0.5.0",

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T11:12:55.160Z",
+  "generatedAt": "2026-12-25T14:15:47.233Z",
   "note": "Reviewed conditional test skips. Adding a skip/todo/fixme/skipIf/ctx.skip declaration fails test:contract; remove it or run --update after review. Focused .only declarations are never allowed.",
   "files": {
     "tests/e2e/helpers/layout-shift.ts": 1,
@@ -26,6 +26,7 @@
     "tests/integration/databases/tenant-pool-isolation.test.ts": 1,
     "tests/integration/databases/tenant-rls-request-path.test.ts": 4,
     "tests/integration/db-differential-equivalence.test.ts": 1,
+    "tests/integration/multi-node-redis-revocation.test.ts": 1,
     "tests/integration/rate-limit-redis.test.ts": 1,
     "tests/unit/databases/cache-service-l2-contract.test.ts": 1,
     "tests/unit/media/video-thumbnail-pipe.test.ts": 2,

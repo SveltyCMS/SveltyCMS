@@ -262,6 +262,7 @@ describe("workflow transition — CAS under concurrent reviewers", () => {
     let committed = 0;
     let conflicts = 0;
     let lost = 0;
+    let historyMismatch = 0;
     let illegal = 0;
     let stateDisagrees = 0;
     let bothCommitRounds = 0;
@@ -285,10 +286,11 @@ describe("workflow transition — CAS under concurrent reviewers", () => {
       }
 
       // Every enrolment writes one entry (draft); each committed decision adds
-      // exactly one more. A shortfall is a decision the caller was told had
-      // committed but which is not in the trail.
+      // exactly one more. A shortfall is a lost decision; an excess is a phantom
+      // history entry written for a refused 409 decision.
       const expectedEntries = 1 + successes;
       if (outcome.history.length !== expectedEntries) {
+        historyMismatch += 1;
         lost += Math.max(0, expectedEntries - outcome.history.length);
       }
       for (let index = 1; index < outcome.history.length; index += 1) {
@@ -316,6 +318,7 @@ describe("workflow transition — CAS under concurrent reviewers", () => {
       committed,
       conflicts,
       lost,
+      historyMismatch,
       illegal,
       stateDisagrees,
       bothCommitRounds,
@@ -325,20 +328,41 @@ describe("workflow transition — CAS under concurrent reviewers", () => {
 
     expect(other, `unexpected refusals: ${other.slice(0, 5).join(" | ")}`).toHaveLength(0);
     // Nothing the service reported as committed may be missing from the trail,
-    // and the trail may never encode an impossible sequence.
+    // no refused decision may append a phantom entry, and the trail may never
+    // encode an impossible sequence.
     expect(lost).toBe(0);
+    expect(historyMismatch).toBe(0);
     expect(illegal).toBe(0);
     expect(stateDisagrees).toBe(0);
     // Every decision is accounted for: committed to the row or refused as a
     // conflict — never silently swallowed.
     expect(committed + conflicts).toBe(totalDecisions);
-    // Phase 1 is a genuine conflict by construction: exactly one decision per
-    // round may commit, the other must be refused as a conflict.
+    // Phase 1 is a genuine conflict by construction: exactly one winner commits
+    // and the other decision is explicitly refused with 409 WORKFLOW_CONFLICT.
     const conflicting = outcomes.filter((o) => o.phase === "conflicting");
     expect(conflicting).toHaveLength(ROUNDS);
-    expect(conflicting.filter((o) => o.results.filter((r) => r.ok).length === 1)).toHaveLength(
-      ROUNDS,
-    );
-    expect(committed).toBeGreaterThanOrEqual(ROUNDS);
+    expect(
+      conflicting.filter((o) => {
+        const winners = o.results.filter((r) => r.ok).length;
+        const losers = o.results.filter(
+          (r) => !r.ok && r.status === 409 && r.code === "WORKFLOW_CONFLICT",
+        ).length;
+        return winners === 1 && losers === 1;
+      }),
+    ).toHaveLength(ROUNDS);
+    // Phase 2: either both legal decisions commit (0 conflicts) or one wins and
+    // the other is refused with 409 WORKFLOW_CONFLICT — never zero winners.
+    const bothLegal = outcomes.filter((o) => o.phase === "both-legal");
+    expect(bothLegal).toHaveLength(ROUNDS);
+    expect(
+      bothLegal.filter((o) => {
+        const winners = o.results.filter((r) => r.ok).length;
+        const losers = o.results.filter(
+          (r) => !r.ok && r.status === 409 && r.code === "WORKFLOW_CONFLICT",
+        ).length;
+        return (winners === 2 && losers === 0) || (winners === 1 && losers === 1);
+      }),
+    ).toHaveLength(ROUNDS);
+    expect(committed).toBeGreaterThanOrEqual(ROUNDS * 2);
   }, 300_000);
 });

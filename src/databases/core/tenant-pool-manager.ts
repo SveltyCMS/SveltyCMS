@@ -50,11 +50,16 @@ export class TenantPoolManager<TPool> {
     this.closedAllMessage = options.closedAllMessage ?? "Closed all per-tenant connection pools";
   }
 
-  /** Active tenant for pool routing / txn GUC (null = unset). */
+  /**
+   * @deprecated Process-wide mutable tenant state races across concurrent requests.
+   * Adapters must resolve tenantId from explicit options or request-scoped
+   * AsyncLocalStorage (`getRequestDbAdapter()?.boundTenantId`), never this field.
+   */
   public get currentTenantId(): string | null {
     return this._currentTenantId;
   }
 
+  /** @deprecated Do not mutate process-wide tenant state from request handlers. */
   public set currentTenantId(tenantId: string | null) {
     this._currentTenantId = tenantId;
   }

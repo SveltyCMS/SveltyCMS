@@ -6,7 +6,7 @@ order: 10
 icon: "mdi:table-large"
 author: "SveltyCMS Team"
 created: "2026-06-13"
-updated: "2026-11-28"
+updated: "2026-12-25"
 tags:
   - "testing"
   - "e2e"
@@ -132,16 +132,16 @@ tags:
 
 ## 4. `/config/collectionbuilder` (2 E2E specs: shell + structure + golden + migration)
 
-| Feature                                      | Test File                          | Status |
-| -------------------------------------------- | ---------------------------------- | ------ |
-| Shell: open builder + new editor             | `builder.spec.ts` shell            | ✅     |
-| Golden: schema → entry → API                 | `builder.spec.ts` golden           | ✅     |
-| Migration cancel → reload → confirm → reload | `confirm-migration.spec.ts`        | ✅     |
-| Collections list auth                        | integration `collection-structure` | ✅     |
-| Structure persistence                        | integration `collectionbuilder/*`  | ✅     |
-| Pure tree/slug utils                         | unit `collectionbuilder-utils`     | ✅     |
-| Empty state / multi-spec sprawl              | _demoted (ADR: one golden)_        | —      |
-| Field reordering / relation / templates      | not P0                             | ❌     |
+| Feature                                      | Test File                         | Status |
+| -------------------------------------------- | --------------------------------- | ------ |
+| Shell: open builder + new editor             | `builder.spec.ts` shell           | ✅     |
+| Golden: schema → entry → API                 | `builder.spec.ts` golden          | ✅     |
+| Migration cancel → reload → confirm → reload | `confirm-migration.spec.ts`       | ✅     |
+| Collections list auth                        | integration `collections.test.ts` | ✅     |
+| Structure persistence                        | integration `collectionbuilder/*` | ✅     |
+| Pure tree/slug utils                         | unit `collectionbuilder-utils`    | ✅     |
+| Empty state / multi-spec sprawl              | _demoted (ADR: one golden)_       | —      |
+| Field reordering / relation / templates      | not P0                            | ❌     |
 
 The migration contract polls a **fresh page load** after the confirm round-trip: a single
 reload can beat the registry refresh, so the spec re-loads (bounded) until the hydrated
@@ -152,16 +152,16 @@ while removing the hydration race that consumed the Builder shard's flake budget
 
 ## 5. `/config/*` — System Configuration (13 specs)
 
-| Route                       | Feature                                   | Test File                               | CI Project | Status |
-| --------------------------- | ----------------------------------------- | --------------------------------------- | ---------- | ------ |
-| `/config/system-settings`   | Cache repair                              | `system/settings.spec.ts`               | chromium   | ✅     |
-| `/config/access-management` | Roles, permissions, save gating           | `config/access-management.spec.ts`      | chromium   | ✅     |
-| `/config/access-management` | Permission matrix (system)                | `system/permissions.spec.ts`            | chromium   | ✅     |
-| `/config/access-management` | RBAC (admin/dev/editor)                   | `system/rbac.spec.ts`                   | chromium   | ✅     |
-| `/config/access-management` | Permission removal blocks API+UI          | `system/permission-enforcement.spec.ts` | chromium   | ✅     |
-| `/config/webhooks`          | List, create form, delivery logs          | `config/webhooks.spec.ts`               | chromium   | ✅     |
-| `/config/automations`       | Workflow builder smoke                    | `config/automations.spec.ts`            | chromium   | ✅     |
-| `/config/migration`         | Smart migration smoke (WXR + generic CSV) | `config/data-management.spec.ts`        | chromium   | ✅     |
+| Route                       | Feature                                                                                                   | Test File                               | CI Project | Status |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------- | ------ |
+| `/config/system-settings`   | Cache repair                                                                                              | `system/settings.spec.ts`               | chromium   | ✅     |
+| `/config/access-management` | Roles, permissions, save gating                                                                           | `config/access-management.spec.ts`      | chromium   | ✅     |
+| `/config/access-management` | Permission matrix (system)                                                                                | `system/permissions.spec.ts`            | chromium   | ✅     |
+| `/config/access-management` | RBAC (admin/dev/editor)                                                                                   | `system/rbac.spec.ts`                   | chromium   | ✅     |
+| `/config/access-management` | Permission removal blocks UI (API probes moved to `tests/integration/api/permission-enforcement.test.ts`) | `system/permission-enforcement.spec.ts` | chromium   | ✅     |
+| `/config/webhooks`          | List, create form, delivery logs                                                                          | `config/webhooks.spec.ts`               | chromium   | ✅     |
+| `/config/automations`       | Workflow builder smoke                                                                                    | `config/automations.spec.ts`            | chromium   | ✅     |
+| `/config/migration`         | Smart migration smoke (WXR + generic CSV)                                                                 | `config/data-management.spec.ts`        | chromium   | ✅     |
 
 | Route                   | Feature                                   | Test File                                                                         | CI Project | Status |
 | ----------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- | ---------- | ------ |

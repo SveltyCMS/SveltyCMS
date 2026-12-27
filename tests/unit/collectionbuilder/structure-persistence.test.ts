@@ -1,6 +1,10 @@
 /**
  * @file tests/unit/collectionbuilder/structure-persistence.test.ts
- * @description Regression tests for Collection Builder organizational persistence.
+ * @description Regression tests for Collection Builder filesystem organizational manifest persistence.
+ *
+ * Features:
+ * - Writing and reading collectionOrder and structureNodes via setOrganizationalManifest
+ * - Merging collectionOrder without removing compiled file entries
  */
 
 import fs from "node:fs/promises";
@@ -8,7 +12,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  buildOrganizationalManifestFromNodes,
   getCollectionOrder,
   getStructureNodes,
   setOrganizationalManifest,
@@ -38,32 +41,6 @@ afterEach(async () => {
 });
 
 describe("organizational manifest", () => {
-  it("buildOrganizationalManifestFromNodes captures categories and collection order", () => {
-    const { order, structureNodes } = buildOrganizationalManifestFromNodes([
-      {
-        _id: "cat-1",
-        name: "Blog",
-        nodeType: "category",
-        path: "blog",
-        order: 0,
-        source: "builder",
-      },
-      {
-        _id: "posts",
-        name: "Posts",
-        nodeType: "collection",
-        path: "/collection/posts",
-        parentId: "cat-1",
-        order: 2,
-      },
-    ]);
-
-    expect(order).toEqual({ posts: 2 });
-    expect(structureNodes).toHaveLength(1);
-    expect(structureNodes[0]?.name).toBe("Blog");
-    expect(structureNodes[0]?.source).toBe("builder");
-  });
-
   it("setOrganizationalManifest writes order and structureNodes to manifest", async () => {
     await withTempManifest(async (manifestPath) => {
       await setOrganizationalManifest(

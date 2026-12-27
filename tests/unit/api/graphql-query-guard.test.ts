@@ -1,6 +1,12 @@
 /**
  * @file tests/unit/api/graphql-query-guard.test.ts
- * @description Unit tests for Week 10 GraphQL DoS protection (depth, alias, and complexity caps).
+ * @description Unit tests for GraphQL DoS protection (depth, alias, complexity
+ * caps) and GraphQL read/write endpoint permissions.
+ *
+ * Features:
+ * - Depth/alias/complexity limits with introspection exemptions
+ * - Read queries authorizable with a read capability while mutations require write
+ * - Website-token scoped reads; anonymous callers fail closed
  */
 
 import { describe, it, expect } from "vitest";
@@ -12,6 +18,9 @@ import {
   DEFAULT_MAX_DEPTH,
   MAX_INTROSPECTION_DEPTH,
 } from "@src/routes/api/graphql/query-guard";
+import { _checkEndpointPermission } from "@src/routes/api/[...path]/+server";
+import type { Role, User } from "@src/databases/auth/types";
+import type { DatabaseId, ISODateString } from "@src/content/types";
 
 describe("GraphQL query-guard", () => {
   it("allows a normal query within default limits", () => {
@@ -164,5 +173,148 @@ describe("GraphQL query-guard", () => {
   it("defers syntax errors to the GraphQL parser", () => {
     const result = checkGraphqlQueryLimits("query { broken(");
     expect(result.allowed).toBe(true);
+  });
+});
+
+describe("graphql-read-permissions", () => {
+  const NOW = "2026-01-01T00:00:00.000Z" as ISODateString;
+  const GRAPHQL_SEGMENTS = ["graphql"];
+
+  const editorRole: Role = {
+    _id: "role_editor" as DatabaseId,
+    name: "Editor",
+    permissions: ["collections:read"],
+    isAdmin: false,
+  };
+
+  const reviewerRole: Role = {
+    _id: "role_reviewer" as DatabaseId,
+    name: "Reviewer",
+    permissions: ["collections:read"],
+    isAdmin: false,
+  };
+
+  const roles = [editorRole, reviewerRole];
+
+  function makeUser(overrides: Partial<User>): User {
+    return {
+      _id: "user_1" as DatabaseId,
+      email: "user@example.com",
+      role: "role_editor",
+      permissions: [],
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...overrides,
+    };
+  }
+
+  describe("API-08 GraphQL endpoint permissions", () => {
+    it("allows an editor's POST read query with only collections:read", () => {
+      const editor = makeUser({ role: "role_editor" });
+      expect(
+        _checkEndpointPermission(
+          editor,
+          roles,
+          "POST",
+          "graphql",
+          GRAPHQL_SEGMENTS,
+          undefined,
+          undefined,
+          true,
+        ),
+      ).toBe(true);
+    });
+
+    it("still requires write for an editor's POST mutation", () => {
+      const editor = makeUser({ role: "role_editor" });
+      expect(
+        _checkEndpointPermission(
+          editor,
+          roles,
+          "POST",
+          "graphql",
+          GRAPHQL_SEGMENTS,
+          undefined,
+          undefined,
+          false,
+        ),
+      ).toBe(false);
+    });
+
+    it("allows a reviewer's POST read query", () => {
+      const reviewer = makeUser({ _id: "user_r" as DatabaseId, role: "role_reviewer" });
+      expect(
+        _checkEndpointPermission(
+          reviewer,
+          roles,
+          "POST",
+          "graphql",
+          GRAPHQL_SEGMENTS,
+          undefined,
+          undefined,
+          true,
+        ),
+      ).toBe(true);
+    });
+
+    it("treats a GET query as a read without an explicit classification", () => {
+      const editor = makeUser({ role: "role_editor" });
+      expect(_checkEndpointPermission(editor, roles, "GET", "graphql", GRAPHQL_SEGMENTS)).toBe(
+        true,
+      );
+    });
+
+    it("allows a website token scoped to graphql:read on POST reads", () => {
+      const tokenUser = makeUser({
+        _id: "token:wt1" as DatabaseId,
+        role: "guest",
+        permissions: ["graphql:read", "api:graphql"],
+      });
+      expect(
+        _checkEndpointPermission(
+          tokenUser,
+          [],
+          "POST",
+          "graphql",
+          GRAPHQL_SEGMENTS,
+          undefined,
+          undefined,
+          true,
+        ),
+      ).toBe(true);
+      // ...but a token that can only read cannot mutate.
+      expect(
+        _checkEndpointPermission(
+          tokenUser,
+          [],
+          "POST",
+          "graphql",
+          GRAPHQL_SEGMENTS,
+          undefined,
+          undefined,
+          false,
+        ),
+      ).toBe(false);
+    });
+
+    it("denies an anonymous caller on POST reads", () => {
+      const anonymous = makeUser({
+        _id: "anonymous" as DatabaseId,
+        role: "guest",
+        permissions: [],
+      });
+      expect(
+        _checkEndpointPermission(
+          anonymous,
+          [],
+          "POST",
+          "graphql",
+          GRAPHQL_SEGMENTS,
+          undefined,
+          undefined,
+          true,
+        ),
+      ).toBe(false);
+    });
   });
 });

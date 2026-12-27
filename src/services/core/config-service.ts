@@ -40,7 +40,7 @@ import { raise } from "@utils/error-handling";
 
 /** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
 const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-turbo-get"),
+  () => import("@src/databases/auth/turbo-auth-cache"),
 );
 
 /** Cached lazy handle to the content engine — one module-registry lookup instead of one per call. */
@@ -639,7 +639,7 @@ export class ConfigService {
     if (touchedRoles) {
       try {
         const [{ invalidateRolesCache }, { clearTurboAuthCache }] = await Promise.all([
-          import("@src/hooks/handle-authorization"),
+          import("@src/databases/auth/turbo-auth-cache"),
           loadHandleTurboGetModule(),
         ]);
         await invalidateRolesCache(tenantId);
@@ -647,6 +647,12 @@ export class ConfigService {
         // Turbo auth contexts cache per-session roles/bitsets — a role import can
         // affect any user, so drop all sessions to force fresh permission resolution.
         clearTurboAuthCache();
+        // Same authorization change across nodes: the local clear above only
+        // reaches this worker, so publish the global marker to invalidate warm
+        // contexts on peers (otherwise old roles/bitsets survive up to 60s).
+        const { publishGlobalRevocation } =
+          await import("@src/databases/auth/revocation-publish.server");
+        await publishGlobalRevocation();
       } catch (err) {
         logger.warn(
           `Role cache invalidation after config import failed: ${(err as Error).message}`,

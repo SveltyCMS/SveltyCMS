@@ -51,7 +51,7 @@ function hasMarker(lines: string[], index: number, marker: string): boolean {
 }
 
 /**
- * Pure core — fixtures in `tests/unit/scripts/lint-e2e-actionability.test.ts`.
+ * Pure core — fixtures in `tests/unit/scripts/lint-e2e.test.ts`.
  */
 export function findActionabilityWorkarounds(files: SourceFile[]): ActionabilityOffense[] {
   const offenses: ActionabilityOffense[] = [];

@@ -84,7 +84,7 @@ export function extractSchemaFieldMeta(
  * Payload keys that hold HTML: the canonical `content` field the pipeline always
  * emits, plus any mapping whose declared type is HTML-bearing.
  */
-export function richtextTargetsFor(mappings: readonly FieldMapping[]): Set<string> {
+function richtextTargetsFor(mappings: readonly FieldMapping[]): Set<string> {
   const targets = new Set<string>(["content", "body", "html"]);
   for (const mapping of mappings) {
     if (mapping.action === "ignore") continue;

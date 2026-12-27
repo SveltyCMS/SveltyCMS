@@ -55,6 +55,7 @@ export const authUsers = pgTable(
     role: varchar("role", { length: 50 }).notNull().default("user"),
     isRegistered: boolean("isRegistered").notNull().default(false),
     is2FAEnabled: boolean("is2FAEnabled").notNull().default(false),
+    twoFactorPending: boolean("twoFactorPending").notNull().default(false),
     totpSecret: text("totpSecret"),
     backupCodes: jsonb("backupCodes").$type<string[]>(),
     last2FAVerification: timestamp("last2FAVerification"),

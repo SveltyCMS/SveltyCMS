@@ -36,6 +36,7 @@ import { AppError } from "@src/utils/error-handling";
 import { createSelfHealingProxy } from "./core/proxy-utils";
 import { setSystemState } from "@src/stores/system/state.svelte.ts";
 import { lazyModule } from "@utils/lazy-module";
+import { resolveTestShardId } from "@utils/private-config-policy";
 
 const loadSettingsServiceModule = /* @__PURE__ */ lazyModule(
   () => import("@src/services/core/settings-service"),
@@ -271,7 +272,7 @@ async function applyTenantIsolationGuards(adapter: IDBAdapter): Promise<void> {
     ] = await Promise.all([
       import("./crud-tenant-guard"),
       import("./core/cache-module"),
-      isPostgres ? import("./core/rls-scoped-crud") : Promise.resolve(null),
+      isPostgres ? import("./core/sql-adapter-core") : Promise.resolve(null),
     ]);
     const originalCrud = adapter.crud;
     // Tenant guard first (fail-closed), then short-lived count cache (equal on all DBs).
@@ -285,7 +286,15 @@ async function applyTenantIsolationGuards(adapter: IDBAdapter): Promise<void> {
     }
     (adapter as any).crud = composedCrud;
 
-    for (const ns of ["auth", "content", "media", "collection", "system"] as const) {
+    for (const ns of [
+      "auth",
+      "content",
+      "media",
+      "collection",
+      "system",
+      "fts",
+      "batch",
+    ] as const) {
       const original = (adapter as any)[ns];
       if (original && typeof original === "object") {
         const guarded = createTenantGuardedNamespace(original, "reject", ns);
@@ -458,7 +467,10 @@ export async function ensureFullInitialization(): Promise<any | null> {
         logger.info(`[Boot] Test mode detected. Forcing engine: ${testEngine}`);
 
         // 🚀 INTEGRATION BRIDGE: Use physical file to share data between seeder and server
-        const auditFile = "./config/test-database/integration_audit.sqlite";
+        const shardId = resolveTestShardId();
+        const auditFile = shardId
+          ? `./config/test-database/integration_audit_${shardId}.sqlite`
+          : "./config/test-database/integration_audit.sqlite";
         // Clone cfg so we can mutate it (config may be frozen/readonly)
         let mutableCfg: any = cfg ? Object.assign({}, cfg) : null;
         if (!cfg) {

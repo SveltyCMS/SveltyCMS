@@ -242,6 +242,9 @@ export const POST: RequestHandler = async ({ request, locals, cookies, url }) =>
           background: importComplete.background,
           jobId: importComplete.jobId,
           scaffold: importComplete.scaffold,
+          // Mirrored/failed asset counts — the wizard reports failed downloads
+          // instead of claiming "0 failed" while an image is missing.
+          media: importComplete.media,
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : "Import failed";

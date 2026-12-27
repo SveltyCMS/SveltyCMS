@@ -24,7 +24,7 @@ import { generateCsrfToken } from "@utils/security/csrf-utils";
 import { getPrivateSettingSync } from "@src/services/core/settings-service";
 import { logger } from "@utils/logger";
 import { signHmacToken, verifyHmacToken } from "@utils/server/hmac-token.server";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import {
   REAUTH_TOKEN_TTL_MS,
   signReauthToken,

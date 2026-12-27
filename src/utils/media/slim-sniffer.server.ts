@@ -23,7 +23,39 @@ export interface SniffResult {
 }
 
 const OCTET_STREAM = "application/octet-stream";
-const SNIFF_HEAD_BYTES = 512;
+const SNIFF_HEAD_BYTES = 2048;
+
+/**
+ * Strip UTF-8 BOM, leading ASCII whitespace, and leading HTML/XML comments
+ * (`<!-- ... -->`) in O(N) without backtracking regexes.
+ */
+function stripLeadingMarkupTrivia(input: string): string {
+  let i = input.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const len = input.length;
+  while (i < len) {
+    while (i < len && input.charCodeAt(i) <= 32) i++;
+    if (input.startsWith("<!--", i)) {
+      const close = input.indexOf("-->", i + 4);
+      if (close === -1) break;
+      i = close + 3;
+      continue;
+    }
+    break;
+  }
+  return input.slice(i);
+}
+
+/**
+ * Detects `<svg` markup within the first 2048 bytes (after stripping BOM,
+ * leading whitespace, and HTML/XML comments). Shared by >5 MB streaming upload
+ * guards so comment/whitespace-padded SVG polyglots cannot bypass sanitization.
+ */
+export function hasSvgMarkupInHead(buffer: Buffer): boolean {
+  if (!buffer || buffer.length < 4) return false;
+  const raw = buffer.toString("utf-8", 0, Math.min(buffer.length, SNIFF_HEAD_BYTES));
+  const cleaned = stripLeadingMarkupTrivia(raw);
+  return /<svg[\s>/]/i.test(cleaned);
+}
 
 /** Types that can execute in a browser if we lie about Content-Type. */
 const SCRIPTABLE_MIME = new Set([
@@ -109,20 +141,29 @@ export function sniffMimeType(buffer: Buffer): SniffResult | null {
     return { ext: "mp4", mime: "video/mp4" };
   }
 
-  // SVG: Proper XML/SVG namespace detection (not just a loose "<svg" substring)
-  // Use TextDecoder with fatal:true on a UTF-8 slice for reliable detection
+  // HTML / XML / SVG: scan up to 2048 bytes after stripping leading whitespace
+  // and HTML/XML comments so padded polyglots cannot evade detection.
+  // Use TextDecoder with fatal:true + stream:true so incomplete trailing UTF-8
+  // codepoints at the 2048-byte boundary do not throw while invalid binary bytes do.
   try {
-    const head = new TextDecoder("utf-8", { fatal: true }).decode(buffer.slice(0, 256));
-    if (/<!DOCTYPE\s+html/i.test(head) || /<html[\s>]/i.test(head)) {
+    const head = new TextDecoder("utf-8", { fatal: true }).decode(
+      buffer.subarray(0, Math.min(buffer.length, SNIFF_HEAD_BYTES)),
+      { stream: true },
+    );
+    const cleaned = stripLeadingMarkupTrivia(head);
+    if (/<!DOCTYPE\s+html\b/i.test(cleaned) || /<html[\s>]/i.test(cleaned)) {
       return { ext: "html", mime: "text/html" };
     }
-    const hasXmlDeclaration = head.includes("<?xml");
-    const hasSvgNamespace = /<svg\b[^>]*xmlns=["']http:\/\/www\.w3\.org\/2000\/svg["']/i.test(head);
-    if (hasXmlDeclaration || hasSvgNamespace) {
+    const hasXmlDeclaration = /<\?xml[\s?]/i.test(cleaned);
+    const hasSvgNamespace = /<svg\b[^>]*xmlns=["']http:\/\/www\.w3\.org\/2000\/svg["']/i.test(
+      cleaned,
+    );
+    const hasLeadingSvgTag = /^<svg[\s>]/i.test(cleaned);
+    if (hasXmlDeclaration || hasSvgNamespace || hasLeadingSvgTag) {
       return { ext: "svg", mime: "image/svg+xml" };
     }
   } catch {
-    // Not valid UTF-8 in the first 256 bytes — definitely not SVG/HTML
+    // Not valid UTF-8 in the first 2048 bytes — definitely not SVG/HTML
   }
 
   // --- VIDEO FORMATS ---

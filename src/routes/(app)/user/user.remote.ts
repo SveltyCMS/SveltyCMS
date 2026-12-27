@@ -11,7 +11,7 @@ import { getAuthenticatedUser } from "@utils/page-guards.server";
 import { AppError, raise } from "@utils/error-handling";
 import { verifyPassword as verifyPasswordHash } from "@src/databases/auth";
 import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
-import { RateLimiter } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import { resolveTestMode } from "@utils/hook-utils";
 import { isAdmin } from "@src/databases/auth/constants";
 import { readSessionCookie } from "@utils/security/session-cookie";
@@ -279,7 +279,7 @@ export const getPasskeyRegisterOptions = command(optionalEmptySchema, async () =
       buildRegistrationOptions,
       resolveRpId,
       storeWebAuthnChallenge,
-    } = await import("@src/databases/auth/webauthn/webauthn-service");
+    } = await import("@src/databases/auth/webauthn");
 
     // Require UV when the user is enrolled in 2FA or their role mandates MFA
     // (a passkey is MFA-grade); ordinary users may register a presence-only
@@ -326,7 +326,7 @@ export const verifyPasskeyRegister = command(verifyPasskeyRegisterSchema, async 
       Buffer.from(data.attestation.response.clientDataJSON, "base64url").toString("utf8"),
     );
     const { consumeWebAuthnChallenge, verifyRegistrationResponse, resolveRpId } =
-      await import("@src/databases/auth/webauthn/webauthn-service");
+      await import("@src/databases/auth/webauthn");
 
     const challengePayload = await consumeWebAuthnChallenge(clientData.challenge, "registration");
     if (!challengePayload || challengePayload.userId !== String(user._id)) {

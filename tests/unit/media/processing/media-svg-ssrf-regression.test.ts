@@ -162,7 +162,7 @@ describe("MediaService.saveRemoteMedia SSRF (P1)", () => {
 
     expect(result.success).toBe(false);
     expect(String((result as { success: false; message: string }).message)).toMatch(
-      /Blocked|private|HTTP not allowed|Failed to fetch/i,
+      /Blocked|private|HTTP not allowed|loopback/i,
     );
     expect(uploadMock).not.toHaveBeenCalled();
   });
@@ -176,6 +176,9 @@ describe("MediaService.saveRemoteMedia SSRF (P1)", () => {
     );
 
     expect(result.success).toBe(false);
+    expect(String((result as { success: false; message: string }).message)).toMatch(
+      /Blocked|private|HTTP not allowed|metadata/i,
+    );
     expect(uploadMock).not.toHaveBeenCalled();
   });
 
@@ -189,7 +192,7 @@ describe("MediaService.saveRemoteMedia SSRF (P1)", () => {
 
     expect(result.success).toBe(false);
     expect(String((result as { success: false; message: string }).message)).toMatch(
-      /Blocked|private|Failed to fetch/i,
+      /Blocked|private/i,
     );
     expect(uploadMock).not.toHaveBeenCalled();
   });

@@ -46,6 +46,10 @@ describe("processMediaUpload — multi-file pool", () => {
     let peak = 0;
     let seq = 0;
     const resolvers: Array<() => void> = [];
+    let markPoolStarted!: () => void;
+    const poolStarted = new Promise<void>((resolve) => {
+      markPoolStarted = resolve;
+    });
     saveMediaMock.mockImplementation(() => {
       active++;
       peak = Math.max(peak, active);
@@ -54,6 +58,7 @@ describe("processMediaUpload — multi-file pool", () => {
           active--;
           resolve({ success: true, data: { _id: `id-${++seq}` } });
         });
+        markPoolStarted();
       });
     });
 
@@ -62,10 +67,9 @@ describe("processMediaUpload — multi-file pool", () => {
       ctx,
     );
 
-    // Wait for the pool to fill (bounded poll — no fixed sleeps).
-    for (let i = 0; i < 50 && active < 2; i++) {
-      await new Promise((r) => setTimeout(r, 5));
-    }
+    // The pool launches its workers in one synchronous turn; the first
+    // saveMedia call signals that turn has started and all slots are filled.
+    await poolStarted;
     expect(active).toBeGreaterThanOrEqual(2); // genuinely parallel
     expect(peak).toBeLessThanOrEqual(4); // never above the ceiling
 

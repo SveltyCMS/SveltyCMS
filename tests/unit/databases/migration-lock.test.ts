@@ -240,4 +240,21 @@ describe("withMigrationLock — stale SQLite file lock takeover", () => {
     expect(ran).toBe(true);
     expect(existsSync(lockFile)).toBe(true);
   });
+
+  it("bypasses lock acquisition when MIGRATION_LOCK_ENABLED is false", async () => {
+    writeFileSync(lockFile, "999999");
+    const prev = process.env.MIGRATION_LOCK_ENABLED;
+    process.env.MIGRATION_LOCK_ENABLED = "false";
+    const migrate = vi.fn(async () => {});
+    try {
+      const ran = await withMigrationLock({} as never, "sqlite", migrate, {
+        sqliteLockPath: lockFile,
+      });
+      expect(ran).toBe(true);
+      expect(migrate).toHaveBeenCalledTimes(1);
+    } finally {
+      if (prev === undefined) delete process.env.MIGRATION_LOCK_ENABLED;
+      else process.env.MIGRATION_LOCK_ENABLED = prev;
+    }
+  });
 });

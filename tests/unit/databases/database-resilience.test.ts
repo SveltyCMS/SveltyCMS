@@ -124,14 +124,24 @@ describe("Database Resilience (real db.ts)", () => {
 
     let activeConnections = 0;
     let peakConcurrency = 0;
+    let calls = 0;
+    const gates: Array<() => void> = [];
+    const releaseWave = () => {
+      for (const release of gates.splice(0)) release();
+    };
 
     const mockAdapter = {
       type: "postgres",
       sql: async () => {
+        calls++;
         activeConnections++;
         peakConcurrency = Math.max(peakConcurrency, activeConnections);
-        // Add artificial delay to assert parallel in-flight concurrency
-        await new Promise((r) => setTimeout(r, 20));
+        // Hold the in-flight batch on a barrier instead of a real delay; release
+        // a full chunk (or the final partial chunk) as soon as it has gathered.
+        await new Promise<void>((resolve) => {
+          gates.push(resolve);
+          if (activeConnections === 4 || calls === 10) releaseWave();
+        });
         activeConnections--;
         return [{ ok: 1 }];
       },

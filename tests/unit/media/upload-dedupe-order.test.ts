@@ -111,6 +111,11 @@ function uploadFile(name: string) {
   return createService().saveMedia(file, "user-1", "public", TENANT_ID);
 }
 
+/** Drain the deferred variant scheduler's immediate-promise chain (no timers here). */
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+
 /** Decodes + encodes performed anywhere in the upload path. */
 function sharpWork(): number {
   return mocks.sharpMetadata.mock.calls.length + mocks.sharpEncode.mock.calls.length;
@@ -186,7 +191,8 @@ describe("saveMedia — dedupe before derivative generation", () => {
     expect(patch.thumbnails).toMatchObject({ thumbnail: expect.any(Object) });
     expect(patch.metadata).toMatchObject({ width: 400, height: 300 });
     // The deferred variant job is re-armed (variant paths are hash-keyed, so it is idempotent).
-    await vi.waitFor(() => expect(mocks.processImageWithPresets).toHaveBeenCalledTimes(1));
+    await flushMicrotasks();
+    expect(mocks.processImageWithPresets).toHaveBeenCalledTimes(1);
   });
 
   it("keeps repairing: a stale hit whose original is gone rewrites the original too", async () => {
@@ -209,7 +215,8 @@ describe("saveMedia — dedupe before derivative generation", () => {
     expect(mocks.saveResizedImages).toHaveBeenCalledTimes(1);
     expect(sharpWork()).toBeGreaterThan(0);
     expect(mocks.upload).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(mocks.processImageWithPresets).toHaveBeenCalledTimes(1));
+    await flushMicrotasks();
+    expect(mocks.processImageWithPresets).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -222,17 +229,29 @@ describe("batchProcessImages — bounded concurrency", () => {
     const svc = createService();
     let inFlight = 0;
     let maxInFlight = 0;
+    const resolvers: Array<() => void> = [];
 
-    vi.spyOn(svc, "manipulateMedia").mockImplementation(async (id: string) => {
+    vi.spyOn(svc, "manipulateMedia").mockImplementation((id: string) => {
       inFlight += 1;
       if (inFlight > maxInFlight) maxInFlight = inFlight;
-      await new Promise((r) => setTimeout(r, 5));
-      inFlight -= 1;
-      return { _id: id } as unknown as Awaited<ReturnType<typeof svc.manipulateMedia>>;
+      return new Promise((resolve) => {
+        resolvers.push(() => {
+          inFlight -= 1;
+          resolve({ _id: id } as unknown as Awaited<ReturnType<typeof svc.manipulateMedia>>);
+        });
+      });
     });
 
     const ids = Array.from({ length: 10 }, (_, i) => `media-${i}`);
-    const out = await svc.batchProcessImages(ids, {}, "user-1", TENANT_ID);
+    const pending = svc.batchProcessImages(ids, {}, "user-1", TENANT_ID);
+
+    // The four workers claim their first items synchronously; release in
+    // waves and yield a microtask so each freed worker claims its next item.
+    while (resolvers.length) {
+      resolvers.splice(0).forEach((release) => release());
+      await Promise.resolve();
+    }
+    const out = await pending;
 
     expect(out.map((item) => item._id)).toEqual(ids);
     expect(maxInFlight).toBeGreaterThan(1);

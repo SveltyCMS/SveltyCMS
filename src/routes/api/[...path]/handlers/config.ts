@@ -24,12 +24,14 @@ const loadEventBusModule = /* @__PURE__ */ lazyModule(
   () => import("@src/services/background/automation/event-bus"),
 );
 
-const planStore = new Map<string, { plan: any; createdAt: number }>();
+const planStore = new Map<string, { plan: any; tenantId: string; createdAt: number }>();
 const PLAN_STORE_TTL = 30 * 60 * 1000; // 30 minutes
 
 import { raise } from "@utils/error-handling";
 import { type RequestEvent } from "@sveltejs/kit";
 import { successResponse } from "./base";
+import { requireAdminUser } from "./system/system-shared";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
 import { generateUUID } from "@utils/native-utils";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
@@ -47,7 +49,12 @@ export async function handleConfigRoutes(
   tenantId: DatabaseId,
   segments: string[],
 ) {
+  // 🛡️ SECURITY: Defense-in-depth admin gate for configuration promotion.
+  requireAdminUser(event, "Admin access required for configuration promotion");
+
   const { request } = event;
+  const effectiveTenant = String(tenantId || "global");
+  const isSystemAdmin = evaluateSystemAdmin(event.locals.user, event.locals.roles).isSystemAdmin;
 
   const action = segments[1]; // e.g., "resources", "status", "export", "plan", "apply", "history"
 
@@ -209,8 +216,8 @@ export async function handleConfigRoutes(
       plan.blockedReasons.push(`Missing required setting: ${req.key}`);
     }
 
-    // Store plan for later apply verification with auto-cleanup timer
-    planStore.set(plan.planId, { plan, createdAt: Date.now() });
+    // Store plan bound to tenantId for later apply verification with auto-cleanup timer
+    planStore.set(plan.planId, { plan, tenantId: effectiveTenant, createdAt: Date.now() });
     const timer = setTimeout(() => planStore.delete(plan.planId), PLAN_STORE_TTL);
     if (typeof timer.unref === "function") timer.unref();
 
@@ -241,10 +248,13 @@ export async function handleConfigRoutes(
       raise(400, "planId is required to apply a configuration plan", "BAD_REQUEST");
     }
 
-    // Verify plan exists and hasn't expired
+    // Verify plan exists, belongs to caller's tenant, and hasn't expired
     const stored = planStore.get(body.planId);
     if (!stored) {
       raise(400, "Plan not found or expired. Create a new plan before applying.", "PLAN_NOT_FOUND");
+    }
+    if (stored.tenantId !== effectiveTenant && !isSystemAdmin) {
+      raise(403, "Forbidden: configuration plan belongs to another tenant", "TENANT_MISMATCH");
     }
     if (Date.now() - stored.createdAt > PLAN_STORE_TTL) {
       planStore.delete(body.planId);

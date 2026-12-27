@@ -6,7 +6,7 @@ order: 5
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-23"
+updated: "2026-12-27"
 tags:
   - "generated"
   - "source-map"
@@ -20,49 +20,37 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-163 files in the `databases` area.
+126 files in the `databases` area.
 
 | File | Description |
 | :--- | :--- |
-| `src/databases/auth/api-key-usage-accumulator.ts` | Batched API-key usage statistics accumulator (fire-and-forget usage tracking). |
 | `src/databases/auth/api-keys.ts` | Headless CMS API Key generation and utilities. |
-| `src/databases/auth/api-permissions.ts` | API endpoint permissions configuration for role-based access control |
 | `src/databases/auth/auth-hooks.server.ts` | Shared runner for plugin 'afterAuthenticate' hooks across every |
 | `src/databases/auth/auth-service.ts` | Quantum-resistant authentication and authorization service with multi-tenant support |
-| `src/databases/auth/can.ts` | The single authorization decision function for SveltyCMS. |
 | `src/databases/auth/constants.ts` | Authentication constants that are safe to import on both client and server |
 | `src/databases/auth/core-permissions.ts` | Core permissions configuration for the authentication system |
-| `src/databases/auth/credential-auth-cache.ts` | Bearer credential auth cache helpers aligned with the dual-layer cache system. |
-| `src/databases/auth/dashboard-access.ts` | Which permission opens the dashboard page and its endpoints. |
 | `src/databases/auth/default-roles.ts` | Default roles for CMS initialization and fallback |
 | `src/databases/auth/endpoint-authorization.ts` | Fail-closed endpoint authorization shared by the API request hook |
 | `src/databases/auth/google-auth.ts` | Utility functions for Google and GitHub OAuth. |
 | `src/databases/auth/index.ts` | Barrel entry point for the authentication and authorization subsystem. |
 | `src/databases/auth/magic-link.ts` | Passwordless magic-link token creation and email delivery. |
-| `src/databases/auth/mfa-policy.ts` | Pure MFA policy predicates shared by login flows, session guards and security gates. |
 | `src/databases/auth/permission-bitmask.ts` | 256-bit permission index for SveltyCMS. |
 | `src/databases/auth/permission-catalog.ts` | Canonical permission catalog for SveltyCMS. |
 | `src/databases/auth/permission-constants.ts` | Client-safe permission constants extracted from auth/types.ts. |
-| `src/databases/auth/permission-epoch.server.ts` | Publishes the permission epoch across workers and reads it back |
 | `src/databases/auth/permissions.ts` | Permission utilities and checking functions |
 | `src/databases/auth/revocation-epoch.ts` | In-memory Revocation Epoch engine for SveltyCMS. |
 | `src/databases/auth/revocation-publish.server.ts` | Publishes a session revocation to every layer that can outlive |
-| `src/databases/auth/role-permissions-reconcile.ts` | One-time upgrade for pristine built-in role permission sets. |
-| `src/databases/auth/role-resolution.ts` | Maps a requested role name onto a role that actually exists. |
 | `src/databases/auth/saml-auth.ts` | Core SAML 2.0 / Enterprise SSO Integration using @node-saml/node-saml. |
 | `src/databases/auth/session-cache.ts` | In-memory and distributed session cache coordination for authentication. |
 | `src/databases/auth/session-manager.ts` | Session persistence management |
-| `src/databases/auth/session-permissions.ts` | Keeps a live session's permission mask in step with the current |
 | `src/databases/auth/session-user.ts` | Credential-free session user snapshots and session anomaly evaluation. |
 | `src/databases/auth/sso-session.ts` | SSO/OIDC session metadata management for RP-Initiated Logout support. |
 | `src/databases/auth/system-admin.ts` | Single decision point for master (system) administrator authority. |
-| `src/databases/auth/totp-replay-registry.ts` | TOTP Replay Attack Prevention Registry |
 | `src/databases/auth/totp.ts` | Time-based One-Time Password (TOTP) implementation for two-factor authentication |
+| `src/databases/auth/turbo-auth-cache.ts` | Bounded in-memory turbo auth context cache with security-stamp and distributed revocation checks. |
 | `src/databases/auth/two-factor-auth.ts` | Two-Factor Authentication service layer |
 | `src/databases/auth/types.ts` | Core types and enums for the authentication system |
-| `src/databases/auth/webauthn/attestation.ts` | WebAuthn attestation and signature verification engine. |
-| `src/databases/auth/webauthn/cbor-decoder.ts` | Custom minimalist CBOR decoder for parsing WebAuthn payloads. |
-| `src/databases/auth/webauthn/webauthn-service.ts` | Minimal WebAuthn ceremony helpers (challenge, registration, authentication). |
+| `src/databases/auth/webauthn.ts` | WebAuthn CBOR decoder, attestation/signature verification, and ceremony helpers. |
 | `src/databases/cache/cache-locks.ts` | Distributed cache stampede protection, lock coordination, and single-flight request coalescing. |
 | `src/databases/cache/cache-metrics.ts` | Cache performance metrics tracking and monitoring |
 | `src/databases/cache/cache-service.ts` | High-performance hybrid L1/L2 caching service for SveltyCMS. |
@@ -71,15 +59,14 @@ tags:
 | `src/databases/cache/redis-pipeline.ts` | Redis write micro-batching, pipeline execution, and L2 serialization helpers. |
 | `src/databases/cache/types.ts` | Client-safe cache types and metrics interfaces. |
 | `src/databases/config-state.ts` | Centralized, type-safe private configuration loader for the CMS. |
-| `src/databases/core/aggregation-translator.ts` | Translates the DB-agnostic (MongoDB-style) aggregation pipeline into a SQL plan |
+| `src/databases/core/aggregation.ts` | SQL aggregation pipeline: translates the DB-agnostic (MongoDB-style) pipeline |
 | `src/databases/core/base-adapter.ts` | Standard base class for all SveltyCMS database adapters. |
 | `src/databases/core/batch-module.ts` | Batch operations module for SQLite |
 | `src/databases/core/cache-module.ts` | Optimized, multi-tenant aware cache orchestration and short-lived count caching. |
 | `src/databases/core/collection-module.ts` | Dynamic collection management module for SQLite |
 | `src/databases/core/collection-name.ts` | Physical table/model name derivation for collection schemas. |
 | `src/databases/core/drizzle-sql-helpers.ts` | Pure functions and constants for Drizzle SQL database adapters, avoiding class-level dialect checks. |
-| `src/databases/core/network-db-queue-gate.ts` | High-performance bounded in-app queue gate for network database connection pools (PostgreSQL / MariaDB). |
-| `src/databases/core/page-utils.ts` | Shared pure helpers for findPage (limit+1 hasMore), keyset cursors, and count modes. |
+| `src/databases/core/page-utils.ts` | Shared pure helpers for findPage (limit+1 hasMore), keyset cursors, count modes, |
 | `src/databases/core/proxy-utils.ts` | Shared Proxy factories used across the database layer and LocalCMS SDK. |
 | `src/databases/core/query-primitives.ts` | Consolidated query and ID primitives for database adapters. |
 | `src/databases/core/relational-auth.ts` | Unified Authentication module for all SQL-based database adapters. |
@@ -88,27 +75,17 @@ tags:
 | `src/databases/core/relational-system.ts` | Consolidated System module for all SQL-based database adapters. |
 | `src/databases/core/relational-utils.ts` | Standard utility functions for relational adapters. Zero-allocation where possible. |
 | `src/databases/core/replica-router.ts` | 🚀 2027 State-of-the-Art Read-Replica Splitting with Read-Your-Writes (RYW) Consistency. |
-| `src/databases/core/response-dependency.ts` | Dependency model between a write and a cached collection list body |
-| `src/databases/core/rls-scoped-crud.ts` | Wraps the PostgreSQL CRUD surface so tenant-scoped calls run |
-| `src/databases/core/schema-data.ts` | Minimal schema shape consumed by the per-adapter DDL sync helpers. |
 | `src/databases/core/sql-adapter-core.ts` | Abstract intermediate base class for all SQL-based database adapters (SQLite, MariaDB, PostgreSQL). |
-| `src/databases/core/sql-aggregate.ts` | SQL aggregation runner translating MongoDB-style aggregation pipelines into Drizzle SQL. |
-| `src/databases/core/sql-atomic-increment.ts` | Shared cross-dialect orchestration for 'atomicIncrement()' across |
-| `src/databases/core/sql-coalescer.ts` | Statement coalescing manager for SQL database adapters. |
-| `src/databases/core/sql-crud-delete.ts` | Shared deletion, soft-deletion, and restore pipelines for SQL database adapters. |
-| `src/databases/core/sql-crud-read.ts` | SQL CRUD read pipeline implementations (findOne, findMany, streamMany, findById, exists, count). |
-| `src/databases/core/sql-fts-helpers.ts` | Shared helpers for SQLite and MariaDB full-text search adapters. |
-| `src/databases/core/sql-json-patch.ts` | JSON partial-update and RFC 7396 hydration pipelines for SQL database adapters. |
-| `src/databases/core/sql-page-runner.ts` | Keyset-pagination and row estimation runner for SQL database adapters. |
+| `src/databases/core/sql-adapter-helpers.ts` | Pure, dialect-parameterized SQL helpers shared by the MariaDB and PostgreSQL |
+| `src/databases/core/sql-coalescer.ts` | Statement coalescing for SQL database adapters: the tick-buffered |
+| `src/databases/core/sql-crud.ts` | SQL CRUD pipelines shared by the SQLite, MariaDB and PostgreSQL |
 | `src/databases/core/sql-query-builder.ts` | Dialect-parameterized QueryBuilder implementation shared by the SQLite, |
 | `src/databases/core/sql-transaction-module.ts` | Shared transaction module for SQL database adapters (PostgreSQL, |
-| `src/databases/core/sql-upsert.ts` | Shared SQL upsert and conflict-resolution pipeline for SQL database adapters. |
-| `src/databases/core/sql-values.ts` | Value normalization, preparation, and default synthesizing for SQL database writes. |
 | `src/databases/core/sql-wire-stream.ts` | Native direct-to-wire read streaming for SQL database adapters. |
-| `src/databases/core/statement-coalescer.ts` | Per-collection tick buffer that coalesces concurrent single-row |
+| `src/databases/core/sql-write.ts` | SQL write pipelines shared by the SQLite, MariaDB and PostgreSQL |
 | `src/databases/core/system-schema-bootstrap.ts` | Boot-time system schema provisioning for SQLite, MariaDB and PostgreSQL, |
 | `src/databases/core/tenant-pool-manager.ts` | Shared bookkeeping for per-tenant dedicated connection pools. PostgreSQL and |
-| `src/databases/core/write-coalescer.ts` | High-performance adaptive write coalescer for network and relational database adapters. |
+| `src/databases/core/write-scheduling.ts` | Write scheduling for database adapters: the adaptive write |
 | `src/databases/crud-tenant-guard.ts` | Tenant-enforcing proxy wrapper for CRUD and domain namespaces. |
 | `src/databases/database-resilience.ts` | Database resilience and self-healing system |
 | `src/databases/db-init.ts` | 🚀 Topological Service Registry with Health Integration. |
@@ -125,33 +102,20 @@ tags:
 | `src/databases/mariadb/transaction-module.ts` | MariaDB transaction dialect delegating shared lifecycle and |
 | `src/databases/migration-lock.ts` | Prevents concurrent schema migrations across multiple server instances. |
 | `src/databases/mongodb/adapter-core.ts` | Core functionality shared across MongoDB adapter modules. |
-| `src/databases/mongodb/auth-api-key.ts` | MongoDB schema and adapter for API key operations. |
 | `src/databases/mongodb/auth-module.ts` | Consolidated Authentication module for the MongoDB adapter. |
-| `src/databases/mongodb/auth-session.ts` | MongoDB adapter for session-related operations. |
-| `src/databases/mongodb/auth-token.ts` | MongoDB adapter for token-related operations. |
-| `src/databases/mongodb/auth-user.ts` | MongoDB adapter for user-related operations. |
 | `src/databases/mongodb/batch-module.ts` | Batch operations module for MongoDB. |
 | `src/databases/mongodb/collection-module.ts` | Dynamic model/schema registration and management for MongoDB collections. |
-| `src/databases/mongodb/connection-options.ts` | Pure, validated parsing for MongoDB connection environment variables |
 | `src/databases/mongodb/content-module.ts` | Consolidated Content module for MongoDB. |
-| `src/databases/mongodb/crud-methods.ts` | Generic, reusable CRUD operations for any MongoDB collection. |
 | `src/databases/mongodb/crud-module.ts` | CRUD operations module for MongoDB. |
 | `src/databases/mongodb/fts-adapter.ts` | MongoDB Full-Text Search adapter using $text index with field weights. |
 | `src/databases/mongodb/media-module.ts` | Consolidated Media management module for MongoDB — options-last API (BaseQueryOptions). |
-| `src/databases/mongodb/media.ts` | MongoDB schema and model for Media. |
-| `src/databases/mongodb/model-registration.ts` | Centralized registration of all system models on a specific Mongoose connection. |
 | `src/databases/mongodb/mongo-db-adapter.ts` | MongoDB adapter for SveltyCMS - Modularized version. |
 | `src/databases/mongodb/mongo-query-builder.ts` | MongoDB implementation of the QueryBuilder interface |
-| `src/databases/mongodb/mongodb-cache-utils.ts` | Caching utilities for MongoDB adapter. |
 | `src/databases/mongodb/mongodb-utils.ts` | A comprehensive suite of shared utility functions for the MongoDB adapter. |
-| `src/databases/mongodb/monitoring-module.ts` | Monitoring module for MongoDB. |
 | `src/databases/mongodb/schema.ts` | Centralized Mongoose schema definitions for MongoDB system and core collections. |
+| `src/databases/mongodb/system-entities.ts` | Consolidated MongoDB schemas, models, and method classes for |
 | `src/databases/mongodb/system-module.ts` | Consolidated System management module for MongoDB. |
-| `src/databases/mongodb/system-virtual-folder.ts` | MongoDB schema, model, and methods for System Virtual Folders. |
-| `src/databases/mongodb/theme.ts` | Mongoose schema and model definition for themes in the CMS. |
 | `src/databases/mongodb/transaction-module.ts` | Transaction module for MongoDB with session-bound domain scoping, |
-| `src/databases/mongodb/website-token.ts` | Secure CRUD operations for WebsiteToken collection with tenant isolation and token hashing. |
-| `src/databases/mongodb/widget.ts` | MongoDB schema and model for Widgets. |
 | `src/databases/policy.ts` | Typed read/write policy contracts for the database layer. |
 | `src/databases/postgresql/adapter-core.ts` | Core functionality for PostgreSQL database adapter. |
 | `src/databases/postgresql/fts-adapter.ts` | PostgreSQL Full-Text Search adapter using generated tsvector columns, |
@@ -170,7 +134,6 @@ tags:
 | `src/databases/public-config-schema.ts` | Defines the validation schema for public application configuration. |
 | `src/databases/resilience-integration.ts` | End-to-end wiring for DatabaseResilience — boot retries, adapter hooks, system status. |
 | `src/databases/schemas.ts` | Defines validation schemas for application configuration and base database structures. |
-| `src/databases/shared/sql-adapter-helpers.ts` | Pure, dialect-parameterized SQL helpers shared by the MariaDB and PostgreSQL |
 | `src/databases/sqlite/adapter-core.ts` | Core functionality for SQLite adapter, optimized for performance and Windows resilience. |
 | `src/databases/sqlite/fts-adapter.ts` | SQLite Full-Text Search adapter using FTS5 virtual tables. |
 | `src/databases/sqlite/json-path.ts` | Safe SQLite JSON path construction for key-level patch expressions. |

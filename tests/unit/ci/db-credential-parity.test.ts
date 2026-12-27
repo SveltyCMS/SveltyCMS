@@ -63,6 +63,16 @@ describe("Docker default DB credential parity", () => {
     expect(ci).toContain("sveltycms_udh_fixture");
   });
 
+  it("passes Redis coordinates to the server for USE_REDIS=true benchmark variants", () => {
+    const redisEnv = getBenchmarkTestEnv("sqlite", { USE_REDIS: "true" });
+    expect(redisEnv.USE_REDIS).toBe("true");
+    expect(redisEnv.BENCHMARK_NO_REDIS).toBe("0");
+    expect(redisEnv.REDIS_HOST).toBe(process.env.REDIS_HOST || "127.0.0.1");
+    expect(redisEnv.REDIS_PORT).toBe(process.env.REDIS_PORT || "6379");
+    // The default matrix must not point at Redis at all.
+    expect(getBenchmarkTestEnv("sqlite").REDIS_HOST).toBeUndefined();
+  });
+
   it("ci.yml db-tests and bench-core use matrix db_user/db_password from the bootstrap matrix outputs", () => {
     const ci = CI_YML;
 

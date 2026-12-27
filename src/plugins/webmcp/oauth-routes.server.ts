@@ -24,7 +24,7 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import type { ApiKey, DatabaseId, IDBAdapter } from "@databases/db-interface";
 import { generateApiKey, hashApiKey, isValidApiKeyFormat } from "@src/databases/auth/api-keys";
-import { invalidateApiKeyAuth } from "@src/databases/auth/credential-auth-cache";
+import { invalidateApiKeyAuth } from "@src/databases/auth/turbo-auth-cache";
 import { checkEntitlement } from "@src/utils/entitlement-registry";
 import { nowISODateString, toISOString } from "@utils/date";
 import { logger } from "@utils/logger";

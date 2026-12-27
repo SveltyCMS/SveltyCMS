@@ -32,7 +32,7 @@ import {
   findAuthenticatorByCredentialId,
   buildAuthenticationOptions,
   storeWebAuthnChallenge,
-} from "@src/databases/auth/webauthn/webauthn-service";
+} from "@src/databases/auth/webauthn";
 
 const testEnv = vi.hoisted(() => {
   const cookies = {
@@ -97,7 +97,7 @@ vi.mock("@src/databases/db", () => ({
   isDbConnected: vi.fn().mockReturnValue(true),
 }));
 
-vi.mock("@src/databases/auth/webauthn/webauthn-service", () => ({
+vi.mock("@src/databases/auth/webauthn", () => ({
   generateWebAuthnChallenge: vi.fn(() => "challenge-options"),
   buildAuthenticationOptions: vi.fn(() => ({
     challenge: Buffer.from("challenge-options"),
@@ -114,9 +114,13 @@ vi.mock("@src/databases/auth/webauthn/webauthn-service", () => ({
 const verify2FAMock = vi.hoisted(() => vi.fn());
 const getTwoFactorServiceMock = vi.hoisted(() => vi.fn(() => ({ verify2FA: verify2FAMock })));
 
-vi.mock("@src/databases/auth/two-factor-auth", () => ({
-  getDefaultTwoFactorAuthService: getTwoFactorServiceMock,
-}));
+vi.mock("@src/databases/auth/two-factor-auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/databases/auth/two-factor-auth")>();
+  return {
+    ...actual,
+    getDefaultTwoFactorAuthService: getTwoFactorServiceMock,
+  };
+});
 
 vi.mock("@src/services/core/settings-service", () => ({
   getPrivateSettingSync: vi.fn((key: string) => {

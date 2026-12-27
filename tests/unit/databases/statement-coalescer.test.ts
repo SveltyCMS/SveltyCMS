@@ -9,10 +9,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import {
-  StatementCoalescer,
-  type InsertBatchRunner,
-} from "@src/databases/core/statement-coalescer";
+import { StatementCoalescer, type InsertBatchRunner } from "@src/databases/core/sql-coalescer";
 
 interface ManualScheduler {
   drain: () => void;

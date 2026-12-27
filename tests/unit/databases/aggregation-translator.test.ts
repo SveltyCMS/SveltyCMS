@@ -25,8 +25,8 @@ import {
   translateAggregation,
   type AggregationPlan,
   type AggregationDialect,
-} from "@src/databases/core/aggregation-translator";
-import { dateMonthExpression } from "@src/databases/core/sql-aggregate";
+  dateMonthExpression,
+} from "@src/databases/core/aggregation";
 
 /** Marker dialect: `F[x]` physical/dynamic field, `N[x]` numeric, `M[a,b]` match. */
 const dialect: AggregationDialect = {

@@ -1,19 +1,24 @@
 /**
  * @file tests/unit/api/testing-wipe-media-folder.test.ts
- * @description Regression: the testing API's media wipe must honour the harness
- * `MEDIA_FOLDER` and never empty the developer's `mediaFolder`.
+ * @description Regression guards for the testing API's media wipe honoring the
+ * harness `MEDIA_FOLDER` and the source-level login session dual-write contract.
  *
- * A local Playwright run pointed `MEDIA_FOLDER` at its own root, but the reset
- * handler still read the persisted dev setting and deleted `./mediaFolder`,
- * leaving the dev DB rows pointing at missing files.
- *
- * ### Features:
+ * Features:
  * - Isolates the wipe target through a temp `MEDIA_FOLDER`
  * - Asserts a decoy dev root survives untouched
+ * - Pins `/api/testing` login Set-Cookie + x-test-session-id dual-write
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wipeMediaFolder } from "@src/routes/api/[...path]/handlers/testing/testing-shared";
@@ -65,5 +70,44 @@ describe("wipeMediaFolder", () => {
 
     vi.stubEnv("MEDIA_FOLDER", "mediaFolder");
     expect(resolveConfiguredMediaFolder()).toBe(DEFAULT_HARNESS_MEDIA_FOLDER);
+  });
+});
+
+describe("testing-login-cookie-contract", () => {
+  const testingHandler = [
+    "src/routes/api/[...path]/handlers/testing.ts",
+    "src/routes/api/[...path]/handlers/testing/testing-auth-session.ts",
+    "src/routes/api/[...path]/handlers/testing/testing-shared.ts",
+  ]
+    .map((file) => readFileSync(join(process.cwd(), file), "utf8"))
+    .join("\n");
+
+  describe("testing API login session dual-write contract", () => {
+    it("defines setTestingSessionCookie helper", () => {
+      expect(testingHandler).toMatch(/function setTestingSessionCookie/);
+      expect(testingHandler).toMatch(/sessionCookieHeader/);
+    });
+
+    it("login action sets cookies and exposes x-test-session-id", () => {
+      // Login branch must dual-write
+      expect(testingHandler).toMatch(/action === ["']login["']/);
+      expect(testingHandler).toMatch(/setTestingSessionCookie/);
+      expect(testingHandler).toMatch(/x-test-session-id/);
+      expect(testingHandler).toMatch(/["']Set-Cookie["']\s*:/);
+    });
+
+    it("uses isSecureCookieContext for loopback-safe Secure flags", () => {
+      expect(testingHandler).toMatch(/isSecureCookieContext/);
+      expect(testingHandler).toMatch(/getSessionCookieName/);
+    });
+
+    it("never hardcodes __Host-auth_sessions for login (must use helper)", () => {
+      // Hardcoding Secure prefixes breaks http://127.0.0.1 E2E
+      const loginSection = testingHandler.slice(
+        testingHandler.indexOf('action === "login"'),
+        testingHandler.indexOf('action === "login"') + 1200,
+      );
+      expect(loginSection).not.toMatch(/__Host-auth_sessions\s*[=,]/);
+    });
   });
 });

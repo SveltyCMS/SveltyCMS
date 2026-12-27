@@ -45,7 +45,7 @@ vi.mock("@src/databases/auth/session-cache", () => ({
   adoptSessionSurface: mocks.adoptSessionSurface,
   invalidateSessionCache: mocks.invalidateSessionCache,
 }));
-vi.mock("@src/hooks/handle-rate-limit", () => ({
+vi.mock("@utils/rate-limit/rate-limiter", () => ({
   RateLimiter: class {
     isLimited = vi.fn(async () => false);
   },

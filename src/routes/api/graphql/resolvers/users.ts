@@ -80,6 +80,7 @@ export function userTypeDefs() {
 
 interface GraphQLContext {
   tenantId?: string | null;
+  isTenantOverride?: boolean;
   user?: User;
   roles?: Role[];
   /** Publication visibility of the request (resolved in +server.ts context). */
@@ -123,18 +124,25 @@ export function userResolvers(dbAdapter: DatabaseAdapter) {
         const multiTenant = isMultiTenantEnabled();
         const filter: Record<string, unknown> = {};
         let effectiveTenantId: DatabaseId | null | undefined;
-        if (multiTenant) {
+        if (context.isTenantOverride && context.tenantId) {
+          // Verified master-admin ?tenantId= override scopes even when
+          // MULTI_TENANT=false or the caller is a global admin (tenantId: null).
+          effectiveTenantId = context.tenantId as DatabaseId;
+        } else if (multiTenant) {
           if (context.user.tenantId !== undefined) {
             effectiveTenantId = context.user.tenantId;
           } else if (context.tenantId !== undefined) {
             effectiveTenantId = (context.tenantId ?? null) as DatabaseId | null;
           }
         }
-        if (multiTenant && effectiveTenantId) {
+        const applyTenantScope =
+          Boolean(context.isTenantOverride && effectiveTenantId) ||
+          (multiTenant && effectiveTenantId !== undefined);
+        if (applyTenantScope && effectiveTenantId) {
           filter.tenantId = effectiveTenantId;
         }
         const dbOptions: BaseQueryOptions | undefined =
-          multiTenant && effectiveTenantId !== undefined
+          applyTenantScope && effectiveTenantId !== undefined
             ? { tenantId: effectiveTenantId }
             : undefined;
 

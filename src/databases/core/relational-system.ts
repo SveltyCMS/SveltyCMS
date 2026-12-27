@@ -453,10 +453,13 @@ export class RelationalSystemModule implements ISystemAdapter {
     ): Promise<DatabaseResult<Job | null>> => {
       return this.adapter.wrap(
         async () => {
+          assertTenantContext(options, "system.jobs.getById");
+          const conditions = [eq(this.schema.sveltyJobs._id, jobId as string)];
+          applyTenantFilter(conditions, this.schema.sveltyJobs.tenantId, options);
           const [result] = await this.getDb(options)
             .select(this.adapter.getPhysicalSelection(this.schema.sveltyJobs))
             .from(this.schema.sveltyJobs)
-            .where(eq(this.schema.sveltyJobs._id, jobId as string));
+            .where(and(...conditions));
           return (result as unknown as Job) || null;
         },
         "JOB_GET_FAILED",
@@ -541,8 +544,24 @@ export class RelationalSystemModule implements ISystemAdapter {
       }, "JOB_LIST_FAILED");
     },
 
-    count: async (filter?: Record<string, unknown>): Promise<DatabaseResult<number>> => {
+    count: async (
+      filter?: Record<string, unknown>,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<number>> => {
       return this.adapter.wrap(async () => {
+        const tenantOptions: BaseQueryOptions = {
+          ...options,
+          ...(filter?.tenantId !== undefined
+            ? { tenantId: filter.tenantId as DatabaseId | null }
+            : {}),
+          ...(filter?.systemScope !== undefined
+            ? { systemScope: filter.systemScope as BaseQueryOptions["systemScope"] }
+            : {}),
+          ...(filter?.bypassSafeQuery !== undefined
+            ? { bypassSafeQuery: Boolean(filter.bypassSafeQuery) }
+            : {}),
+        };
+        assertTenantContext(tenantOptions, "system.jobs.count");
         let q = this.db
           .select({ count: sql<number>`count(*)` })
           .from(this.schema.sveltyJobs)
@@ -552,11 +571,7 @@ export class RelationalSystemModule implements ISystemAdapter {
           conditions.push(eq(this.schema.sveltyJobs.status, filter.status as string));
         if (filter?.taskType)
           conditions.push(eq(this.schema.sveltyJobs.taskType, filter.taskType as string));
-        if (filter?.tenantId !== undefined) {
-          applyTenantFilter(conditions, this.schema.sveltyJobs.tenantId, {
-            tenantId: filter.tenantId as DatabaseId | null,
-          });
-        }
+        applyTenantFilter(conditions, this.schema.sveltyJobs.tenantId, tenantOptions);
 
         if (conditions.length > 0) q = q.where(and(...conditions));
         const [result] = await q;
@@ -570,6 +585,7 @@ export class RelationalSystemModule implements ISystemAdapter {
       options?: BaseQueryOptions & { filter?: Record<string, unknown> },
     ): Promise<DatabaseResult<Job>> => {
       return this.adapter.wrap(async () => {
+        assertTenantContext(options, "system.jobs.update");
         const now = new Date();
         const nextRunAt = data.nextRunAt
           ? data.nextRunAt instanceof Date
@@ -595,7 +611,9 @@ export class RelationalSystemModule implements ISystemAdapter {
         }
         // Atomic claim: an optional `filter` (e.g. { status: "pending" }) makes the
         // update conditional so two consumers/instances cannot double-claim a job.
-        const conditions = [eq(this.schema.sveltyJobs._id, jobId as string)];
+        const idAndTenantConditions = [eq(this.schema.sveltyJobs._id, jobId as string)];
+        applyTenantFilter(idAndTenantConditions, this.schema.sveltyJobs.tenantId, options);
+        const conditions = [...idAndTenantConditions];
         if (options?.filter?.status) {
           conditions.push(eq(this.schema.sveltyJobs.status, String(options.filter.status) as any));
         }
@@ -627,7 +645,7 @@ export class RelationalSystemModule implements ISystemAdapter {
         const [result] = await this.db
           .select(this.adapter.getPhysicalSelection(this.schema.sveltyJobs))
           .from(this.schema.sveltyJobs)
-          .where(eq(this.schema.sveltyJobs._id, jobId as string));
+          .where(and(...idAndTenantConditions));
         return convertDatesToISO(result) as unknown as Job;
       }, "JOB_UPDATE_FAILED");
     },
@@ -791,12 +809,17 @@ export class RelationalSystemModule implements ISystemAdapter {
       }, "SET_DEFAULT_THEME_FAILED");
     },
 
-    install: async (theme: EntityCreate<Theme>): Promise<DatabaseResult<Theme>> => {
+    install: async (
+      theme: EntityCreate<Theme>,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<Theme>> => {
+      assertTenantContext(options, "system.themes.install");
       return this.adapter.wrap(async () => {
         const id = generateId();
         const now = isoDateStringToDate(nowISODateString());
         const values = {
           ...theme,
+          tenantId: theme.tenantId ?? options?.tenantId ?? null,
           _id: id,
           createdAt: now,
           updatedAt: now,
@@ -812,18 +835,31 @@ export class RelationalSystemModule implements ISystemAdapter {
       }, "INSTALL_THEME_FAILED");
     },
 
-    uninstall: async (themeId: DatabaseId): Promise<DatabaseResult<void>> => {
+    uninstall: async (
+      themeId: DatabaseId,
+      options?: BaseQueryOptions,
+    ): Promise<DatabaseResult<void>> => {
       return this.adapter.wrap(async () => {
-        await this.db.delete(this.schema.themes).where(eq(this.schema.themes._id, themeId));
+        assertTenantContext(options, "system.themes.uninstall");
+        const conditions = [eq(this.schema.themes._id, themeId)];
+        applyTenantFilter(conditions, this.schema.themes.tenantId, options);
+        await this.getDb(options)
+          .delete(this.schema.themes)
+          .where(and(...conditions));
       }, "UNINSTALL_THEME_FAILED");
     },
 
     update: async (
       themeId: DatabaseId,
       theme: Partial<EntityCreate<Theme>>,
+      options?: BaseQueryOptions,
     ): Promise<DatabaseResult<Theme>> => {
       return this.adapter.wrap(async () => {
-        await this.db
+        assertTenantContext(options, "system.themes.update");
+        const conditions = [eq(this.schema.themes._id, themeId)];
+        applyTenantFilter(conditions, this.schema.themes.tenantId, options);
+        const db = this.getDb(options);
+        await db
           .update(this.schema.themes)
           .set(
             convertIsoDatesForDrizzleWrite({
@@ -831,11 +867,11 @@ export class RelationalSystemModule implements ISystemAdapter {
               updatedAt: isoDateStringToDate(nowISODateString()),
             }) as any,
           )
-          .where(eq(this.schema.themes._id, themeId));
-        const [updated] = await this.db
+          .where(and(...conditions));
+        const [updated] = await db
           .select(this.adapter.getPhysicalSelection(this.schema.themes))
           .from(this.schema.themes)
-          .where(eq(this.schema.themes._id, themeId));
+          .where(and(...conditions));
         return convertDatesToISO(updated) as unknown as Theme;
       }, "UPDATE_THEME_FAILED");
     },
@@ -895,18 +931,21 @@ export class RelationalSystemModule implements ISystemAdapter {
       }
     },
 
-    ensure: async (theme: EntityCreate<Theme>): Promise<Theme> => {
+    ensure: async (theme: EntityCreate<Theme>, options?: BaseQueryOptions): Promise<Theme> => {
+      assertTenantContext(options, "system.themes.ensure");
       try {
+        const conditions = [eq(this.schema.themes.name, theme.name)];
+        applyTenantFilter(conditions, this.schema.themes.tenantId, options);
         const [existing] = await this.db
           .select(this.adapter.getPhysicalSelection(this.schema.themes))
           .from(this.schema.themes)
-          .where(eq(this.schema.themes.name, theme.name))
+          .where(and(...conditions))
           .limit(1);
         if (existing) return convertDatesToISO(existing) as unknown as Theme;
       } catch (err: any) {
         logger.debug("[themes.ensure] Query failed, attempting install fallback:", err?.message);
       }
-      const res = await this.themes.install(theme);
+      const res = await this.themes.install(theme, options);
       if (!res.success) throw res.error;
       return res.data;
     },

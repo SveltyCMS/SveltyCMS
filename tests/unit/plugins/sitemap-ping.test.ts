@@ -29,7 +29,6 @@ function context(tenantId = "tenant-a") {
 
 async function runAfterSave(status: string) {
   await hooks.afterSave!(context(), "posts", { status } as never);
-  await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
 describe("sitemap plugin afterSave", () => {

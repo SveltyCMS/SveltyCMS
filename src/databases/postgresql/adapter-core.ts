@@ -36,7 +36,7 @@ import {
   type SqlModelSchemaInput,
 } from "../core/sql-adapter-core";
 import { POSTGRES_DIALECT, type SqlDialect } from "../core/sql-query-builder";
-import { executeSqlAtomicIncrement } from "../core/sql-atomic-increment";
+import { executeSqlAtomicIncrement } from "../core/sql-write";
 import {
   buildDynamicColumnAdditions,
   buildJsonDataReadSql,
@@ -45,7 +45,7 @@ import {
   buildPublishedListIndexDdl,
   jsonPathSegments,
   quoteSqlIdentifierList,
-} from "@databases/shared/sql-adapter-helpers";
+} from "@databases/core/sql-adapter-helpers";
 import { isDefaultListSort } from "../core/page-utils";
 import { PostgresWireStreamEngine } from "./postgresql-wire-stream";
 import { parseJsonDataBlob } from "../core/query-primitives";
@@ -60,8 +60,8 @@ import type {
   DatabaseTransaction,
   EntityCreate,
   IDBAdapter,
+  SchemaData,
 } from "../db-interface";
-import type { SchemaData } from "../core/schema-data";
 import { provisionPostgresTable } from "./schema-sync";
 import {
   bindPgParam,
@@ -98,6 +98,7 @@ import {
 } from "../core/relational-utils";
 import { generateUUID } from "@src/utils/native-utils";
 import { TenantPoolManager } from "../core/tenant-pool-manager";
+import { getRequestDbAdapter } from "../tenant-adapter";
 import { PG_STATEMENT_WARMUP_ENV } from "./statement-warmup";
 
 import {
@@ -177,7 +178,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     supportsTransactions: true,
     supportsIndexing: true,
     supportsFullTextSearch: true,
-    // The documented pipeline subset runs through `core/aggregation-translator.ts`;
+    // The documented pipeline subset runs through `core/aggregation.ts`;
     // stages SQL cannot express fail closed with `NOT_SUPPORTED`.
     supportsAggregation: true,
     supportsStreaming: true,
@@ -261,9 +262,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     closedAllMessage: "Closed all per-tenant connection pools",
   });
 
-  /** Active tenant for pool routing / txn GUC (null = unset). */
+  /** Active tenant for the current async request context (ALS), never process-wide mutable state. */
   public get currentTenantId(): string | null {
-    return this._tenantPools.currentTenantId;
+    return (getRequestDbAdapter()?.boundTenantId as string | undefined) ?? null;
   }
 
   protected _transactionModule?: import("./transaction-module").TransactionModule;
@@ -1103,7 +1104,9 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     options?: BaseQueryOptions,
   ): Promise<unknown[]> {
     const txnSql = this.getTxnSql(options ?? {});
-    const exec = txnSql ?? this.sql;
+    const exec =
+      txnSql ??
+      (this.sql ? this.getSql("write", options?.tenantId as string | null | undefined) : null);
     if (!exec) throw new Error("Database not connected");
     const run = async () => {
       const rows = await exec.unsafe(sqlText, [...params] as PostgresUnsafeParams, {
@@ -1260,7 +1263,23 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   }
 
   protected isMissingTableError(err: unknown): boolean {
-    return (err as { code?: string } | null)?.code === "42P01";
+    // drizzle-orm/postgres-js wraps the postgres.js error in a DrizzleQueryError
+    // whose `.cause` carries the SQLSTATE — checking only the top level meant
+    // auto-provision (insert) and empty-result fallbacks never fired on
+    // PostgreSQL (`collection_migration_ledger`,
+    // `collection_content_sync_channels` failed instead of being provisioned).
+    let current = err as { code?: string; message?: string; cause?: unknown } | null | undefined;
+    for (let depth = 0; current && depth < 4; depth++) {
+      if (current.code === "42P01") return true;
+      if (
+        typeof current.message === "string" &&
+        /relation "[^"]+" does not exist/i.test(current.message)
+      ) {
+        return true;
+      }
+      current = current.cause as typeof current;
+    }
+    return false;
   }
 
   public readonly schema = schema;
@@ -1584,16 +1603,19 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
   // Read Replicas
   // --------------------------------------------------------------------------
 
-  public getSql(mode: "read" | "write" = "write"): ReturnType<typeof postgres> {
+  public getSql(
+    mode: "read" | "write" = "write",
+    tenantId?: string | null,
+  ): ReturnType<typeof postgres> {
     if (!this.sql) throw new Error("Database not connected");
 
-    // If a per-tenant dedicated pool is active, use it for full
-    // connection-level isolation instead of the shared pool. `acquire`
-    // refreshes the pool's LRU timestamp so the busiest tenant is never
-    // evicted as "idle" while routing through it.
-    const tenantId = this._tenantPools.currentTenantId;
-    if (tenantId) {
-      const tenantPool = this._tenantPools.acquire(tenantId);
+    // If a per-tenant dedicated pool is active for the explicit or request-scoped
+    // (ALS) tenant, use it for full connection-level isolation instead of the
+    // shared pool. Never read process-wide mutable `_currentTenantId`.
+    const resolvedTenantId =
+      tenantId ?? (getRequestDbAdapter()?.boundTenantId as string | undefined) ?? null;
+    if (resolvedTenantId) {
+      const tenantPool = this._tenantPools.acquire(resolvedTenantId);
       if (tenantPool) return tenantPool;
     }
 
@@ -1616,16 +1638,18 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     PostgresJsDatabase<typeof schema>
   >();
 
-  public getDrizzle(mode: "read" | "write" = "write"): PostgresJsDatabase<typeof schema> {
-    if (mode === "write") return this.db;
-    const client = this.getSql("read");
-    if (!client) return this.db;
-    let readDb = this._readDbs.get(client);
-    if (!readDb) {
-      readDb = drizzle(client, { schema });
-      this._readDbs.set(client, readDb);
+  public getDrizzle(
+    mode: "read" | "write" = "write",
+    tenantId?: string | null,
+  ): PostgresJsDatabase<typeof schema> {
+    const client = this.getSql(mode, tenantId);
+    if (!client || client === this.sql) return this.db;
+    let cachedDb = this._readDbs.get(client);
+    if (!cachedDb) {
+      cachedDb = drizzle(client, { schema });
+      this._readDbs.set(client, cachedDb);
     }
-    return readDb;
+    return cachedDb;
   }
 
   public configureReplicas(urls: string[] | string): void {
@@ -2281,7 +2305,7 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     amount: number,
     options: BaseQueryOptions = {},
   ): Promise<DatabaseResult<Record<string, unknown>>> {
-    const buildPgQuery = (plan: import("../core/sql-atomic-increment").SqlAtomicIncrementPlan) => {
+    const buildPgQuery = (plan: import("../core/sql-write").SqlAtomicIncrementPlan) => {
       const useJson = !plan.fieldIsColumn && plan.hasDataCol;
       const params = useJson
         ? [plan.idStr, plan.amountNum, plan.safeField, ...plan.tenantParams]
@@ -2405,22 +2429,15 @@ export abstract class PostgresAdapterCore extends SqlAdapterCore {
     tenantId: string | null,
     sql?: ReturnType<typeof postgres> | null,
   ): Promise<void> {
-    this._tenantPools.currentTenantId = tenantId;
-    const value = tenantId ?? "global";
     if (!this.sql) {
       throw new Error("[PostgreSQLAdapter] Database not connected — cannot set tenant context");
     }
-    // Dedicated DSN pools connect to an isolated database that cannot see other tenants;
-    // they may skip GUC only when they have a dedicated isolated DSN and no shared tables exist.
-    const isDedicatedDsn = tenantId ? this._tenantPools.isDedicatedDsn(tenantId) : false;
-    if (isDedicatedDsn && !sql) {
-      return;
-    }
-    const tenantPool = tenantId ? this._tenantPools.get(tenantId) : undefined;
-    const exec = sql ?? tenantPool;
-    if (!exec) return;
-    const isLocal = Boolean(sql);
-    await exec`SELECT set_config('app.tenant_id', ${value}, ${isLocal})`;
+    // Never mutate process-wide tenant state or run session-level set_config(..., false)
+    // on a pooled connection — it would leak across concurrent requests sharing the pool.
+    // Only bind transaction-local GUC (`is_local = true`) on an explicit transaction handle.
+    if (!sql) return;
+    const value = tenantId ?? "global";
+    await sql`SELECT set_config('app.tenant_id', ${value}, true)`;
   }
 
   /**

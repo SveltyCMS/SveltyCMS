@@ -18,7 +18,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleRedirects, invalidateRedirectCache } from "@src/hooks/handle-redirects";
+import { handleRedirects } from "@src/hooks/handle-redirects";
+import { invalidateRedirectCache } from "@src/services/cache/redirect-cache.server";
 import { createMockEvent, mockResolve } from "./hooks-fixtures";
 
 /**

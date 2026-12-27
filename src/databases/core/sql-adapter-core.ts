@@ -24,7 +24,9 @@
  * - pure JSON-merge / value-preparation / soft-delete predicates live in `core/`
  */
 import { BaseAdapter } from "./base-adapter";
-import { quoteSqlIdentifier } from "@databases/shared/sql-adapter-helpers";
+import { hasTenantBypass } from "../system-tenant-scope";
+import { isTenantRlsEnforced, maybeRefreshTenantRlsMode } from "../tenant-rls";
+import { quoteSqlIdentifier } from "./sql-adapter-helpers";
 import { logger } from "@utils/logger";
 import type {
   BaseEntity,
@@ -74,7 +76,7 @@ import {
 } from "drizzle-orm";
 import { CasingCache } from "drizzle-orm/casing";
 import { type SQL } from "drizzle-orm";
-import { NetworkDbQueueGate } from "./network-db-queue-gate";
+import { NetworkDbQueueGate } from "./write-scheduling";
 import {
   applyTenantFilter,
   assertSafeSqlIdentifier,
@@ -107,23 +109,45 @@ import {
   type SqlDialect,
   SQLITE_DIALECT,
 } from "./sql-query-builder";
-import { type InsertDefaultEntry } from "./sql-values";
 import {
+  applySqlJsonMergeToSet,
+  assertTopLevelJsonPatchKey,
+  buildJsonKeyPatchSetValue,
+  buildJsonMergeSetValue,
+  buildJsonUpsertMergeSet,
+  canMergeJsonPatchInOneStatement,
+  executeSqlUpsert,
+  executeSqlUpsertMany,
+  getSqlDateColumnKeys,
+  getSqlInsertDefaultsPlan,
+  hydrateSqlJsonDataPatch,
+  jsonMergeWrapperExpression,
+  mergeSqlJsonPatchIntoSet,
+  prepareSqlValues,
+  serializeJsonPatchValue,
+  synthesizeSqlInsertRow,
+  type InsertDefaultEntry,
+  type SqlJsonPatchContext,
+  type SqlUpsertContext,
+  type SqlValuesContext,
+} from "./sql-write";
+import {
+  buildDefaultSoftDeleteSet,
+  estimateSqlTableRows,
   executeSqlCount,
+  executeSqlDelete,
+  executeSqlDeleteMany,
   executeSqlExists,
   executeSqlFindById,
   executeSqlFindMany,
   executeSqlFindOne,
+  executeSqlFindPage,
+  executeSqlRestore,
   executeSqlStreamMany,
+  type SqlCrudDeleteContext,
   type SqlCrudReadContext,
-} from "./sql-crud-read";
-import {
-  buildJsonUpsertMergeSet,
-  executeSqlUpsert,
-  executeSqlUpsertMany,
-  type SqlUpsertContext,
-} from "./sql-upsert";
-import { executeSqlAggregate, type SqlAggregateContext } from "./sql-aggregate";
+} from "./sql-crud";
+import { executeSqlAggregate, type SqlAggregateContext } from "./aggregation";
 import {
   executeFindPointWireStream,
   executeFindListWireStream,
@@ -131,34 +155,7 @@ import {
   type RawListWireStreamResult,
   type SqlWireStreamContext,
 } from "./sql-wire-stream";
-import {
-  buildDefaultSoftDeleteSet,
-  executeSqlDelete,
-  executeSqlDeleteMany,
-  executeSqlRestore,
-  type SqlCrudDeleteContext,
-} from "./sql-crud-delete";
-import { estimateSqlTableRows, executeSqlFindPage } from "./sql-page-runner";
 import { SqlCoalescerManager, type SqlCoalescerContext } from "./sql-coalescer";
-import {
-  getSqlDateColumnKeys,
-  getSqlInsertDefaultsPlan,
-  prepareSqlValues,
-  synthesizeSqlInsertRow,
-  type SqlValuesContext,
-} from "./sql-values";
-import {
-  applySqlJsonMergeToSet,
-  assertTopLevelJsonPatchKey,
-  buildJsonKeyPatchSetValue,
-  buildJsonMergeSetValue,
-  canMergeJsonPatchInOneStatement,
-  hydrateSqlJsonDataPatch,
-  jsonMergeWrapperExpression,
-  mergeSqlJsonPatchIntoSet,
-  serializeJsonPatchValue,
-  type SqlJsonPatchContext,
-} from "./sql-json-patch";
 
 // ============================================================================
 // System table schema pre-registration (module scope — evaluated once)
@@ -2927,3 +2924,108 @@ export abstract class SqlAdapterCore extends BaseAdapter implements ISqlAdapter 
     this._coalescerManager.clear();
   }
 }
+
+// ─── PostgreSQL RLS-scoped CRUD wrapper ───
+/** Minimal adapter surface this wrapper needs. */
+export interface RlsTransactionCapable {
+  transaction<T>(
+    fn: (transaction: never) => Promise<DatabaseResult<T>>,
+    options?: { tenantId?: string; timeout?: number; isolationLevel?: string; isWrite?: boolean },
+  ): Promise<DatabaseResult<T>>;
+}
+
+/** Position of the options bag for each CRUD method (all trailing/defaulted). */
+const OPTIONS_INDEX: Record<string, number> = {
+  aggregate: 2,
+  count: 2,
+  findPage: 2,
+  delete: 2,
+  deleteMany: 2,
+  restore: 2,
+  exists: 2,
+  findByIds: 2,
+  findById: 2,
+  findMany: 2,
+  findOne: 2,
+  find: 2,
+  insert: 2,
+  insertMany: 2,
+  update: 3,
+  updateMany: 3,
+  upsert: 3,
+  upsertMany: 2,
+  atomicIncrement: 4,
+};
+
+/** Result types that outlive the call — a transaction cannot wrap them. */
+const NEVER_WRAPPED = new Set(["streamMany", "findPointWireStream", "findListWireStream"]);
+
+function isObjectLike(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Wrap `crud` so every tenant-scoped call is transaction-scoped when
+ * `TENANT_RLS_ENABLED` is on.
+ */
+export function createRlsScopedCrud<T extends ICrudAdapter>(
+  crud: T,
+  adapter: RlsTransactionCapable,
+  /** Mode predicate — injectable so a test never depends on the settings memo. */
+  isEnforced: () => boolean = isTenantRlsEnforced,
+): T {
+  const target = crud as unknown as Record<string, unknown>;
+
+  const wrapper = new Proxy(target, {
+    get(source, property, receiver) {
+      const value = Reflect.get(source, property, receiver);
+      if (typeof value !== "function" || typeof property !== "string") return value;
+      const methodName = property;
+      if (NEVER_WRAPPED.has(methodName)) return value.bind(source) as unknown;
+
+      const optionsIndex = OPTIONS_INDEX[methodName];
+      return async (...args: unknown[]) => {
+        const call = value as (...callArgs: unknown[]) => Promise<unknown>;
+        if (optionsIndex === undefined) return call.apply(source, args);
+        // Synchronous fast path: no await on the hot path. A stale memo is
+        // refreshed in the background; until it lands the previous mode holds,
+        // which is the application-predicate default — never a weaker guarantee.
+        if (!isEnforced()) {
+          maybeRefreshTenantRlsMode();
+          return call.apply(source, args);
+        }
+
+        const rawOptions = args[optionsIndex];
+        if (!isObjectLike(rawOptions)) return call.apply(source, args);
+        const options = rawOptions as BaseQueryOptions;
+        if (options.transaction || hasTenantBypass(options)) return call.apply(source, args);
+        const tenantId = options.tenantId ? String(options.tenantId) : "";
+        if (!tenantId) return call.apply(source, args);
+
+        return adapter.transaction(
+          async (transaction) => {
+            const scoped = [...args];
+            scoped[optionsIndex] = { ...options, transaction };
+            return (await call.apply(source, scoped)) as DatabaseResult<unknown>;
+          },
+          { tenantId, isWrite: !READ_METHODS.has(methodName) },
+        ) as Promise<unknown>;
+      };
+    },
+  });
+
+  return wrapper as unknown as T;
+}
+
+/** Methods that only read — `isWrite` lets the adapter pick a read-only tx. */
+const READ_METHODS = new Set([
+  "aggregate",
+  "count",
+  "findPage",
+  "exists",
+  "findByIds",
+  "findById",
+  "findMany",
+  "findOne",
+  "find",
+]);

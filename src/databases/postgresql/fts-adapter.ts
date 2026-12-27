@@ -10,11 +10,13 @@
  * - Single-scan execution returning items, ts_rank relevance, and `count(*) OVER ()` total
  * - Safe parameterized query parsing: `websearch_to_tsquery` and sanitized prefix `to_tsquery`
  * - Strict regconfig allow-list preventing language injection
- * - Tenant isolation via `buildRawTenantClause` and soft-delete filtering
+ * - Tenant isolation requires an EXPLICIT caller scope: `tenantId` string, or `null` for the
+ *   global scope (`IS NULL`). An omitted scope fails closed (no query runs) — the adapter
+ *   never reads process-wide `currentTenantId`, which is shared by every request.
  * - Parameterized ILIKE fallback with wildcard escaping restricted to missing column/table errors
  */
 
-import type { IFtsAdapter, DatabaseResult, BaseQueryOptions } from "../db-interface";
+import type { DatabaseId, IFtsAdapter, DatabaseResult, DatabaseError } from "../db-interface";
 import type { IDBAdapter } from "../db-interface";
 import postgres from "postgres";
 import { logger } from "@utils/logger";
@@ -42,6 +44,54 @@ const ALLOWED_LANGUAGES = new Set([
   "turkish",
 ]);
 
+const ALLOWED_WEIGHTS = new Set(["A", "B", "C", "D"]);
+
+function assertValidWeight(weight: unknown): "A" | "B" | "C" | "D" {
+  const w = weight === undefined || weight === null ? "D" : String(weight);
+  if (!ALLOWED_WEIGHTS.has(w)) {
+    throw new Error(`Invalid PostgreSQL FTS weight: "${w}". Must be one of A, B, C, D.`);
+  }
+  return w as "A" | "B" | "C" | "D";
+}
+
+type TenantClauseResult =
+  | { ok: true; clause: { sql: string; params: string[] } }
+  | { ok: false; failure: { success: false; message: string; error: DatabaseError } };
+
+/**
+ * Builds the tenant predicate for an FTS query from an EXPLICIT caller scope.
+ *
+ * `undefined` (omitted) fails closed: `buildRawTenantClause` maps it to an
+ * empty clause (no tenant predicate -> spans every tenant), so the adapter
+ * must refuse instead of querying. `null` is the canonical global scope
+ * (`IS NULL`). Process-wide adapter state (`currentTenantId`) is never read
+ * here: it is one mutable field shared by every request.
+ */
+function buildExplicitTenantClause(
+  tenantId: string | null | undefined,
+  paramIndex: number,
+): TenantClauseResult {
+  if (tenantId === undefined || tenantId === "") {
+    return {
+      ok: false,
+      failure: {
+        success: false,
+        message: "Tenant scope is required for PostgreSQL full-text search",
+        error: {
+          code: "FTS_TENANT_SCOPE_REQUIRED",
+          message: "Tenant scope is required for PostgreSQL full-text search",
+        },
+      },
+    };
+  }
+  return {
+    ok: true,
+    clause: buildRawTenantClause({ tenantId: tenantId as DatabaseId | null }, "postgres", {
+      paramIndex,
+    }),
+  };
+}
+
 export class PostgresFtsAdapter implements IFtsAdapter {
   private adapter: IDBAdapter;
   private _provisionedTables = new Set<string>();
@@ -64,7 +114,7 @@ export class PostgresFtsAdapter implements IFtsAdapter {
     const core = this.adapter as any;
     const normalizedCols = columns.map((c) => ({
       name: c.name,
-      weight: c.weight ?? "D",
+      weight: assertValidWeight(c.weight),
     }));
     const key = `${language}:${normalizedCols.map((c) => `${c.name}:${c.weight}`).join(",")}`;
     let expr = this._tsvectorCache.get(key);
@@ -89,6 +139,9 @@ export class PostgresFtsAdapter implements IFtsAdapter {
     columns: Array<{ name: string; weight: "A" | "B" | "C" | "D" }>,
     language: string,
   ): Promise<boolean> {
+    // Validate all weights before any cache short-circuit or try/catch so
+    // invalid weight values always fail closed with an exception.
+    const validatedWeights = columns.map((col) => assertValidWeight(col.weight));
     if (this._provisionedTables.has(safeTable)) return true;
     const core = this.adapter as any;
     if (!core?.sql) return false;
@@ -115,14 +168,15 @@ export class PostgresFtsAdapter implements IFtsAdapter {
 
       // Build generated column expression skipping fields that exist in neither columns nor data
       const weightExprs: string[] = [];
-      for (const col of columns) {
+      for (let i = 0; i < columns.length; i++) {
+        const col = columns[i];
         const hasPhys = colSet.has(col.name);
         if (!hasPhys && !hasDataCol) {
           // A generated column cannot be added if neither exists. Check information_schema and skip that weight.
           continue;
         }
         const safeCol = assertSafeSqlIdentifier(col.name, "column");
-        const weight = col.weight ?? "D";
+        const weight = validatedWeights[i];
         if (hasPhys && hasDataCol) {
           weightExprs.push(
             `setweight(to_tsvector('${language}'::regconfig, coalesce("${safeCol}", data->>'${safeCol}', '')), '${weight}')`,
@@ -217,6 +271,14 @@ export class PostgresFtsAdapter implements IFtsAdapter {
       return { success: true, data: { items: [], total: 0 } };
     }
 
+    // Fail closed on a missing tenant scope BEFORE any SQL runs (including the
+    // provisioning probe inside searchWithTsVector). Single source of truth:
+    // the same helper the query builders use.
+    const entryScope = buildExplicitTenantClause(options?.tenantId, 1);
+    if (!entryScope.ok) {
+      return entryScope.failure;
+    }
+
     const columns: Array<{ name: string; weight: "A" | "B" | "C" | "D" }> = (
       options?.columns ?? [
         { name: "title", weight: "A" },
@@ -225,7 +287,7 @@ export class PostgresFtsAdapter implements IFtsAdapter {
       ]
     ).map((c) => ({
       name: c.name,
-      weight: c.weight ?? "D",
+      weight: assertValidWeight(c.weight),
     }));
 
     const limit = Math.max(
@@ -318,15 +380,14 @@ export class PostgresFtsAdapter implements IFtsAdapter {
 
     const params: unknown[] = [language, queryParam];
 
-    // Tenant clause via centralized helper
-    const tenantOptions: BaseQueryOptions = {
-      tenantId: options?.tenantId ?? core.currentTenantId,
-    };
-    const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(
-      tenantOptions,
-      "postgres",
-      { paramIndex: params.length + 1 },
-    );
+    // `search()` already refused an omitted scope before any SQL runs, so this
+    // is defence-in-depth for a direct caller and cannot fire through search().
+    const tenantClause = buildExplicitTenantClause(options?.tenantId, params.length + 1);
+    if (!tenantClause.ok) {
+      throw new Error(tenantClause.failure.message ?? "Tenant scope is required");
+    }
+
+    const { sql: tenantSql, params: tenantParams } = tenantClause.clause;
     params.push(...tenantParams);
 
     // Soft-delete filter
@@ -442,15 +503,14 @@ export class PostgresFtsAdapter implements IFtsAdapter {
 
     const whereOr = orClauses.length > 0 ? `(${orClauses.join(" OR ")})` : "TRUE";
 
-    // Tenant filter
-    const tenantOptions: BaseQueryOptions = {
-      tenantId: options?.tenantId ?? core.currentTenantId,
-    };
-    const { sql: tenantSql, params: tenantParams } = buildRawTenantClause(
-      tenantOptions,
-      "postgres",
-      { paramIndex: params.length + 1 },
-    );
+    // Tenant filter — explicit scope only, never process-wide state.
+    // defence-in-depth: `search()` refuses an omitted scope before this point.
+    const tenantClause = buildExplicitTenantClause(options?.tenantId, params.length + 1);
+    if (!tenantClause.ok) {
+      throw new Error(tenantClause.failure.message ?? "Tenant scope is required");
+    }
+
+    const { sql: tenantSql, params: tenantParams } = tenantClause.clause;
     params.push(...tenantParams);
 
     // Soft-delete filter

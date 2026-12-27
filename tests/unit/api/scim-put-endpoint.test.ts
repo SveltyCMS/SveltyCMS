@@ -27,14 +27,24 @@ const store = vi.hoisted(() => ({
   }),
   // auth-service.getUserById returns User | null (it unwraps the adapter result)
   getUserById: vi.fn(async () => store.user),
+  checkUser: vi.fn(async () => null),
+  createUser: vi.fn(async () => ({
+    _id: "new-id",
+    email: "new@example.com",
+    username: "new",
+    isActive: true,
+    blocked: false,
+    role: "user",
+    tenantId: "tenant-1",
+  })),
 }));
 
 vi.mock("@src/databases/db", () => ({
   auth: {
     updateUser: store.updateUser,
     getUserById: store.getUserById,
-    createUser: vi.fn(),
-    checkUser: vi.fn(),
+    createUser: store.createUser,
+    checkUser: store.checkUser,
   },
 }));
 
@@ -113,5 +123,47 @@ describe("SCIM PUT applies active", () => {
     const payload = store.updateUser.mock.calls.at(-1)?.[1] as Record<string, unknown>;
     expect(payload).not.toHaveProperty("blocked");
     expect(store.user.blocked).toBe(true);
+  });
+});
+
+describe("SCIM POST /Users awaits createUser", () => {
+  beforeEach(() => {
+    store.checkUser.mockClear();
+    store.createUser.mockClear();
+  });
+
+  it("builds the 201 response from the resolved user, not a pending Promise", async () => {
+    store.checkUser.mockResolvedValueOnce(null);
+    store.createUser.mockResolvedValueOnce({
+      _id: "new-id",
+      email: "new@example.com",
+      username: "new",
+      isActive: true,
+      blocked: false,
+      role: "user",
+      tenantId: "tenant-1",
+    });
+    const url = "http://localhost/api/scim/v2/Users";
+    const event = {
+      request: new Request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userName: "new@example.com", displayName: "New User" }),
+      }),
+      url: new URL(url),
+      locals: {},
+    } as never;
+
+    const res = await handleScimRoutes(event, {} as never, "tenant-1" as never, [
+      "scim",
+      "v2",
+      "Users",
+    ]);
+
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { id?: string; userName?: string };
+    // A Promise reaching buildScimUser yields unknown/missing id fields.
+    expect(body.id).toBe("new-id");
+    expect(body.userName).toBe("new@example.com");
   });
 });

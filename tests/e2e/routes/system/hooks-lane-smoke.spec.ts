@@ -15,8 +15,9 @@ import { expect, test } from "../../fixtures";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { loginAsAdmin } from "../../helpers/auth";
+import { E2E_AUTH_DIR } from "../../harness-paths";
 
-const ADMIN_AUTH = path.join(process.cwd(), "tests/e2e/.auth/admin.json");
+const ADMIN_AUTH = path.join(E2E_AUTH_DIR, "admin.json");
 
 test.describe("Hooks / lane router smoke (admin session)", () => {
   test.use({

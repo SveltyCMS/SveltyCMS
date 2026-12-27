@@ -24,7 +24,7 @@ import {
   setWebsiteTokenAuthCache,
   websiteTokenAuthTags,
   websiteTokenCacheKey,
-} from "@src/databases/auth/credential-auth-cache";
+} from "@src/databases/auth/turbo-auth-cache";
 
 /** Shared holder — populated from the real module by the mock factory. */
 const real = vi.hoisted(() => ({

@@ -13,7 +13,7 @@ import {
 
 /** Cached lazy handle to the turbo GET hook — one module-registry lookup instead of one per call. */
 const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-turbo-get"),
+  () => import("@src/databases/auth/turbo-auth-cache"),
 );
 
 /** Cached lazy handle to the SSO session store — one module-registry lookup instead of one per call. */
@@ -38,7 +38,7 @@ import {
   isReservedRoleIdentifier,
   recordSystemAdminAudit,
 } from "@src/databases/auth/system-admin";
-import { invalidateRolesCache } from "@src/hooks/handle-authorization";
+import { invalidateRolesCache } from "@src/databases/auth/turbo-auth-cache";
 import { isAutomatedTestHarness } from "@utils/private-config-policy";
 import { auditLogService, AuditEventType } from "@src/services/security/audit-service";
 import type {
@@ -64,6 +64,7 @@ async function safeCall<T>(fn: () => Promise<T>, context?: string): Promise<Data
         error: {
           code: err.code || "APP_ERROR",
           message: err.message,
+          statusCode: err.status,
         },
       };
     }
@@ -470,7 +471,7 @@ export class AuthNamespace {
         tenantId: tenantId as DatabaseId,
       });
       if (!result.success || !result.data) {
-        throw new AppError("User not found", 404);
+        throw new AppError("User not found", 404, "USER_NOT_FOUND");
       }
       return result.data;
     });
@@ -837,8 +838,55 @@ export class AuthNamespace {
   async invalidateAllUserSessions(userId: string, options: LocalApiOptions = {}) {
     const auth = await this.getAuth();
     if (!auth) throw new AppError("Authentication system not initialized", 500);
+    const tenantId = options.tenantId as DatabaseId | undefined;
+
+    // 0. Publish the distributed revocation marker + in-process epoch BEFORE the
+    //    row delete. Without this, warm session snapshots on peer workers (and the
+    //    local turbo-auth cache) kept accepting a password-changed user's session
+    //    until its TTL — the adapter call alone only deletes DB rows.
+    try {
+      const { publishUserRevocation } =
+        await import("@src/databases/auth/revocation-publish.server");
+      await publishUserRevocation(String(userId), tenantId ? String(tenantId) : null);
+    } catch (error) {
+      logger.debug("[auth-namespace] user revocation publish failed", error);
+    }
+
+    // 1. Enumerate active sessions so every local cache/store layer is purged.
+    let activeSessions: Array<{ _id?: unknown }> = [];
+    try {
+      const activeRes = await auth.getActiveSessions(userId as DatabaseId, {
+        tenantId: tenantId as DatabaseId,
+        // Only a tenantless call may bypass the tenant predicate; with a live
+        // tenant this must purge only that tenant's sessions.
+        ...(tenantId ? {} : withSystemScope("auth-bootstrap")),
+      });
+      activeSessions = activeRes?.success && Array.isArray(activeRes.data) ? activeRes.data : [];
+    } catch (error) {
+      logger.debug("[auth-namespace] active session lookup failed during invalidation", error);
+    }
+
+    try {
+      const { invalidateTurboAuthForUser } = await loadHandleTurboGetModule();
+      invalidateTurboAuthForUser(String(userId));
+    } catch (error) {
+      logger.debug("[auth-namespace] turbo auth cache invalidation failed", error);
+    }
+
+    if (activeSessions.length > 0) {
+      const { getDefaultSessionStore } = await import("@src/databases/auth/session-manager");
+      const store = getDefaultSessionStore();
+      for (const session of activeSessions) {
+        const sessionId = String(session._id ?? "");
+        if (!sessionId) continue;
+        invalidateSessionCache(sessionId, tenantId as DatabaseId);
+        await store.delete(sessionId as DatabaseId).catch(() => {});
+      }
+    }
+
+    // 2. Delete every DB session row (the authoritative record).
     return auth.invalidateAllUserSessions(userId as DatabaseId, {
-      tenantId: options.tenantId as DatabaseId,
+      tenantId: tenantId as DatabaseId,
     });
   }
 
@@ -1082,6 +1130,18 @@ export class AuthNamespace {
         logger.debug("[auth-namespace] suppressed error", error);
       }
 
+      // A role/permission change is a system-wide authorization change: the local
+      // turbo-auth cache is cleared above, but a peer node's warm context (old
+      // roles/bitset) would otherwise stay valid until its 60s TTL. Publish the
+      // global marker so every node re-resolves permissions from the DB at once.
+      try {
+        const { publishGlobalRevocation } =
+          await import("@src/databases/auth/revocation-publish.server");
+        await publishGlobalRevocation();
+      } catch (error) {
+        logger.debug("[auth-namespace] global revocation publish failed", error);
+      }
+
       await auditLogService.logEvent({
         action: "Updated system roles and permissions",
         actorId: user._id as DatabaseId,
@@ -1297,6 +1357,22 @@ export class AuthNamespace {
 
       if (!batchResult.success)
         throw new AppError(batchResult.message || "Batch action failed", 500);
+
+      // A block or delete is an authorization change: publish the user-scope
+      // revocation marker before touching the caches so a peer node's warm
+      // session snapshot (and a re-primed LRU) rejects the blocked/deleted
+      // user's sessions instead of honouring them until the cache TTL.
+      if (action === "block" || action === "delete") {
+        try {
+          const { publishUserRevocation } =
+            await import("@src/databases/auth/revocation-publish.server");
+          for (const userId of userIds) {
+            await publishUserRevocation(String(userId), tenantId as string | null | undefined);
+          }
+        } catch (error) {
+          logger.debug("[auth-namespace] batch revocation publish failed", error);
+        }
+      }
 
       // Invalidate turbo-auth caches for affected users on block/delete/unblock
       if (action === "block" || action === "delete" || action === "unblock") {

@@ -18,7 +18,7 @@
  */
 
 import type { DatabaseId, ISODateString } from "@src/content/types";
-import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/two-factor-auth";
 import { toSafeSessionUser } from "@src/databases/auth/session-user";
 import type { Role, User } from "@src/databases/auth/types";
 import { nowISODateString } from "@utils/date";
@@ -29,7 +29,7 @@ import {
   rememberTurboSessionSurface,
   setTurboAuthContext,
   turboAuthCache,
-} from "@src/hooks/handle-turbo-get";
+} from "@src/databases/auth/turbo-auth-cache";
 import { lazyModule } from "@utils/lazy-module";
 import { logger } from "@utils/logger";
 import { bindHotTimerDispose } from "@utils/hmr-dispose";

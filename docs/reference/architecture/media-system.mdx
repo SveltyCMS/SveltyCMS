@@ -178,7 +178,7 @@ The gallery never searches what it has already downloaded. `?q=` is a **server**
 
 The sentinel is re-armed on a result-head change (`revealEpoch`) and the scroll handler also reveals/loads when it is within 600 px of the bottom — `IntersectionObserver` only reports threshold _changes_, so a reset alone could otherwise leave it silent.
 
-Implementation: `src/routes/(app)/mediagallery/media-grid.svelte`, `+page.svelte`, `+page.server.ts`, `grid-window.ts`, `media-search-query.ts`. Tests: `tests/unit/routes/mediagallery-grid-window.test.ts`, `tests/unit/routes/mediagallery-search-query.test.ts`, `tests/unit/components/dom/media-grid-virtual-window.test.ts`, `tests/e2e/routes/mediagallery/{large-library,media-pagination}.spec.ts`.
+Implementation: `src/routes/(app)/mediagallery/media-grid.svelte`, `+page.svelte`, `+page.server.ts`, `grid-window.ts`, `media-search-query.ts`. Tests: `tests/unit/routes/mediagallery-route-helpers.test.ts`, `tests/unit/routes/mediagallery-route-helpers.test.ts`, `tests/unit/components/dom/media-grid-virtual-window.test.ts`, `tests/e2e/routes/mediagallery/{large-library,media-pagination}.spec.ts`.
 
 ---
 

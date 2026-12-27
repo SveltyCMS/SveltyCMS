@@ -9,7 +9,7 @@
 // System Logger
 import { logger } from "@utils/logger";
 import { corePermissions } from "./core-permissions";
-import { isCatalogPermissionId } from "./permission-catalog";
+import { isCatalogPermissionId, resolvePermissionId } from "./permission-catalog";
 import { permissionCache } from "@utils/security/permission-cache";
 import { isAdmin } from "./constants";
 import {
@@ -40,15 +40,21 @@ function indexPermission(permission: Permission) {
 
 // Permission registry for dynamic permissions
 const permissionRegistry = new Map<string, Permission>();
+let registryInitialized = false;
 
-// Initialize with core permissions
-corePermissions.forEach((permission) => {
-  permissionRegistry.set(permission._id, permission);
-  indexPermission(permission);
-});
+function ensureRegistryInitialized(): void {
+  if (registryInitialized) return;
+  if (!Array.isArray(corePermissions)) return;
+  registryInitialized = true;
+  corePermissions.forEach((permission) => {
+    permissionRegistry.set(permission._id, permission);
+    indexPermission(permission);
+  });
+}
 
 // Register a new permission
 export function registerPermission(permission: Permission): void {
+  ensureRegistryInitialized();
   permissionRegistry.set(permission._id, permission);
   indexPermission(permission);
   registerBitmaskPermission(permission._id);
@@ -59,6 +65,7 @@ export function registerPermission(permission: Permission): void {
 
 // Get all registered permissions
 export function getAllPermissions(): Permission[] {
+  ensureRegistryInitialized();
   return Array.from(permissionRegistry.values());
 }
 
@@ -70,11 +77,13 @@ export function getAllPermissions(): Permission[] {
 // the catalog, which made /api/user/update-roles answer 400 for the whole payload).
 // Dynamic/plugin permissions are still only known to the registry.
 export function isAcceptablePermissionId(permissionId: string): boolean {
+  ensureRegistryInitialized();
   return permissionRegistry.has(permissionId) || isCatalogPermissionId(permissionId);
 }
 
 // Get a permission by ID
 export function getPermissionById(permissionId: string): Permission | undefined {
+  ensureRegistryInitialized();
   return permissionRegistry.get(permissionId);
 }
 
@@ -547,4 +556,44 @@ export function validateSessionMfaRequirement(
     return true;
   }
   return Boolean(sessionAmr && (sessionAmr.includes("mfa") || sessionAmr.includes("webauthn")));
+}
+
+// ─── Dashboard Access (merged from dashboard-access.ts) ─────────────────────
+
+/** The widget/metrics permission the `/api/dashboard` endpoints require. */
+export const DASHBOARD_READ_PERMISSION = "dashboard:read";
+
+/** The access grant seeded roles carry (legacy spelling of the same surface). */
+export const SYSTEM_DASHBOARD_PERMISSION = "system:dashboard";
+
+/** Any of these grants opens the dashboard page and its endpoints. */
+export const DASHBOARD_ACCESS_PERMISSION_IDS = [
+  DASHBOARD_READ_PERMISSION,
+  SYSTEM_DASHBOARD_PERMISSION,
+] as const;
+
+const DASHBOARD_ACCESS_IDS: ReadonlySet<string> = new Set(DASHBOARD_ACCESS_PERMISSION_IDS);
+
+/** True for a canonical dashboard id or any alias of one. */
+export function isDashboardAccessPermission(permissionId: string): boolean {
+  return DASHBOARD_ACCESS_IDS.has(resolvePermissionId(permissionId));
+}
+
+/**
+ * True when any of `roles` grants dashboard access. Reads the same role rows the
+ * page guard already has in `locals.roles` — no DB lookup, no allocation beyond
+ * the walk itself.
+ */
+export function rolesGrantDashboardAccess(
+  roles: readonly { permissions?: readonly string[] | null }[] | null | undefined,
+): boolean {
+  if (!roles) return false;
+  for (const role of roles) {
+    const permissions = role?.permissions;
+    if (!permissions) continue;
+    for (const permission of permissions) {
+      if (isDashboardAccessPermission(permission)) return true;
+    }
+  }
+  return false;
 }

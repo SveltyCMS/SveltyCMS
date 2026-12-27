@@ -24,7 +24,7 @@ import type {
 import { invalidateSessionCache } from "./session-cache";
 
 const loadHandleTurboGetModule = /* @__PURE__ */ lazyModule(
-  () => import("@src/hooks/handle-turbo-get"),
+  () => import("@src/databases/auth/turbo-auth-cache"),
 );
 
 /**
@@ -89,7 +89,7 @@ import { logger } from "@utils/logger";
 import { corePermissions } from "./core-permissions";
 import { isAdmin } from "./constants";
 import { computeUserPermMask, ADMIN_PERM_MASK } from "./permission-bitmask";
-import { getPermissionEpoch } from "./permission-epoch.server";
+import { getPermissionEpoch } from "./revocation-publish.server";
 import type { Permission, Role, Session, SessionStore, Token, User, ApiKey } from "./types";
 import { hasTenantBypass } from "@src/databases/system-tenant-scope";
 import { publishUserRevocation } from "./revocation-publish.server";
@@ -1500,7 +1500,7 @@ export class Auth {
     const existing = await this.db.auth.getApiKeyById(id, options);
     const result = await this.db.auth.revokeApiKey(id, options);
     if (result.success && existing.success && existing.data?.hash) {
-      const { invalidateApiKeyAuth } = await import("./credential-auth-cache");
+      const { invalidateApiKeyAuth } = await import("./turbo-auth-cache");
       await invalidateApiKeyAuth(String(id), options?.tenantId ?? null, existing.data.hash);
     }
     return result;

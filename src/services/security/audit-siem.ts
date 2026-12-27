@@ -30,8 +30,8 @@ import { logger } from "@utils/logger";
 export const AUDIT_SIEM_WEBHOOK_URL_SETTING = "AUDIT_SIEM_WEBHOOK_URL";
 export const AUDIT_SIEM_WEBHOOK_SECRET_SETTING = "AUDIT_SIEM_WEBHOOK_SECRET";
 export const AUDIT_SIEM_MIN_SEVERITY_SETTING = "AUDIT_SIEM_MIN_SEVERITY";
-export const AUDIT_SIEM_EVENT_NAME = "audit.siem";
-export const DEFAULT_AUDIT_SIEM_MIN_SEVERITY: AuditSeverity = "low";
+const AUDIT_SIEM_EVENT_NAME = "audit.siem";
+const DEFAULT_AUDIT_SIEM_MIN_SEVERITY: AuditSeverity = "low";
 
 const AUDIT_SIEM_SCHEMA_VERSION = "1.0.0";
 const SEVERITIES: readonly AuditSeverity[] = ["low", "medium", "high", "critical"];

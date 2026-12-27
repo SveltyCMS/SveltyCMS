@@ -21,7 +21,7 @@ import {
   isDateColumnKey,
   isDateLikeColumnName,
   isJsonSerializableValue,
-} from "@src/databases/core/sql-values";
+} from "@src/databases/core/sql-write";
 
 describe("isDateLikeColumnName", () => {
   it("recognizes the special pair and temporal suffixes", () => {

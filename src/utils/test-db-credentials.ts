@@ -160,6 +160,18 @@ export function getBenchmarkTestEnv(
   env.AUDIT_CHAIN_SYNC = finalCompliance ? "true" : "false";
   env.DISABLE_AUDIT_LOGS = finalCompliance ? "false" : "true";
 
+  // A `+REDIS` benchmark variant only exercises the real L2 cache when the
+  // server can reach Redis. The spawned server env is an explicit whitelist, so
+  // the connection coordinates must be derived here — otherwise
+  // `cacheService` builds `redis://undefined:undefined`, logs a connect failure
+  // and the run silently measures the no-Redis L2 path.
+  if (overrides.USE_REDIS === "true") {
+    env.REDIS_HOST = overrides.REDIS_HOST || process.env.REDIS_HOST || "127.0.0.1";
+    env.REDIS_PORT = overrides.REDIS_PORT || process.env.REDIS_PORT || "6379";
+    const redisPassword = overrides.REDIS_PASSWORD ?? process.env.REDIS_PASSWORD;
+    if (redisPassword) env.REDIS_PASSWORD = redisPassword;
+  }
+
   // Always isolate media under the sandbox for benchmarks (local + ci-fresh).
   // Without this, ci-fresh wizard defaults can leave MEDIA_FOLDER missing/unwritable
   // and HTTP upload warmups fail 8/8.

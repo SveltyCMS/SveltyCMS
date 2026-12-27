@@ -59,9 +59,11 @@ import {
   createCleanTypeName,
 } from "./resolvers/collections";
 import { contentSystem } from "@src/content/index.server";
-import { contentStore } from "@stores/content-registry.svelte";
 import { ensureSchemaHotFlags } from "@src/services/sdk/namespaces/collections/schema-store";
-import { isAdmin } from "@src/databases/auth/constants";
+import { isAdmin, isTenantScoped } from "@src/databases/auth/constants";
+import { evaluateSystemAdmin, recordSystemAdminAudit } from "@src/databases/auth/system-admin";
+import { withSystemScope } from "@src/databases/system-tenant-scope";
+import type { BaseQueryOptions } from "@src/databases/db-interface";
 import { getAllowedFieldSet } from "@src/services/security/field-permission-service";
 import { getAccessRuleConfig } from "@src/services/security/access-rule-service";
 import {
@@ -182,7 +184,7 @@ function resolveGraphqlTargetCollection(
   fieldName: string,
   tenantId?: string | null,
 ): Schema | undefined {
-  const currentVersion = contentStore.contentVersion;
+  const currentVersion = contentSystem.version;
   if (currentVersion !== graphqlFieldCacheVersion) {
     graphqlFieldToSchemaIdCache.clear();
     graphqlFieldCacheVersion = currentVersion;
@@ -205,7 +207,7 @@ function resolveGraphqlTargetCollection(
   targetCollection = peekReadySchema(tenantId as DatabaseId, fieldName.toLowerCase());
 
   if (!targetCollection) {
-    const collections = contentStore.getCollections(tenantId);
+    const collections = contentSystem.getCollections(tenantId);
     for (const c of collections) {
       if (!c._id) continue;
       const cleanName = createCleanTypeName({ _id: c._id, name: c.name });
@@ -235,7 +237,7 @@ function resolveGraphqlTargetCollection(
   }
   if (targetCollection?._id) {
     graphqlFieldToSchemaIdCache.set(mapKey, String(targetCollection._id));
-  } else if (contentStore.getCollections(tenantId).length > 0) {
+  } else if (contentSystem.getCollections(tenantId).length > 0) {
     graphqlFieldToSchemaIdCache.set(mapKey, null);
   }
   return targetCollection;
@@ -248,7 +250,7 @@ function ensureGraphqlCollectionResolver(): void {
     const target = resolveGraphqlTargetCollection(rootField, tenantId);
     if (target?._id) return String(target._id);
     const prefix = `${tenantId || "global"}:`;
-    if (contentStore.getCollections(tenantId).length > 0) return null;
+    if (contentSystem.getCollections(tenantId).length > 0) return null;
     for (const [key] of schemaCacheEntries()) {
       if (key.startsWith(prefix)) return null;
     }
@@ -380,17 +382,25 @@ async function tryGraphqlFastPath(
   const role = (ctx.user as { role?: string } | null)?.role;
   const admin = isAdmin(ctx.user);
   const rawHooks = (targetCollection as { hooks?: Record<string, unknown> }).hooks;
+  const accessRules = getAccessRuleConfig();
+  const collectionKeyId = String(targetCollection._id);
+  const collectionKeyName =
+    typeof targetCollection.name === "string" && targetCollection.name
+      ? targetCollection.name
+      : collectionKeyId;
   const wireReadSafe =
     !hot._hasEncryptedFields &&
     !rawHooks?.afterRead &&
     !rawHooks?.afterFind &&
     (admin ||
-      (!(targetCollection as { ownership?: unknown }).ownership &&
+      (!targetCollection.permissions &&
+        !(targetCollection as { ownership?: unknown }).ownership &&
         !hot._hasGuardedFields &&
-        !getAllowedFieldSet(String(targetCollection._id), role) &&
-        // Row-level access rules are applied by the SDK resolver, not by the
-        // raw wire stream. Decline the fast path when this collection has one.
-        getAccessRuleConfig()?.[String(targetCollection._id)] === undefined));
+        !getAllowedFieldSet(collectionKeyId, role) &&
+        // Row-level access rules (keyed by ID or collection name) are applied
+        // by the SDK resolver, not by the raw wire stream. Decline fast path.
+        accessRules?.[collectionKeyId] === undefined &&
+        accessRules?.[collectionKeyName] === undefined));
   // Admit empty filters and simple `{ status: "publish" | "published" }` filters
   // onto the wire stream via `requirePublished: true` (matching REST read lane).
   let wireFilterMode: "none" | "published" | "complex" = "none";
@@ -441,6 +451,7 @@ async function tryGraphqlFastPath(
     filter: matched.filter,
     publicationFilter: ctx.publicationFilter || "all",
     user: ctx.user,
+    roles: ctx.roles,
     fields,
     skipAdminEnvelope: true,
     attachCollection: false,
@@ -614,7 +625,7 @@ import {
 } from "./resolvers/data-operations";
 import { createLoaders } from "./loaders";
 
-import { AppError } from "@utils/error-handling";
+import { AppError, raise } from "@utils/error-handling";
 import { validateCsrfForRequest } from "@utils/security/csrf-utils";
 import { isSecureCookieContext } from "@src/databases/auth/constants";
 import { logger } from "@utils/logger";
@@ -883,7 +894,7 @@ export async function _getYogaApp(dbAdapter: any, tenantId?: string | null) {
       // type, which differs from the `GraphQLSchema` this module constructs.
       schema: schema as any,
       graphqlEndpoint: "/api/graphql",
-      landingPage: true,
+      landingPage: !isIntrospectionBlocked(),
       renderGraphiQL: renderGraphiQLWithAdminLink,
       cors: false,
       batching: { limit: 10 },
@@ -1132,6 +1143,61 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
 
   if (!locals.user) {
     throw new AppError("Unauthorized: Login required for GraphQL", 401);
+  }
+
+  // RULE: cross-tenant override is master-only and server-owned — mirrors the
+  // REST dispatcher (`src/routes/api/[...path]/+server.ts`) so the two
+  // transports cannot drift.
+  let isTenantOverride = false;
+  if (url.searchParams.has("tenantId")) {
+    const candidateTenant = url.searchParams.get("tenantId")!;
+    if (
+      (!Array.isArray(locals.roles) || locals.roles.length === 0) &&
+      (locals.isAdmin || isAdmin(locals.user))
+    ) {
+      try {
+        const installedRoles = await getDb()?.auth?.getAllRoles?.(
+          isTenantScoped(locals.user)
+            ? ({ tenantId: locals.tenantId } as BaseQueryOptions)
+            : (withSystemScope("auth-bootstrap") as BaseQueryOptions),
+        );
+        if (Array.isArray(installedRoles) && installedRoles.length > 0) {
+          locals.roles = installedRoles;
+        }
+      } catch (err) {
+        logger.debug("[GraphQL] role hydration for tenantId override failed", err);
+      }
+    }
+    const decision = evaluateSystemAdmin(locals.user, locals.roles);
+    const isCrossTenant = candidateTenant !== String(locals.tenantId ?? "");
+    if (!decision.isSystemAdmin || !/^[A-Za-z0-9_-]{1,64}$/.test(candidateTenant)) {
+      if (isCrossTenant) {
+        await recordSystemAdminAudit({
+          action: "cross_tenant_access",
+          result: "failure",
+          actor: locals.user,
+          targetTenantId: candidateTenant,
+          path: url.pathname,
+          details: { reason: decision.reason, code: "FORBIDDEN_OR_INVALID_TENANT" },
+        });
+      }
+      raise(
+        !decision.isSystemAdmin ? 403 : 400,
+        !decision.isSystemAdmin ? "Forbidden: Cannot override tenantId" : "Invalid tenantId format",
+        !decision.isSystemAdmin ? "FORBIDDEN" : "INVALID_TENANT_ID",
+      );
+    }
+    if (isCrossTenant) {
+      await recordSystemAdminAudit({
+        action: "cross_tenant_access",
+        result: "success",
+        actor: locals.user,
+        targetTenantId: candidateTenant,
+        path: url.pathname,
+      });
+    }
+    locals.tenantId = candidateTenant as DatabaseId;
+    isTenantOverride = true;
   }
 
   // 🔒 CSRF parity with the REST dispatcher: a session-authenticated POST must
@@ -1383,14 +1449,10 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
   let published: CoalescedGraphqlRead | null = null;
   try {
     // ── CACHE MISS PATH: Load content system, DB adapter & Yoga app ──
-    if (contentStore.isReloading) {
-      if (PROFILE_WRITE_ENABLED) {
-        const reloadEnd = profileMark("gql:waitForReload");
-        await contentStore.waitForReload();
-        reloadEnd();
-      } else {
-        await contentStore.waitForReload();
-      }
+    if (contentSystem.isReloading) {
+      const reloadEnd = PROFILE_WRITE_ENABLED ? profileMark("gql:waitForReload") : null;
+      await contentSystem.waitForReload();
+      reloadEnd?.();
     }
 
     const tFast0 = STAMP_GQL_SPLIT ? performance.now() : 0;
@@ -1453,6 +1515,7 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
       const yogaCtx = {
         user: locals.user,
         tenantId: locals.tenantId,
+        isTenantOverride,
         roles: locals.roles,
         cacheSlot: { value: null as string | null },
         dbAdapter: adapter,
@@ -1461,7 +1524,10 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         parsedDocument: locals.__graphqlAst,
         get loaders() {
           if (!_loaders) {
-            _loaders = createLoaders(adapter, locals.tenantId || null, publicationFilter);
+            _loaders = createLoaders(adapter, locals.tenantId || null, publicationFilter, {
+              user: locals.user,
+              roles: locals.roles,
+            });
           }
           return _loaders;
         },
@@ -1550,11 +1616,15 @@ async function handleRequest(event: RequestEvent): Promise<Response> {
         headers: responseHeaders,
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Internal Server Error";
       const status =
         typeof err === "object" && err && "status" in err && typeof err.status === "number"
           ? err.status
           : 500;
+      const rawMessage = err instanceof Error ? err.message : "Internal Server Error";
+      const message =
+        process.env.NODE_ENV === "production" && status >= 500
+          ? "Internal Server Error"
+          : rawMessage;
       logger.error("GraphQL Request Error:", err);
       return new Response(
         JSON.stringify({

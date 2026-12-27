@@ -16,6 +16,7 @@ import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { SQLiteAdapter } from "@src/databases/sqlite/sqlite-adapter";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -100,18 +101,23 @@ describe("SQLite deferred index DDL lifecycle", () => {
       pendingIndexTimers: Set<ReturnType<typeof setTimeout>>;
     };
 
-    // Fire a scheduled index: covers deferIndexDdl body + timer callback.
-    internals.schedulePublishedListIndex("posts", "views", "asc", false, false);
-    expect(internals.pendingIndexTimers.size).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(internals.pendingIndexTimers.size).toBe(0);
+    vi.useFakeTimers();
+    try {
+      // Fire a scheduled index: covers deferIndexDdl body + timer callback.
+      internals.schedulePublishedListIndex("posts", "views", "asc", false, false);
+      expect(internals.pendingIndexTimers.size).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(internals.pendingIndexTimers.size).toBe(0);
 
-    // Schedule another and disconnect before it fires: covers clearTimeout cleanup.
-    internals.schedulePublishedListIndex("posts", "title", "desc", true, true);
-    expect(internals.pendingIndexTimers.size).toBe(1);
+      // Schedule another and disconnect before it fires: covers clearTimeout cleanup.
+      internals.schedulePublishedListIndex("posts", "title", "desc", true, true);
+      expect(internals.pendingIndexTimers.size).toBe(1);
 
-    const result = await adapter.disconnect();
-    expect(result.success).toBe(true);
-    expect(internals.pendingIndexTimers.size).toBe(0);
+      const result = await adapter.disconnect();
+      expect(result.success).toBe(true);
+      expect(internals.pendingIndexTimers.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

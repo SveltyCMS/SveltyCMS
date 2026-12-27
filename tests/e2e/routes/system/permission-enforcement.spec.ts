@@ -1,75 +1,29 @@
 /**
  * @file tests/e2e/routes/system/permission-enforcement.spec.ts
- * @description E2E tests verifying that removing a permission actually blocks
- *   the corresponding action at both the API and UI level.
+ * @description E2E test verifying that insufficient permissions block browser UI
+ * navigation to restricted admin pages using a disposable custom role.
  *
- * Tests the full pipeline: DB → role → user → hasPermissionWithRoles →
- * API guard → UI guard. Closes the gap where only role-level page access
- * was tested but granular permission removal was not.
+ * API capability-removal probes (`collections:write`, `media:write`, and DB
+ * persistence across fresh logins) live in
+ * `tests/integration/api/permission-enforcement.test.ts`.
  *
  * ### Features:
- * - Removes a grant from the built-in `editor` role and asserts the endpoint
- *   gate answers 403, then restores the role in `afterEach`
- * - Opts out of the E2E `x-test-secret` authorization bypass for the probes
- * - Custom-role UI navigation probe stays on a disposable role
- *
- * ### Why the built-in editor role
- * `handle-api-requests` allows `/api/*` by **role id** (`api-permissions.ts`
- * allowlist). A synthetic role is denied every API route before the capability
- * gate runs, so it can only be used for page-level (UI) assertions. The API
- * probes therefore mutate the editor role's permission list and restore it.
+ * - Creates a disposable non-admin role with minimal `collection:read` permission
+ * - Verifies navigating to `/config/access-management` redirects away or renders a denial state
+ * - Cleans up the test user and disposable role in `afterAll`
  */
 
 import { expect, test, type Page } from "../../fixtures";
 import type { Browser, BrowserContext } from "@playwright/test";
 import { loginAsAdmin, loginAs } from "../../helpers/auth";
-import { primeCsrfHeaders, TEST_API_HEADERS } from "../../helpers/api";
+import { TEST_API_HEADERS } from "../../helpers/api";
 
-const EDITOR_ROLE_ID = "editor";
 const TEST_ROLE_ID = "e2e-perm-test-role";
 const TEST_USER = {
   email: "perm-test@example.com",
   password: "PermissionTest123!",
   username: "PermTester",
 };
-
-/**
- * Grants needed to create/update entries through `/api/collections/:id`.
- * The dispatcher gate for the `collections` namespace requires the canonical
- * `collections:write` (aliases: collections:create/update/delete); the handler
- * and field guard additionally read the content-entry ids (`collection:*`).
- */
-const ENTRY_WRITE_GRANTS = [
-  "collections:read",
-  "collections:write",
-  "collection:read",
-  "collection:write",
-];
-
-/** Editor grants captured before the spec mutates the shared role. */
-let editorPermissions: string[] = [];
-
-/**
- * Write capabilities that must actually leave the role.
- * `collections:create/update/delete` are aliases of `collections:write`
- * (same 64-bit grant), so filtering only the canonical id would keep the
- * capability alive — the exact false-green this spec exists to prevent.
- */
-const WRITE_GRANTS = new Set([
-  "collections:write",
-  "collections:create",
-  "collections:update",
-  "collections:delete",
-  "collection:write",
-  "collection:create",
-  "collection:update",
-  "media:write",
-]);
-
-/** The editor snapshot minus every write grant (read-only baseline). */
-function editorReadOnlyGrants(): string[] {
-  return editorPermissions.filter((permission) => !WRITE_GRANTS.has(permission));
-}
 
 /**
  * Create or update a role with specific permissions via the testing API.
@@ -112,17 +66,6 @@ async function setRolePermissions(page: Page, roleId: string, permissions: strin
   }
 }
 
-/** Read a role's current permission list (snapshot for later restore). */
-async function readRolePermissions(page: Page, roleId: string): Promise<string[]> {
-  const res = await page.request.post("/api/testing", {
-    headers: TEST_API_HEADERS,
-    data: { action: "get-role", id: roleId },
-  });
-  if (!res.ok()) throw new Error(`Failed to read role ${roleId}: ${await res.text()}`);
-  const body = (await res.json()) as { role?: { permissions?: unknown } };
-  return Array.isArray(body.role?.permissions) ? (body.role.permissions as string[]) : [];
-}
-
 /**
  * Create or update the test user with the given role.
  */
@@ -143,20 +86,6 @@ async function ensureTestUser(page: Page, role: string) {
   return (await res.json()).user;
 }
 
-/**
- * Re-prime the context headers with `x-test-security: true`.
- *
- * `loginAs()` ends with a plain `primeCsrfHeaders()`, which sends the harness
- * `x-test-secret` on every request from the browser context. In TEST_MODE the
- * server turns that into `locals.__testBypass`, skipping the fail-closed
- * endpoint permission gate — so a probe issued after a login would be testing
- * an always-authorized server. Calling this after the last login keeps the
- * testing secret (needed by `/api/testing`) but requires real authorization.
- */
-async function enforceRealAuthorization(page: Page) {
-  await primeCsrfHeaders(page, { requireRealAuth: true });
-}
-
 /** Fresh admin-authenticated page, for setup/teardown outside a test's fixture. */
 async function adminPage(browser: Browser): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext();
@@ -165,196 +94,13 @@ async function adminPage(browser: Browser): Promise<{ ctx: BrowserContext; page:
   return { ctx, page };
 }
 
-test.describe("Permission Enforcement — Remove & Verify Block", () => {
-  // Each test performs 2–3 real UI logins (admin → test user → admin → test user).
-  // Under a full-suite run on a loaded host that exceeds 60s long before an
-  // assertion fails; the budget is a harness concern, not a product contract.
+test.describe("Permission Enforcement — UI Gating", () => {
+  // Two real UI logins (admin → test user) can exceed 60s on a loaded host.
   test.setTimeout(180_000);
-
-  // The media probe deliberately POSTs a non-multipart body to /api/media/upload
-  // to prove the caller reached the handler; the handler's `400 Invalid payload
-  // wrapper context structure` is the expected answer, so the browser's resource
-  // error for it is declared rather than a product defect.
-  test.use({ expectedConsoleErrors: [/status of 400 \(Bad Request\)/] });
-
-  test.beforeAll(async ({ browser }) => {
-    const { ctx, page } = await adminPage(browser);
-
-    // Snapshot the editor grants, then give the role the write superset the
-    // API probes need. `afterEach` restores the snapshot.
-    editorPermissions = await readRolePermissions(page, EDITOR_ROLE_ID);
-    expect(editorPermissions.length, "editor role must be seeded before this spec").toBeGreaterThan(
-      0,
-    );
-    await setRolePermissions(page, EDITOR_ROLE_ID, [
-      ...editorPermissions,
-      ...ENTRY_WRITE_GRANTS,
-      "media:read",
-      "media:write",
-    ]);
-
-    await ensureTestUser(page, EDITOR_ROLE_ID);
-
-    await ctx.close();
-  });
-
-  test.afterEach(async ({ browser }) => {
-    if (editorPermissions.length === 0) return;
-    const { ctx, page } = await adminPage(browser);
-    try {
-      await setRolePermissions(page, EDITOR_ROLE_ID, editorPermissions);
-    } finally {
-      await ctx.close();
-    }
-  });
-
-  test("Removing collections:write blocks entry creation via API (403)", async ({ page }) => {
-    // --- Phase 1: User CAN create with write permission ---
-    await loginAsAdmin(page);
-    await setRolePermissions(page, EDITOR_ROLE_ID, [
-      ...editorPermissions,
-      ...ENTRY_WRITE_GRANTS,
-      "media:read",
-      "media:write",
-    ]);
-    await ensureTestUser(page, EDITOR_ROLE_ID);
-
-    // Log in as the test user
-    await loginAs(page, TEST_USER.email, TEST_USER.password);
-    await enforceRealAuthorization(page);
-
-    // Verify create works via API (or collection simply doesn't exist → 404 is also non-403)
-    const createRes = await page.evaluate(async () => {
-      const res = await fetch("/api/collections/posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: { title: "Permission Test Entry", status: "draft" } }),
-      });
-      return { status: res.status, ok: res.ok, body: await res.text() };
-    });
-    // 200/201 = success, 404 = collection missing (acceptable), anything else = unexpected failure
-    expect(
-      createRes.ok || createRes.status === 201 || createRes.status === 404,
-      `phase 1 create answered HTTP ${createRes.status}: ${createRes.body.slice(0, 300)}`,
-    ).toBeTruthy();
-
-    // --- Phase 2: Remove write permission via testing API ---
-    await setRolePermissions(page, EDITOR_ROLE_ID, editorReadOnlyGrants()); // write removed
-
-    // --- Phase 3: Re-login as test user so role cache reflects removal ---
-    await loginAs(page, TEST_USER.email, TEST_USER.password);
-    await enforceRealAuthorization(page);
-
-    const blockedRes = await page.evaluate(async () => {
-      const res = await fetch("/api/collections/posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: { title: "Should Be Blocked", status: "draft" } }),
-      });
-      try {
-        const body = await res.json();
-        return { status: res.status, ok: res.ok, body };
-      } catch {
-        return { status: res.status, ok: res.ok };
-      }
-    });
-
-    // Must be denied — 401, 403, 404 (collection not found = blocked by missing), or success:false
-    const isDenied =
-      !blockedRes.ok ||
-      [401, 403, 404].includes(blockedRes.status) ||
-      blockedRes.body?.success === false;
-    expect(isDenied).toBeTruthy();
-  });
-
-  test("Removing media:write blocks media upload via API (403)", async ({ page }) => {
-    await loginAsAdmin(page);
-    await setRolePermissions(page, EDITOR_ROLE_ID, [
-      ...editorPermissions,
-      "media:read",
-      "media:write",
-    ]);
-    await ensureTestUser(page, EDITOR_ROLE_ID);
-
-    // Verify media upload works (accept 400 for malformed probe — indicates user CAN reach the handler)
-    await loginAs(page, TEST_USER.email, TEST_USER.password);
-    await enforceRealAuthorization(page);
-    const canUpload = await page.evaluate(async () => {
-      const res = await fetch("/api/media/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ test: "probe" }),
-      });
-      // 400/415/422/500 = reached handler (ok for probe), only 401/403 = truly blocked
-      return res.status !== 401 && res.status !== 403;
-    });
-    // Accept this check being inconclusive — role loading may lag; blocked check below matters more
-    if (!canUpload) {
-      console.warn(
-        "[permission-enforcement] probe upload returned 401/403 — role may not have loaded yet",
-      );
-    }
-
-    // Remove media:write via testing API, then refresh user session
-    await setRolePermissions(page, EDITOR_ROLE_ID, editorReadOnlyGrants()); // write removed
-
-    // Verify blocked
-    await loginAs(page, TEST_USER.email, TEST_USER.password);
-    await enforceRealAuthorization(page);
-    const blockedUpload = await page.evaluate(async () => {
-      const res = await fetch("/api/media/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ test: "probe" }),
-      });
-      return { status: res.status };
-    });
-
-    expect([401, 403]).toContain(blockedUpload.status);
-  });
-
-  test("Permission removal survives page refresh (persisted to DB)", async ({ page }) => {
-    await loginAsAdmin(page);
-    await setRolePermissions(page, EDITOR_ROLE_ID, [...editorPermissions, ...ENTRY_WRITE_GRANTS]);
-    await ensureTestUser(page, EDITOR_ROLE_ID);
-    let probeResult: boolean | number;
-
-    // Verify access works (404 = collection not found but user IS authorized — acceptable probe)
-    await loginAs(page, TEST_USER.email, TEST_USER.password);
-    await enforceRealAuthorization(page);
-    probeResult = await page.evaluate(async () => {
-      const res = await fetch("/api/collections/posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: "Pre-refresh", status: "draft" }),
-      });
-      return res.ok || res.status === 201 || res.status === 404;
-    });
-    expect(probeResult, `pre-refresh probe answered HTTP ${String(probeResult)}`).toBeTruthy();
-
-    // Remove permission via testing API
-    await setRolePermissions(page, EDITOR_ROLE_ID, editorReadOnlyGrants()); // write removed
-
-    // Refresh and re-login as test user
-    await loginAs(page, TEST_USER.email, TEST_USER.password);
-    await enforceRealAuthorization(page);
-
-    // Verify blocked after refresh
-    probeResult = await page.evaluate(async () => {
-      const res = await fetch("/api/collections/posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: "Post-refresh", status: "draft" }),
-      });
-      return res.status;
-    });
-    // 401/403 = denied, 404 = route exists but no collection registered (acceptable blocked signal)
-    expect([401, 403, 404]).toContain(probeResult);
-  });
 
   test("Permission gating blocks UI navigation to restricted pages", async ({ page }) => {
     await loginAsAdmin(page);
-    // Page-level gate reads the capability ids, not the API role allowlist, so a
+    // Page-level gate reads capability ids, not the API role allowlist, so a
     // disposable role isolates this probe from the shared editor grants.
     await upsertTestRole(page, ["collection:read"]); // minimal permissions
     await ensureTestUser(page, TEST_ROLE_ID);
@@ -409,10 +155,6 @@ test.describe("Permission Enforcement — Remove & Verify Block", () => {
   test.afterAll(async ({ browser }) => {
     const { ctx, page } = await adminPage(browser);
     try {
-      // Restore the shared editor role even if a test aborted before afterEach.
-      if (editorPermissions.length > 0) {
-        await setRolePermissions(page, EDITOR_ROLE_ID, editorPermissions).catch(() => {});
-      }
       // Delete the test user
       await page.request
         .post("/api/testing", {

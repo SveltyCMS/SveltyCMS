@@ -32,6 +32,11 @@ vi.mock("@utils/security/csrf-utils", () => ({
   validateCsrfForRequest: vi.fn(),
 }));
 
+vi.mock("@src/services/core/settings-service", () => ({
+  getPublicSettingSync: vi.fn(() => undefined),
+  getPrivateSettingSync: vi.fn(() => undefined),
+}));
+
 // The route gates preview authorization on `collections:read`; grant it per
 // test so these suites can exercise both the authorization contract and the
 // RBAC refusal branch.
@@ -204,6 +209,19 @@ describe("POST /api/preview/authorize", () => {
     const response = await POST(makeEvent({ schema, entry }));
 
     expect(response.status).toBe(404);
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it("rejects a previewTargetUrl whose origin is not allowed", async () => {
+    const response = await POST(
+      makeEvent({ schema, entry, previewTargetUrl: "https://evil.example/posts/draft" }),
+    );
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(403);
+    expect(body.success).toBe(false);
+    expect(body.code).toBe("FORBIDDEN");
+    expect(mockFindById).not.toHaveBeenCalled();
     expect(mockGenerate).not.toHaveBeenCalled();
   });
 

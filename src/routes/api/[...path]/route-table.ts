@@ -8,7 +8,8 @@
  * - Unified `API_ROUTE_TABLE` mapping every canonical namespace and its aliases
  * - Pure, zero-dependency module safe to import from hooks, scripts, and tests
  * - Shared canonical permission resolvers (polymorphic, zero megamorphic closures)
- * - Derived builders for `NAMESPACE_CONFIG`, `ENDPOINT_PERMISSIONS`, and `TENANT_REQUIRED_NAMESPACES`
+ * - Derived builders for `NAMESPACE_CONFIG`, `ENDPOINT_PERMISSIONS`, `TENANT_REQUIRED_NAMESPACES`,
+ *   and cacheable API namespaces / prefixes
  */
 
 export type EndpointPermission = string | ((method: string) => string);
@@ -22,7 +23,11 @@ export interface ApiRouteEntry {
   readonly permission?: EndpointPermission;
   /** True when the namespace only operates on tenant-owned rows and must fail closed without a tenant in MULTI_TENANT mode. */
   readonly tenantScoped: boolean;
-  /** Additional namespace keys that share the exact same handler, permission, and tenant scoping. */
+  /** True when GET/HEAD requests on this namespace qualify for the `HYPER_TURBO` cacheable API lane. */
+  readonly cacheable?: boolean;
+  /** True when non-stashed GET 200 responses in `+server.ts` warm the L1 dispatcher turbo cache. */
+  readonly dispatcherCacheable?: boolean;
+  /** Additional namespace keys that share the exact same handler, permission, tenant scoping, and cacheability. */
   readonly aliases?: readonly string[];
 }
 
@@ -53,19 +58,21 @@ const USER_RW = (m: string) => (isReadMethod(m) ? "user:read" : "user:write");
  * Single declarative registry for all catch-all `/api/<namespace>` routes.
  *
  * Adding a new namespace here automatically wires:
- * - `+server.ts` (`NAMESPACE_CONFIG` / `NAMESPACE_MAP` / `_API_NAMESPACE_KEYS`)
+ * - `+server.ts` (`NAMESPACE_CONFIG` / `NAMESPACE_MAP` / `_API_NAMESPACE_KEYS` / `CACHEABLE_GET_NAMESPACES`)
  * - `endpoint-permissions.ts` (`ENDPOINT_PERMISSIONS`, fail-closed null-prototype map)
  * - `tenant-required.server.ts` (`TENANT_REQUIRED_NAMESPACES`)
+ * - `handle-request-classifier.ts` (`CACHEABLE_PREFIXES` / `CACHEABLE_SEGMENTS_SET`)
  */
 export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
   // ── Auth, Users & Permissions ──────────────────────────────────────────────
   auth: { handler: "auth", fn: "handleAuthUserRoutes", tenantScoped: false },
-  user: { handler: "auth", fn: "handleAuthUserRoutes", tenantScoped: false },
+  user: { handler: "auth", fn: "handleAuthUserRoutes", tenantScoped: false, cacheable: true },
   permission: {
     handler: "auth",
     fn: "handlePermissionRoutes",
     permission: "system:admin",
     tenantScoped: false,
+    cacheable: true,
   },
   "get-tokens-provided": { handler: "auth", fn: "handleAuthUserRoutes", tenantScoped: false },
   // GDPR Right to Access / Erasure (authenticated self-service; handler enforces self-or-admin)
@@ -81,6 +88,7 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleTokenRoutes",
     permission: SYSTEM_RW,
     tenantScoped: false,
+    cacheable: true,
     aliases: ["website-tokens"],
   },
   "api-keys": {
@@ -88,6 +96,7 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleApiKeyRoutes",
     permission: SYSTEM_RW,
     tenantScoped: false,
+    cacheable: true,
   },
 
   // ── Collections & Content ──────────────────────────────────────────────────
@@ -96,6 +105,8 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleCollectionsRoutes",
     permission: COLLECTIONS_RW,
     tenantScoped: true,
+    cacheable: true,
+    dispatcherCacheable: true,
   },
 
   "virtual-collections": {
@@ -109,6 +120,8 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleContentRoutes",
     permission: COLLECTION_RW,
     tenantScoped: true,
+    cacheable: true,
+    dispatcherCacheable: true,
     aliases: ["content-structure"],
   },
   search: {
@@ -128,6 +141,7 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleGraphqlRoutes",
     permission: COLLECTION_RW,
     tenantScoped: false,
+    cacheable: true,
   },
 
   // ── Media & Virtual Folders ────────────────────────────────────────────────
@@ -136,6 +150,7 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleMediaRoutes",
     permission: MEDIA_RWD,
     tenantScoped: false,
+    cacheable: true,
   },
   // Virtual folders are part of the media system (sidebar tree, folder CRUD,
   // drag-drop targets) — gate them with the media capabilities the media
@@ -153,6 +168,7 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleDashboardRoutes",
     permission: "dashboard:read",
     tenantScoped: true,
+    cacheable: true,
   },
   // Personal dashboard layouts are written by editors/reviewers too. The
   // namespace gate therefore uses the dashboard capability (either
@@ -171,18 +187,23 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleSystemRoutes",
     permission: SYSTEM_RW,
     tenantScoped: true,
+    cacheable: true,
   },
   system: {
     handler: "system",
     fn: "handleSystemRoutes",
     permission: SYSTEM_RW,
     tenantScoped: false,
+    cacheable: true,
+    dispatcherCacheable: true,
   },
   settings: {
     handler: "system",
     fn: "handleSettingsRoutes",
     permission: SYSTEM_RW,
     tenantScoped: false,
+    cacheable: true,
+    dispatcherCacheable: true,
     aliases: ["system-settings"],
   },
   ai: {
@@ -210,6 +231,7 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleWorkflowRoutes",
     permission: WORKFLOW_RW,
     tenantScoped: false,
+    cacheable: true,
   },
   setup: { handler: "setup", fn: "handleSetupRoutes", tenantScoped: false },
   export: {
@@ -293,6 +315,8 @@ export const API_ROUTE_TABLE: Readonly<Record<string, ApiRouteEntry>> = {
     fn: "handleConfigRoutes",
     permission: CONFIG_RW,
     tenantScoped: false,
+    cacheable: true,
+    dispatcherCacheable: true,
     aliases: ["config_sync", "config-sync"],
   },
   "content-export": {
@@ -481,4 +505,38 @@ export function buildTenantRequiredNamespaces(
     }
   }
   return namespaces;
+}
+
+/** Derive the set of dispatcher-cacheable API namespaces (and aliases) from `API_ROUTE_TABLE`. */
+export function buildCacheableNamespaces(
+  table: Readonly<Record<string, ApiRouteEntry>> = API_ROUTE_TABLE,
+): ReadonlySet<string> {
+  const namespaces = new Set<string>();
+  for (const [namespace, entry] of Object.entries(table)) {
+    if (!entry.dispatcherCacheable) continue;
+    namespaces.add(namespace);
+    if (entry.aliases) {
+      for (const alias of entry.aliases) {
+        namespaces.add(alias);
+      }
+    }
+  }
+  return namespaces;
+}
+
+/** Derive `/api/<namespace>` prefixes (and aliases) for all cacheable routes in `API_ROUTE_TABLE`. */
+export function buildCacheablePrefixes(
+  table: Readonly<Record<string, ApiRouteEntry>> = API_ROUTE_TABLE,
+): readonly string[] {
+  const prefixes: string[] = [];
+  for (const [namespace, entry] of Object.entries(table)) {
+    if (!entry.cacheable) continue;
+    prefixes.push(`/api/${namespace}`);
+    if (entry.aliases) {
+      for (const alias of entry.aliases) {
+        prefixes.push(`/api/${alias}`);
+      }
+    }
+  }
+  return prefixes;
 }

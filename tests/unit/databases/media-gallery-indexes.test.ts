@@ -312,7 +312,10 @@ describe("media gallery indexes — drizzle schema declarations", () => {
   });
 
   it("mongodb declares the equivalent { tenantId, folderId, updatedAt: -1 } shape", () => {
-    const source = readFileSync(join(process.cwd(), "src/databases/mongodb/media.ts"), "utf8");
+    const source = readFileSync(
+      join(process.cwd(), "src/databases/mongodb/media-module.ts"),
+      "utf8",
+    );
     expect(source).toContain("mediaSchema.index({ tenantId: 1, folderId: 1, updatedAt: -1 })");
   });
 });

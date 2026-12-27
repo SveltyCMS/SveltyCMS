@@ -17,8 +17,8 @@ import {
   PUBLIC_PAGE_CACHE_CONTROL,
   PRIVATE_PAGE_CACHE_CONTROL,
   type PublicPagePolicyInput,
-} from "@src/hooks/page-response-cache-policy";
-import { PUBLIC_READ_CACHE_CONTROL } from "@src/hooks/collection-read-cache-policy";
+} from "@src/services/cache/page-response-cache-policy";
+import { PUBLIC_READ_CACHE_CONTROL } from "@src/services/cache/collection-read-cache-policy";
 import { buildCollectionCacheTags, expandCdnPurgeTags } from "@src/databases/core/collection-name";
 
 /** Capture what a loader would pass to SvelteKit's `setHeaders`. */

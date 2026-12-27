@@ -5,9 +5,11 @@
  * changed-path unit gate, the P0 coverage budget and patch coverage together.
  *
  * Selection is planned from the push diff (never two coverage passes):
- * - full: `--full`, FULL_GATE/PREPUSH_FULL, or a P0 control / harness path
- *   changed (vitest config, coverage tooling, test setup, manifest) → whole
- *   unit suite, all P0 areas, patch surface included.
+ * - full: `--full`, FULL_GATE/PREPUSH_FULL, or a coverage-tooling path changed
+ *   (Vitest configs, `tests/config/`, `tests/unit/setup*`, coverage / patch /
+ *   budget tooling) → whole unit suite, all P0 areas, patch surface included.
+ *   Manifest-only changes (`package.json`, `bun.lock`) stay scoped: the CI
+ *   full tier enforces all P0 areas + budget.
  * - p0-scoped: P0-covered source changed → Vitest `--changed=<base>` (only the
  *   tests related to the diff), coverage union of P0 + patch files, only the
  *   touched P0 areas are checked against the baseline.
@@ -29,7 +31,7 @@ import {
   patchTargetAdditions,
   resolveDiffBase,
 } from "./lib/diff-scope.ts";
-import { isP0SourceFile } from "./lib/p0-coverage.ts";
+import { P0_TEST_DIRS, isP0SourceFile } from "./lib/p0-coverage.ts";
 import {
   DEFAULT_TOLERANCE_PP,
   aggregateCoverage,
@@ -48,8 +50,41 @@ const PATCH_REPORT_PATH = ".vitest/patch-coverage/coverage-final.json";
 const BASELINE_PATH = "scripts/test/coverage-budget.json";
 const PATCH_THRESHOLD = 80;
 
-const FULL_SUITE_PATH_RE =
-  /^(scripts\/test\/|tests\/config\/|tests\/unit\/setup(?:-mocks)?\.ts|vitest\.config\.ts|vitest\.dom\.config\.ts|package\.json|bun\.lock)/;
+/**
+ * Tooling whose own behaviour decides coverage measurements or budgets. A
+ * change here makes a scoped coverage verdict untrustworthy, so the planner
+ * falls back to the full unit suite; other `scripts/test/` helpers stay scoped.
+ * The dependency manifest (`package.json` / `bun.lock`) is deliberately absent
+ * — a dependency bump keeps the diff-scoped plan locally because CI's full tier
+ * enforces every P0 area + the coverage budget.
+ */
+export const COVERAGE_TOOLING_FILES = [
+  "check-coverage-budget.ts",
+  "check-patch-coverage.ts",
+  "run-push-coverage.ts",
+  "coverage-budget.json",
+  "lib/p0-coverage.ts",
+  "lib/diff-scope.ts",
+] as const;
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const FULL_SUITE_PATH_RE = new RegExp(
+  [
+    "^tests/config/",
+    "^tests/unit/setup[^/]*\\.(?:ts|js)",
+    "^vitest[^/]*\\.config\\.ts",
+    `^scripts/test/(?:${COVERAGE_TOOLING_FILES.map(escapeRegExp).join("|")})`,
+  ].join("|"),
+);
+
+/** `--full`, FULL_GATE=1 or PREPUSH_FULL=1 request the complete P0 gate. */
+export function fullGateRequested(
+  options: { full?: boolean },
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return options.full === true || env.FULL_GATE === "1" || env.PREPUSH_FULL === "1";
+}
 
 export type PushCoverageMode = "full" | "p0-scoped" | "patch-only" | "scoped";
 
@@ -108,10 +143,16 @@ export function planPushCoverage(options: {
     ...new Set(changed.filter(isP0SourceFile).map((file) => classifyArea(file))),
   ].sort();
   if (p0Areas.length > 0) {
+    // Run the P0 test directories rather than `--changed`: a changed-scoped
+    // vitest run instruments only the modules its selected tests loaded, so the
+    // P0 area report collapses to the patch targets (measured 2026-12-26:
+    // databases/auth reported 1 file, 88.46% vs the 91.48% baseline — a false
+    // failure). The P0 directories load the whole P0 surface, so the touched
+    // area can be compared with its baseline.
     return {
       mode: "p0-scoped",
-      testArgs: [],
-      changedSelection: true,
+      testArgs: [...P0_TEST_DIRS],
+      changedSelection: false,
       coverage: true,
       addPatchTargets: hasPatch,
       budgetAreas: p0Areas,
@@ -316,7 +357,7 @@ function main(): number {
   const plan = planPushCoverage({
     changedPaths,
     additions,
-    full: opts.full || process.env.FULL_GATE === "1" || process.env.PREPUSH_FULL === "1",
+    full: fullGateRequested(opts),
     patchOnly: opts.patchOnly,
   });
   const patchFiles = [...targets.keys()].sort();

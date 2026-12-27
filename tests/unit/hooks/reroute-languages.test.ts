@@ -86,4 +86,23 @@ describe("reroute language matcher warm-up", () => {
     expect(settingsMock.loadSettingsCache).toHaveBeenCalledTimes(1);
     expect(match("de")).toBe(true);
   });
+
+  it("restores the languages when the matcher was reset to the fallback in between", async () => {
+    // The settings cache hands back the SAME array reference on every read. An
+    // SSR render of an `(app)` page used to call `initPublicEnv` with a partial
+    // layout payload and reset the matcher to ['en']; a reference-equality guard
+    // then skipped every later sync and `/de/...` kept 404ing. The reroute must
+    // re-apply the languages even when the array is the same object.
+    const cachedLanguages = ["en", "de"];
+    settingsMock.getPublicSettingSync.mockReturnValue(cachedLanguages);
+
+    await callReroute("/de/pages");
+    expect(match("de")).toBe(true);
+
+    setConfiguredLanguages(null);
+    expect(match("de")).toBe(false);
+
+    await callReroute("/de/pages");
+    expect(match("de")).toBe(true);
+  });
 });

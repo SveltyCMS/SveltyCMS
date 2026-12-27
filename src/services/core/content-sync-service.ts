@@ -53,10 +53,15 @@ const FORBIDDEN_COLLECTIONS = new Set([
   "apikeys",
   "api_keys",
   "secrets",
+  "auth_users",
+  "auth_sessions",
   "auth_tokens",
+  "auth_api_keys",
   "password_resets",
   "login_attempts",
   "audit_logs",
+  "system_settings",
+  "system_preferences",
   "content_sync_channels",
   "content_sync_jobs",
 ]);
@@ -269,6 +274,7 @@ export class ContentSyncService {
 
   /** Creates a new sync channel (disabled by default). */
   public async createChannel(options: CreateChannelOptions): Promise<ContentSyncChannel> {
+    this.validateCollections(options.collections);
     const adapter = this.getAdapter();
     const now = nowISODateString();
 

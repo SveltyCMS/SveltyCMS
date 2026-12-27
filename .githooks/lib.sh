@@ -26,15 +26,20 @@ HOOK_START=$(date +%s 2>/dev/null || echo 0)
 TMPDIR="${TMPDIR:-/tmp}"
 LABEL_W=40
 CURRENT_CHILD_PID=""
+ACTIVE_CHILD_PIDS=""
 
 # ── Signal trapping & cleanup ─────────────────────────────────────
-# On SIGINT/SIGTERM (Ctrl+C or kill), terminate the in-flight background child
-# and remove our temp files so no orphaned subprocess keeps writing after the
-# hook is gone.
+# On SIGINT/SIGTERM (Ctrl+C or kill), terminate every in-flight background
+# child (including a whole parallel group) and remove our temp files so no
+# orphaned subprocess keeps writing after the hook is gone.
 cleanup_on_interrupt() {
-  if [ -n "$CURRENT_CHILD_PID" ] && kill -0 "$CURRENT_CHILD_PID" 2>/dev/null; then
-    kill -TERM "$CURRENT_CHILD_PID" 2>/dev/null || true
-  fi
+  local pid
+  for pid in $ACTIVE_CHILD_PIDS $CURRENT_CHILD_PID; do
+    [ -n "$pid" ] || continue
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -TERM "$pid" 2>/dev/null || true
+    fi
+  done
   rm -f "${TMPDIR}/svelty-hook.$$."* 2>/dev/null || true
   printf '\n%b\n' "${YELLOW}⚠ Hook aborted by user.${NC}"
   exit 130
@@ -61,6 +66,9 @@ get_estimate_sec() {
     *Bundle*)           echo 2  ;;
     *Flake*)            echo 1  ;;
     *Mutation*)         echo 15 ;;
+    *Marketplace*)      echo 12 ;;
+    *Extension*)        echo 20 ;;
+    *[Kk]ernel*)        echo 20 ;;
     *Build*|*build*)    echo 60 ;;
     *Integration*)      echo 45 ;;
     *E2E*)              echo 60 ;;
@@ -91,6 +99,52 @@ header() {
 # validated enums, so interpreting the escapes cannot mangle caller data.
 info()  { printf "  ${CYAN}ℹ${NC}  %b\n" "$1"; }
 warn()  { printf "  ${YELLOW}⚠${NC}  %b\n" "$1"; }
+
+# ── Failure diagnostics ────────────────────────────────────────────
+# Print the actionable failure summary for a completed step's captured output.
+# Shared by `run` and `run_parallel` so both report failures identically.
+report_failure() {
+  local label="$1"
+  local outfile="$2"
+  case "$label" in
+    *lint*|*Format*)
+      grep -n -E "(error|warning)" "$outfile" 2>/dev/null | head -15
+      if grep -q "format" "$outfile" 2>/dev/null; then
+        warn "Run ${BOLD}bun run format${NC} to auto-fix, then stage and commit again."
+      fi
+      ;;
+    *test*|*Unit*|*Component*|*Mutation*|*Integration*|*parity*|*E2E*|*Marketplace*|*Extension*|*[Kk]ernel*)
+      local fails
+      fails=$(grep -E "^\(fail\)|^❯|FAIL|FAILED|✗|Uncaught Exception|Unhandled Rejection|Unhandled Errors|ReferenceError:|TypeError:|ERROR: Coverage" "$outfile" 2>/dev/null | grep -v "node_modules" | grep -v "^\(pass\)" | head -20)
+      if [ -n "$fails" ]; then
+        printf '%b\n' "  ${BOLD}Failing tests / unhandled errors:${NC}"
+        printf '%s\n' "$fails" | while IFS= read -r line; do
+          printf '%b\n' "    ${RED}✘${NC}  $line"
+        done
+        # Vitest prints the unhandled cause after the header; without it the
+        # gate reports only "Unhandled Errors" and the failure is undebuggable.
+        if printf '%s\n' "$fails" | grep -q "Unhandled Errors"; then
+          printf '%b\n' "  ${BOLD}Unhandled error detail:${NC}"
+          grep -A 30 "Unhandled Errors" "$outfile" 2>/dev/null | tail -n +2 | sed 's/^/    /'
+        fi
+      else
+        tail -15 "$outfile" | sed 's/^/    /'
+      fi
+      info "Run ${BOLD}bun run test:unit --reporter=verbose${NC} (or ${BOLD}bun run test:unit:components${NC}) for full output."
+      ;;
+    *Security*)
+      grep -E "\(fail\)|✗|FAIL" "$outfile" 2>/dev/null | head -15
+      info "Run ${BOLD}bun run test:security${NC} to reproduce."
+      ;;
+    *Build*|*build*)
+      grep -E "error|Error|FAIL" "$outfile" 2>/dev/null | grep -v "node_modules" | head -10
+      info "Run ${BOLD}COMPILE_ALL_ADAPTERS=true bun run build${NC} to reproduce."
+      ;;
+    *)
+      tail -10 "$outfile" | sed 's/^/    /'
+      ;;
+  esac
+}
 
 # ── Run a step ─────────────────────────────────────────────────────
 run() {
@@ -144,48 +198,146 @@ run() {
 
   # ── Failure only: show ✘ + error summary ───────────────────────
   printf '%b\n' "  ${padded}  ${elapsed_str}  ${RED}✘${NC}"
-
-  case "$label" in
-    *lint*|*Format*)
-      grep -n -E "(error|warning)" "$outfile" 2>/dev/null | head -15
-      if grep -q "format" "$outfile" 2>/dev/null; then
-        warn "Run ${BOLD}bun run format${NC} to auto-fix, then stage and commit again."
-      fi
-      ;;
-    *test*|*Unit*|*Component*|*Mutation*|*Integration*|*parity*|*E2E*)
-      local fails
-      fails=$(grep -E "^❯|FAIL|FAILED|✗|Uncaught Exception|Unhandled Rejection|Unhandled Errors|ReferenceError:|TypeError:|ERROR: Coverage" "$outfile" 2>/dev/null | grep -v "node_modules" | head -20)
-      if [ -n "$fails" ]; then
-        printf '%b\n' "  ${BOLD}Failing tests / unhandled errors:${NC}"
-        printf '%s\n' "$fails" | while IFS= read -r line; do
-          printf '%b\n' "    ${RED}✘${NC}  $line"
-        done
-        # Vitest prints the unhandled cause after the header; without it the
-        # gate reports only "Unhandled Errors" and the failure is undebuggable.
-        if printf '%s\n' "$fails" | grep -q "Unhandled Errors"; then
-          printf '%b\n' "  ${BOLD}Unhandled error detail:${NC}"
-          grep -A 30 "Unhandled Errors" "$outfile" 2>/dev/null | tail -n +2 | sed 's/^/    /'
-        fi
-      else
-        tail -15 "$outfile" | sed 's/^/    /'
-      fi
-      info "Run ${BOLD}bun run test:unit --reporter=verbose${NC} (or ${BOLD}bun run test:unit:components${NC}) for full output."
-      ;;
-    *Security*)
-      grep -E "\(fail\)|✗|FAIL" "$outfile" 2>/dev/null | head -15
-      info "Run ${BOLD}bun run test:security${NC} to reproduce."
-      ;;
-    *Build*|*build*)
-      grep -E "error|Error|FAIL" "$outfile" 2>/dev/null | grep -v "node_modules" | head -10
-      info "Run ${BOLD}COMPILE_ALL_ADAPTERS=true bun run build${NC} to reproduce."
-      ;;
-    *)
-      tail -10 "$outfile" | sed 's/^/    /'
-      ;;
-  esac
+  report_failure "$label" "$outfile"
 
   rm -f "$outfile"
   return $code
+}
+
+# ── Parallel step group ────────────────────────────────────────────
+# Queue a job spec for `run_parallel_queued`. Each spec is
+# "GATE|LABEL|COMMAND": GATE is the gate-cache key recorded on success (may
+# be empty), LABEL is the display label `run` would print, and COMMAND is a
+# shell command executed through `eval` in a subshell (so lib functions such
+# as `pm_run` remain available).
+PARALLEL_JOB_LIST=""
+queue_parallel_job() {
+  if [ -z "$PARALLEL_JOB_LIST" ]; then
+    PARALLEL_JOB_LIST="$1"
+  else
+    PARALLEL_JOB_LIST="${PARALLEL_JOB_LIST}
+$1"
+  fi
+}
+
+# Launch everything queued in PARALLEL_JOB_LIST in parallel. `set --` runs in
+# this function's scope, so the hook's own positional parameters stay intact.
+run_parallel_queued() {
+  [ -n "$PARALLEL_JOB_LIST" ] || return 0
+  local saved_ifs="$IFS"
+  IFS='
+'
+  # shellcheck disable=SC2086 # newline-delimited job specs; labels keep their spaces
+  set -- $PARALLEL_JOB_LIST
+  IFS="$saved_ifs"
+  PARALLEL_JOB_LIST=""
+  run_parallel "$@"
+}
+
+# Run independent read-only steps concurrently. The caller has already counted
+# every queued job in TOTAL; a passing job increments OK and records its gate
+# key in the parent after all jobs finish (cache writes and counters never race
+# from background subshells). Returns non-zero when any step failed.
+run_parallel() {
+  local count=$#
+  [ "$count" -gt 0 ] || return 0
+
+  local base="${TMPDIR}/svelty-hook.$$.par"
+  local group_start
+  group_start=$(date +%s 2>/dev/null || echo 0)
+
+  local i=0 spec rest gate label cmd estimate outfile pid start_s padded
+  printf "  ⚡  Parallel group (%s steps):\n" "$count"
+  for spec in "$@"; do
+    i=$((i + 1))
+    rest="${spec#*|}"
+    gate="${spec%%|*}"
+    label="${rest%%|*}"
+    cmd="${rest#*|}"
+    estimate="$(get_estimate_sec "$label")"
+    padded="$(pad "$label")"
+    outfile="${base}.${i}"
+    start_s=$(date +%s 2>/dev/null || echo 0)
+    printf "  %s  ETA ~%ss\n" "$padded" "$estimate"
+    ( eval "$cmd" ) > "$outfile" 2>&1 &
+    pid=$!
+    ACTIVE_CHILD_PIDS="$ACTIVE_CHILD_PIDS $pid"
+    eval "PAR_${i}_GATE=\$gate"
+    eval "PAR_${i}_LABEL=\$label"
+    eval "PAR_${i}_PID=\$pid"
+    eval "PAR_${i}_OUT=\$outfile"
+    eval "PAR_${i}_START=\$start_s"
+    eval "PAR_${i}_CODE="
+  done
+  PAR_COUNT=$i
+
+  local remaining=$count failed=0 code now elapsed elapsed_s elapsed_str
+  local ticks=0 ticker_shown=false
+  while [ "$remaining" -gt 0 ]; do
+    i=0
+    while [ "$i" -lt "$PAR_COUNT" ]; do
+      i=$((i + 1))
+      eval "code=\$PAR_${i}_CODE"
+      if [ -z "$code" ]; then
+        eval "pid=\$PAR_${i}_PID"
+        if ! kill -0 "$pid" 2>/dev/null; then
+          wait "$pid" 2>/dev/null
+          code=$?
+          eval "PAR_${i}_CODE=\$code"
+          remaining=$((remaining - 1))
+          if [ "$code" -ne 0 ]; then failed=$((failed + 1)); fi
+          eval "label=\$PAR_${i}_LABEL"
+          eval "outfile=\$PAR_${i}_OUT"
+          eval "start_s=\$PAR_${i}_START"
+          elapsed_s=$(( $(date +%s 2>/dev/null || echo 0) - start_s ))
+          elapsed_str="${elapsed_s}s"
+          [ "$elapsed_s" -le 1 ] && elapsed_str="<1s"
+          [ "$elapsed_s" -ge 60 ] && elapsed_str="$(( elapsed_s / 60 ))m$(( elapsed_s % 60 ))s"
+          padded="$(pad "$label")"
+          if [ "$ticker_shown" = true ]; then
+            printf "\r\033[K"
+            ticker_shown=false
+          fi
+          if [ "$code" -eq 0 ]; then
+            printf '%b\n' "  ${padded}  ${elapsed_str}  ${GREEN}✔${NC}"
+          else
+            printf '%b\n' "  ${padded}  ${elapsed_str}  ${RED}✘${NC}"
+            report_failure "$label" "$outfile"
+          fi
+          rm -f "$outfile"
+        fi
+      fi
+    done
+    [ "$remaining" -eq 0 ] && break
+    now=$(date +%s 2>/dev/null || echo 0)
+    elapsed=$(( now - group_start ))
+    printf "\r  ⏳  Parallel: %s/%s done — %ss elapsed " "$((count - remaining))" "$count" "$elapsed"
+    ticker_shown=true
+    if [ "$ticks" -lt 5 ]; then
+      sleep 0.2 2>/dev/null || sleep 1
+      ticks=$((ticks + 1))
+    else
+      sleep 1
+    fi
+  done
+  if [ "$ticker_shown" = true ]; then printf "\r\033[K"; fi
+  ACTIVE_CHILD_PIDS=""
+
+  # Record gates and OK only after every job finished so parallel workers never
+  # race the read-modify-write gate cache or the summary counters.
+  i=0
+  while [ "$i" -lt "$PAR_COUNT" ]; do
+    i=$((i + 1))
+    eval "code=\$PAR_${i}_CODE"
+    if [ "$code" -eq 0 ]; then
+      eval "gate=\$PAR_${i}_GATE"
+      if [ -n "$gate" ]; then record_gate "$gate"; fi
+      OK=$((OK + 1))
+    fi
+    unset "PAR_${i}_GATE" "PAR_${i}_LABEL" "PAR_${i}_PID" "PAR_${i}_OUT" "PAR_${i}_START" "PAR_${i}_CODE"
+  done
+  unset PAR_COUNT
+  [ "$failed" -eq 0 ]
 }
 
 # ── Final summary ──────────────────────────────────────────────────
@@ -231,7 +383,7 @@ prepare_release() {
   local kind="$1"
   printf '\n%b\n' "${BOLD}${MAGENTA}🔖 Release preparation${NC}  ${DIM}scripts/version.ts ${kind}${NC}"
 
-  if ! pm_run scripts/version.ts "$kind"; then
+  if ! pm_ts scripts/version.ts "$kind"; then
     printf '%b\n' "  ${RED}✘${NC} version.ts refused to write ${BOLD}package.json${NC} — release not prepared."
     info "The refusal above names the reason (dirty manifest, tagged version, downgrade)."
     return 1
@@ -267,11 +419,11 @@ prepare_release() {
 # Cache file: .git/svelty-gate-cache.json (never committed; delete to force a
 # full run). Implementation: scripts/runs/gate-cache.ts.
 gate_cached() {
-  "$PM_BIN" run scripts/runs/gate-cache.ts hit "$1" >/dev/null 2>&1
+  pm_ts scripts/runs/gate-cache.ts hit "$1" >/dev/null 2>&1
 }
 
 record_gate() {
-  "$PM_BIN" run scripts/runs/gate-cache.ts record "$@" >/dev/null 2>&1 || true
+  pm_ts scripts/runs/gate-cache.ts record "$@" >/dev/null 2>&1 || true
 }
 
 # ── Change detection ──────────────────────────────────────────────
@@ -322,7 +474,88 @@ detect_pm() {
 }
 
 pm_run() {
-  "$PM_BIN" run "$@"
+  local script="$1"
+  shift
+  case "$PM_BIN" in
+    npm)
+      if [ "$#" -gt 0 ]; then
+        npm run "$script" -- "$@"
+      else
+        npm run "$script"
+      fi
+      ;;
+    *)
+      "$PM_BIN" run "$script" "$@"
+      ;;
+  esac
+}
+
+# Run a TypeScript script directly: prefers `bun run`, falls back to Node's
+# native TypeScript execution (Node 24+/26+) when pnpm/yarn/npm is active.
+pm_ts() {
+  if [ "$PM_BIN" = "bun" ]; then
+    bun run "$@"
+  else
+    node "$@"
+  fi
+}
+
+# Run a local node_modules/.bin binary across bun, pnpm, yarn, or npm.
+pm_exec() {
+  case "$PM_BIN" in
+    bun)  bun x "$@" ;;
+    pnpm) pnpm exec "$@" ;;
+    yarn) yarn exec "$@" ;;
+    npm)  npx --no-install "$@" ;;
+  esac
+}
+
+# Verify frozen lockfile parity using the active package manager.
+pm_check_lockfile() {
+  case "$PM_BIN" in
+    bun)
+      bun install --frozen-lockfile --dry-run
+      ;;
+    pnpm)
+      if [ -f pnpm-lock.yaml ]; then
+        pnpm install --frozen-lockfile --lockfile-only
+      else
+        info "pnpm active without pnpm-lock.yaml — skipping Bun lockfile dry-run"
+        return 0
+      fi
+      ;;
+    yarn)
+      if [ -f yarn.lock ]; then
+        yarn install --immutable
+      else
+        info "yarn active without yarn.lock — skipping Bun lockfile dry-run"
+        return 0
+      fi
+      ;;
+    npm)
+      if [ -f package-lock.json ]; then
+        npm ci --dry-run
+      else
+        info "npm active without package-lock.json — skipping Bun lockfile dry-run"
+        return 0
+      fi
+      ;;
+  esac
+}
+
+pm_audit() {
+  case "$PM_BIN" in
+    yarn) yarn npm audit --severity high 2>&1 || true ;;
+    *)    "$PM_BIN" audit --audit-level=high 2>&1 || true ;;
+  esac
+}
+
+pm_bench() {
+  if [ "$PM_BIN" = "bun" ]; then
+    bun test "$@"
+  else
+    pm_exec vitest run "$@"
+  fi
 }
 
 require_bun() {

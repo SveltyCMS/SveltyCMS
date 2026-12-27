@@ -104,6 +104,21 @@ export const toggleTenantStatus = async (data: ToggleTenantStatusInput, dbAdapte
     "Update failed",
   );
 
+  // A suspended tenant is a lockout. Publish the tenant-scope revocation marker
+  // (shared cache, read by every node) and bump the in-process epoch so warm
+  // session snapshots — on this node and on peers — reject every session issued
+  // before the lockout. Without this the lockout reached only the tenant record,
+  // so a warm session on any node kept working.
+  if (status === "suspended" && tenantId) {
+    try {
+      const { publishTenantRevocation } =
+        await import("@src/databases/auth/revocation-publish.server");
+      await publishTenantRevocation(String(tenantId));
+    } catch (err) {
+      logger.debug("[tenants] tenant revocation publish failed", err);
+    }
+  }
+
   return { success: true };
 };
 

@@ -11,7 +11,7 @@
  * - Safe header mutation via `withMutableHeaders` (immutable Response safety)
  */
 
-import { hasApiPermission } from "@src/databases/auth/api-permissions";
+import { hasApiPermission } from "@src/databases/auth/endpoint-authorization";
 import { hasPermissionWithRoles, resolveCallerRoles } from "@src/databases/auth/permissions";
 import {
   checkEndpointPermission,
@@ -58,6 +58,7 @@ import {
   getCollectionFields,
   hasGuardedFields,
   assertWriteAllowed,
+  getFlacPolicyRev,
 } from "@src/services/security/field-permission-service";
 
 function getApiPermissionPath(pathname: string | null): string | null {
@@ -78,16 +79,46 @@ function getApiPermissionPath(pathname: string | null): string | null {
  * and the SDK independently clamps publication to `published` and redacts
  * guarded fields for this actor.
  */
+/** Zero-allocation helper to read the Nth non-empty slash-delimited segment. */
+function nthPathSegment(pathname: string, targetIndex: number): string | undefined {
+  let idx = 0;
+  let pos = 0;
+  const len = pathname.length;
+  while (pos < len) {
+    while (pos < len && pathname.charCodeAt(pos) === 47) pos++;
+    if (pos >= len) break;
+    let end = pathname.indexOf("/", pos);
+    if (end === -1) end = len;
+    if (idx === targetIndex) return pathname.slice(pos, end);
+    idx++;
+    pos = end + 1;
+  }
+  return undefined;
+}
+
 function isAnonymousCollectionRead(pathname: string): boolean {
   const prefix = "/api/collections/";
   if (!pathname.startsWith(prefix)) return false;
-  const segments = pathname.slice(prefix.length).split("/").filter(Boolean);
-  if (segments.length === 0 || segments.length > 2) return false;
-  const collectionId = segments[0];
-  const entryId = segments[1];
-  if (!collectionId) return false;
-  if (collectionId === "list" || collectionId === "search" || collectionId === "reorder")
+  let pos = prefix.length;
+  const len = pathname.length;
+  while (pos < len && pathname.charCodeAt(pos) === 47) pos++;
+  if (pos >= len) return false;
+  let end1 = pathname.indexOf("/", pos);
+  if (end1 === -1) end1 = len;
+  const collectionId = pathname.slice(pos, end1);
+  if (collectionId === "list" || collectionId === "search" || collectionId === "reorder") {
     return false;
+  }
+  pos = end1 + 1;
+  while (pos < len && pathname.charCodeAt(pos) === 47) pos++;
+  if (pos >= len) return true;
+  let end2 = pathname.indexOf("/", pos);
+  if (end2 === -1) end2 = len;
+  const entryId = pathname.slice(pos, end2);
+  // Reject 3+ segments (only /:collection and /:collection/:entryId are public)
+  pos = end2 + 1;
+  while (pos < len && pathname.charCodeAt(pos) === 47) pos++;
+  if (pos < len) return false;
   return entryId !== "export" && entryId !== "revisions" && entryId !== "drafts";
 }
 
@@ -470,12 +501,17 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
     const tenantIdString = locals.tenantId ? String(locals.tenantId) : null;
     const isGet = request.method === "GET";
+    const authKeyCtx = {
+      role: locals.user?.role,
+      permRev: locals.permRev,
+      flacPolicyRev: getFlacPolicyRev(),
+    };
     // 🚀 SINGLE canonical L2 cache key, shared with the dispatcher's sync L1
     // probe (src/routes/api/[...path]/+server.ts uses the same builder). The
     // former `api:{tenant}:{user}:{path}` duplicate namespace stored the SAME
     // body under a second key scheme — it was only ever read/written here.
     const cacheKey = isGet
-      ? buildUserCacheKey(url.pathname, url.search, getUserCacheId(locals.user))
+      ? buildUserCacheKey(url.pathname, url.search, getUserCacheId(locals.user), authKeyCtx)
       : "";
     // Captured BEFORE resolve() so a concurrent write can never stamp this
     // response with the post-write generation (which would make a superseded
@@ -493,9 +529,11 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
     const refresh = isGet && url.searchParams.get("refresh") === "true";
     const isWorkflowStateEndpoint =
       apiEndpoint === "workflows" || url.pathname.startsWith("/api/workflows");
+    const isMediaShareEndpoint = url.pathname.startsWith("/api/media/share");
     const nocache =
       isGet &&
       (isWorkflowStateEndpoint ||
+        isMediaShareEndpoint ||
         url.searchParams.get("nocache") === "true" ||
         url.searchParams.get("bypassCache") === "true");
     const bypassCache = refresh || nocache;
@@ -588,6 +626,9 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
           if (contentType?.includes("application/json")) {
             const ifNoneMatch = request.headers.get("if-none-match");
+            const responseCacheControl = response.headers.get("cache-control")?.toLowerCase() ?? "";
+            const responseNoStore =
+              isMediaShareEndpoint || responseCacheControl.includes("no-store");
 
             const apiBody = locals.apiBody;
             const apiData = locals.apiData || locals.__apiData;
@@ -595,11 +636,21 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
             let responseData: unknown = apiData || null;
 
             // Nocache: still warm sync L1 turbo map from stashed body, then return
-            // (skip workflow state endpoints — workflow state is dynamic per-transition)
+            // (skip workflow state, media share, and `Cache-Control: no-store` responses)
             if (nocache && !ifNoneMatch) {
-              if (!isWorkflowStateEndpoint && responseBody && locals.user?._id) {
+              if (
+                !isWorkflowStateEndpoint &&
+                !responseNoStore &&
+                responseBody &&
+                locals.user?._id
+              ) {
                 const userIdStr = getUserCacheId(locals.user);
-                const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
+                const turboKey = buildUserResponseCacheKey(
+                  url.pathname,
+                  url.search,
+                  userIdStr,
+                  authKeyCtx,
+                );
                 const etagFast = response.headers.get("etag") || generateContentEtag(responseBody);
                 responseCache.set(
                   turboKey,
@@ -659,7 +710,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                 headers.set("X-Cache", cacheStatus);
               });
 
-              if (!nocache && locals.user?._id && getResponseData()) {
+              if (!nocache && !responseNoStore && locals.user?._id && getResponseData()) {
                 // 🚀 COALESCING: publish the leader's resolved entry so waiters
                 // can serve it without re-entering resolve(). Guarded by the SAME
                 // condition as the cache write — a non-cacheable payload (missing
@@ -674,7 +725,12 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
 
                 const currentTenantId = locals.tenantId;
                 const userIdStr = getUserCacheId(locals.user);
-                const turboKey = buildUserResponseCacheKey(url.pathname, url.search, userIdStr);
+                const turboKey = buildUserResponseCacheKey(
+                  url.pathname,
+                  url.search,
+                  userIdStr,
+                  authKeyCtx,
+                );
                 // Sync L1 turbo path (handleTurboGet) — must use same key builder.
                 // The dispatcher already wrote the SAME `res:` entry (with
                 // collection tags) for every stashed-body GET before this hook
@@ -709,12 +765,13 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
                     // would pay compression CPU for entries evicted long before any
                     // re-read. handleTurboGet serves the raw body on re-hits
                     // (no re-compression), so hot point-reads stay fast too.
-                    const pathSegs = url.pathname.split("/").filter(Boolean);
+                    const seg1 = nthPathSegment(url.pathname, 1);
+                    const seg3 =
+                      seg1 === "collections" || seg1 === "content"
+                        ? nthPathSegment(url.pathname, 3)
+                        : undefined;
                     const skipCompression =
-                      pathSegs.length >= 4 &&
-                      (pathSegs[1] === "collections" || pathSegs[1] === "content") &&
-                      pathSegs[3] !== "list" &&
-                      pathSegs[3] !== "search";
+                      seg3 !== undefined && seg3 !== "list" && seg3 !== "search";
                     // Build ONLY the variant this client negotiated. The
                     // previous pass built br+gzip+zstd for every unique body
                     // although a response is served with exactly one of them
@@ -856,9 +913,8 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
         let isPointWrite = false;
         let mutatedEntry: string | undefined;
         if (mutatedCollection) {
-          const pathParts = url.pathname.split("/").filter(Boolean);
-          const nameIdx = pathParts[1] === "local" ? 3 : 2;
-          mutatedEntry = pathParts[nameIdx + 1];
+          const isLocalApi = nthPathSegment(url.pathname, 1) === "local";
+          mutatedEntry = nthPathSegment(url.pathname, isLocalApi ? 4 : 3);
           isPointWrite =
             (request.method === "PATCH" || request.method === "PUT") &&
             !!mutatedEntry &&
@@ -874,7 +930,7 @@ export const handleApiRequests: Handle = async ({ event, resolve }) => {
           responseCache.invalidateLocal(
             mutatedCollection,
             tenantIdString,
-            isPointWrite ? { entryIds: [mutatedEntry] } : undefined,
+            isPointWrite && mutatedEntry ? { entryIds: [mutatedEntry] } : undefined,
           );
         } else {
           void responseCache

@@ -28,6 +28,16 @@ const patchCoverageFiles = (process.env.PATCH_COVERAGE_FILES ?? "")
   .map((file) => file.trim())
   .filter(Boolean);
 /**
+ * Vitest coverage `include` entries are globs, while patch targets are literal
+ * changed paths. A route segment like `[...path]` would be parsed as a
+ * character class and silently excluded from the patch report (the migrations
+ * handler was reported "unmeasured" for this reason), so escape the glob
+ * metacharacters before adding literal files to `coverage.include`.
+ */
+const escapeCoverageGlob = (file: string): string =>
+  file.replace(/\\/g, "/").replace(/([[\]{}()*?!])/g, "\\$1");
+const patchCoverageInclude = patchCoverageFiles.map(escapeCoverageGlob);
+/**
  * Full-source mode (manual, not the gate): widens the report to every src file so
  * it can be unioned with the component/DOM report. Thresholds are P0-only and
  * are disabled in this mode.
@@ -206,8 +216,8 @@ export default defineConfig({
       include:
         patchCoverageFiles.length > 0
           ? process.env.PATCH_COVERAGE_INCLUDE_P0 === "1"
-            ? [...new Set([...p0CoverageInclude, ...patchCoverageFiles])]
-            : patchCoverageFiles
+            ? [...new Set([...p0CoverageInclude, ...patchCoverageInclude])]
+            : patchCoverageInclude
           : coverageAll
             ? ["src/**/*.{ts,svelte}"]
             : coverageWritePath

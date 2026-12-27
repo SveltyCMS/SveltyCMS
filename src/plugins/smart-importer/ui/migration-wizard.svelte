@@ -406,13 +406,16 @@
 							targetCollection = payload.scaffold.collectionId;
 						}
 						const summary = describeImportCompletion(payload);
-						if (summary.failed > 0) {
+						if (summary.failed > 0 || summary.mediaFailed > 0) {
+							const mediaNote =
+								summary.mediaFailed > 0 ? `, ${summary.mediaFailed} media failed` : '';
 							addLog(
 								'error',
-								`${summary.heading}: ${payload.imported || 0} imported, ${summary.failed} failed`
+								`${summary.heading}: ${payload.imported || 0} imported, ${summary.failed} failed${mediaNote}`
 							);
+							const issueCount = summary.failed + summary.mediaFailed;
 							toast.warning(
-								`Import finished with ${summary.failed} error${summary.failed === 1 ? '' : 's'}`
+								`Import finished with ${issueCount} issue${issueCount === 1 ? '' : 's'}`
 							);
 						} else {
 							addLog('success', `Import complete: ${payload.imported || 0} imported, 0 failed`);
@@ -1212,8 +1215,9 @@
 									{completionSummary?.heading ?? 'Migration Complete'}
 								</h3>
 								<p class="mt-1 text-sm text-surface-500">
-									{completionSummary && completionSummary.failed > 0
-										? 'Some entries could not be imported — review the reasons below.'
+									{completionSummary &&
+									(completionSummary.failed > 0 || completionSummary.mediaFailed > 0)
+										? 'Some entries or media could not be imported — review the reasons below.'
 										: 'All entries imported with their source status'}
 								</p>
 							</div>
@@ -1238,7 +1242,10 @@
 								</div>
 							</div>
 
-							{#if completionSummary && completionSummary.failed > 0}
+							{#if
+								completionSummary &&
+								(completionSummary.failed > 0 || completionSummary.mediaFailed > 0)
+							}
 								<div
 									class="rounded border border-error-500/30 bg-error-500/10 p-4 text-sm text-error-500 dark:border-error-500/40"
 								>

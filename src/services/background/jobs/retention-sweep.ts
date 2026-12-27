@@ -37,6 +37,40 @@ const DEFAULT_SOFT_DELETE_RETENTION_DAYS = 30;
 const DEFAULT_SWEEP_BATCH_SIZE = 100;
 const MAX_BATCHES_PER_TABLE = 50;
 
+/** Physical-schema probes exposed only by the SQL adapters (`ISqlAdapter`). */
+interface SqlSchemaProbe {
+  getTable?: (collection: string) => unknown;
+  getColumn?: (table: unknown, field: string, forcePhysical?: boolean) => unknown;
+}
+
+/**
+ * Whether `tableName` actually carries the soft-delete columns the sweep
+ * filters on.
+ *
+ * SQL adapters translate `{ isDeleted, deletedAt }` against the physical
+ * schema and silently drop a condition whose column does not exist
+ * (`mapQuery` fail-open). Sweeping a table without those columns (e.g.
+ * `media_items`, which hard-deletes and has no trash) therefore matched EVERY
+ * row and permanently deleted the entire media library on the first pass after
+ * boot. Document stores (MongoDB) filter on real document fields, so they are
+ * always eligible.
+ */
+export function supportsSoftDeleteSweep(db: IDBAdapter, tableName: string): boolean {
+  const sqlDb = db as IDBAdapter & SqlSchemaProbe;
+  if (typeof sqlDb.getTable !== "function" || typeof sqlDb.getColumn !== "function") {
+    return true;
+  }
+  let table: unknown;
+  try {
+    table = sqlDb.getTable(tableName);
+  } catch (err) {
+    logger.debug(`[RetentionSweep] Could not resolve schema for ${tableName}; skipping`, err);
+    return false;
+  }
+  if (!table) return false;
+  return Boolean(sqlDb.getColumn(table, "isDeleted") && sqlDb.getColumn(table, "deletedAt"));
+}
+
 export interface RetentionSweepOptions {
   db?: IDBAdapter;
   softDeleteRetentionDays?: number;
@@ -105,6 +139,10 @@ async function purgeExpiredRowsInTable(
   maxBatches: number,
   dryRun: boolean,
 ): Promise<number> {
+  if (!supportsSoftDeleteSweep(db, tableName)) {
+    return 0;
+  }
+
   let totalPurged = 0;
   const queryOpts = {
     ...(tenantId ? { tenantId } : withSystemScope("scheduler")),
@@ -241,6 +279,10 @@ export async function runRetentionSweep(
 
       for (const table of collectionTables) {
         try {
+          if (!supportsSoftDeleteSweep(db, table)) {
+            logger.debug(`[RetentionSweep] Skipping ${table}: no soft-delete columns`);
+            continue;
+          }
           result.collectionsSwept++;
           result.purgedEntries += await purgeExpiredRowsInTable(
             db,
@@ -259,15 +301,19 @@ export async function runRetentionSweep(
       }
 
       try {
-        result.purgedMediaItems += await purgeExpiredRowsInTable(
-          db,
-          "media_items",
-          cutoffIso,
-          tenantId,
-          batchSize,
-          maxBatches,
-          dryRun,
-        );
+        if (supportsSoftDeleteSweep(db, "media_items")) {
+          result.purgedMediaItems += await purgeExpiredRowsInTable(
+            db,
+            "media_items",
+            cutoffIso,
+            tenantId,
+            batchSize,
+            maxBatches,
+            dryRun,
+          );
+        } else {
+          logger.debug("[RetentionSweep] Skipping media_items: no soft-delete columns");
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         logger.debug("[RetentionSweep] Failed sweeping media_items", err);

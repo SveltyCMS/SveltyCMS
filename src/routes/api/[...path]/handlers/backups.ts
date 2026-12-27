@@ -17,6 +17,7 @@
 import { raise } from "@utils/error-handling";
 import { type RequestEvent } from "@sveltejs/kit";
 import { successResponse, errorResponse } from "./base";
+import { requireAdminUser } from "./system/system-shared";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
 import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
@@ -35,6 +36,9 @@ export async function handleBackupRoutes(
   tenantId: DatabaseId,
   segments: string[],
 ) {
+  // 🛡️ SECURITY: Defense-in-depth admin gate for backup & restore management.
+  requireAdminUser(event, "Admin access required for backup management");
+
   const { request } = event;
   const action = segments[1];
   const user = event.locals.user as Record<string, any> | undefined;
@@ -124,6 +128,16 @@ export async function handleBackupRoutes(
 
     if (!result.success) {
       return errorResponse(event, result.message, 400, "RESTORE_PLAN_FAILED");
+    }
+
+    const manifestTenantId = result.plan?.manifest?.tenantId;
+    if (!isMasterAdmin && manifestTenantId && manifestTenantId !== (tenantId as string)) {
+      return errorResponse(
+        event,
+        "Forbidden: cannot create restore plan for backup belonging to another tenant",
+        403,
+        "TENANT_MISMATCH",
+      );
     }
 
     return successResponse(event, { plan: result.plan, message: result.message });

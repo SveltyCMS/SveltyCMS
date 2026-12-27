@@ -2,7 +2,7 @@
  * @file tests/unit/databases/sql-stream-keyset-sqlite.test.ts
  * @description Real-SQLite contract for `executeSqlStreamMany` keyset paging.
  *
- * `sql-crud-read.test.ts` proves path selection against a stub query chain; this
+ * `sql-crud.test.ts` proves path selection against a stub query chain; this
  * file proves the chosen SQL actually executes on a database and returns every
  * row exactly once across the 500-row page boundary.
  *

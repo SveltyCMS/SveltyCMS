@@ -14,20 +14,26 @@ describe("Client License Cache", () => {
 
   it("coalesces concurrent requests for the same extension into a single in-flight fetch", async () => {
     let fetchCount = 0;
+    let releaseFetch!: () => void;
+    const fetchGate = new Promise<void>((resolve) => {
+      releaseFetch = resolve;
+    });
     globalThis.fetch = vi.fn().mockImplementation(async () => {
       fetchCount++;
-      await new Promise((r) => setTimeout(r, 10));
+      await fetchGate;
       return {
         json: async () => ({ active: true, hasLicense: true, daysRemaining: null }),
       } as any;
     }) as unknown as typeof fetch;
 
     // 3 concurrent calls for the same widget
-    const [res1, res2, res3] = await Promise.all([
+    const pending = Promise.all([
       getClientLicenseStatus("dashboard", "perf-coalesce"),
       getClientLicenseStatus("dashboard", "perf-coalesce"),
       getClientLicenseStatus("dashboard", "perf-coalesce"),
     ]);
+    releaseFetch();
+    const [res1, res2, res3] = await pending;
 
     expect(res1.active).toBe(true);
     expect(res2.active).toBe(true);

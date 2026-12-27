@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { AdaptiveWriteCoalescer } from "@src/databases/core/write-coalescer";
+import { AdaptiveWriteCoalescer } from "@src/databases/core/write-scheduling";
 
 describe("2027 State-of-the-Art DB Engine Upgrades (Phase 2)", () => {
   // ==========================================================================

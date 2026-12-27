@@ -38,7 +38,7 @@ import { readSessionIdFromCookieHeader } from "@utils/security/session-cookie";
 import { isSimpleCollectionRead, tryCollectionReadLane } from "./handle-collection-read-lane";
 import { tryCollectionWriteLane, tryGraphqlWriteLane } from "./handle-collection-write-lane";
 import { isLaneServingAllowed } from "./lane-state-gate";
-import { FAST_LANE_REGISTRY } from "./fast-lane-liveness";
+import { FAST_LANE_REGISTRY } from "@utils/server/fast-lane-liveness";
 import { RequestLane } from "./handle-request-classifier";
 
 /** What the server entry writes to the socket. */

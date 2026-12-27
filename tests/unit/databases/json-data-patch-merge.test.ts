@@ -23,7 +23,7 @@ import {
   canMergeJsonPatchInOneStatement,
   jsonMergeWrapperExpression,
   mergeJsonPatchShallow,
-} from "@src/databases/core/sql-json-patch";
+} from "@src/databases/core/sql-write";
 import {
   clearJsonDataPatch,
   getJsonDataPatch,

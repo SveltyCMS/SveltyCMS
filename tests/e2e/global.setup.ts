@@ -19,7 +19,7 @@
 import { mkdirSync, existsSync, writeFileSync, unlinkSync, rmSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { E2E_MEDIA_FOLDER } from "./harness-paths";
+import { E2E_AUTH_DIR, E2E_MEDIA_FOLDER } from "./harness-paths";
 import {
   E2E_COVERAGE_RAW_DIR,
   isE2ECoverageEnabled,
@@ -37,7 +37,7 @@ export function requiredE2EDirs(): string[] {
   return [
     join(process.cwd(), "config", "test-database"),
     join(process.cwd(), "config", "test-collections"),
-    join(process.cwd(), "tests", "e2e", ".auth"),
+    E2E_AUTH_DIR,
     join(process.cwd(), "logs"),
     E2E_MEDIA_FOLDER,
   ];
@@ -77,7 +77,7 @@ export default async function globalSetup() {
     }
   }
 
-  const authDir = join(process.cwd(), "tests/e2e/.auth");
+  const authDir = E2E_AUTH_DIR;
   if (!existsSync(authDir)) {
     mkdirSync(authDir, { recursive: true });
   }

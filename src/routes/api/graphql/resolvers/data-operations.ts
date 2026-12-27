@@ -767,6 +767,15 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
     ) => {
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { contentSyncService } = await loadContentSyncServiceModule();
+      const channel = await contentSyncService.getChannel(args.channelId);
+      if (!channel) throw new Error(`Sync channel "${args.channelId}" not found`);
+      const isSystemAdmin = evaluateSystemAdmin(ctx.user, ctx.roles ?? []).isSystemAdmin;
+      if (!isSystemAdmin) {
+        const callerTenant = ctx.tenantId ?? null;
+        if (channel.source.tenantId !== callerTenant || channel.target.tenantId !== callerTenant) {
+          throw new Error("Forbidden: sync channel belongs to another tenant");
+        }
+      }
       const result = await contentSyncService.pushContent(args.channelId, {
         adminConfirmation: args.confirmed,
         userId: (ctx.user as any)?._id ?? ctx.user,
@@ -787,6 +796,15 @@ export function dataOperationsMutationResolvers(_dbAdapter: IDBAdapter, tenantId
     ) => {
       if (!ctx.user?.isAdmin) throw new Error("Admin access required");
       const { contentSyncService } = await loadContentSyncServiceModule();
+      const channel = await contentSyncService.getChannel(args.channelId);
+      if (!channel) throw new Error(`Sync channel "${args.channelId}" not found`);
+      const isSystemAdmin = evaluateSystemAdmin(ctx.user, ctx.roles ?? []).isSystemAdmin;
+      if (!isSystemAdmin) {
+        const callerTenant = ctx.tenantId ?? null;
+        if (channel.source.tenantId !== callerTenant || channel.target.tenantId !== callerTenant) {
+          throw new Error("Forbidden: sync channel belongs to another tenant");
+        }
+      }
       const result = await contentSyncService.pullContent(args.channelId, {
         anonymize: args.anonymize,
         userId: (ctx.user as any)?._id ?? ctx.user,

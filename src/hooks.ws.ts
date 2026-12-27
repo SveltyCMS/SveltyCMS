@@ -31,7 +31,7 @@ import {
   resolveBearerTokenForWebSocket,
   resolveSessionForWebSocket,
 } from "@src/hooks/handle-authentication";
-import { hasInteractiveMfaAmr } from "@src/databases/auth/mfa-policy";
+import { hasInteractiveMfaAmr } from "@src/databases/auth/two-factor-auth";
 import { resolveRoleMfaRequirement } from "@utils/server/mfa-policy.server";
 import type { User } from "@src/databases/auth/types";
 import type { DatabaseId } from "@src/content/types";

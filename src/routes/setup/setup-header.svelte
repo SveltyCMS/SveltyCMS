@@ -10,10 +10,14 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 
 	// Components
 	import SiteName from '@src/components/site-name.svelte';
-	import AccessibilityHelp from '@src/components/system/accessibility-help.svelte';
 	import SystemTooltip from '@src/components/system/system-tooltip.svelte';
 	import ThemeToggle from '@src/components/theme-toggle.svelte';
 	import VersionCheck from '@src/components/version-check.svelte';
+	import { memoizeLazyLoader } from '@utils/lazy-module';
+
+	const loadAccessibilityHelp = memoizeLazyLoader(
+		() => import('@src/components/system/accessibility-help.svelte')
+	);
 	// Paraglide Messages
 	import {
 		applayout_accessibility_help,
@@ -181,7 +185,10 @@ Middle-ground height (h-[38px]), fixed dropdown borders, and right-aligned mobil
 				<Button
 					variant="outline"
 					type="button"
-					onclick={() => modalState.trigger(AccessibilityHelp)}
+					onclick={async () => {
+						const { default: AccessibilityHelp } = await loadAccessibilityHelp();
+						modalState.trigger(AccessibilityHelp);
+					}}
 					aria-label={applayout_accessibility_help()}
 					class="h-10 w-10 rounded text-(--admin-text-body)"
 				>

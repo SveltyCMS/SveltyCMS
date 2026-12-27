@@ -31,6 +31,103 @@ import {
 } from "./system-shared";
 import { nowISODateString } from "@utils/date";
 import { generateUUID as uuidv4 } from "@utils/native-utils";
+import {
+  REDACTED_PLACEHOLDER,
+  mergeRedactedHeaders,
+  redactHeaders,
+} from "@src/services/background/webhook-service";
+
+/**
+ * Redacts `operations[].config.{secret,headers}` on automation flow responses
+ * so HMAC secrets and Authorization/API-key headers are never echoed back.
+ */
+export function redactAutomationFlow<T extends { operations?: unknown }>(flow: T): T {
+  if (!flow || typeof flow !== "object" || !Array.isArray(flow.operations)) {
+    return flow;
+  }
+  const redactedOps = flow.operations.map((op) => {
+    if (!op || typeof op !== "object") return op;
+    const opObj = op as Record<string, unknown>;
+    const cfg = opObj.config;
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return op;
+    const cfgObj = cfg as Record<string, unknown>;
+    const nextCfg: Record<string, unknown> = { ...cfgObj };
+    if ("secret" in nextCfg) {
+      const hadSecret = Boolean(nextCfg.secret);
+      delete nextCfg.secret;
+      nextCfg.hasSecret = hadSecret;
+    }
+    if (nextCfg.headers && typeof nextCfg.headers === "object" && !Array.isArray(nextCfg.headers)) {
+      nextCfg.headers = redactHeaders(nextCfg.headers as Record<string, string>);
+    }
+    return { ...opObj, config: nextCfg };
+  });
+  return { ...flow, operations: redactedOps };
+}
+
+/**
+ * Restores stored `operations[].config.{secret,headers}` when an update omits
+ * `secret` or echoes `""` / `"[REDACTED]"`.
+ */
+export function restoreRedactedAutomationSecrets(
+  incomingOps: unknown,
+  existingOps: unknown,
+): unknown {
+  if (!Array.isArray(incomingOps) || !Array.isArray(existingOps)) {
+    return incomingOps;
+  }
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const op of existingOps) {
+    if (op && typeof op === "object" && typeof (op as { id?: unknown }).id === "string") {
+      byId.set((op as { id: string }).id, op as Record<string, unknown>);
+    }
+  }
+  return incomingOps.map((op, index) => {
+    if (!op || typeof op !== "object") return op;
+    const opObj = op as Record<string, unknown>;
+    const cfg = opObj.config;
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return op;
+    const existingOp =
+      (typeof opObj.id === "string" ? byId.get(opObj.id) : undefined) ??
+      (existingOps[index] && typeof existingOps[index] === "object"
+        ? (existingOps[index] as Record<string, unknown>)
+        : undefined);
+    const existingCfg =
+      existingOp?.config && typeof existingOp.config === "object"
+        ? (existingOp.config as Record<string, unknown>)
+        : undefined;
+    if (!existingCfg) return op;
+
+    const nextCfg: Record<string, unknown> = { ...(cfg as Record<string, unknown>) };
+    const incomingSecret = nextCfg.secret;
+    if (
+      (incomingSecret === undefined ||
+        incomingSecret === "" ||
+        incomingSecret === REDACTED_PLACEHOLDER) &&
+      typeof existingCfg.secret === "string"
+    ) {
+      nextCfg.secret = existingCfg.secret;
+    }
+    delete nextCfg.hasSecret;
+
+    if (nextCfg.headers && typeof nextCfg.headers === "object" && !Array.isArray(nextCfg.headers)) {
+      const existingHeaders =
+        existingCfg.headers &&
+        typeof existingCfg.headers === "object" &&
+        !Array.isArray(existingCfg.headers)
+          ? (existingCfg.headers as Record<string, string>)
+          : undefined;
+      nextCfg.headers = mergeRedactedHeaders(
+        nextCfg.headers as Record<string, string>,
+        existingHeaders,
+      );
+    } else if (nextCfg.headers === undefined && existingCfg.headers !== undefined) {
+      nextCfg.headers = existingCfg.headers;
+    }
+
+    return { ...opObj, config: nextCfg };
+  });
+}
 
 // Prototype-pollution guard for request-derived merges. `JSON.parse` can carry an
 // own `__proto__` / `constructor` / `prototype` key that a later spread or assign
@@ -294,15 +391,22 @@ export async function handleAutomationRoutes(
     await import("@src/services/background/automation/automation-service");
 
   if (request.method === "GET") {
-    if (!id || id === "list")
-      return successResponse(event, await service.getFlow(undefined as any, effectiveTenantId));
+    if (!id || id === "list") {
+      const flows = await service.getFlow(undefined as any, effectiveTenantId);
+      return successResponse(
+        event,
+        Array.isArray(flows)
+          ? flows.map((f) => redactAutomationFlow(f))
+          : redactAutomationFlow(flows as AutomationFlow),
+      );
+    }
 
     if (segments[2] === "logs")
       return successResponse(event, await service.getLogs(id, effectiveTenantId));
 
     const flow = await service.getFlow(id, effectiveTenantId);
     if (!flow) throw new AppError("Automation flow not found", 404);
-    return successResponse(event, flow);
+    return successResponse(event, redactAutomationFlow(flow as AutomationFlow));
   }
 
   if (request.method === "POST") {
@@ -363,11 +467,8 @@ export async function handleAutomationRoutes(
     // A POST always creates: the service generates the id, so a client-sent
     // `id` must not silently turn the create into an update.
     const { id: _ignoredCreateId, ...rest } = body;
-    return successResponse(
-      event,
-      await service.saveFlow(rest as Partial<AutomationFlow>, effectiveTenantId),
-      201,
-    );
+    const saved = await service.saveFlow(rest as Partial<AutomationFlow>, effectiveTenantId);
+    return successResponse(event, redactAutomationFlow(saved as AutomationFlow), 201);
   }
 
   if ((request.method === "DELETE" || request.method === "PATCH") && id) {
@@ -385,13 +486,15 @@ export async function handleAutomationRoutes(
       // unrelated fields survive, and apply the URL id last so a body id can
       // never redirect the write at another tenant flow.
       const { id: _ignoredBodyId, ...rest } = patch;
-      return successResponse(
-        event,
-        await service.saveFlow(
-          { ...flow, ...rest, id } as Partial<AutomationFlow>,
-          effectiveTenantId,
-        ),
+      const mergedOps =
+        rest.operations !== undefined
+          ? restoreRedactedAutomationSecrets(rest.operations, (flow as AutomationFlow).operations)
+          : (flow as AutomationFlow).operations;
+      const saved = await service.saveFlow(
+        { ...flow, ...rest, operations: mergedOps, id } as Partial<AutomationFlow>,
+        effectiveTenantId,
       );
+      return successResponse(event, redactAutomationFlow(saved as AutomationFlow));
     }
   }
 

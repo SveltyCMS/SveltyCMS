@@ -633,8 +633,8 @@ const HOST_INJECTION_VALUE = "evil.example.com";
  * literal match). Pure so the host-echo heuristic is testable without a server.
  */
 export function responseEchoesHost(body: string, host: string): boolean {
-  const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(escaped, "i").test(body);
+  // Literal substring comparison — no RegExp, so the host is never interpreted as a pattern.
+  return body.toLowerCase().includes(host.toLowerCase());
 }
 
 /**

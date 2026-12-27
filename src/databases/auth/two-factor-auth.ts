@@ -18,6 +18,7 @@
 import type { DatabaseId, IDBAdapter, ISODateString } from "@src/databases/db-interface";
 import { parseJsonArrayField } from "@src/databases/core/relational-utils";
 import { nowISODateString } from "@utils/date";
+import { AppError, raise } from "@utils/error-handling";
 // System Logger
 import { logger } from "@utils/logger";
 import {
@@ -33,8 +34,9 @@ import {
   verifyBackupCode,
   verifyTOTPCode,
 } from "./totp";
-import { getTotpReplayRegistry } from "./totp-replay-registry";
-import type { User } from "./types";
+import { getTotpReplayRegistry } from "./totp";
+import { isMfaRequiredForUser } from "./permissions";
+import type { Role, User } from "./types";
 
 // Type for the auth interface extracted from IDBAdapter
 type AuthInterface = IDBAdapter["auth"];
@@ -74,14 +76,24 @@ export class TwoFactorAuthService {
     try {
       logger.info("Initiating 2FA setup", { userId, tenantId });
 
-      // Check for existing pending setup — if found, resume it
+      // Check for existing user state — reject if 2FA is already enabled, or resume pending setup
       const existingUser = await this.db.getUserById(userId, {
         tenantId: tenantId ?? undefined,
       });
+      if (existingUser.success && existingUser.data?.is2FAEnabled === true) {
+        raise(
+          409,
+          "2FA is already enabled. Disable 2FA before initiating a new setup.",
+          "TWO_FA_ALREADY_ENABLED",
+        );
+      }
+      // Pending = a stored secret that is not promoted yet. The SQL adapters
+      // have no `twoFactorPending` column (drizzle drops unknown keys silently),
+      // so the flag alone never survives on sqlite/postgres/mariadb.
       if (
         existingUser.success &&
-        existingUser.data?.twoFactorPending &&
-        existingUser.data?.totpSecret
+        existingUser.data?.totpSecret &&
+        existingUser.data?.is2FAEnabled !== true
       ) {
         const existingSecret = await resolveTotpSecret(existingUser.data.totpSecret, userId);
         if (existingSecret) {
@@ -108,11 +120,16 @@ export class TwoFactorAuthService {
       // Encrypt secret for at-rest storage before persisting as pending
       const encryptedSecret = await encryptTotpSecret(secret, userId);
 
-      // Persist the encrypted secret immediately as pending (enables resume)
+      // Generate and hash backup codes server-side so enable never trusts client-supplied codes
+      const backupCodes = await generateBackupCodes(10);
+      const hashedBackupCodes = await Promise.all(backupCodes.map((code) => hashBackupCode(code)));
+
+      // Persist the encrypted secret and hashed backup codes immediately as pending
       await this.db.updateUserAttributes(
         userId,
         {
           totpSecret: encryptedSecret,
+          backupCodes: hashedBackupCodes,
           twoFactorPending: true,
           is2FAEnabled: false,
         },
@@ -125,9 +142,6 @@ export class TwoFactorAuthService {
       // Generate manual entry details for apps that don't support QR codes
       const manualEntryDetails = generateManualEntryDetails(secret, userEmail, this.serviceName);
 
-      // Generate backup codes — NOT persisted yet (only after verification)
-      const backupCodes = await generateBackupCodes(10);
-
       const response: TwoFactorSetupResponse = {
         secret,
         qrCodeURL,
@@ -138,8 +152,10 @@ export class TwoFactorAuthService {
 
       logger.info("2FA setup initiated (pending)", { userId, tenantId });
       return response;
-    } catch (error: any) {
-      const message = `Failed to initiate 2FA setup: ${error.message}`;
+    } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      const message = `Failed to initiate 2FA setup: ${errMsg}`;
       logger.error(message, { userId, tenantId });
       throw new Error(message);
     }
@@ -147,42 +163,49 @@ export class TwoFactorAuthService {
 
   /**
    * Complete 2FA setup by verifying the first TOTP code.
-   * Promotes the pending secret to active and enables 2FA.
+   * Promotes the server-stored pending secret to active and enables 2FA.
    *
-   * The `secret` parameter can be either:
-   * - The plaintext secret returned during initiate2FASetup (in-session)
-   * - Omitted to read from the stored pending secret (resumed setup)
+   * SECURITY: Always verifies strictly against the stored encrypted pending secret
+   * (client-supplied `secret` and `backupCodes` are ignored to prevent takeover).
    */
   async complete2FASetup(
     userId: DatabaseId,
-    secret: string,
+    _secret: string,
     verificationCode: string,
-    backupCodes: string[],
+    _backupCodes: string[],
     tenantId?: DatabaseId | null,
   ): Promise<boolean> {
     try {
       logger.info("Completing 2FA setup", { userId, tenantId });
 
-      // Validate the provided secret or fall back to stored pending secret
-      let resolvedSecret: string | null = null;
-
-      if (secret && isValidTOTPSecret(secret)) {
-        resolvedSecret = secret;
-      } else {
-        // Attempt to read the stored pending secret (resumed setup)
-        const userResult = await this.db.getUserById(userId, {
-          tenantId: tenantId ?? undefined,
-        });
-        if (userResult.success && userResult.data?.totpSecret) {
-          resolvedSecret = await resolveTotpSecret(userResult.data.totpSecret, userId);
-        }
+      const userResult = await this.db.getUserById(userId, {
+        tenantId: tenantId ?? undefined,
+      });
+      if (!(userResult.success && userResult.data)) {
+        raise(404, "User not found", "USER_NOT_FOUND");
       }
+
+      const existingUser = userResult.data;
+      if (existingUser.is2FAEnabled === true) {
+        raise(
+          409,
+          "2FA is already enabled. Disable 2FA before re-enrolling.",
+          "TWO_FA_ALREADY_ENABLED",
+        );
+      }
+      // A stored secret that is not enabled yet is the pending marker; the
+      // `twoFactorPending` flag does not exist on the SQL adapters.
+      if (!existingUser.totpSecret) {
+        raise(400, "No pending 2FA setup found", "TWO_FA_NOT_PENDING");
+      }
+
+      const resolvedSecret = await resolveTotpSecret(existingUser.totpSecret, userId);
 
       if (!resolvedSecret || !isValidTOTPSecret(resolvedSecret)) {
         throw new Error("Invalid TOTP secret format");
       }
 
-      // Verify the TOTP code
+      // Verify the TOTP code strictly against the stored pending secret
       if (!(await verifyTOTPCode(resolvedSecret, verificationCode))) {
         logger.warn("2FA setup failed - invalid verification code", {
           userId,
@@ -191,8 +214,13 @@ export class TwoFactorAuthService {
         return false;
       }
 
-      // Hash backup codes for secure storage
-      const hashedBackupCodes = await Promise.all(backupCodes.map((code) => hashBackupCode(code)));
+      // Use server-persisted pending hashed backup codes if present; otherwise
+      // generate and hash fresh codes server-side (never trust client-supplied codes).
+      const pendingBackupCodes = parseJsonArrayField<string>(existingUser.backupCodes);
+      const hashedBackupCodes =
+        pendingBackupCodes.length > 0
+          ? pendingBackupCodes
+          : await Promise.all((await generateBackupCodes(10)).map((code) => hashBackupCode(code)));
 
       // Re-encrypt the secret (in case the stored one has a different envelope)
       const encryptedSecret = await encryptTotpSecret(resolvedSecret, userId);
@@ -215,13 +243,12 @@ export class TwoFactorAuthService {
 
       logger.info("2FA setup completed successfully", { userId, tenantId });
       return true;
-    } catch (error: any) {
-      const message = `Failed to complete 2FA setup: ${error.message}`;
+    } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      const message = `Failed to complete 2FA setup: ${errMsg}`;
       // Validation failures are expected during testing — log as warn
-      if (
-        error.message.includes("Invalid TOTP secret") ||
-        error.message.includes("Invalid verification")
-      ) {
+      if (errMsg.includes("Invalid TOTP secret") || errMsg.includes("Invalid verification")) {
         logger.warn(message, { userId, tenantId });
       } else {
         logger.error(message, { userId, tenantId });
@@ -319,9 +346,26 @@ export class TwoFactorAuthService {
       // and a match would splice the string instead of the array.
       const storedBackupCodes = parseJsonArrayField<string>(user.backupCodes);
       if (storedBackupCodes.length > 0) {
+        const normalizedCode = code
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, "");
         for (let i = 0; i < storedBackupCodes.length; i++) {
           const hashedCode = storedBackupCodes[i];
           if (await verifyBackupCode(code, hashedCode)) {
+            // Guard backup-code consumption against concurrent TOCTOU replay before splicing
+            const isFirstUse = await getTotpReplayRegistry().consumeCode(
+              String(userId),
+              normalizedCode,
+            );
+            if (!isFirstUse) {
+              logger.warn("Backup code replay attack blocked", { userId });
+              return {
+                success: false,
+                message: "Invalid or expired code",
+              };
+            }
+
             // Remove used backup code
             const updatedBackupCodes = [...storedBackupCodes];
             updatedBackupCodes.splice(i, 1);
@@ -462,13 +506,16 @@ export class TwoFactorAuthService {
       logger.info("Disabling 2FA", { userId, tenantId });
 
       // Update user to disable 2FA and clear secrets
+      // `undefined` is dropped by drizzle's update-set builder, so the SQL row
+      // would keep the old secret/codes. null is what clears the column.
+      const cleared = null as unknown as undefined;
       const updateData: Partial<User> = {
         is2FAEnabled: false,
         twoFactorPending: false,
-        totpSecret: undefined,
-        backupCodes: undefined,
-        last2FAVerification: undefined,
-        twoFactorTrustedDevices: undefined,
+        totpSecret: cleared,
+        backupCodes: cleared,
+        last2FAVerification: cleared,
+        twoFactorTrustedDevices: cleared,
       };
 
       const result = await this.db.updateUserAttributes(userId, updateData, {
@@ -481,13 +528,10 @@ export class TwoFactorAuthService {
 
       logger.info("2FA disabled successfully", { userId, tenantId });
       return true;
-    } catch (error: any) {
-      const message = `Failed to disable 2FA: ${error.message}`;
-      if (error.message.includes("2FA is not enabled")) {
-        logger.warn(message, { userId, tenantId });
-      } else {
-        logger.error(message, { userId, tenantId });
-      }
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      const message = `Failed to disable 2FA: ${errorMessage}`;
+      logger.error(message, { userId, tenantId });
       throw new Error(message);
     }
   }
@@ -564,7 +608,7 @@ export class TwoFactorAuthService {
 
       return {
         enabled: Boolean(user.is2FAEnabled),
-        pending: Boolean(user.twoFactorPending),
+        pending: Boolean(user.totpSecret) && !user.is2FAEnabled,
         hasBackupCodes: Boolean(user.backupCodes && user.backupCodes.length > 0),
         backupCodesCount: user.backupCodes ? user.backupCodes.length : 0,
         lastVerification: user.last2FAVerification,
@@ -613,4 +657,39 @@ export interface TwoFactorVerificationResult {
   message: string;
   method?: "totp" | "backup";
   success: boolean;
+}
+
+// ─── MFA Policy Predicates (merged from mfa-policy.ts) ──────────────────────
+
+/**
+ * RFC 8176 / WebAuthn interactive second-factor proofs. `trusted_device`,
+ * `pwd`, `otp`, magic-link and federated markers are NOT interactive MFA for
+ * an already authenticated session.
+ */
+export function hasInteractiveMfaAmr(amr?: readonly string[] | null): boolean {
+  return Boolean(amr && (amr.includes("mfa") || amr.includes("webauthn")));
+}
+
+/**
+ * A login step must challenge for a second factor when the user has TOTP/
+ * WebAuthn enrolled OR any assigned role has `mfaRequired: true`.
+ */
+export function requiresSecondFactorForLogin(
+  user: Partial<User> | null | undefined,
+  roles: Role[] = [],
+): boolean {
+  if (!user) return false;
+  return Boolean(user.is2FAEnabled) || isMfaRequiredForUser(user as User, roles);
+}
+
+/**
+ * Whether a session's AMR satisfies a role-mandated MFA policy.
+ */
+export function roleMfaRejectsSessionAmr(
+  user: Partial<User> | null | undefined,
+  roles: Role[] = [],
+  sessionAmr?: readonly string[] | null,
+): boolean {
+  if (!user) return false;
+  return isMfaRequiredForUser(user as User, roles) && !hasInteractiveMfaAmr(sessionAmr);
 }

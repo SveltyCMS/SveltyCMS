@@ -12,7 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastLaneInput, FastLaneResult } from "@src/hooks/fast-lane.server";
-import { FAST_LANE_REGISTRY } from "@src/hooks/fast-lane-liveness";
+import { FAST_LANE_REGISTRY } from "@utils/server/fast-lane-liveness";
 
 const mocks = vi.hoisted(() => ({
   heapRatio: 0.5,

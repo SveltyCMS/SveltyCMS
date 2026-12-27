@@ -4,6 +4,9 @@
  */
 
 import { getDb } from "@src/databases/db";
+import { isAdmin } from "@src/databases/auth/constants";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
+import type { Role } from "@src/databases/auth/types";
 import { StatusTypes } from "@src/content/types";
 import { nowISODateString } from "@utils/date";
 import { logger } from "@utils/logger";
@@ -154,19 +157,53 @@ export const scheduledPublishHandler: JobHandler = async (_payload, _job) => {
       }
 
       const collectionId = node.collectionDef?._id || node.collectionDef?.name;
+      const userResult = await db.auth.getUserById(scheduledBy as DatabaseId, {
+        tenantId: node.tenantId,
+      });
+      if (!userResult?.success || !userResult.data) {
+        logger.warn(`[ScheduledJob] Skipping ${node._id}: scheduling user is gone`);
+        continue;
+      }
+
+      const schedulingUser = userResult.data;
+      const isLockedOut =
+        Boolean(schedulingUser.blocked) ||
+        (typeof schedulingUser.lockoutUntil === "string" &&
+          Date.parse(schedulingUser.lockoutUntil) > Date.now());
+      if (isLockedOut) {
+        logger.warn(`[ScheduledJob] Skipping ${node._id}: scheduling user is locked or blocked`);
+        continue;
+      }
+
+      const rawRoles =
+        typeof db.auth.getAllRoles === "function"
+          ? await db.auth.getAllRoles({ tenantId: node.tenantId })
+          : [];
+      const roles: Role[] = Array.isArray(rawRoles)
+        ? rawRoles
+        : rawRoles &&
+            typeof rawRoles === "object" &&
+            "data" in rawRoles &&
+            Array.isArray((rawRoles as { data?: unknown }).data)
+          ? (rawRoles as { data: Role[] }).data
+          : [];
+
+      if (
+        !isAdmin(schedulingUser) &&
+        !hasPermissionWithRoles(schedulingUser, "content:publish", roles)
+      ) {
+        logger.warn(
+          `[ScheduledJob] Skipping ${node._id}: scheduling user lacks content:publish permission`,
+        );
+        continue;
+      }
+
       if (collectionId) {
-        const userResult = await db.auth.getUserById(scheduledBy as DatabaseId, {
-          tenantId: node.tenantId,
-        });
-        if (!userResult?.success || !userResult.data) {
-          logger.warn(`[ScheduledJob] Skipping ${node._id}: scheduling user is gone`);
-          continue;
-        }
         try {
           await workflowService.assertPublishAllowed(
             String(collectionId),
             node.tenantId ? String(node.tenantId) : undefined,
-            userResult.data,
+            schedulingUser,
             String(node._id),
           );
         } catch (gateErr) {

@@ -34,8 +34,7 @@ is caught.
 | `bun run test:mutation`          | `scripts/test/mutate-core.ts` | 72 seams across 31 files (all targets)     |
 | `bun run test:mutation:security` | same, `--security-only`       | 65 seams across 29 files (security subset) |
 
-It runs **last** in `.githooks/pre-push` (`Mutation (changed seams)`) and in CI `04-unit`, after the
-browser gate. `scripts/security/check-test-strength.ts` reads the resulting
+It runs **last** in `.githooks/pre-push` (`Mutation (changed seams)`) and in the CI `04-unit` whitebox entry on both tiers, after the unit/patch-coverage steps. `scripts/security/check-test-strength.ts` reads the resulting
 `.mutation/report.json`; `bun run security:assurance` fails when a scored area drops below its floor.
 
 ### Inventory

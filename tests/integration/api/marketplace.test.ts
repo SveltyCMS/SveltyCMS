@@ -49,6 +49,7 @@ describe("Marketplace API - Widget Marketplace", () => {
   it("should require authentication", async () => {
     const response = await safeFetch(`${BASE_URL}/api/marketplace`, {
       headers: { Origin: BASE_URL },
+      skipTestSecret: true,
     });
     expect(response.status).toBe(401);
   });

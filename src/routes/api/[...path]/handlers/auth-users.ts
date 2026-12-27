@@ -21,6 +21,7 @@ import {
 import { successResponse, rawResponse } from "./base";
 import { hasMediaPermission } from "./media-permissions";
 import { sanitizeUserForClient } from "@src/databases/auth/session-user";
+import { invalidateSessionCache } from "@src/databases/auth/session-cache";
 import { logger } from "@utils/logger";
 import {
   hasPrivilegedUserFields,
@@ -462,7 +463,26 @@ export async function handleUserSpecificRoutes(
     switch (request.method) {
       case "GET": {
         const targetUser = await cms.auth.getUserById(userId, { tenantId });
-        return successResponse(event, sanitizeUserForClient(targetUser));
+        const caller = event.locals.user;
+        const sanitized = sanitizeUserForClient(targetUser);
+        const isSelf = caller?._id && String(userId) === String(caller._id);
+        const canManage = callerHasUserPermission(event, caller, "user:manage");
+        if (isSelf || canManage) {
+          return successResponse(event, sanitized);
+        }
+        const restricted =
+          sanitized &&
+          typeof sanitized === "object" &&
+          "success" in sanitized &&
+          "data" in sanitized &&
+          (sanitized as { data?: unknown }).data &&
+          typeof (sanitized as { data?: unknown }).data === "object"
+            ? {
+                ...(sanitized as Record<string, unknown>),
+                data: toRestrictedUserListRow((sanitized as { data: unknown }).data),
+              }
+            : toRestrictedUserListRow(sanitized);
+        return successResponse(event, restricted);
       }
       case "PATCH":
       case "PUT": {
@@ -577,6 +597,9 @@ export async function handleGdprRoutes(
     );
     if (!ok) {
       throw new AppError("Erasure failed", 400, "GDPR_ERASURE_FAILED");
+    }
+    if (targetUserId === actorId && locals.session_id) {
+      invalidateSessionCache(String(locals.session_id), effectiveTenant as DatabaseId);
     }
     return successResponse(event, { erased: true, message: "GDPR wipe completed" });
   }

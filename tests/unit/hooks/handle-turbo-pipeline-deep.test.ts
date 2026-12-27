@@ -23,7 +23,7 @@ import {
   resolveInternalDiagnosticsAllowed,
   resolveTraceEnabled,
 } from "@src/hooks/handle-turbo-pipeline.server";
-import { clearTurboAuthCache, setTurboAuthContext } from "@src/hooks/handle-turbo-get";
+import { clearTurboAuthCache, setTurboAuthContext } from "@src/databases/auth/turbo-auth-cache";
 import { invalidateSetupCache, SetupState } from "@utils/server/setup-check";
 import { SESSION_COOKIE_NAME } from "@src/databases/auth/constants";
 import { getSystemState, setSystemState } from "@src/stores/system/state.svelte.ts";
@@ -616,6 +616,31 @@ describe("handleTurboPipeline — deep behavioral coverage", () => {
         resolve: vi.fn().mockResolvedValue(new Response("completed", { status: 200 })),
       });
       expect(completePostRes.status).toBe(200);
+    });
+
+    it("keeps the signed preview framing allowance on the `/` bootstrap route", async () => {
+      // `/` is both a bootstrap route and the default Live Preview target. This
+      // early exit used to overwrite the SvelteKit CSP with `frame-ancestors
+      // 'none'`, so Live Preview on Home never connected (blocked iframe).
+      const event = createPipelineEvent("/?lang=en&preview_token=signed-token");
+      const res = await handleTurboPipeline({
+        event,
+        resolve: vi.fn().mockImplementation(async (ev: RequestEvent) => {
+          (ev.locals as unknown as Record<string, unknown>).allowSameOriginPreviewFrame = true;
+          return new Response("<html>home preview</html>", {
+            status: 200,
+            headers: {
+              "X-Frame-Options": "DENY",
+              "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+            },
+          });
+        }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+      expect(res.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'self'");
+      expect(res.headers.get("Content-Security-Policy")).not.toContain("frame-ancestors 'none'");
     });
 
     it("gates FAILED system state with 503 + X-Request-ID and awaits CORE init when INITIALIZING", async () => {

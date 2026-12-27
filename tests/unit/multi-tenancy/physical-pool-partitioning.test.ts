@@ -8,6 +8,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { runWithTenantAdapter, type TenantBoundAdapter } from "@src/databases/tenant-adapter";
+
+function withBoundTenant<T>(tenantId: string, fn: () => T | Promise<T>): Promise<T> {
+  return Promise.resolve(
+    runWithTenantAdapter({ boundTenantId: tenantId } as TenantBoundAdapter, fn),
+  );
+}
 
 describe("Physical Multi-Tenant Connection Pool Partitioning (Phase 4)", () => {
   describe("PostgreSQL Tenant Pool Partitioning", () => {
@@ -52,14 +59,20 @@ describe("Physical Multi-Tenant Connection Pool Partitioning (Phase 4)", () => {
       expect(poolB).toBeDefined();
       expect(poolB).not.toBe(poolA);
 
-      // 3. Set and get tenant context with mock executor
+      // 3. Tenant routing is request-scoped (ALS): setTenantContext is a safe no-op
+      //    and never mutates process-wide state or issues a session-level GUC.
       const mockTenantSql = Object.assign(vi.fn().mockResolvedValue([]), {
         end: vi.fn().mockResolvedValue(undefined),
       });
       (adapter as any)._tenantPools.set(tenantA, mockTenantSql);
       await adapter.setTenantContext(tenantA);
-      expect(adapter.currentTenantId).toBe(tenantA);
-      expect(mockTenantSql).toHaveBeenCalled();
+      expect(adapter.currentTenantId).toBeNull();
+      expect(mockTenantSql).not.toHaveBeenCalled();
+
+      await withBoundTenant(tenantA, () => {
+        expect(adapter.currentTenantId).toBe(tenantA);
+        expect(adapter.getSql("write")).toBe(mockTenantSql);
+      });
 
       // 4. Close tenantA pool
       await adapter.closeTenantPool(tenantA);
@@ -112,16 +125,18 @@ describe("Physical Multi-Tenant Connection Pool Partitioning (Phase 4)", () => {
       const cached = adapter.getTenantPool(tenantId);
       expect(cached).toBe(tenantPool);
 
-      // 2. Set tenant context and verify currentTenantId
+      // 2. setTenantContext is a no-op; tenant routing resolves from request-scoped ALS
       adapter.setTenantContext(tenantId);
-      expect(adapter.currentTenantId).toBe(tenantId);
+      expect(adapter.currentTenantId).toBeNull();
 
-      // 3. Verify raw execution routes to tenant pool
+      // 3. Verify raw execution routes to the ALS-bound tenant pool
       const mockTenantExecute = vi.fn().mockResolvedValue([[{ id: "rec-1" }]]);
       tenantPool.execute = mockTenantExecute;
 
-      const raw = adapter.raw;
-      const res = await raw.execute("SELECT * FROM documents WHERE id = ?", ["rec-1"]);
+      const res = await withBoundTenant(tenantId, async () => {
+        expect(adapter.currentTenantId).toBe(tenantId);
+        return adapter.raw.execute("SELECT * FROM documents WHERE id = ?", ["rec-1"]);
+      });
       expect(mockTenantExecute).toHaveBeenCalledWith("SELECT * FROM documents WHERE id = ?", [
         "rec-1",
       ]);
@@ -131,8 +146,7 @@ describe("Physical Multi-Tenant Connection Pool Partitioning (Phase 4)", () => {
       await adapter.closeTenantPool(tenantId);
       expect((adapter as any)._tenantPools.has(tenantId)).toBe(false);
 
-      // 5. Reset tenant context
-      adapter.setTenantContext(null);
+      // 5. Outside a bound request context the adapter reports no tenant
       expect(adapter.currentTenantId).toBeNull();
     });
 

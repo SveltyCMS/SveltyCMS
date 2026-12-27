@@ -10,6 +10,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockRequestEvent } from "../utils/mock-event";
+import { AppError } from "@utils/error-handling";
 
 const mocks = vi.hoisted(() => ({
   validateExport: vi.fn(async () => ({ valid: true, errors: [], warnings: [] })),
@@ -21,7 +22,7 @@ const mocks = vi.hoisted(() => ({
     mediaMap: {},
     checksums: {},
   })),
-  getJobStatus: vi.fn(async () => null as null | { jobId: string }),
+  getJobStatus: vi.fn(async () => null as null | { jobId: string; status?: string }),
   validateImport: vi.fn(async () => ({ valid: true, errors: [] })),
   planImport: vi.fn(async () => ({ planId: "plan-1", operations: [] })),
   applyImport: vi.fn(async () => ({ success: true }) as { success: boolean; message?: string }),
@@ -197,6 +198,60 @@ describe("handleContentExportRoutes", () => {
       handleContentExportRoutes(event("GET", {}), CMS, TENANT, ["content-export", "nope"]),
     ).rejects.toMatchObject({ status: 404 });
   });
+
+  it("preserves the AppError status and code when export execution fails", async () => {
+    mocks.runExport.mockRejectedValueOnce(
+      new AppError("Export quota exceeded", 429, "RATE_LIMITED"),
+    );
+
+    const response = await handleContentExportRoutes(event("POST", {}), CMS, TENANT, [
+      "content-export",
+      "run",
+    ]);
+
+    expect(response.status).toBe(429);
+    expect(await json(response)).toMatchObject({
+      success: false,
+      message: "Export quota exceeded",
+      error: { code: "RATE_LIMITED", status: 429 },
+    });
+  });
+
+  it("queries export job status scoped to the caller tenant", async () => {
+    mocks.getJobStatus.mockResolvedValueOnce({ jobId: "job-42", status: "running" });
+
+    const response = await handleContentExportRoutes(
+      event("GET", {}, "/api/content-export/jobs/job-42"),
+      CMS,
+      TENANT,
+      ["content-export", "jobs", "job-42"],
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.getJobStatus).toHaveBeenCalledWith("job-42", "t1");
+    expect(await json(response)).toMatchObject({ success: true });
+  });
+
+  it("preserves the AppError status and code when export job lookup fails", async () => {
+    mocks.getJobStatus.mockRejectedValueOnce(
+      new AppError("Forbidden: job belongs to another tenant", 403, "FORBIDDEN"),
+    );
+
+    const response = await handleContentExportRoutes(
+      event("GET", {}, "/api/content-export/jobs/job-9"),
+      CMS,
+      TENANT,
+      ["content-export", "jobs", "job-9"],
+    );
+
+    expect(response.status).toBe(403);
+    expect(mocks.getJobStatus).toHaveBeenCalledWith("job-9", "t1");
+    expect(await json(response)).toMatchObject({
+      success: false,
+      message: "Forbidden: job belongs to another tenant",
+      error: { code: "FORBIDDEN", status: 403 },
+    });
+  });
 });
 
 describe("handleContentImportRoutes", () => {
@@ -234,7 +289,7 @@ describe("handleContentImportRoutes", () => {
       "apply",
     ]);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(400);
     expect(await json(response)).toMatchObject({
       success: false,
       message: expect.stringContaining("planId is required"),
@@ -280,6 +335,41 @@ describe("handleContentImportRoutes", () => {
     );
 
     expect(response.status).toBe(404);
+  });
+
+  it("queries import job status scoped to the caller tenant", async () => {
+    mocks.getJobStatus.mockResolvedValueOnce({ jobId: "ijob-1", status: "completed" });
+
+    const response = await handleContentImportRoutes(
+      event("GET", {}, "/api/content-import/jobs/ijob-1"),
+      CMS,
+      TENANT,
+      ["content-import", "jobs", "ijob-1"],
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.getJobStatus).toHaveBeenCalledWith("ijob-1", "t1");
+  });
+
+  it("preserves the AppError status and code when import job lookup fails", async () => {
+    mocks.getJobStatus.mockRejectedValueOnce(
+      new AppError("Forbidden: import job belongs to another tenant", 403, "FORBIDDEN"),
+    );
+
+    const response = await handleContentImportRoutes(
+      event("GET", {}, "/api/content-import/jobs/ijob-9"),
+      CMS,
+      TENANT,
+      ["content-import", "jobs", "ijob-9"],
+    );
+
+    expect(response.status).toBe(403);
+    expect(mocks.getJobStatus).toHaveBeenCalledWith("ijob-9", "t1");
+    expect(await json(response)).toMatchObject({
+      success: false,
+      message: "Forbidden: import job belongs to another tenant",
+      error: { code: "FORBIDDEN", status: 403 },
+    });
   });
 
   it("audits and rejects a cross-tenant import for a non-system admin", async () => {

@@ -36,6 +36,7 @@ const loadContentModule = /* @__PURE__ */ lazyModule(() => import("@src/content/
 // Types
 import type { User } from "@src/databases/auth/types";
 import type { DatabaseAdapter } from "@src/databases/db-interface";
+import { hasPermissionWithRoles } from "@src/databases/auth/permissions";
 import { isMultiTenantEnabled } from "@utils/tenant-isolation.server";
 import { clampPageSize } from "@utils/api-params";
 import { createCleanTypeName } from "@utils/api-playground/graphql-query";
@@ -367,7 +368,11 @@ export async function registerCollections(tenantId?: string | null) {
 
         const collectionName = typeof otherCollection.name === "string" ? otherCollection.name : "";
         const fieldName = getFieldName(otherField);
-        const loader = loaders.createInverseLoader(collectionName, fieldName);
+        const loader = loaders.createInverseLoader(
+          collectionName,
+          fieldName,
+          otherCollection.permissions,
+        );
 
         const loaded = await loader.load(parent._id);
         if (!args?.where) return loaded;
@@ -421,6 +426,13 @@ export async function registerCollections(tenantId?: string | null) {
   resolvers.Query["allCollections"] = async (_parent: unknown, _args: unknown, context: any) => {
     if (!context.user) {
       throw new Error("Authentication required");
+    }
+    const roles = context.roles ?? [];
+    if (
+      !hasPermissionWithRoles(context.user, "collections:read", roles) &&
+      !hasPermissionWithRoles(context.user, "collection:read", roles)
+    ) {
+      throw new Error("Forbidden: collections:read permission required");
     }
     return resolveAllCollections(context.tenantId);
   };
@@ -496,6 +508,7 @@ export async function collectionsResolvers(
     ): Promise<DocumentBase[]> {
       const ctx = context as {
         user?: User;
+        roles?: unknown;
         tenantId?: string | null;
         locale?: string;
         bypassTenantIsolation?: boolean;
@@ -564,6 +577,7 @@ export async function collectionsResolvers(
           offset,
           publicationFilter: ctx.publicationFilter || "all",
           user: ctx.user,
+          roles: ctx.roles,
           fields,
           filter: args.where,
           sort,

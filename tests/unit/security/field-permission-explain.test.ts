@@ -1,18 +1,17 @@
 /**
  * @file tests/unit/security/field-permission-explain.test.ts
- * @description Permission explain dry-run (`explainCollectionAccess`).
+ * @description Field-permission dry-run explanations and PATCH write-allowance rules.
  *
- * ### Features:
- * - Decision parity with `canAccessField` (the enforcement predicate)
- * - Dotted paths for nested group/repeater leaves
- * - Parent denial propagates to children (`parent_denied`)
- * - Admin bypass, hidden fields, empty role lists, requiredAuth
+ * Features:
+ * - field-permission-explain: original suite (kept verbatim)
+ * - field-permission-patch: merged suite preserved verbatim under its stem describe
  */
 
 import { describe, expect, it } from "vitest";
 import {
   explainCollectionAccess,
   explainFieldPermissions,
+  assertWriteAllowed,
 } from "@src/services/security/field-permission-service";
 import { canAccessField } from "@utils/field-access";
 import type { FieldInstance } from "@src/content/types";
@@ -145,5 +144,58 @@ describe("explainCollectionAccess", () => {
 
     expect(explanation.role).toBe("public");
     expect(explanation.readDenied).toContain("members_only");
+  });
+});
+
+describe("field-permission-patch", () => {
+  const fields = [
+    {
+      db_fieldName: "title",
+      label: "Title",
+      widget: { Name: "Input", key: "Input" },
+    },
+    {
+      db_fieldName: "secretNotes",
+      label: "Secret Notes",
+      widget: { Name: "Input", key: "Input" },
+      permissions: {
+        readRoles: ["admin", "editor"],
+        writeRoles: ["admin"],
+      },
+    },
+  ] as unknown as FieldInstance[];
+
+  const editorUser = { _id: "user-1", role: "editor" };
+
+  describe("ENTRY-13: assertWriteAllowed on PATCH with unchanged read-only fields", () => {
+    it("allows PATCH when a read-only field is present in body with the same value as existingEntry", async () => {
+      await expect(
+        assertWriteAllowed(
+          fields,
+          { title: "Updated Title", secretNotes: "unchanged" },
+          editorUser,
+          {
+            collectionName: "posts",
+            entryId: "entry-1",
+            existingEntry: { title: "Old Title", secretNotes: "unchanged" },
+          },
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("rejects PATCH when a read-only field's value actually changed", async () => {
+      await expect(
+        assertWriteAllowed(
+          fields,
+          { title: "Updated Title", secretNotes: "tampered" },
+          editorUser,
+          {
+            collectionName: "posts",
+            entryId: "entry-1",
+            existingEntry: { title: "Old Title", secretNotes: "unchanged" },
+          },
+        ),
+      ).rejects.toThrow();
+    });
   });
 });

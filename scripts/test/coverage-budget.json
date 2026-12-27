@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23",
+  "generatedAt": "2026-12-25",
   "note": "Per-area statement-coverage ratchet: no area may drop more than 0.5 percentage points below its baseline. Regenerate with `--update` only after a verified coverage improvement; never lower a baseline to make the gate pass.",
   "tolerance": 0.5,
   "areas": {
@@ -28,12 +28,12 @@
       "linePercent": 77.72
     },
     "routes/login": {
-      "statements": 454,
-      "coveredStatements": 193,
-      "lines": 438,
-      "coveredLines": 189,
-      "percent": 42.51,
-      "linePercent": 43.15
+      "statements": 457,
+      "coveredStatements": 444,
+      "lines": 440,
+      "coveredLines": 429,
+      "percent": 97.16,
+      "linePercent": 97.5
     },
     "routes/remotes": {
       "statements": 1048,
@@ -69,11 +69,11 @@
     }
   },
   "total": {
-    "statements": 14386,
-    "coveredStatements": 12676,
-    "lines": 13015,
-    "coveredLines": 11727,
-    "percent": 88.11,
-    "linePercent": 90.1
+    "statements": 14396,
+    "coveredStatements": 12928,
+    "lines": 13024,
+    "coveredLines": 11969,
+    "percent": 89.8,
+    "linePercent": 91.9
   }
 }

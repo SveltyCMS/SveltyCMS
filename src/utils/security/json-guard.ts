@@ -17,6 +17,13 @@ export interface JsonGuardOptions {
   maxBytes?: number;
   /** Additional forbidden keys beyond `__proto__`, `constructor`, `prototype`. */
   forbiddenKeys?: ReadonlySet<string>;
+  /**
+   * Optional string visitor invoked during `assertSafeJsonObject`'s single-pass
+   * traversal (e.g., to fuse bulk threat scanning with structural guarding).
+   */
+  onString?: (value: string, depth: number) => void;
+  /** Maximum depth at which `onString` is invoked (defaults to `maxDepth`). */
+  maxStringDepth?: number;
 }
 
 export class JsonGuardError extends Error {
@@ -151,6 +158,8 @@ function walkSafeJson(
   maxKeys: number,
   extraForbidden: ReadonlySet<string> | undefined,
   keyCount: number,
+  onString: ((value: string, depth: number) => void) | undefined,
+  maxStringDepth: number,
 ): number {
   if (depth > maxDepth) {
     throw new JsonGuardError(
@@ -163,7 +172,25 @@ function walkSafeJson(
   if (Array.isArray(node)) {
     const nextDepth = depth + 1;
     for (let i = 0; i < node.length; i++) {
-      keyCount = walkSafeJson(node[i], nextDepth, maxDepth, maxKeys, extraForbidden, keyCount);
+      const child = node[i];
+      if (child !== null && typeof child === "object") {
+        keyCount = walkSafeJson(
+          child,
+          nextDepth,
+          maxDepth,
+          maxKeys,
+          extraForbidden,
+          keyCount,
+          onString,
+          maxStringDepth,
+        );
+      } else if (
+        onString !== undefined &&
+        typeof child === "string" &&
+        nextDepth <= maxStringDepth
+      ) {
+        onString(child, nextDepth);
+      }
     }
     return keyCount;
   }
@@ -186,7 +213,18 @@ function walkSafeJson(
     }
     const child = record[key];
     if (child !== null && typeof child === "object") {
-      keyCount = walkSafeJson(child, nextDepth, maxDepth, maxKeys, extraForbidden, keyCount);
+      keyCount = walkSafeJson(
+        child,
+        nextDepth,
+        maxDepth,
+        maxKeys,
+        extraForbidden,
+        keyCount,
+        onString,
+        maxStringDepth,
+      );
+    } else if (onString !== undefined && typeof child === "string" && nextDepth <= maxStringDepth) {
+      onString(child, nextDepth);
     }
   }
   return keyCount;
@@ -197,8 +235,38 @@ function walkSafeJson(
  * Zero closure and zero `Object.keys` array allocation on the write hot path.
  */
 export function assertSafeJsonObject(value: unknown, options: JsonGuardOptions = {}): void {
-  if (value === null || typeof value !== "object") return;
   const maxDepth = options.maxDepth ?? 12;
+  const onString = options.onString;
+  const maxStringDepth = options.maxStringDepth ?? maxDepth;
+  if (value === null || typeof value !== "object") {
+    if (onString !== undefined && typeof value === "string" && 0 <= maxStringDepth) {
+      onString(value, 0);
+    }
+    return;
+  }
   const maxKeys = options.maxKeys ?? 2000;
-  walkSafeJson(value, 0, maxDepth, maxKeys, options.forbiddenKeys, 0);
+  walkSafeJson(value, 0, maxDepth, maxKeys, options.forbiddenKeys, 0, onString, maxStringDepth);
+}
+
+/** Default total-key ceiling for a single-object write body. */
+const DEFAULT_MAX_KEYS = 2000;
+/** Per-item key allowance for bulk arrays (covers a 1,000-row bulk of wide rows). */
+const BULK_ITEM_KEY_ALLOWANCE = 64;
+/** Hard ceiling for array bodies — bounds the walk regardless of item count. */
+const BULK_MAX_KEYS = 64_000;
+
+/**
+ * Guard options for an already-parsed collection write body.
+ *
+ * Single-object payloads keep the strict 2,000-key cap. Bulk endpoints POST a
+ * non-empty array of up to 1,000 rows, so their key count scales with
+ * `items × fields`; the flat cap rejected every chunk past ~180 items before
+ * the handler's own `MAX_BULK_ITEMS` check could answer. Arrays therefore get
+ * a bounded per-item budget, while depth and prototype-pollution checks stay
+ * identical to the single-object path.
+ */
+export function jsonGuardOptionsForPayload(value: unknown): JsonGuardOptions | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const perItem = value.length * BULK_ITEM_KEY_ALLOWANCE;
+  return { maxKeys: Math.max(DEFAULT_MAX_KEYS, Math.min(BULK_MAX_KEYS, perItem)) };
 }

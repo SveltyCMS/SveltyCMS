@@ -24,6 +24,7 @@ import type {
   BaseEntity,
   ContentNode as ContentNodeType,
   DatabaseId,
+  FieldInstance,
   ISODateString,
   Schema,
   WebsiteToken,
@@ -44,6 +45,19 @@ export {
  */
 export type EntityCreate<T> = Omit<T, "_id" | "createdAt" | "updatedAt">;
 export type EntityUpdate<T> = Partial<EntityCreate<T>>;
+
+/**
+ * Minimal schema shape consumed by the per-adapter DDL sync helpers.
+ *
+ * The SQL schema-sync modules only need the collection id and its declared
+ * fields. `Schema` (the full content type) carries widget/runtime members the
+ * DDL path never reads.
+ */
+export interface SchemaData {
+  _id: string;
+  fields: FieldInstance[];
+  [key: string]: unknown;
+}
 
 // ============================================================================
 // Tenant & Core Types

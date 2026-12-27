@@ -7,7 +7,7 @@ import { logger } from "@src/utils/logger";
 import { AppError, raise, rethrow } from "@utils/error-handling";
 import { redactSecrets } from "@utils/security/stream-redaction";
 import {
-  assertConversationId,
+  assertConversationOwnership,
   chatMemory,
   createConversationId,
 } from "@src/services/ai/chat-memory";
@@ -119,7 +119,7 @@ function resolveConversationId(
   userId: string | null,
 ): string {
   const requested = (explicitId || room || "").trim();
-  if (requested) return assertConversationId(requested);
+  if (requested) return assertConversationOwnership(requested, userId);
   return createConversationId(userId);
 }
 
@@ -158,11 +158,12 @@ export async function handleAiRoutes(
       typeof (body as { conversationId?: unknown }).conversationId === "string"
         ? (body as { conversationId: string }).conversationId.trim()
         : undefined;
+    const userId = String(user._id);
     const conversationId = requestedConversationId
-      ? assertConversationId(requestedConversationId)
-      : createConversationId(String(user._id));
+      ? assertConversationOwnership(requestedConversationId, userId)
+      : createConversationId(userId);
 
-    await chatMemory.reset(tenantId, conversationId);
+    await chatMemory.reset(tenantId, conversationId, userId);
     return successResponse(event, { success: true });
   }
 
@@ -208,8 +209,13 @@ export async function handleAiRoutes(
         try {
           // Persist the user turn before inference; prior memory is merged with
           // client history but the current message is supplied separately.
-          const priorTurns = await chatMemory.get(tenantId, conversationId);
-          await chatMemory.append(tenantId, conversationId, { role: "user", content: text });
+          const priorTurns = await chatMemory.get(tenantId, conversationId, userId);
+          await chatMemory.append(
+            tenantId,
+            conversationId,
+            { role: "user", content: text },
+            userId,
+          );
           const mergedHistory = mergeChatHistory(priorTurns, history);
 
           const { getUntypedSetting } = await import("@src/services/core/settings-service");
@@ -272,10 +278,15 @@ export async function handleAiRoutes(
           }
 
           const safeText = redactSecrets(result.text);
-          await chatMemory.append(tenantId, conversationId, {
-            role: "assistant",
-            content: safeText,
-          });
+          await chatMemory.append(
+            tenantId,
+            conversationId,
+            {
+              role: "assistant",
+              content: safeText,
+            },
+            userId,
+          );
 
           eventBus.emit("ai:response", {
             user: { _id: "ai", username: "SveltyAgent" },

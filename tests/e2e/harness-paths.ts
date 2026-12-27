@@ -8,10 +8,18 @@
  * to delete the developer's uploads while leaving the dev DB rows behind.
  *
  * ### Features:
- * - `E2E_MEDIA_FOLDER` — absolute, gitignored media root for test uploads
+ * - `E2E_MEDIA_FOLDER` — absolute, gitignored media root for test uploads (honors `MEDIA_FOLDER`)
+ * - `E2E_AUTH_DIR` — absolute, gitignored auth/storageState root (honors `E2E_AUTH_DIR`)
  */
 
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 /** Absolute media root owned by the E2E harness (never the dev `mediaFolder`). */
-export const E2E_MEDIA_FOLDER = join(process.cwd(), "tests", "e2e", ".media");
+export const E2E_MEDIA_FOLDER = process.env.MEDIA_FOLDER
+  ? resolve(process.env.MEDIA_FOLDER)
+  : join(process.cwd(), "tests", "e2e", ".media");
+
+/** Absolute auth state root owned by the E2E harness (isolated per shard via `E2E_AUTH_DIR`). */
+export const E2E_AUTH_DIR = process.env.E2E_AUTH_DIR
+  ? resolve(process.env.E2E_AUTH_DIR)
+  : join(process.cwd(), "tests", "e2e", ".auth");

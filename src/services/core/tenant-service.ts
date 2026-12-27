@@ -145,6 +145,15 @@ export class TenantService {
       }
 
       logger.info(`Tenant ${tenantId} and all associated data successfully deleted.`);
+
+      // A deleted tenant's sessions must not survive on a peer node whose warm
+      // session snapshot predates the cascade. The DB rows are gone; the shared
+      // marker is what makes a remote cache reject the stale snapshot at once.
+      // publishTenantRevocation() is fail-open internally (it logs a cache
+      // failure and still returns the in-process epoch), so no wrapper is needed.
+      const { publishTenantRevocation } =
+        await import("@src/databases/auth/revocation-publish.server");
+      await publishTenantRevocation(String(tenantId));
     } catch (err) {
       logger.error(`Failed to cascade delete tenant ${tenantId}`, err);
       throw new AppError("Failed to delete organization and its data", 500, "DELETE_TENANT_ERROR");
@@ -172,7 +181,14 @@ export class TenantService {
         error: { code: "INTERNAL_SERVER_ERROR", message: "Database adapter not available" },
       };
     }
-    return db.system.tenants.list(options);
+    // The tenant registry is the system-level cross-tenant list (super-admin only,
+    // enforced by the route gate). Carry a branded system scope so the recursive
+    // tenant guard's options check (MULTI_TENANT) does not fail closed on a
+    // sort-only options bag.
+    return db.system.tenants.list({
+      ...options,
+      ...withSystemScope("bootstrap"),
+    } as unknown as Parameters<typeof db.system.tenants.list>[0]);
   }
 
   /**

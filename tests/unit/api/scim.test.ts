@@ -160,13 +160,18 @@ describe("SCIM API Unit Tests", () => {
         cookies: { get: vi.fn() },
       } as unknown as RequestEvent;
 
-      await dispatcherPOST(event);
+      const response = await dispatcherPOST(event);
+      const data = await response!.json();
+      expect(response!.status).toBe(201);
+      // `createUser` must be awaited: a Promise reaching buildScimUser yields unknown fields.
+      expect(data).toEqual({ id: "new-id", userName: "new@t1.com" });
       expect(mockAuth.checkUser).toHaveBeenCalledWith({
         email: "new@t1.com",
         tenantId: "tenant-1",
       });
       expect(mockAuth.createUser).toHaveBeenCalledWith(
         expect.objectContaining({ email: "new@t1.com", tenantId: "tenant-1" }),
+        true,
       );
     });
   });
@@ -241,8 +246,7 @@ describe("SCIM API Unit Tests", () => {
       });
     });
 
-    it("PATCH /Groups/[id] should update membership in tenant via bulk update", async () => {
-      const { dbAdapter } = await import("@src/databases/db");
+    it("PATCH /Groups/[id] should update membership in tenant via tenant-scoped auth update", async () => {
       mockAuth.authInterface.getRoleById.mockResolvedValue({
         success: true,
         data: { _id: "r1", name: "Role 1" },
@@ -274,18 +278,16 @@ describe("SCIM API Unit Tests", () => {
       expect(mockAuth.authInterface.getRoleById).toHaveBeenCalledWith("r1", {
         tenantId: "tenant-1",
       });
-      expect(dbAdapter!.crud.updateMany).toHaveBeenCalledWith(
-        "users",
-        expect.objectContaining({ _id: { $in: ["u1"] } }),
-        expect.objectContaining({ role: "Role 1" }),
-        { tenantId: "tenant-1" },
+      expect(mockAuth.updateUser).toHaveBeenCalledWith(
+        "u1",
+        { role: "Role 1" },
+        { tenantId: "tenant-1", allowPrivilegeEscalation: true },
       );
     });
   });
 
   describe("SCIM Bulk Operations", () => {
     it("POST /Bulk should run bulk operations and resolve bulkId references", async () => {
-      const { dbAdapter } = await import("@src/databases/db");
       mockAuth.checkUser.mockResolvedValue(null);
       mockAuth.createUser.mockResolvedValue({
         _id: "new-user-123",
@@ -358,11 +360,10 @@ describe("SCIM API Unit Tests", () => {
       expect(op2.bulkId).toBe("group_bulk_1");
       expect(op2.status.code).toBe("200");
 
-      expect(dbAdapter!.crud.updateMany).toHaveBeenCalledWith(
-        "users",
-        expect.objectContaining({ _id: { $in: ["new-user-123"] } }),
-        expect.objectContaining({ role: "Role 1" }),
-        { tenantId: "tenant-1" },
+      expect(mockAuth.updateUser).toHaveBeenCalledWith(
+        "new-user-123",
+        { role: "Role 1" },
+        { tenantId: "tenant-1", allowPrivilegeEscalation: true },
       );
     });
   });

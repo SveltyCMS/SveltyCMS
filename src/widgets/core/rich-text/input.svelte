@@ -54,6 +54,7 @@
 	import { getTextDirection } from '@utils/string';
 	import { showModal } from '@utils/modal.svelte';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
+	import { collections } from '@src/stores/collection-store.svelte';
 
 	// Inserting an image is the only consumer — keep the media picker out of the
 	// editor bundle until the toolbar asks for it.
@@ -61,7 +62,7 @@
 		() => import('@components/media-library-modal.svelte')
 	);
 	// Svelte
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	// Removed static createEditor import for lazy-loading
 
 	import type { MediaFile } from '../media-upload/types';
@@ -107,9 +108,17 @@
 		}
 	});
 
-	let editor: Editor | null = $state(null);
+	// Raw state: the TipTap Editor is a ProseMirror object graph outside Svelte's
+	// reactivity. A deep `$state` proxy tracked reads inside `editor.getHTML()`,
+	// so every `setContent()` write re-ran the sync effect — an endless loop
+	// (`effect_update_depth_exceeded`) whenever stored HTML serialised differently
+	// (images, imported WordPress markup). Toolbar re-renders ride on
+	// `editorStateVersion` instead.
+	let editor: Editor | null = $state.raw(null);
 	let element: HTMLDivElement = $state()!;
 	let createEditor: any = $state(null);
+	/** True once the editor finished its initial content load (user edits only). */
+	let editorReady = false;
 
 	let editorStateVersion = $state(0);
 	let showSlashMenu = $state(false);
@@ -544,6 +553,7 @@
 			if (!editor) {
 				return;
 			}
+			editorReady = true;
 
 			editor.on('update', () => {
 				if (!editor) {
@@ -567,6 +577,15 @@
 				// Trailing no-op alignment markup must not read as a content change.
 				if (isSameHtml(currentValue?.content || '', newContent.content)) {
 					return;
+				}
+
+				// Toolbar commands (image insert, table, bold, …) change the
+				// document without firing a native input event, so the form's
+				// dirty gate would keep reporting "All changes saved" and Save
+				// would no-op. The initial content load never reaches here (no
+				// update event, and editorReady gates the first assignment).
+				if (editorReady) {
+					collections.markInteracted();
 				}
 
 				if (field.translated) {
@@ -611,11 +630,18 @@
 		} else {
 			content = (value as RichTextData)?.content || '';
 		}
-		const html = editor ? editor.getHTML() : '';
-		const doSet = editor && !isSameHtml(html, content);
-		if (doSet) {
-			editor.commands.setContent(content, { emitUpdate: false });
-		}
+		// Tracked read: re-runs when the editor instance is assigned on mount.
+		const activeEditor = editor;
+		if (!activeEditor) return;
+		// Editor state and serialisation are untracked: `setContent()` dispatches a
+		// ProseMirror transaction, and tracking its reads/writes from this effect
+		// re-scheduled it forever for image / imported HTML that TipTap re-serialises
+		// differently (`effect_update_depth_exceeded`).
+		untrack(() => {
+			if (!isSameHtml(activeEditor.getHTML(), content)) {
+				activeEditor.commands.setContent(content, { emitUpdate: false });
+			}
+		});
 	});
 </script>
 

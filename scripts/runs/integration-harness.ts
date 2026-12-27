@@ -913,7 +913,10 @@ function isTestTenantDirName(entry: string): boolean {
   );
 }
 
-export function cleanupTestArtifacts(root: string, options: { quiet?: boolean } = {}): void {
+export function cleanupTestArtifacts(
+  root: string,
+  options: { quiet?: boolean; keepShardLogs?: boolean } = {},
+): void {
   const rmOpts = { recursive: true, force: true, maxRetries: 5, retryDelay: 50 };
   const paths = [
     join(root, "config", "private.test.ts"),
@@ -985,6 +988,21 @@ export function cleanupTestArtifacts(root: string, options: { quiet?: boolean } 
     }
   } catch {
     /* no compiled root — nothing to sweep */
+  }
+
+  if (!options.keepShardLogs) {
+    try {
+      for (const entry of readdirSync(root)) {
+        if (!/^preview-shard-\d+\.log$/.test(entry)) continue;
+        try {
+          unlinkSync(join(root, entry));
+        } catch {
+          /* catch-allow: locked shard log — leave it for the next run */
+        }
+      }
+    } catch {
+      /* catch-allow: root directory unreadable — nothing to sweep */
+    }
   }
 
   const swept = sweepHarnessSqliteFiles(root);

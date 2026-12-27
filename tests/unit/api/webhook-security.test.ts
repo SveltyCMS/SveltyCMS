@@ -13,16 +13,20 @@ import { webhookService } from "@src/services/background/webhook-service";
 import { createMockUser } from "../utils/mock-factories";
 import { SYSTEM_ADMIN_ROLES, createMockMasterAdmin } from "../utils/mock-factories/system-admin";
 
-// Mock webhook service
-vi.mock("@src/services/background/webhook-service", () => ({
-  validateWebhookFilterInput: vi.fn(),
-  webhookService: {
-    getWebhooks: vi.fn().mockResolvedValue([]),
-    saveWebhook: vi.fn().mockResolvedValue({ id: "webhook-1", name: "Test" }),
-    deleteWebhook: vi.fn().mockResolvedValue(true),
-    testWebhook: vi.fn().mockResolvedValue(true),
-  },
-}));
+// Mock webhook service (keep pure redactWebhook helper real)
+vi.mock("@src/services/background/webhook-service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@src/services/background/webhook-service")>();
+  return {
+    ...actual,
+    validateWebhookFilterInput: vi.fn(),
+    webhookService: {
+      getWebhooks: vi.fn().mockResolvedValue([]),
+      saveWebhook: vi.fn().mockResolvedValue({ id: "webhook-1", name: "Test" }),
+      deleteWebhook: vi.fn().mockResolvedValue(true),
+      testWebhook: vi.fn().mockResolvedValue(true),
+    },
+  };
+});
 
 describe("Webhook API Security - IDOR and Tenant Isolation", () => {
   const mockUser = createMockUser({ _id: "user1", role: "admin" });
@@ -74,11 +78,15 @@ describe("Webhook API Security - IDOR and Tenant Isolation", () => {
         url: new URL(`http://localhost/api/webhooks?tenantId=${otherTenant}`),
       } as any;
 
+      let response: Response | undefined;
       try {
-        await dispatcherGET(event);
+        response = await dispatcherGET(event);
       } catch (error: any) {
         expect(error.status).toBe(403);
+        expect(webhookService.getWebhooks).not.toHaveBeenCalledWith(otherTenant);
+        return;
       }
+      expect(response?.status).toBe(403);
       expect(webhookService.getWebhooks).not.toHaveBeenCalledWith(otherTenant);
     });
 
@@ -94,11 +102,14 @@ describe("Webhook API Security - IDOR and Tenant Isolation", () => {
         url: new URL("http://localhost/api/webhooks"),
       } as any;
 
+      let response: Response | undefined;
       try {
-        await dispatcherPOST(event);
+        response = await dispatcherPOST(event);
       } catch (error: any) {
         expect(error.status).toBe(403);
+        return;
       }
+      expect(response?.status).toBe(403);
     });
   });
 

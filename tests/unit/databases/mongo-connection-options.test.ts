@@ -20,7 +20,7 @@ import {
   parseMongoConnectionEnv,
   parseReadConcernEnv,
   parseWriteConcernEnv,
-} from "@src/databases/mongodb/connection-options";
+} from "@src/databases/mongodb/adapter-core";
 
 describe("MongoDB connection env parsing", () => {
   it("validates MONGO_COMPRESSORS against the allowlist", () => {

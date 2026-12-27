@@ -160,29 +160,32 @@ vi.mock("@utils/rate-limit/system-pressure", () => ({
 }));
 
 import { handleSystemState, resetInitializationState } from "@src/hooks/handle-system-state";
-import { handleRedirects, invalidateRedirectCache } from "@src/hooks/handle-redirects";
+import { handleRedirects } from "@src/hooks/handle-redirects";
+import { invalidateRedirectCache } from "@src/services/cache/redirect-cache.server";
 import {
   bumpSecurityStamp,
   clearTurboAuthCache,
-  createFastHeaders,
   getSecurityStamp,
   getTurboAuthContext,
-  handleTurboGet,
   invalidateTurboAuthContext,
   invalidateTurboAuthForTenant,
   invalidateTurboAuthForUser,
   rememberTurboSessionSurface,
-  serveTurboCacheEntry,
   setTurboAuthContext,
   turboAuthCache,
+} from "@src/databases/auth/turbo-auth-cache";
+import {
+  createFastHeaders,
+  handleTurboGet,
+  serveTurboCacheEntry,
 } from "@src/hooks/handle-turbo-get";
 import {
   handleRateLimit,
   peekSessionUserSync,
-  RateLimiter,
   resetRateLimitBuckets,
   resolveAdaptiveUserTier,
 } from "@src/hooks/handle-rate-limit";
+import { RateLimiter } from "@utils/rate-limit/rate-limiter";
 import {
   resetSystemState,
   setSystemState,
@@ -820,7 +823,10 @@ describe("handleTurboGet deep behavioral coverage (LRU, revocation, GraphQL, com
       getRoleBitsetVersion(),
     );
     const dashBody = JSON.stringify({ widgets: 3 });
-    const dashKey = buildUserResponseCacheKey("/api/dashboard/stats", "", "vw-2");
+    const dashKey = buildUserResponseCacheKey("/api/dashboard/stats", "", "vw-2", {
+      role: "viewer",
+      permRev: getRoleBitsetVersion(),
+    });
     responseCache.set(
       dashKey,
       { body: dashBody, etag: generateContentEtag(dashBody) },
@@ -836,7 +842,15 @@ describe("handleTurboGet deep behavioral coverage (LRU, revocation, GraphQL, com
 
     // 5. GraphQL GET builds GraphQL cache key and serves TURBO-HIT
     const gqlBody = JSON.stringify({ data: { posts: [] } });
-    const gqlKey = buildGraphQLResponseCacheKey("{ posts { id } }", "{}", "published", "adm-1");
+    const gqlKey = buildGraphQLResponseCacheKey(
+      "{ posts { id } }",
+      "{}",
+      "published",
+      "adm-1",
+      undefined,
+      "t1",
+      { role: "admin", permRev: getRoleBitsetVersion() },
+    );
     responseCache.set(gqlKey, { body: gqlBody, etag: generateContentEtag(gqlBody) }, 60_000, "t1");
     const gqlRes = await handleTurboGet({
       event: createMockEvent(

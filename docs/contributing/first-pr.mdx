@@ -36,12 +36,34 @@ Branch from `next`. `main` is the stable release branch; all work lands on `next
 
 ## 2. Install and run
 
-The repository pins Bun in `package.json#packageManager` (`bun@1.4.2`). Install that version, then install dependencies:
+The repository pins Bun in `package.json#packageManager` (`bun@1.5.0`). Install that version, then install dependencies:
 
 ```bash
 bun --version
 bun install
 ```
+
+### Package manager support matrix
+
+Bun is the default and the only lockfile committed to git (`bun.lock`). The git hooks
+(`.githooks/pre-commit`, `.githooks/pre-push`) are package-manager agnostic: they resolve every
+command through the helpers in `.githooks/lib.sh`, so pnpm, yarn and npm contributors run the same
+gates.
+
+| Package manager | Hooks              | Lockfile gate                                                                                                    | Test runner                   |
+| :-------------- | :----------------- | :--------------------------------------------------------------------------------------------------------------- | :---------------------------- |
+| `bun` (default) | ✅ fully supported | `bun install --frozen-lockfile --dry-run`                                                                        | `bun test`                    |
+| `pnpm`          | ✅ fully supported | `pnpm install --frozen-lockfile --lockfile-only` when `pnpm-lock.yaml` exists, otherwise an explicit skip notice | `pnpm exec vitest run`        |
+| `npm`           | ✅ fully supported | `npm ci --dry-run` when `package-lock.json` exists, otherwise an explicit skip notice                            | `npx --no-install vitest run` |
+| `yarn`          | ✅ fully supported | `yarn install --immutable` when `yarn.lock` exists, otherwise an explicit skip notice                            | `yarn exec vitest run`        |
+
+Because `package.json#packageManager` pins bun, pnpm 12 or newer aborts with
+`ERR_PNPM_OTHER_PM_EXPECTED`. The tracked `pnpm-workspace.yaml` sets `pmOnFail: warn` so pnpm
+proceeds instead of aborting. If you use pnpm, do not delete that file.
+
+The lockfile gate never passes silently: a non-bun contributor without their own lockfile gets an
+explicit `skipping Bun lockfile dry-run` notice rather than a silent green. Only `bun.lock` is
+committed, so a pnpm or npm contributor will see that notice unless they commit their own lockfile.
 
 Start the dev server:
 

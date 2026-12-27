@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DatabaseAdapter, DatabaseId } from "@src/databases/db-interface";
 import { ensureFullInitialization, getDb } from "@src/databases/db";
 import { assertRealAdapter } from "@tests/helpers/assert-real-adapter";
-import { ensureBuiltinRoleSet } from "@src/databases/auth/role-permissions-reconcile";
+import { ensureBuiltinRoleSet } from "@src/databases/auth/core-permissions";
 import { defaultRoles } from "@src/databases/auth/default-roles";
 import type { Role } from "@src/databases/auth/types";
 

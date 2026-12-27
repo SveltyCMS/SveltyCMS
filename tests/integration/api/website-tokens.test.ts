@@ -5,9 +5,9 @@
  * Covers creation with granular permissions and expiration, listing, and deletion.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext } from "../helpers/test-setup";
+import { cleanupTestDatabase, prepareAuthenticatedContext } from "../helpers/test-setup";
 
 const API_BASE_URL = getApiBaseUrl();
 
@@ -19,6 +19,10 @@ describe("Website Token API Endpoints", () => {
     await waitForServer();
     authCookie = await prepareAuthenticatedContext();
   }, 120_000);
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
+  });
 
   describe("POST /api/website-tokens", () => {
     it("should create a website token with basic details", async () => {
@@ -103,6 +107,7 @@ describe("Website Token API Endpoints", () => {
       const response = await safeFetch(`${API_BASE_URL}/api/website-tokens`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        skipTestSecret: true,
         body: JSON.stringify({ name: "Unauth Token" }),
       });
 

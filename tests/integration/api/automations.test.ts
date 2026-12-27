@@ -95,7 +95,7 @@ describe("Automations API (headless HTTP)", () => {
         },
       );
 
-      expect([200, 201]).toContain(createStatus);
+      expect(createStatus).toBe(201);
       const created = unwrapEntity(createdBody);
       const id = created?.id || created?._id;
       expect(
@@ -121,7 +121,7 @@ describe("Automations API (headless HTTP)", () => {
       ).toBe(true);
 
       const { status: delStatus } = await authJson("DELETE", `/api/automations/${id}`, adminCookie);
-      expect([200, 204]).toContain(delStatus);
+      expect(delStatus).toBe(200);
     });
   });
 });

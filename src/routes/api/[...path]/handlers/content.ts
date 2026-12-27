@@ -13,6 +13,7 @@
 
 import { logger } from "@utils/logger";
 import { AppError, raise } from "@utils/error-handling";
+import { isAdmin } from "@src/databases/auth/constants";
 import { redactSecretsDeep } from "@utils/security/stream-redaction";
 import { eventBus } from "@utils/event-bus";
 import type { RequestEvent } from "@sveltejs/kit";
@@ -97,7 +98,7 @@ const CONTENT_NAMESPACE_MAP = new Map<string, ContentActionHandler>([
       if (event.request.method !== "GET") return Promise.resolve(undefined);
       const mode = event.url.searchParams.get("mode");
       return mode === "semantic"
-        ? handleSemanticSearch(event, event.url)
+        ? handleSemanticSearch(event, event.url, tenantId)
         : handleGlobalSearch(event, cms, tenantId, event.url);
     },
   ],
@@ -509,7 +510,9 @@ async function handleGlobalSearch(
     page: Number(url.searchParams.get("page")) || 1,
     limit: Number(url.searchParams.get("limit")) || 25,
     status: url.searchParams.get("status") || "published",
-    isAdmin: !!event.locals.user,
+    isAdmin: event.locals.isAdmin === true,
+    user: event.locals.user,
+    roles: event.locals.roles,
   });
 
   return rawResponse(event, results);
@@ -524,13 +527,26 @@ export async function handleGraphqlRoutes(event: RequestEvent) {
 }
 
 /** Server-side semantic search handler to avoid client-side imports of semantic index. */
-async function handleSemanticSearch(event: RequestEvent, url: URL) {
+async function handleSemanticSearch(event: RequestEvent, url: URL, tenantId?: DatabaseId) {
   const q = url.searchParams.get("q") || "";
+  const callerIsAdmin = event.locals.isAdmin === true || isAdmin(event.locals.user);
+  const allowedTypes: Array<"collection" | "entry" | "media" | "user" | "admin-page"> =
+    callerIsAdmin
+      ? ["collection", "entry", "media", "user", "admin-page"]
+      : ["collection", "entry", "media"];
   try {
     const { semanticSearch } = await loadSemanticIndexModule();
-    const results = await semanticSearch(q, { limit: 10, minScore: 0.15 });
+    const results = await semanticSearch(q, {
+      limit: 10,
+      minScore: 0.15,
+      tenantId: tenantId ? String(tenantId) : undefined,
+      types: allowedTypes,
+    });
     return rawResponse(event, { success: true, data: results });
-  } catch (err: any) {
-    return rawResponse(event, { success: false, error: err.message });
+  } catch (err: unknown) {
+    return rawResponse(event, {
+      success: false,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }

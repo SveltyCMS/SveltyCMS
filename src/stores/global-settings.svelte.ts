@@ -124,7 +124,16 @@ export function initPublicEnv(env: PublicEnv, options?: { enableLiveSync?: boole
   getStore().init(env);
 
   // Keep the dependency-free route matcher in sync with configured languages.
-  setConfiguredLanguages(env.AVAILABLE_CONTENT_LANGUAGES);
+  // Only an array may touch the matcher: partial payloads (e.g. a layout payload
+  // without settings, or a pre-boot empty cache) used to call this with
+  // `undefined`, which reset the matcher to the `['en']` fallback and made every
+  // non-English admin URL 404.
+  if (
+    Array.isArray(env.AVAILABLE_CONTENT_LANGUAGES) &&
+    env.AVAILABLE_CONTENT_LANGUAGES.length > 0
+  ) {
+    setConfiguredLanguages(env.AVAILABLE_CONTENT_LANGUAGES);
+  }
 
   logger.debug("[GlobalSettings] Initialized public environment", {
     keys: Object.keys(env),

@@ -39,8 +39,14 @@ vi.mock("@src/databases/db", () => ({
 // getPublicSettingSync and break the publicEnv import chain under full suite.
 vi.mock("@src/services/core/settings-service", async () => {
   const { createSettingsServiceMock } = await import("./helpers/settings-service-mock");
-  return createSettingsServiceMock();
+  return createSettingsServiceMock((key: string) =>
+    key === "JWT_SECRET_KEY" ? "test-jwt-secret-key-at-least-32-chars!" : false,
+  );
 });
+
+vi.mock("@src/plugins", () => ({
+  pluginRegistry: { runAuthHooks: vi.fn().mockResolvedValue(null) },
+}));
 
 vi.mock("@utils/email.server", () => ({
   sendMail: vi.fn().mockResolvedValue({ success: true }),
@@ -137,6 +143,142 @@ describe("magic-link service", () => {
 
       const result = await sendToExistingUser();
       expect(result).not.toHaveProperty("devLink");
+    });
+  });
+
+  describe("verifyMagicLink token consumption ordering", () => {
+    function createMockCookies() {
+      const jar = new Map<string, string>();
+      return {
+        get: vi.fn((name: string) => jar.get(name)),
+        set: vi.fn((name: string, value: string) => {
+          jar.set(name, value);
+        }),
+      };
+    }
+
+    it("consumes the one-time token before returning requires2FA for an MFA-enrolled user", async () => {
+      const { auth } = await import("@src/databases/db");
+      const { pluginRegistry } = await import("@src/plugins");
+      const { verifyMagicLink } = await import("@src/databases/auth/magic-link");
+
+      vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValueOnce(null);
+      vi.mocked(auth.checkUser).mockResolvedValue({
+        _id: "u-mfa",
+        email: "mfa@test.com",
+        is2FAEnabled: true,
+      } as never);
+      vi.mocked(auth.consumeToken)
+        .mockResolvedValueOnce({ status: true } as never)
+        .mockResolvedValueOnce({ status: false, message: "Token already used." } as never);
+
+      const cookies = createMockCookies();
+      const first = await verifyMagicLink({
+        token: "one-time-magic-token",
+        email: "mfa@test.com",
+        cookies,
+        request: { headers: new Headers({ "user-agent": "vitest" }) },
+        getClientAddress: () => "203.0.113.10",
+      });
+
+      expect(first.success).toBe(false);
+      expect(first.requires2FA).toBe(true);
+      if (first.requires2FA) {
+        expect(first.userId).toBe("u-mfa");
+        expect(first.pending2faToken).toBeTruthy();
+      }
+      expect(auth.consumeToken).toHaveBeenCalledWith("one-time-magic-token", "u-mfa", "magic_link");
+      expect(auth.consumeToken.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(pluginRegistry.runAuthHooks).mock.invocationCallOrder[0],
+      );
+      expect(auth.createSession).not.toHaveBeenCalled();
+
+      // Replaying the same magic link after MFA challenge fails immediately.
+      const replay = await verifyMagicLink({
+        token: "one-time-magic-token",
+        email: "mfa@test.com",
+        cookies,
+        request: { headers: new Headers({ "user-agent": "vitest" }) },
+        getClientAddress: () => "203.0.113.10",
+      });
+      expect(replay).toEqual({
+        success: false,
+        message: "Token already used.",
+      });
+      expect(auth.createSession).not.toHaveBeenCalled();
+    });
+
+    it("consumes the one-time token before plugin afterAuthenticate denies login", async () => {
+      const { auth } = await import("@src/databases/db");
+      const { pluginRegistry } = await import("@src/plugins");
+      const { verifyMagicLink } = await import("@src/databases/auth/magic-link");
+
+      vi.mocked(auth.checkUser).mockResolvedValue({
+        _id: "u-denied",
+        email: "denied@test.com",
+      } as never);
+      vi.mocked(auth.consumeToken).mockResolvedValueOnce({ status: true } as never);
+      vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValueOnce({
+        deny: true,
+        message: "Blocked by policy plugin",
+      });
+
+      const result = await verifyMagicLink({
+        token: "one-time-denied-token",
+        email: "denied@test.com",
+        cookies: createMockCookies(),
+        request: { headers: new Headers({ "user-agent": "vitest" }) },
+        getClientAddress: () => "203.0.113.11",
+      });
+
+      expect(result).toEqual({
+        success: false,
+        message: "Blocked by policy plugin",
+      });
+      expect(auth.consumeToken).toHaveBeenCalledWith(
+        "one-time-denied-token",
+        "u-denied",
+        "magic_link",
+      );
+      expect(auth.consumeToken.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(pluginRegistry.runAuthHooks).mock.invocationCallOrder[0],
+      );
+      expect(auth.createSession).not.toHaveBeenCalled();
+    });
+
+    it("consumes the one-time token before plugin afterAuthenticate forces 2FA", async () => {
+      const { auth } = await import("@src/databases/db");
+      const { pluginRegistry } = await import("@src/plugins");
+      const { verifyMagicLink } = await import("@src/databases/auth/magic-link");
+
+      vi.mocked(auth.checkUser).mockResolvedValue({
+        _id: "u-hook-2fa",
+        email: "hook2fa@test.com",
+      } as never);
+      vi.mocked(auth.consumeToken).mockResolvedValueOnce({ status: true } as never);
+      vi.mocked(pluginRegistry.runAuthHooks).mockResolvedValueOnce({
+        requires2FA: true,
+      });
+
+      const result = await verifyMagicLink({
+        token: "one-time-hook-2fa-token",
+        email: "hook2fa@test.com",
+        cookies: createMockCookies(),
+        request: { headers: new Headers({ "user-agent": "vitest" }) },
+        getClientAddress: () => "203.0.113.12",
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.requires2FA).toBe(true);
+      expect(auth.consumeToken).toHaveBeenCalledWith(
+        "one-time-hook-2fa-token",
+        "u-hook-2fa",
+        "magic_link",
+      );
+      expect(auth.consumeToken.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(pluginRegistry.runAuthHooks).mock.invocationCallOrder[0],
+      );
+      expect(auth.createSession).not.toHaveBeenCalled();
     });
   });
 });

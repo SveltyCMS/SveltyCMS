@@ -226,7 +226,7 @@ See **[Git Workflow & Quality Gate](./git-workflow.mdx)** for Docker prerequisit
 The `next` branch workflow currently validates changes in this order:
 
 1. `bootstrap` — Bun install, codegen verification, E2E secret generation.
-2. `whitebox` — two runners: **policy/quality** (format, lint, check/typecheck, CVE audit, secret misuse, deploy-backdoor probe, hardware tier probe, tenant gate) and **unit** (coverage + component interaction + mutation).
+2. `whitebox` — always-on parallel matrix entries: **policy/quality** (format, lint, check/typecheck, CVE audit, secret misuse, hardware tier probe, tenant gate), **deploy-backdoor probe**, **unit** (plain `test:unit` + patch coverage + mutation on the fast tier; `test:unit:coverage` + `test:coverage:budget` on the full tier), **components** (`test:unit:components:coverage`), **extensions** (`test:extensions`), and **kernel** (`test:kernel`).
 3. `build` — Production bundle (`COMPILE_ALL_ADAPTERS=true`).
 4. `db-tests` — Black-box integration matrix across SQLite, MongoDB, MariaDB, and PostgreSQL.
 5. `bench-core` — Core performance benchmarks per adapter, then the regression gate. Every push/PR runs it; the gate compares against the cached per-adapter baseline and annotates (`::warning`/`::error`) or fails on a budget breach. CI-only; not pre-push.

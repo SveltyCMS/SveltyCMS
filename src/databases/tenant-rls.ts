@@ -97,8 +97,10 @@ export async function getTenantRlsMode(): Promise<TenantRlsMode> {
   return inflight;
 }
 
-/** Synchronous read of the last resolved mode — safe default `"off"`. */
+/** Synchronous read of the effective mode — env wins immediately, else last resolved DB mode. */
 export function isTenantRlsEnforced(): boolean {
+  const fromEnv = envMode();
+  if (fromEnv !== null) return fromEnv === "enforce";
   return cachedMode === "enforce";
 }
 
@@ -139,4 +141,6 @@ export function resetTenantRlsModeCache(): void {
   cachedAt = 0;
   inflight = null;
   refreshInflight = null;
+  _envRaw = undefined;
+  _envMode = null;
 }

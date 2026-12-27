@@ -23,6 +23,7 @@ import { type RequestEvent } from "@sveltejs/kit";
 import { successResponse, errorResponse } from "./base";
 import type { DatabaseId } from "@src/content/types";
 import type { LocalCMS } from "@src/services/sdk";
+import { evaluateSystemAdmin } from "@src/databases/auth/system-admin";
 import { lazyModule } from "@utils/lazy-module";
 
 const loadContentSyncServiceModule = /* @__PURE__ */ lazyModule(
@@ -42,7 +43,10 @@ export async function handleContentSyncRoutes(
   const action = segments[1]; // e.g., "channels", "plan", "push", "pull", "jobs"
   const user = event.locals.user as Record<string, any> | undefined;
   const userId = (user?._id ?? user?.id ?? "system") as string;
-  const isGlobalSuperAdmin = event.locals.isAdmin === true && (!tenantId || tenantId === "global");
+  const isGlobalSuperAdmin = evaluateSystemAdmin(
+    event.locals.user,
+    event.locals.roles,
+  ).isSystemAdmin;
   const callerTenant = (tenantId as string) || "global";
 
   const assertChannelTenantAccess = (
@@ -115,6 +119,12 @@ export async function handleContentSyncRoutes(
       return successResponse(event, channel, 201);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to create channel.";
+      if (err instanceof AppError) {
+        return errorResponse(event, message, err.status, err.code);
+      }
+      if (message.includes("sensitive system collection")) {
+        return errorResponse(event, message, 400, "INVALID_COLLECTION");
+      }
       return errorResponse(event, message, 500, "CREATE_FAILED");
     }
   }

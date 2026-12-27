@@ -6,7 +6,7 @@
  * Features: explicitOrder, resolveCollectionOrder, buildOrganizationalManifestFromNodes
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildOrganizationalManifestFromNodes,
   explicitOrder,
@@ -119,5 +119,69 @@ describe("buildOrganizationalManifestFromNodes", () => {
       },
     ] as never);
     expect(structureNodes[0]?.order).toBe(999);
+  });
+
+  it("captures categories and collection order when nodes include parentId", () => {
+    const { order, structureNodes } = buildOrganizationalManifestFromNodes([
+      {
+        _id: "cat-1",
+        name: "Blog",
+        nodeType: "category",
+        path: "blog",
+        order: 0,
+        source: "builder",
+      },
+      {
+        _id: "posts",
+        name: "Posts",
+        nodeType: "collection",
+        path: "/collection/posts",
+        parentId: "cat-1",
+        order: 2,
+      },
+    ]);
+
+    expect(order).toEqual({ posts: 2 });
+    expect(structureNodes).toHaveLength(1);
+    expect(structureNodes[0]?.name).toBe("Blog");
+    expect(structureNodes[0]?.source).toBe("builder");
+  });
+});
+
+describe("getCollectionOrder stat TTL cache", () => {
+  it("serves cached order within 5s without re-stating and refreshes after TTL", async () => {
+    const fs = await import("node:fs/promises");
+    const { getCollectionOrder } = await import("@utils/collection-order.server");
+
+    vi.useFakeTimers();
+    const statSpy = vi
+      .spyOn(fs.default, "stat")
+      .mockResolvedValue({ mtimeMs: 12345 } as import("node:fs").Stats);
+    const readSpy = vi
+      .spyOn(fs.default, "readFile")
+      .mockResolvedValue(JSON.stringify({ collectionOrder: { posts: 1 } }));
+
+    try {
+      const first = await getCollectionOrder("ttl-tenant");
+      expect(first).toEqual({ posts: 1 });
+      expect(statSpy).toHaveBeenCalledTimes(1);
+      expect(readSpy).toHaveBeenCalledTimes(1);
+
+      // Within 5s TTL: zero fs.stat calls
+      const second = await getCollectionOrder("ttl-tenant");
+      expect(second).toEqual({ posts: 1 });
+      expect(statSpy).toHaveBeenCalledTimes(1);
+
+      // Past 5s TTL with unchanged mtime: stats once, skips readFile
+      vi.advanceTimersByTime(6_000);
+      const third = await getCollectionOrder("ttl-tenant");
+      expect(third).toEqual({ posts: 1 });
+      expect(statSpy).toHaveBeenCalledTimes(2);
+      expect(readSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      statSpy.mockRestore();
+      readSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

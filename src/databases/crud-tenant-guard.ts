@@ -333,10 +333,100 @@ export function createTenantGuardedCrud(
   };
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Option-bag keys accepted by the query/namespace APIs. A trailing plain object
+ * is only treated as an options bag when it is empty (`{}` — the fail-closed
+ * default) or every property it carries is an option key. Entity payloads
+ * (`themes.ensure(theme)`, `widgets.register(widget)`, `tenants.update(id, patch)`)
+ * carry data keys and are passed through untouched; the domain method (or its
+ * CRUD call) still enforces tenant context where the options bag is unambiguous.
+ *
+ * Ambiguous keys that commonly appear as *data* (`status`, `taskType`, `permanent`,
+ * `userId`, `mode`, `kind`, `authorId`) are deliberately absent so an update
+ * payload of `{ status: "published" }` is never mistaken for a tenant-less options
+ * bag; methods that accept them as options assert tenant context themselves.
+ */
+const OPTION_BAG_KEYS: ReadonlySet<string> = new Set([
+  // BaseQueryOptions
+  "tenantId",
+  "systemScope",
+  "includeDeleted",
+  "bypassSafeQuery",
+  "requirePublished",
+  "silent",
+  "skipMeta",
+  "suppressErrorLog",
+  "cache",
+  "bypassCache",
+  "hints",
+  "transaction",
+  "isWrite",
+  "skipReturning",
+  "skipSideEffects",
+  "skipJson",
+  "inPlace",
+  "mariaDoubleParseJson",
+  "ordered",
+  "filter",
+  "includeLegacyUntenanted",
+  "allowPrivilegeEscalation",
+  "confirmWipe",
+  // PaginationOptions / FindOptions / FindPageOptions
+  "cursor",
+  "cursorDirection",
+  "includeTotalCount",
+  "page",
+  "pageSize",
+  "sortDirection",
+  "sortField",
+  "user",
+  "jsonPath",
+  "limit",
+  "offset",
+  "sort",
+  "fields",
+  "populate",
+  "total",
+  // MediaQueryOptions
+  "recursive",
+  "search",
+  "mimeTypes",
+  "minSize",
+  "maxSize",
+  "minWidth",
+  "maxWidth",
+  "minHeight",
+  "maxHeight",
+  // Misc adapter/namespace option keys
+  "tx",
+  "skip",
+  "order",
+  "clientId",
+  "sessionToken",
+]);
+
+/** True when a trailing argument is shaped like a query/namespace options bag. */
+function looksLikeOptionsBag(value: Record<string, unknown>): boolean {
+  const keys = Object.keys(value);
+  if (keys.length === 0) return true;
+  for (const key of keys) {
+    if (!OPTION_BAG_KEYS.has(key)) return false;
+  }
+  return true;
+}
+
 /**
  * Wrap a domain namespace (auth/content/media/…) so every method that takes
  * an options object is tenant-checked under MULTI_TENANT.
- * Methods without a trailing options bag are left unchanged.
+ * Recursively wraps plain-object sub-namespaces (e.g. `content.drafts`,
+ * `system.jobs`, `media.files`) and evaluates `isMultiTenantMode()` dynamically
+ * in the proxy handler so runtime MULTI_TENANT toggles take effect immediately.
  */
 export function createTenantGuardedNamespace<T extends object>(
   namespace: T,
@@ -345,28 +435,44 @@ export function createTenantGuardedNamespace<T extends object>(
 ): T {
   if (!namespace || typeof namespace !== "object") return namespace;
 
-  // Single-tenant / benchmark: return namespace directly — zero Proxy overhead.
-  if (!isMultiTenantMode()) return namespace;
-
   const wrappers = new Map<PropertyKey, (...args: unknown[]) => unknown>();
+  const subProxies = new Map<PropertyKey, object>();
 
   return new Proxy(namespace, {
     get(target, prop, receiver) {
       const original = Reflect.get(target, prop, receiver);
-      if (typeof original !== "function") return original;
 
-      // Memoize one wrapper per property — the previous Proxy allocated a fresh
-      // closure on every property access under multi-tenant mode.
+      if (typeof original !== "function") {
+        if (isPlainObject(original)) {
+          const cachedSub = subProxies.get(prop);
+          if (cachedSub) return cachedSub;
+          const wrappedSub = createTenantGuardedNamespace(
+            original,
+            mode,
+            `${label}.${String(prop)}`,
+          );
+          subProxies.set(prop, wrappedSub);
+          return wrappedSub;
+        }
+        return original;
+      }
+
+      // Memoize one wrapper per property — avoids per-access closure allocation.
       const cached = wrappers.get(prop);
       if (cached) return cached;
 
       const wrapper = (...args: unknown[]) => {
-        if (mode === "bypass") {
+        if (mode === "bypass" || !isMultiTenantMode()) {
           return original.apply(target, args);
         }
 
         const last = args[args.length - 1];
-        if (last && typeof last === "object" && !Array.isArray(last)) {
+        if (
+          last &&
+          typeof last === "object" &&
+          !Array.isArray(last) &&
+          looksLikeOptionsBag(last as Record<string, unknown>)
+        ) {
           args[args.length - 1] = enforceOptionsSync(last, mode, `${label}.${String(prop)}`);
         }
         return original.apply(target, args);

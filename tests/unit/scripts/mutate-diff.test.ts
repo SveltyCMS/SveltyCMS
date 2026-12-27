@@ -99,7 +99,7 @@ describe("generateDiffMutations", () => {
 describe("findRelatedTests", () => {
   it("maps source files to tests that import them through an @ path alias", () => {
     expect(findRelatedTests("src/plugins/smart-importer/schema-aware.ts")).toContain(
-      "tests/unit/plugins/smart-importer-schema-aware.test.ts",
+      "tests/unit/plugins/smart-importer.test.ts",
     );
     expect(findRelatedTests("src/plugins/smart-importer/migration-page.server.ts")).toContain(
       "tests/unit/plugins/smart-importer-permissions.test.ts",

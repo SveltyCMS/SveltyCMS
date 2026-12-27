@@ -346,7 +346,7 @@ Unit coverage for the editor lives in these Vitest files (not `bun:test`):
 | `tests/unit/stores/filter-worker.test.ts`                       | `buildFilterString()` and `applySharpness()`, including a 1024×768 budget under 200ms       |
 | `tests/unit/components/image-editor/widget-registry.test.ts`    | Widget validation, defaults, sorting, disabled filtering, category and key lookup           |
 | `tests/unit/components/image-editor/plugin-tool-slot.test.ts`   | `image_editor_tool` zone registration, isolation, props, and condition filtering            |
-| `tests/unit/media/focal-point.test.ts`                          | Missing point, integer percents, 0–1 fractions, and clamping                                |
+| `tests/unit/media/media-pure-helpers.test.ts`                   | Missing point, integer percents, 0–1 fractions, and clamping                                |
 | `tests/unit/utils/hotkeys-plus.test.ts`                         | `+` still matches when Shift is held; a letter shortcut does not match Shift+letter         |
 | `tests/unit/components/image-editor/editor-shortcuts.test.ts`   | Active tool wins `[`; `Mod+0` and bare `0` stay separate; Backspace counts as Delete        |
 | `tests/unit/components/image-editor/tool-controls.test.ts`      | Crop pixel fields, and the shortcut names on Fine-Tune, Rotate, and Zoom                    |
@@ -355,7 +355,7 @@ Unit coverage for the editor lives in these Vitest files (not `bun:test`):
 The gallery Playwright spec `tests/e2e/routes/mediagallery/image-editor.spec.ts` opens the editor, selects every tool, sets a 1:1 crop from the keyboard, zooms, toggles compare, and confirms discard. `tests/integration/api/media-manipulate.test.ts` uploads an image and checks that rotate and crop change the stored file, and that the focal point is saved as a percent.
 
 ```bash
-bun x vitest run tests/unit/components/image-editor tests/unit/stores/filter-worker.test.ts tests/unit/media/focal-point.test.ts tests/unit/utils/hotkeys-plus.test.ts tests/unit/services/media-manipulation.test.ts
+bun x vitest run tests/unit/components/image-editor tests/unit/stores/filter-worker.test.ts tests/unit/media/media-pure-helpers.test.ts tests/unit/utils/hotkeys-plus.test.ts tests/unit/services/media-manipulation.test.ts
 ```
 
 ---

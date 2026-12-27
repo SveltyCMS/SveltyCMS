@@ -1,7 +1,7 @@
 /**
  * @file tests/unit/databases/sql-upsert.test.ts
  * @description Unit tests for the SQL upsert pipeline's branching, JSON merge
- * eligibility, and tenant conflict guards (sql-upsert.ts).
+ * eligibility, and tenant conflict guards (sql-write.ts).
  *
  * Full end-to-end upsert semantics run against real engines in the integration
  * suite; these tests stay at the pipeline boundary and assert rendered SQL /
@@ -28,7 +28,7 @@ import {
   type DrizzleUpsertStatement,
   type DrizzleWriteHandle,
   type SqlUpsertContext,
-} from "@src/databases/core/sql-upsert";
+} from "@src/databases/core/sql-write";
 import { setJsonDataPatch } from "@src/databases/core/query-primitives";
 import type {
   BaseEntity,

@@ -2,17 +2,22 @@
  * @file tests/integration/api/webhooks.test.ts
  * @description Black-box HTTP coverage for webhooks — Testing 2026 reference domain.
  *
- * P1 headless gap: domain was E2E+unit only. This suite proves:
+ * Features:
  * - Admin happy path: list + create + delete
  * - Unauthenticated deny (401)
  * - Non-admin without config:webhooks deny (403)
+ * - SSRF egress guard blocks loopback and cloud-metadata test deliveries
  *
  * Adapter-agnostic: real session cookies only.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiBaseUrl, safeFetch, waitForServer } from "../helpers/server";
-import { prepareAuthenticatedContext, testFixtures } from "../helpers/test-setup";
+import {
+  cleanupTestDatabase,
+  prepareAuthenticatedContext,
+  testFixtures,
+} from "../helpers/test-setup";
 import { expectErrorEnvelope } from "../helpers/negative-assertions";
 
 const AUTH_REQUIRED = {
@@ -86,6 +91,10 @@ describe("Webhooks API (Testing 2026 reference — headless HTTP)", () => {
     adminCookie = await prepareAuthenticatedContext();
     await ensureEditorUser(adminCookie);
   }, 120_000);
+
+  afterAll(async () => {
+    await cleanupTestDatabase();
+  });
 
   describe("deny paths", () => {
     it("GET /api/webhooks without auth → 401 UNAUTHORIZED", async () => {
@@ -222,6 +231,78 @@ describe("Webhooks API (Testing 2026 reference — headless HTTP)", () => {
         ).json(),
       );
       expect(listAfter.some((w: any) => w.id === id)).toBe(false);
+    });
+  });
+
+  describe("SSRF egress guard", () => {
+    it.each([
+      ["loopback", "http://127.0.0.1:9999/ssrf"],
+      ["cloud metadata", "http://169.254.169.254/latest/meta-data/"],
+    ])("blocks %s test delivery (%s)", async (label, targetUrl) => {
+      const stamp = Date.now().toString(36);
+      const createRes = await safeFetch(`${API_BASE_URL}/api/webhooks`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Cookie: adminCookie,
+          Origin: API_BASE_URL,
+        },
+        body: JSON.stringify({
+          name: `ssrf-${label.replace(/\s+/g, "-")}-${stamp}`,
+          url: targetUrl,
+          events: ["entry:create"],
+          active: true,
+        }),
+      });
+
+      // If webhook creation itself validates egress URLs, 400 is the expected block.
+      if (createRes.status === 400) {
+        const errBody = await createRes.json().catch(() => ({}));
+        expect(errBody.success).toBe(false);
+        return;
+      }
+
+      expect(createRes.status, `POST /api/webhooks (${targetUrl}) status=${createRes.status}`).toBe(
+        201,
+      );
+      const createdBody = await createRes.json();
+      const created =
+        createdBody?.data?.data ?? createdBody?.data ?? createdBody?.webhook ?? createdBody;
+      const id = String(created?.id || created?._id || "");
+      expect(id, `create response must include id for ${targetUrl}`).not.toBe("");
+
+      try {
+        const testRes = await safeFetch(`${API_BASE_URL}/api/webhooks/${id}/test`, {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Cookie: adminCookie,
+            Origin: API_BASE_URL,
+          },
+        });
+        const testBody = (await testRes.json().catch(() => ({}))) as Record<string, unknown>;
+        const innerData =
+          testBody.data && typeof testBody.data === "object"
+            ? (testBody.data as Record<string, unknown>)
+            : undefined;
+
+        expect(
+          testRes.status,
+          `SSRF test delivery for ${targetUrl} must fail; body=${JSON.stringify(testBody).slice(0, 400)}`,
+        ).toBeGreaterThanOrEqual(400);
+        expect(testBody.success).toBe(false);
+        expect(innerData?.success).not.toBe(true);
+      } finally {
+        await safeFetch(`${API_BASE_URL}/api/webhooks/${id}`, {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Cookie: adminCookie,
+            Origin: API_BASE_URL,
+          },
+        });
+      }
     });
   });
 });

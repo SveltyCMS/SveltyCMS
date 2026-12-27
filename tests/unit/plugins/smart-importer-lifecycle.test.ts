@@ -2,14 +2,15 @@
  * @vitest-environment node
  * @file tests/unit/plugins/smart-importer-lifecycle.test.ts
  * @description Import lifecycle: duplicate-free replace, workflow state
- * preservation, retention sweep, and translation enrolment.
+ * preservation, retention sweep, translation enrolment, and collection-cache
+ * invalidation.
  *
  * The importer writes through the raw CRUD adapter, so these tests exercise the
  * lifecycle against an in-memory adapter with the same envelope shape every real
  * adapter returns (`{ success, data }`).
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   DEFAULT_IMPORT_RETENTION_DAYS,
   extractEntryTranslations,
@@ -504,5 +505,91 @@ describe("import lifecycle — translation writes", () => {
     expect(rows[0]._externalId).toBe("wp-42:de");
     expect(rows[0]._translationOf).toBe("wp-42");
     expect(calls.filter((call) => call.entryId === firstId)).toHaveLength(2);
+  });
+});
+
+describe("smart-importer-invalidation", () => {
+  function makeEntry(externalId: string, title: string): SNCEntry {
+    return {
+      externalId,
+      title,
+      slug: externalId,
+      status: "draft",
+      taxonomies: { vocabularies: [], terms: {} },
+      rawCustomFields: {},
+      assetsToMirror: [],
+    };
+  }
+
+  function makeEnvelope(entries: SNCEntry[], token: string): SNCEnvelope {
+    return {
+      sourcePlatform: "wordpress",
+      version: "WXR 1.2",
+      transactionToken: token,
+      entries,
+    };
+  }
+
+  async function runIngestion(
+    entries: SNCEntry[],
+    options: Record<string, unknown>,
+    invalidate: (collectionId: string, tenantId: string | null | undefined) => void | Promise<void>,
+  ) {
+    const { executeUCPIngestion } = await import("@plugins/smart-importer/index.server");
+    const db = createMockDB();
+    const result = await executeUCPIngestion(
+      db,
+      makeEnvelope(entries, "txn_invalidate"),
+      [],
+      "posts",
+      {
+        importMedia: false,
+        overwrite: false,
+        batchSize: 100,
+        useBulk: true,
+        enrol: async () => undefined,
+        resolveTargetSchema: () => null,
+        invalidateCollectionCache: invalidate,
+        ...options,
+      },
+    );
+    return { db, result };
+  }
+
+  describe("smart-importer collection-cache invalidation", () => {
+    it("invalidates the tenant-scoped cache on the bulk-insert path", async () => {
+      const invalidate = vi.fn(
+        async (_collectionId: string, _tenantId: string | null | undefined) => undefined,
+      );
+      const entries = Array.from({ length: 12 }, (_, i) => makeEntry(`wp-${i}`, `Post ${i}`));
+
+      const { result } = await runIngestion(
+        entries,
+        { replaceExisting: false, tenantId: "t1" },
+        invalidate,
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.imported).toBe(12);
+      expect(invalidate).toHaveBeenCalledWith("posts", "t1");
+    });
+
+    it("invalidates the tenant-scoped cache on the single-insert path", async () => {
+      const invalidate = vi.fn(
+        async (_collectionId: string, _tenantId: string | null | undefined) => undefined,
+      );
+      const entries = [makeEntry("wp-a", "Post A"), makeEntry("wp-b", "Post B")];
+
+      const { result } = await runIngestion(
+        entries,
+        // replaceExisting (default) forces the per-entry write path.
+        { tenantId: "t1" },
+        invalidate,
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.imported).toBe(2);
+      expect(invalidate).toHaveBeenCalledWith("posts", "t1");
+    });
   });
 });

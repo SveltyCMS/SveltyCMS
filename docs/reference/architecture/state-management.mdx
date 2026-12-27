@@ -6,7 +6,7 @@ order: 30
 icon: "mdi:state-machine"
 author: "SveltyCMS Team"
 created: "2025-11-26"
-updated: "2026-11-29"
+updated: "2026-12-25"
 tags:
   - "architecture"
   - "state-machine"
@@ -82,12 +82,12 @@ Instead of a monolithic boot or wave-synchronized barriers, `DBPluginRegistry.bo
 
 The **Autonomous System Watchdog** (`src/services/system/watchdog.ts`):
 
-| Feature                 | Detail                                                                                                                     |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| **Heal-on-Failure**     | Automatically triggers targeted re-initialization on critical service failure                                              |
-| **Exponential Backoff** | Recovery attempts use 5s → 10s → 20s progressive delays                                                                    |
-| **Drift Detection**     | Continuously compares internal health map against reality — demotes to `RECOVERY` if DB is dead while state claims `READY` |
-| **Timeout Safety**      | 60-second hard limit on initialization — enters `FAILED` to protect infrastructure                                         |
+| Feature                 | Detail                                                                                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Heal-on-Failure**     | Automatically triggers targeted re-initialization on critical service failure                                                                                                       |
+| **Exponential Backoff** | Recovery attempts use 5s → 10s → 20s progressive delays                                                                                                                             |
+| **Drift Detection**     | Continuously compares internal health map against reality — demotes to `RECOVERY` if DB is dead while state claims `READY`                                                          |
+| **Timeout Safety**      | 60-second hard limit (`INIT_TIMEOUT_MS` in `handleSystemState`) on waiting for initialization — the request wait ends and the middleware answers rather than hanging infrastructure |
 
 ---
 
@@ -97,18 +97,18 @@ The **Route Resource State Machine** (`src/services/core/route-resource-state-ma
 
 | Resource Lane    | Routes                         | Required Cache Categories             | Memory Profile     | Middleware Bypass                                     |
 | :--------------- | :----------------------------- | :------------------------------------ | :----------------- | :---------------------------------------------------- |
-| **`bootstrap`**  | `/login`, `/setup`, `/auth/*`  | `SYSTEM`, `AUTH`                      | **`< 2MB` RAM**    | Skips `media`, `preferences`, `scim`, `collaboration` |
+| **`bootstrap`**  | `/login`, `/setup`, `/auth/*`  | `SYSTEM`                              | **`< 2MB` RAM**    | Skips `media`, `preferences`, `scim`, `collaboration` |
 | **`media`**      | `/mediagallery`, `/media/*`    | `MEDIA`, `SYSTEM`                     | Focused Media RAM  | Skips `scim`, `collaboration`                         |
 | **`collection`** | `/collections/*`, `/content/*` | `SCHEMA`, `AUTH`, `SYSTEM`, `CONTENT` | Schema & Field RAM | Skips `scim`                                          |
 | **`graphql`**    | `/api/graphql`                 | `SCHEMA`, `AUTH`, `SYSTEM`, `CONTENT` | JIT Executor RAM   | Skips `media`, `preferences`, `scim`, `collaboration` |
 | **`api`**        | `/api/*` (REST endpoints)      | `SCHEMA`, `AUTH`, `SYSTEM`            | Streaming JSON RAM | Skips `media`, `preferences`, `scim`, `collaboration` |
-| **`dashboard`**  | `/dashboard`, `/admin`         | `SYSTEM`, `SETTINGS`                  | Layout Metrics RAM | Skips `scim`                                          |
+| **`dashboard`**  | `/dashboard`, `/admin`         | `SYSTEM`                              | Layout Metrics RAM | Skips `scim`                                          |
 | **`settings`**   | `/settings`, `/config`         | `SYSTEM`, `AUTH`                      | Config RAM         | Skips `media`, `collaboration`                        |
 
 ### Cache Service Integration
 
 - **Adaptive TTLs**: Configured per category in `CATEGORY_TTL_SECONDS` (`schema`: 3600s, `setting`: 1800s, `content`: 120s, `api`: 30s).
-- **Targeted Tag Invalidation**: When database mutations occur, `cacheService.invalidateTag(collection)` purges only the modified collection's cache entries without affecting other route lanes.
+- **Targeted Tag Invalidation**: When database mutations occur, `cacheService.invalidateCollection(collection, tenantId)` purges only the modified collection's tagged cache entries (plus the negative-cache keys covered by those tags) without affecting other route lanes.
 - **Negative Bloom Cache**: Bypasses dead DB lookups for non-existent records in `< 1µs`.
 
 ---
@@ -120,7 +120,7 @@ SveltyCMS pairs Svelte 5's Async compiler (`compilerOptions.experimental.async: 
 1. **Valibot-Hardened Remote Functions**: Every `query()` and `command()` across all `*.remote.ts` modules validates inputs at the transport boundary with Valibot Standard Schema (zero `"unchecked"` handlers). `bun run lint:remote-transport` enforces that credential-bearing or mutating calls always use `command()` (POST body) rather than `query()` (GET URL).
 2. **Controlled Async Svelte (`src/utils/async-resource.svelte.ts`)**: `createAsyncResource(getInput, fetcher, options)` provides reactive dependency tracking with automatic `AbortController` superseding (eliminating stale-response races), stale-while-revalidate (`keepPreviousData`), and zero module-level mutable state (safe for concurrent multi-tenant SSR). `runParallelAsync(tasks)` prevents sequential `await` waterfalls across dashboard widgets, collection widgets, and plugins.
 3. **Dashboard Widget Superseding**: `BaseWidget` (`src/routes/(app)/dashboard/base-widget.svelte`) passes an `AbortSignal` to `sandboxedWidgetFetch()` with monotonic request sequencing and abort-aware exponential backoff — automatically protecting all dashboard widgets from stale overwrites and orphan timers on unmount or refresh.
-4. **Offline Draft Sync & Replay**: `wrapRemoteFunction`, `saveLocalDraft`, `registerHandler`, and `clearLocalDraft` persist in-progress edits locally and replay queued mutations in FIFO order upon reconnection (`MAX_SYNC_RETRIES = 3`).
+4. **Editor Draft Persistence**: Server-backed entry drafts (`src/utils/entry-drafts.ts` + `entry-drafts.server.ts`, `drafts-namespace.ts`) let the autosave sink write a `content_drafts` row instead of the live entry. The editor offers resume/discard on the next visit (`draft-resume-banner.svelte`); a new-entry draft is marked `__draft.kind = "new"` and carries no `_id`, so a resume can never stamp a live id onto a new form. Draft save/discard actions take injected API callables, keeping the path unit-testable. Network quality is classified by `src/utils/connection-detector.ts` for slow/metered connections; there is no client-side offline replay queue.
 
 ---
 
@@ -139,16 +139,14 @@ The `SystemMonitor` utility (`src/utils/system-monitor.ts`) adjusts request cost
 
 ## 9. Boot Telemetry
 
-Every phase is measured with `performance.now()` precision, exposed via health API and `MetricsService`:
+Boot timestamps are recorded with `performance.now()` precision via `markBoot()` (`src/utils/boot-profile.ts`, opt-in `SVELTY_BOOT_PROFILE=1`, zero-cost when unset). Recorded phases are `hooks-evaluated`, `middleware-ready`, `db-ready`, and `http-ready`; the health API exposes them as `bootPhases` and one `[boot-profile] total=…` line is printed to stderr at boot.
 
-| Metric               | Description                                      |
-| -------------------- | ------------------------------------------------ |
-| `boot:phase:setup`   | Database handshake latency                       |
-| `boot:phase:core`    | Auth/settings hydration latency                  |
-| `boot:phase:full`    | Content/widget reconciliation latency            |
-| `recoveryCount`      | Successful self-healing events since start       |
-| `initDuration`       | Total time to `READY` state                      |
-| `securityViolations` | Untrusted host attempts, restricted route access |
+| Metric               | Description                                                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bootPhases`         | `hooks-evaluated` → `middleware-ready` → `db-ready` → `http-ready` (ms since module evaluation + per-phase delta), exposed on `/api/system/health`                                      |
+| `initDuration`       | Service initialization duration from `service.metrics.initializationDuration`, shown by the monitor page                                                                                |
+| `securityViolations` | Untrusted host attempts and restricted-route access; counted by `MetricsService` (`incrementSecurityViolations`) and exported as `svelty_security_violations_total`                     |
+| `recoveryCount`      | Present in `SystemPerformanceMetrics` (health report) but currently not incremented by the watchdog — recoveries are log-only (`Autonomous Recovery: …`); read it as a reserved counter |
 
 ---
 
@@ -181,28 +179,40 @@ flowchart TD
 
 Server-loaded data (`settings`, `user`, `theme`, `systemLanguage`, `contentLanguage`, `contentNodes`, `collectionSchema`, `entries`, `pagination`) is delivered directly to components via **`$app/state` (`import { page } from '$app/state'`)**:
 
-- **Zero Memory Duplication**: Data is NOT mirrored into global client stores. Components read `page.data.<key>` directly.
-- **Zero Sync Effects**: Eliminates `$effect.pre` and `$effect` loops that previously synchronized server loads into store singletons.
+- **Zero Memory Duplication**: Data is NOT mirrored into per-feature global stores. Components read `page.data.<key>` directly.
+- **Minimal Sync Surface**: No `$effect.pre`/`$effect` per-feature sync loops remain. Two compatibility singletons still mirror server data for surfaces outside the page tree: `locale-store.svelte.ts` (`systemLanguage`/`contentLanguage`, seeded once from `page.data.systemLanguage` in `+layout.svelte` `onMount`) and `global-settings.svelte.ts` (`publicEnv`, seeded from the public config and used by email templates and non-page consumers).
 - **SSR-Hydration Consistency**: Ensures the rendered DOM matches the server payload byte-for-byte with zero hydration mismatch.
 
 ### 2. High-Performance Rune Stores (`src/stores/`)
 
 Client stores are strictly reserved for **transient, device-local, or cross-component UI state** that does not originate from server loaders:
 
-| Store                          | Pattern                 | Purpose                                                                               |
-| ------------------------------ | ----------------------- | ------------------------------------------------------------------------------------- |
-| `ui-store.svelte.ts`           | `$state` class          | Panels, sidebars, route context, global search, editor-wizard transient state         |
-| `screen-size-store.svelte.ts`  | `$state` class          | Responsive breakpoints (`screen`, `ScreenSize`, `BREAKPOINTS`)                        |
-| `theme-store.svelte.ts`        | `$state` class          | Dark/light/system persistence, OS preference listener, optimistic `userThemePrefs`    |
-| `toast.svelte.ts`              | `$state` class          | Toast queue with responsive positioning and promise toasts                            |
-| `loading-store.svelte.ts`      | `$state` class          | Global loading priorities, progress, and cancellation                                 |
-| `active-input-store.svelte.ts` | `$state` class          | Focus coordinates and target input for token insertion                                |
-| `collection-store.svelte.ts`   | `$state.raw` / `$state` | Form input buffer (`activeValue`) and local mode transitions (`view`/`edit`/`create`) |
+| Store                             | Pattern                 | Purpose                                                                               |
+| --------------------------------- | ----------------------- | ------------------------------------------------------------------------------------- |
+| `ui-store.svelte.ts`              | `$state` class          | Panels, sidebars, route context, global search, editor-wizard transient state         |
+| `screen-size-store.svelte.ts`     | `$state` class          | Responsive breakpoints (`screen`, `ScreenSize`, `BREAKPOINTS`)                        |
+| `theme-store.svelte.ts`           | `$state` class          | Dark/light/system persistence, OS preference listener, optimistic `userThemePrefs`    |
+| `toast.svelte.ts`                 | `$state` class          | Toast queue with responsive positioning and promise toasts                            |
+| `loading-store.svelte.ts`         | `$state` class          | Global loading priorities, progress, and cancellation                                 |
+| `active-input-store.svelte.ts`    | `$state` class          | Focus coordinates and target input for token insertion                                |
+| `collection-store.svelte.ts`      | `$state.raw` / `$state` | Form input buffer (`activeValue`) and local mode transitions (`view`/`edit`/`create`) |
+| `locale-store.svelte.ts`          | `$state` + `SvelteSet`  | System/content language, translation progress (seeded from `page.data`)               |
+| `global-settings.svelte.ts`       | `$state` singleton      | Public (non-sensitive) environment settings via the `publicEnv` proxy                 |
+| `validation-store.svelte.ts`      | `$state` class          | Per-field validation errors and derived `isValid`                                     |
+| `content-registry.svelte.ts`      | `$state.raw` class      | Reactive content-tree / schema catalog with HMR support                               |
+| `widget-store.svelte.ts`          | `$state` class          | Core + custom widget scanning/loading and tenant widget status                        |
+| `setup-store.svelte.ts`           | `$state` class          | Setup-wizard data, validation and errors                                              |
+| `hydration.svelte.ts`             | `$state` class          | SSR → hydration boundary (`hydrated` flag behind `data-hydrated`)                     |
+| `mode-transition-guard.svelte.ts` | `$state` class          | Validated mode transitions (`view`/`edit`/`create`) and guards                        |
+| `plugin-workspace.svelte.ts`      | `$state` class          | Active plugin workspace overlay, URL-synced via `?plugin=<id>`                        |
+| `floating-nav-store.svelte.ts`    | `$state` class          | FloatingNav favorites and per-user preferences                                        |
+| `media-folder-tree.svelte.ts`     | `$state` class          | Shared media virtual-folder tree (SSR seed + cache-busted refresh)                    |
+| `system/state.svelte.ts`          | `$state.raw` container  | System state machine (`SystemStateContainer`), service health and transitions         |
 
 ### 3. Resource-Saving Guidelines
 
 1. **Use `$state.raw` for large reference trees**: Read-only data trees (such as complete schemas, public config, or static content hierarchies) use `$state.raw` instead of deep `$state` proxies. Deep `$state` wraps every nested property in a JavaScript Proxy; using `$state.raw` with immutable reference updates (`this.state = { ...this.state, [key]: value }`) reduces V8 heap allocation by **~60%** on complex schema sets and completely eliminates proxy trap dispatch latency.
-2. **Never create legacy `svelte/store` bridges**: Do not export `.subscribe()`, `writable()`, or `derived()` wrappers. Fine-grained Svelte 5 runes (`$state`, `$derived`, `$props.id()`) provide immediate direct access with zero event emitter overhead.
+2. **Never create legacy `svelte/store` bridges**: Do not import `svelte/store` or export `writable()`/`derived()` wrappers. Fine-grained Svelte 5 runes (`$state`, `$derived`, `$props.id()`) provide immediate direct access with zero event emitter overhead. (`system`/`overallState` expose a plain observer `subscribe(fn)` for non-rune listeners — it is a hand-rolled callback set, not a Svelte store.)
 3. **Use Native Reactive Collections**: When tracking sets of items (such as active token IDs, translated field keys, or concurrent operation queues), use `SvelteSet` and `SvelteMap` from `svelte/reactivity` instead of plain arrays or generic objects. This provides $O(1)$ lookups and fine-grained change notifications without re-creating arrays.
 4. **Server-to-Client Zero-Copy Pipeline**: Data loaded by server hooks and loaders (`+layout.server.ts` / `+page.server.ts`) is delivered directly into SvelteKit's serialized payload. Client components read directly from `$app/state` (`page.data`), completely bypassing redundant client store singletons.
 5. **Direct-to-Wire Serialization**: Bypasses intermediate object hydration across all 4 database engines (`sqlite`, `postgresql`, `mariadb`, `mongodb`), formatting JSON directly in the database driver or wire stream, saving GC cycles and reducing tail latencies (p95 < 0.5ms).
@@ -210,13 +220,14 @@ Client stores are strictly reserved for **transient, device-local, or cross-comp
 
 ---
 
-## 11. Incremental Service Refresh
+## 11. Re-Initialization & Config Reload
 
-`reinitializeSystem` performs surgical updates without destructive resets:
+`reinitializeSystem()` (`src/databases/db.ts`) performs a controlled **full shutdown + re-boot**, not a hot swap:
 
-- **Config Hot-Reload**: Re-parses `private.ts` without dropping active DB connections
-- **Dynamic Settings Sync**: Automatically re-synchronizes in-memory cache with database
-- **Zero-Downtime Transitions**: Minimizes the blocked-request window during updates
+- **Tear-down**: `shutdownSystem()` resets the adapter, auth instance, init promise and plugin registry and clears the boot phase.
+- **Re-boot**: `ensureFullInitialization()` re-runs the phased DAG boot; requests are gated (`INITIALIZING`) until the state returns to `READY`/`WARMED`.
+- **Config Hot-Reload**: `initializeWithConfig()` re-reads `private.ts` (`loadConfig(true)`), invalidates the settings cache, re-initializes the system, then eagerly re-warms the settings cache so synchronous `getPrivateSettingSync()` callers (e.g. `PREVIEW_SECRET`) see env-merged values immediately.
+- **Downtime window**: active DB connections are dropped during tear-down; the Watchdog repeats recovery with 5s/10s/20s backoff (max 3 attempts). See `docs/reference/database/core-infrastructure.mdx` and `docs/tests/e2e-troubleshooting.mdx` for the connection-drop window.
 
 ---
 

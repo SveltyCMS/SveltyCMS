@@ -27,7 +27,8 @@ function consentBanner(): Element | null {
 
 /** Wait past the component's 600 ms appearance delay, then flush effects. */
 async function waitForBannerWindow(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 700));
+  await vi.advanceTimersByTimeAsync(700);
+  vi.useRealTimers();
   await settle();
 }
 
@@ -35,6 +36,7 @@ describe("Cookie consent banner — setup gating", () => {
   let rendered: RenderedComponent | null = null;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     localStorage.clear();
     h.page.url = new URL("http://localhost/setup");
   });
@@ -42,6 +44,7 @@ describe("Cookie consent banner — setup gating", () => {
   afterEach(() => {
     rendered?.cleanup();
     rendered = null;
+    vi.useRealTimers();
   });
 
   it("does not auto-open on the setup wizard", async () => {

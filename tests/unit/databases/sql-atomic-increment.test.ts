@@ -19,7 +19,7 @@ import {
   executeSqlAtomicIncrement,
   type SqlAtomicIncrementContext,
   type SqlAtomicIncrementPlan,
-} from "@src/databases/core/sql-atomic-increment";
+} from "@src/databases/core/sql-write";
 
 vi.mock("drizzle-orm", async (importOriginal) => {
   const actual = await importOriginal<typeof import("drizzle-orm")>();
