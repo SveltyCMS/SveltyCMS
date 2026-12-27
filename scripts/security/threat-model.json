@@ -35,7 +35,11 @@
         "src/databases/auth/endpoint-authorization.ts"
       ],
       "critical_fingerprint": "0def2ae914d272072feaeb83f903c436115f0dbcb2b8e72d27c47ae806a528d1",
-      "related_surfaces": ["auth-session", "content-write", "system-ops"]
+      "related_surfaces": [
+        "auth-session",
+        "content-write",
+        "system-ops"
+      ]
     },
     {
       "id": "auth-session",
@@ -77,7 +81,11 @@
         "src/hooks/handle-security.ts"
       ],
       "critical_fingerprint": "00401d5ea2e57eae81103fae87caf835c37dc97f14e4d2d09feef8dee9315447",
-      "related_surfaces": ["api-dispatch", "system-ops", "admin-pages"]
+      "related_surfaces": [
+        "api-dispatch",
+        "system-ops",
+        "admin-pages"
+      ]
     },
     {
       "id": "content-write",
@@ -115,7 +123,11 @@
         "src/services/sdk/namespaces/collections/**"
       ],
       "critical_fingerprint": "7f6533a5ca2f627e59156e4c2e48cf57ddebb91e3a2424d16c770d00ab1d59d0",
-      "related_surfaces": ["api-dispatch", "auth-session", "media-files"]
+      "related_surfaces": [
+        "api-dispatch",
+        "auth-session",
+        "media-files"
+      ]
     },
     {
       "id": "media-files",
@@ -142,7 +154,11 @@
         "src/utils/media/**"
       ],
       "critical_fingerprint": "b74ebce218c449fdb96fcd199a4bba394da5e207ac3a51804acc9cde712ea062",
-      "related_surfaces": ["api-dispatch", "content-write", "system-ops"]
+      "related_surfaces": [
+        "api-dispatch",
+        "content-write",
+        "system-ops"
+      ]
     },
     {
       "id": "admin-pages",
@@ -158,7 +174,7 @@
       ],
       "model": "docs/reference/security/threat-models/admin-pages.mdx",
       "reviewed_at": "2026-12-27",
-      "fingerprint": "d8c8a54d0039033971fc56ef3d10905c5bc761cecc07be376fc95b29c366a0c9",
+      "fingerprint": "dd977165114cd51852c7d8a18a867f16121c94edd72efc0628e5f2047f0b2040",
       "owner": "admin",
       "review_interval_days": 180,
       "critical_paths": [
@@ -166,8 +182,11 @@
         "src/routes/(app)/config/**",
         "src/utils/page-guards.server.ts"
       ],
-      "critical_fingerprint": "0e7fe29253b5db0c1a9158b28cae0b2d7b67d3d5610656d694d1faf42253c6fc",
-      "related_surfaces": ["auth-session", "content-write"]
+      "critical_fingerprint": "b7a64a7c9475b917cd26985fc0ac1164551432da55754a1e6ae354da3a08aa91",
+      "related_surfaces": [
+        "auth-session",
+        "content-write"
+      ]
     },
     {
       "id": "system-ops",
@@ -228,7 +247,11 @@
         "src/utils/test-bypass.server.ts"
       ],
       "critical_fingerprint": "e992189c736c794f35e6dadebdc4e5911ded870d7135be705b5dd1602f1dfdd7",
-      "related_surfaces": ["api-dispatch", "auth-session", "content-write"]
+      "related_surfaces": [
+        "api-dispatch",
+        "auth-session",
+        "content-write"
+      ]
     }
   ]
 }

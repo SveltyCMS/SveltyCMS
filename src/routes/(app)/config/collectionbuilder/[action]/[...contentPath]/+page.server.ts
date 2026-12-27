@@ -16,10 +16,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-// Collections
+
+// Core content engine + types
 import { contentSystem } from "@src/content/index.server";
 import { syncContentState } from "@src/content/sync-content-state.server";
 import type { ContentNode, Schema } from "@src/content/types";
+import { isSystemCollection } from "@utils/system-collections";
 import {
   DEFAULT_REVISION_LIMIT,
   MAX_REVISION_LIMIT,
@@ -490,6 +492,11 @@ export const actions: Actions = {
       }
 
       if (originalName && originalName !== contentName && oldCollectionPath) {
+        // Guard: reject renaming FROM a system collection
+        if (isSystemCollection(originalName)) {
+          return fail(400, { error: `Cannot rename system collection: ${originalName}` });
+        }
+
         fs.renameSync(oldCollectionPath, collectionPath);
       }
       // Ensure parent directory exists (Node.js writeFileSync does NOT auto-create parents)
@@ -555,6 +562,12 @@ export const actions: Actions = {
       }
 
       const tenantId = locals.tenantId ?? null;
+
+      // Guard: reject deletion of any system collection BEFORE fs.unlinkSync
+      if (isSystemCollection(rawName)) {
+        return fail(400, { error: `Cannot delete system collection: ${rawName}` });
+      }
+
       const targetFile = getCollectionFilePath(rawName, tenantId);
       const collectionsRoot = getCollectionsPath(tenantId);
       if (!isPathInside(collectionsRoot, targetFile)) {
