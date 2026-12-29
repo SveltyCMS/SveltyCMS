@@ -10,6 +10,8 @@
  * - Correctness: Removed __turboAuth mutation bypass that skipped audit on some sessions.
  * - Observability: Bounded drop counter plus rate-limited warnings on outbox
  *   overflow and on a stalled drain (no per-drop logging, no extra timers).
+ * - Redaction: error messages are scrubbed (URL credentials, secret parameters,
+ *   Bearer/sk-/gh tokens) and capped at 500 chars before they enter the outbox.
  * - IP via `getClientIp()` only (no X-Forwarded-For spoofing).
  */
 
@@ -18,6 +20,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { getClientIp, MUTATION_HTTP_METHODS, isTestBypassRequest } from "@utils/hook-utils";
 import { getAuditFlagsSync, isAuditDisabledByEnv } from "@utils/security/audit-flags";
+import { redactErrorMessage } from "@utils/security/error-redaction";
 import { rollingMerkleAccumulator } from "@src/services/security/rolling-merkle";
 import { nowISODateString } from "@src/utils/date";
 
@@ -223,7 +226,7 @@ export function recordAuditEntry(
     durationMs,
     success,
     errorMessage: executionError
-      ? (executionError as Error).message || String(executionError)
+      ? redactErrorMessage((executionError as Error).message || String(executionError))
       : undefined,
   });
 }

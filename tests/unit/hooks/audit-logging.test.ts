@@ -106,6 +106,29 @@ describe("recordAuditEntry", () => {
     expect((auditWarn![1] as Record<string, unknown>).error).toEqual({ message: "raw failure" });
   });
 
+  it("stores the execution error with credentials redacted", async () => {
+    process.env.TEST_MODE = "false";
+    vi.spyOn(rollingMerkleAccumulator, "appendLeaves").mockResolvedValue("root-hash");
+
+    const event = createMockEvent("/api/collections/Articles", { method: "POST" });
+    recordAuditEntry(
+      event,
+      500,
+      "2.0",
+      new Error("connect failed: postgres://cms:hunter2@db.internal:5432/svelty"),
+    );
+    await flushAuditOutboxMicrotasks();
+
+    const warnCalls = (logger.warn as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    const auditWarn = warnCalls.find(
+      (call) => call[0] === "[AUDIT] Mutation logged with failure flags",
+    );
+    expect(auditWarn).toBeTruthy();
+    const message = (auditWarn![1] as { error: { message: string } }).error.message;
+    expect(message).toContain("postgres://***@db.internal:5432/svelty");
+    expect(message).not.toContain("hunter2");
+  });
+
   it("returns early when locals.__testBypass is set", async () => {
     process.env.TEST_MODE = "false";
     const appendSpy = vi
