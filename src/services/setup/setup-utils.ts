@@ -306,6 +306,35 @@ export async function getSetupDatabaseAdapter(
   }
 }
 
+/** node-redis answers this when the server needs a password and none was sent. */
+const REDIS_AUTH_REQUIRED_RE =
+  /NOAUTH|Authentication required|HELLO must be called with the client already authenticated/i;
+
+/**
+ * Translates a raw node-redis error into a message a wizard user can act on.
+ * The connection test returned the driver text verbatim
+ * ("NOAUTH HELLO must be called with the client already authenticated..."),
+ * which names neither the cause nor the fix.
+ */
+export function describeRedisError(message: string): string {
+  if (/WRONGPASS|invalid (?:username|password)|AUTH failed/i.test(message)) {
+    return "Redis rejected the password - check the password configured in redis.conf.";
+  }
+  if (/no password is set|without any password configured/i.test(message)) {
+    return "Redis answers without a password - clear the password field.";
+  }
+  if (REDIS_AUTH_REQUIRED_RE.test(message)) {
+    return "Redis requires a password - enter the password configured in redis.conf (requirepass).";
+  }
+  if (/ECONNREFUSED|Connection refused/i.test(message)) {
+    return "No Redis server is listening on that host and port.";
+  }
+  if (/ETIMEDOUT|timed out|timeout/i.test(message)) {
+    return "Redis did not answer in time - check host, port and firewall.";
+  }
+  return message;
+}
+
 /**
  * Probes for a local Redis server on port 6379.
  * Used to suggest performance optimizations to the user during setup.
@@ -328,7 +357,13 @@ export async function checkRedis(): Promise<boolean> {
     await client.destroy();
     logger.info("🚀 Local Redis detected during setup probe");
     return true;
-  } catch {
+  } catch (err) {
+    // A password-protected server (requirepass) answers NOAUTH: it IS a local
+    // Redis and worth suggesting - the user only has to supply the password.
+    if (err instanceof Error && REDIS_AUTH_REQUIRED_RE.test(err.message)) {
+      logger.info("🚀 Local Redis detected during setup probe (password required)");
+      return true;
+    }
     // Redis not available - silent failure, it's just a probe
     return false;
   }

@@ -34,7 +34,7 @@ import { safeParse } from "valibot";
 import type { DatabaseId, ISODateString, IDBAdapter } from "@src/databases/db-interface";
 import { lazyModule } from "@utils/lazy-module";
 import { verifySetupToken, withSetupCompletionLock } from "@src/services/setup/setup-token.server";
-import { normalizeProductionUrl } from "./setup-utils";
+import { describeRedisError, normalizeProductionUrl } from "./setup-utils";
 
 export interface DbConfig {
   type: string;
@@ -1096,7 +1096,7 @@ export async function testRedisConnection(host = "localhost", port = 6379, passw
   } catch (e) {
     return {
       success: false,
-      error: e instanceof Error ? e.message : String(e),
+      error: describeRedisError(e instanceof Error ? e.message : String(e)),
     };
   }
 }
