@@ -243,6 +243,9 @@ test.describe("Setup Wizard: Error Handling", () => {
     await expect(page.getByLabel("Next", { exact: true }).first()).toBeDisabled({
       timeout: 15_000,
     });
+    await expect(page.getByTestId("setup-blocked-reason")).toContainText(
+      "Test the database connection before continuing.",
+    );
   });
 
   test("should show error on admin user password mismatch", async ({ wizard, page }) => {

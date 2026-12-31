@@ -742,6 +742,7 @@ function createSetupStore() {
   async function seedDatabase(): Promise<boolean> {
     if (!wizard.dbTestPassed) {
       logger.warn("Cannot seed database: connection not tested");
+      wizard.errorMessage = "Cannot seed the database: the connection has not been tested yet.";
       return false;
     }
 
@@ -764,9 +765,7 @@ function createSetupStore() {
       }
       logger.warn("⚠️  Database initialization had issues:", data.error);
       const code = "code" in data ? data.code : undefined;
-      if (code === "SETUP_ALREADY_COMPLETE") {
-        wizard.errorMessage = data.error || "";
-      }
+      wizard.errorMessage = data.error || "Seeding failed.";
       toast.error(data.error || "Seeding failed.", {
         duration: code === "SETUP_ALREADY_COMPLETE" ? 8000 : 4000,
       });
@@ -800,6 +799,7 @@ function createSetupStore() {
     const systemValid = validateStep(3, true);
 
     if (!(step0Valid && step1Valid && systemValid)) {
+      wizard.errorMessage = "Please fix validation errors before completing setup.";
       toast.error("Please fix validation errors before completing setup.");
 
       // Navigate to first invalid step

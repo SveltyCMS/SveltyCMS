@@ -76,4 +76,14 @@ describe("Setup wizard UI contracts", () => {
     expect(setupPage).toMatch(/min-h-0 flex-1 overflow-x-hidden overflow-y-auto.*pb-10/);
     expect(setupPage).toContain("scrollbar-color");
   });
+
+  it("surfaces blocking reasons and setup errors instead of failing silently", () => {
+    const setupPage = readUtf8("src/routes/setup/+page.svelte");
+    const setupStore = readUtf8("src/stores/setup-store.svelte.ts");
+
+    expect(setupPage).toContain('data-testid="setup-error-banner"');
+    expect(setupPage).toMatch(/\{blockedReason\}/);
+    expect(setupPage).toContain("setupBlockingReason(");
+    expect(setupStore).toMatch(/wizard\.errorMessage\s*=\s*data\.error/);
+  });
 });

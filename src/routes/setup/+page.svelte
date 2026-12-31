@@ -81,6 +81,7 @@
 	import { logger } from '@src/utils/logger.ts';
 	import { dbConfigForHint, isPresetId } from '@src/services/setup/market';
 	import { readSetupHints } from './setup.remote';
+	import { setupBlockingReason, SETUP_BLOCKED_FALLBACK } from './setup-blocking-reason';
 
 	// The wizard renders before any admin data exists, so its own icons are bundled
 	// instead of fetched from api.iconify.design (SV-031). Registered here rather
@@ -329,6 +330,20 @@
 		);
 	});
 
+	function blockingState() {
+		return {
+			currentStep: wizard.currentStep,
+			canProceed: setupStore.canProceed,
+			dbTestPassed: wizard.dbTestPassed,
+			useRedis: wizard.systemSettings.useRedis,
+			redisTestPassed: wizard.redisTestPassed,
+			isSeeding: wizard.isSeeding,
+			stepErrors: wizard.stepErrors
+		};
+	}
+
+	const blockedReason = $derived(setupBlockingReason(blockingState()));
+
 	// STEPPER CONFIG
 	const steps = $derived([
 		{ label: setup_step_database(), shortDesc: setup_step_database_desc() },
@@ -411,42 +426,52 @@
 	}
 
 	async function nextStep() {
-		if (!setupStore.canProceed) {
+		try {
+			if (!setupStore.canProceed) {
+				wizard.errorMessage = setupBlockingReason(blockingState()) ?? SETUP_BLOCKED_FALLBACK;
+				if (
+					wizard.currentStep === 0 &&
+					wizard.systemSettings.useRedis &&
+					!setupStore.wizard.redisTestPassed
+				) {
+					import('@src/stores/toast.svelte.ts').then(({ toast }) => {
+						toast.error('Please test your Redis connection before proceeding.');
+					});
+				}
+				return;
+			}
+			if (wizard.currentStep === 0) {
+				if (dbConfigComponent && typeof dbConfigComponent.installDatabaseDriver === 'function') {
+					await dbConfigComponent.installDatabaseDriver(wizard.dbConfig.type);
+				}
+				// The connection test is read-only: materialize the database (file/schema),
+				// write config/private.ts and seed system data only on this explicit Next.
+				// `seedDatabase` returns as soon as the server queues the background work;
+				// `completeSetup` waits for it before finalizing.
+				const seeded = await setupStore.seedDatabase();
+				if (!seeded) {
+					return;
+				}
+			}
 			if (
-				wizard.currentStep === 0 &&
-				wizard.systemSettings.useRedis &&
-				!setupStore.wizard.redisTestPassed
+				(wizard.currentStep === 1 || wizard.currentStep === 3) &&
+				!validateStep(wizard.currentStep, true)
 			) {
-				import('@src/stores/toast.svelte.ts').then(({ toast }) => {
-					toast.error('Please test your Redis connection before proceeding.');
-				});
+				wizard.errorMessage = setupBlockingReason(blockingState()) ?? SETUP_BLOCKED_FALLBACK;
+				return;
 			}
-			return;
-		}
-		if (wizard.currentStep === 0) {
-			if (dbConfigComponent && typeof dbConfigComponent.installDatabaseDriver === 'function') {
-				await dbConfigComponent.installDatabaseDriver(wizard.dbConfig.type);
+			if (wizard.currentStep < totalSteps - 1) {
+				wizard.currentStep++;
+				if (wizard.currentStep > wizard.highestStepReached) {
+					wizard.highestStepReached = wizard.currentStep;
+				}
+				await focusStepContent();
 			}
-			// The connection test is read-only: materialize the database (file/schema),
-			// write config/private.ts and seed system data only on this explicit Next.
-			// `seedDatabase` returns as soon as the server queues the background work;
-			// `completeSetup` waits for it before finalizing.
-			await setupStore.seedDatabase();
+			setupStore.clearDbTestError();
+		} catch (err) {
+			wizard.errorMessage = err instanceof Error ? err.message : String(err);
+			logger.error('[Setup] nextStep failed:', err);
 		}
-		if (
-			(wizard.currentStep === 1 || wizard.currentStep === 3) &&
-			!validateStep(wizard.currentStep, true)
-		) {
-			return;
-		}
-		if (wizard.currentStep < totalSteps - 1) {
-			wizard.currentStep++;
-			if (wizard.currentStep > wizard.highestStepReached) {
-				wizard.highestStepReached = wizard.currentStep;
-			}
-			await focusStepContent();
-		}
-		setupStore.clearDbTestError();
 	}
 
 	async function prevStep() {
@@ -470,6 +495,7 @@
 				initialDataSnapshot = JSON.stringify(wizard);
 			}
 		} catch (err) {
+			wizard.errorMessage = err instanceof Error ? err.message : String(err);
 			logger.error('[SetupPage] ❌ handleCompleteSetup failed:', err);
 		}
 	}
@@ -704,6 +730,18 @@
 			<footer
 				class="z-20 shrink-0 border-t border-(--admin-border-default)/50 bg-(--admin-bg-card) shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
 			>
+				{#if wizard.errorMessage && wizard.currentStep > 0}
+					<div class="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-8">
+						<div
+							role="alert"
+							aria-live="assertive"
+							data-testid="setup-error-banner"
+							class="rounded border-s-4 border-error-500 bg-error-500/10 px-4 py-3 text-sm text-error-600 dark:bg-error-900/20 dark:text-error-400"
+						>
+							{wizard.errorMessage}
+						</div>
+					</div>
+				{/if}
 				<div class="mx-auto max-w-6xl">
 					<SetupNavigation
 						currentStep={wizard.currentStep}
@@ -712,6 +750,7 @@
 						isLoading={wizard.isLoading || wizard.isSubmitting}
 						isSeeding={wizard.isSeeding}
 						seedingProgress={wizard.seedingProgress}
+						{blockedReason}
 						onprev={prevStep}
 						onnext={nextStep}
 						oncomplete={handleCompleteSetup}
