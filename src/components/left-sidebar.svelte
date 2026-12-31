@@ -138,6 +138,11 @@ Route-driven sidebar content (no dual collapsible section headers):
 	// Derived values
 	const isSidebarFull = $derived(ui.state.leftSidebar === 'full');
 
+	// Compact rail: every footer control is the same 48px chip circle, so the
+	// 2-column grid stays even at 120px (avatar, theme, language, sign-out, config, version).
+	const footerControl =
+		'flex h-12! w-12! shrink-0 items-center justify-center rounded-full! border-0! p-0! min-w-0! bg-(--admin-bg-chip) text-xs font-bold text-surface-900 hover:bg-surface-300! dark:text-white dark:hover:bg-surface-600!';
+
 	// RTL-aware: the sidebar `<aside>` is the first flex child, so it flips to the
 	// inline-end in RTL — the collapse control and its tooltip must mirror with it.
 	const isRTL = $derived(getTextDirection(systemLanguage.value || getLocale()) === 'rtl');
@@ -669,18 +674,18 @@ Route-driven sidebar content (no dual collapsible section headers):
 						class={
 							isSidebarFull
 								? 'flex w-full flex-col items-center justify-center p-1 text-center'
-								: 'flex h-12 w-12 items-center justify-center rounded-full hover:bg-surface-500/20'
+								: `${footerControl} no-underline!`
 						}
 					>
 						<span class="relative mx-auto inline-flex">
 							<Avatar
 								src={avatarUrl}
 								alt="User Avatar"
-								size={isSidebarFull ? 'size-12' : 'size-10'}
+								size={isSidebarFull ? 'size-12' : 'size-8'}
 								rounded="rounded-full"
 								class="mx-auto"
 							/>
-							{#if inboxUnread > 0}
+							{#if isSidebarFull && inboxUnread > 0}
 								<span
 									data-testid="nav-inbox-badge"
 									aria-hidden="true"
@@ -697,6 +702,8 @@ Route-driven sidebar content (no dual collapsible section headers):
 							>
 								{user.username}
 							</div>
+						{:else if user?.username}
+							<span class="sr-only">{user.username}</span>
 						{/if}
 					</a>
 				</SystemTooltip>
@@ -713,7 +720,7 @@ Route-driven sidebar content (no dual collapsible section headers):
 						<ThemeToggle
 							showTooltip={false}
 							variant="transparent"
-							buttonClass="text-surface-900 dark:text-white"
+							buttonClass={isSidebarFull ? 'text-surface-900 dark:text-white' : footerControl}
 							iconSize={28}
 						/>
 					</div>
@@ -723,8 +730,8 @@ Route-driven sidebar content (no dual collapsible section headers):
 			<!-- Language Selector -->
 			<div
 				class="{isSidebarFull
-					? 'order-3 row-span-2'
-					: 'order-4'} flex items-center justify-center px-1"
+					? 'order-3 row-span-2 px-1'
+					: 'order-4'} flex items-center justify-center"
 			>
 				<SystemTooltip
 					title={applayout_systemlanguage()}
@@ -740,9 +747,11 @@ Route-driven sidebar content (no dual collapsible section headers):
 									rounded
 									aria-label={`${applayout_select_language()}: ${languageTag}`}
 									data-testid="language-selector-trigger"
-									class="mb-3 flex items-center justify-center uppercase bg-(--admin-bg-chip) text-surface-900 dark:text-white hover:bg-surface-300 dark:hover:bg-surface-600 {isSidebarFull
-										? 'h-12 w-12 text-xs font-bold'
-										: 'h-11 w-11 text-xs font-bold'}"
+									class={
+										isSidebarFull
+											? 'mb-3 flex h-12 w-12 items-center justify-center uppercase bg-(--admin-bg-chip) text-xs font-bold text-surface-900 dark:text-white hover:bg-surface-300 dark:hover:bg-surface-600'
+											: `${footerControl} uppercase`
+									}
 								>
 									{languageTag}
 								</Button>
@@ -817,11 +826,15 @@ Route-driven sidebar content (no dual collapsible section headers):
 						type="button"
 						aria-label="Sign Out"
 						data-testid="sign-out-button"
-						class="flex h-12 w-12 items-center justify-center rounded-full p-0! min-w-0"
+						class={
+							isSidebarFull
+								? 'flex h-12 w-12 items-center justify-center rounded-full p-0! min-w-0'
+								: footerControl
+						}
 					>
 						<iconify-icon
 							icon="uil:signout"
-							width="32"
+							width={isSidebarFull ? '32' : '28'}
 							class="text-surface-900 dark:text-white"
 							aria-hidden="true"
 						></iconify-icon>
@@ -840,15 +853,27 @@ Route-driven sidebar content (no dual collapsible section headers):
 						data-sveltekit-preload-data="hover"
 						onclick={handleConfigClick}
 						aria-label="System Configuration"
-						class="flex min-h-10 min-w-10 items-center justify-center rounded-full hover:bg-surface-500/20"
+						class={
+							isSidebarFull
+								? 'flex min-h-10 min-w-10 items-center justify-center rounded-full hover:bg-surface-500/20'
+								: `${footerControl} no-underline!`
+						}
 					>
-						<iconify-icon icon="material-symbols:build-circle" width="35" class=""></iconify-icon>
+						<iconify-icon
+							icon="material-symbols:build-circle"
+							width={isSidebarFull ? '35' : '28'}
+							class={isSidebarFull ? '' : 'text-surface-900 dark:text-white'}
+						></iconify-icon>
 					</a>
 				</SystemTooltip>
 			</div>
 
 			<!-- Version -->
-			<div class="{isSidebarFull ? 'order-7' : 'order-6'} flex items-center justify-center">
+			<div
+				class="{isSidebarFull
+					? 'order-7'
+					: 'order-6 [&_a]:inline-flex! [&_a]:h-12! [&_a]:w-12! [&_a]:min-w-12! [&_a]:items-center! [&_a]:justify-center! [&_a]:rounded-full! [&_a]:border-0! [&_a]:bg-(--admin-bg-chip)! [&_a]:px-0! [&_a]:py-0! [&_a]:text-[9px]! [&_a]:leading-none! [&_a]:tracking-tight! [&_a]:text-surface-900! dark:[&_a]:text-white!'} flex items-center justify-center"
+			>
 				{#if versionCheckReady}
 					<svelte:boundary>
 						{const { default: VersionCheck } = await loadVersionCheck()}
