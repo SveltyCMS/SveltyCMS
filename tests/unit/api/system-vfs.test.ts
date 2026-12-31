@@ -295,6 +295,35 @@ describe("PATCH reorder", () => {
     );
   });
 
+  it("reads the folder list once for a batch of updates", async () => {
+    const { cms, virtualFolder } = buildCms();
+    const folders = [
+      { _id: "a", name: "A", path: "/A", parentId: null },
+      { _id: "b", name: "B", path: "/B", parentId: null },
+    ];
+    virtualFolder.getAll.mockResolvedValue(ok(folders));
+    virtualFolder.getById.mockImplementation(async (id: string) =>
+      ok(folders.find((folder) => folder._id === id)),
+    );
+    virtualFolder.update.mockResolvedValue(ok(true));
+
+    const res = await run(
+      event(
+        "PATCH",
+        reorder({
+          orderUpdates: [
+            { folderId: "a", order: 2 },
+            { folderId: "b", order: 1 },
+          ],
+        }),
+      ),
+      cms,
+    );
+
+    expect(res.status).toBe(200);
+    expect(virtualFolder.getAll).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores updates without a folderId", async () => {
     const { cms, virtualFolder } = buildCms();
     virtualFolder.getAll.mockResolvedValue(ok([]));
@@ -387,7 +416,7 @@ describe("PATCH rename", () => {
     );
   });
 
-  it("stops the subtree rewrite when the folder list cannot be read", async () => {
+  it("refuses the rename when the folder list cannot be read", async () => {
     const { cms, virtualFolder } = buildCms();
     virtualFolder.getById.mockResolvedValue(
       ok({ _id: "a", name: "A", path: "/A", parentId: null }),
@@ -395,10 +424,10 @@ describe("PATCH rename", () => {
     virtualFolder.getAll.mockResolvedValue(failed());
     virtualFolder.update.mockResolvedValue(ok(true));
 
-    const res = await run(event("PATCH", { folderId: "a", name: "Renamed" }), cms);
-
-    expect(res.status).toBe(200);
-    expect(virtualFolder.update).toHaveBeenCalledTimes(1);
+    await expect(
+      run(event("PATCH", { folderId: "a", name: "Renamed" }), cms),
+    ).rejects.toMatchObject({ status: 500, message: "Unable to load the folder hierarchy" });
+    expect(virtualFolder.update).not.toHaveBeenCalled();
   });
 
   it("does not loop forever on a corrupt parent cycle", async () => {
@@ -507,19 +536,34 @@ describe("DELETE", () => {
     });
   });
 
-  it("treats unreadable folder and file lists as empty", async () => {
+  it("fails closed when the folder list cannot be read", async () => {
     const { cms, virtualFolder, getByFolder } = buildCms();
     virtualFolder.getById.mockResolvedValue(
       ok({ _id: "f1", name: "F1", path: "/F1", parentId: null }),
     );
     virtualFolder.getAll.mockResolvedValue(failed());
+    getByFolder.mockResolvedValue(ok({ total: 0 }));
+
+    await expect(run(event("DELETE", undefined, "?folderId=f1"), cms)).rejects.toMatchObject({
+      status: 500,
+      message: "Unable to verify that the folder is empty",
+    });
+    expect(virtualFolder.delete).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the file count cannot be read", async () => {
+    const { cms, virtualFolder, getByFolder } = buildCms();
+    virtualFolder.getById.mockResolvedValue(
+      ok({ _id: "f1", name: "F1", path: "/F1", parentId: null }),
+    );
+    virtualFolder.getAll.mockResolvedValue(ok([]));
     getByFolder.mockResolvedValue(failed());
-    virtualFolder.delete.mockResolvedValue(ok(true));
 
-    const res = await run(event("DELETE", undefined, "?folderId=f1"), cms);
-
-    expect(res.status).toBe(200);
-    expect(virtualFolder.delete).toHaveBeenCalled();
+    await expect(run(event("DELETE", undefined, "?folderId=f1"), cms)).rejects.toMatchObject({
+      status: 500,
+      message: "Unable to verify that the folder is empty",
+    });
+    expect(virtualFolder.delete).not.toHaveBeenCalled();
   });
 
   it("deletes without a media store on the cms", async () => {
