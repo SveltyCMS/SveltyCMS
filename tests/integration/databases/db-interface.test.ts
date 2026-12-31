@@ -232,19 +232,18 @@ describe("Database Interface Contract Tests", () => {
         await db.connect(connectionString);
         console.log("Postgres connected.");
       } else {
-        const sqliteDbName =
-          process.env.DB_NAME ||
-          privateConfig.DB_NAME ||
-          databaseConfig.name ||
-          privateConfig.database?.name ||
-          "sveltycms_test.db";
-
-        const { resolveSqlitePath } = await import("../../../src/databases/config-state");
-        const finalPath =
-          sqliteDbName.includes("/") || sqliteDbName.includes("\\")
-            ? sqliteDbName
-            : resolveSqlitePath(databaseConfig.host || privateConfig.DB_HOST, sqliteDbName);
-
+        // Dedicated sqlite file: this contract test connects its own adapter and
+        // unlinks the file in afterAll. Deriving the path from DB_NAME pointed it at
+        // the shared harness database, where that unlink removed the file the preview
+        // server still had open: the server kept reading the deleted inode while the
+        // test process wrote a fresh file at the same path, so they diverged.
+        const { mkdirSync, rmSync } = await import("node:fs");
+        const { dirname } = await import("node:path");
+        const finalPath = "config/test-database/sveltycms_test_interface.sqlite";
+        mkdirSync(dirname(finalPath), { recursive: true });
+        for (const p of [finalPath, `${finalPath}-wal`, `${finalPath}-shm`]) {
+          rmSync(p, { force: true });
+        }
         sqliteTestDbPath = finalPath;
         await db.connect(finalPath);
       }
@@ -275,6 +274,7 @@ describe("Database Interface Contract Tests", () => {
     }
 
     if (sqliteTestDbPath) {
+      // Only ever the dedicated file above — never the shared harness database.
       const { existsSync, unlinkSync } = await import("node:fs");
       const { resolve } = await import("node:path");
       const fullPath = resolve(process.cwd(), sqliteTestDbPath);
