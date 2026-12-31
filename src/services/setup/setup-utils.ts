@@ -340,21 +340,32 @@ export function describeRedisError(message: string): string {
  * Used to suggest performance optimizations to the user during setup.
  */
 export async function checkRedis(): Promise<boolean> {
+  // Closed on every exit path: a failed probe must not leave a live client or a
+  // reconnect timer behind (same contract as testRedisConnection).
+  let client: { destroy: () => void } | undefined;
   try {
     // Cold path: the probe runs once in the setup wizard. Loading node-redis
     // here keeps it out of the module graph the setup page hydrates with.
     const { createClient } = await import("redis");
-    const client = createClient({
+    const c = createClient({
       socket: {
         host: "localhost",
         port: 6379,
         connectTimeout: 1000,
+        // Single attempt - the default strategy retries forever and would leave the
+        // wizard waiting whenever no Redis is listening.
+        reconnectStrategy: false,
       },
     });
+    client = c;
+    // node-redis emits socket failures as an "error" event; without a listener that
+    // is a process-level throw.
+    c.on("error", (err: Error) => {
+      logger.debug(`[Setup] Local Redis probe socket error: ${err.message}`);
+    });
 
-    await client.connect();
-    await client.ping();
-    await client.destroy();
+    await c.connect();
+    await c.ping();
     logger.info("🚀 Local Redis detected during setup probe");
     return true;
   } catch (err) {
@@ -366,5 +377,11 @@ export async function checkRedis(): Promise<boolean> {
     }
     // Redis not available - silent failure, it's just a probe
     return false;
+  } finally {
+    try {
+      client?.destroy();
+    } catch {
+      // destroy() is safe on a closed client; never mask the probe result.
+    }
   }
 }
