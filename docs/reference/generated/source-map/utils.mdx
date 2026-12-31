@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-260 files in the `utils` area.
+261 files in the `utils` area.
 
 | File | Description |
 | :--- | :--- |
@@ -219,6 +219,7 @@ tags:
 | `src/utils/security/csrf-constants.ts` | Client-safe CSRF cookie/header names. |
 | `src/utils/security/csrf-utils.ts` | CSRF protection utilities implementing the double-submit cookie pattern. |
 | `src/utils/security/envelope.ts` | Versioned at-rest envelope helpers with key IDs and a decrypt ring. |
+| `src/utils/security/error-redaction.ts` | Strips credentials and secret material out of error messages before they reach an audit record. |
 | `src/utils/security/field-encryption.ts` | Native field-level AES-256-GCM encryption at rest for collection |
 | `src/utils/security/hybrid-kem.ts` | Dependency-free post-quantum at-rest envelopes using ML-KEM-768 |
 | `src/utils/security/input-sanitizer.ts` | Input triage + parser-based sanitization for string/markup fields. |
