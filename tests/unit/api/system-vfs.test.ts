@@ -65,6 +65,14 @@ function brokenJsonEvent(method: string) {
   } as unknown as RequestEvent;
 }
 
+function deferred() {
+  let resolve!: (value: unknown) => void;
+  const promise = new Promise((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 function run(ev: RequestEvent, cms: LocalCMS) {
   return handleSystemVirtualFolderRoutes(ev, cms, tenantId, ["virtual-folder"]);
 }
@@ -324,6 +332,34 @@ describe("PATCH reorder", () => {
     expect(virtualFolder.getAll).toHaveBeenCalledTimes(1);
   });
 
+  it("awaits the subtree rewrite before invalidating the cache", async () => {
+    const { cms, virtualFolder } = buildCms();
+    const folders = [
+      { _id: "a", name: "A", path: "/A", parentId: null },
+      { _id: "b", name: "B", path: "/A/B", parentId: "a" },
+    ];
+    virtualFolder.getAll.mockResolvedValue(ok(folders));
+    virtualFolder.getById.mockImplementation(async (id: string) =>
+      ok(folders.find((folder) => folder._id === id)),
+    );
+    const childUpdate = deferred();
+    virtualFolder.update.mockImplementation((id: string) =>
+      id === "b" ? childUpdate.promise : Promise.resolve(ok(true)),
+    );
+
+    const pending = run(
+      event("PATCH", reorder({ orderUpdates: [{ folderId: "a", order: 3 }] })),
+      cms,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(cacheDelete).not.toHaveBeenCalled();
+
+    childUpdate.resolve(ok(true));
+    const res = await pending;
+    expect(res.status).toBe(200);
+    expect(cacheDelete).toHaveBeenCalledWith(`mediagallery:virtualFolders:${tenantId}`);
+  });
+
   it("ignores updates without a folderId", async () => {
     const { cms, virtualFolder } = buildCms();
     virtualFolder.getAll.mockResolvedValue(ok([]));
@@ -445,6 +481,31 @@ describe("PATCH rename", () => {
 
     expect(res.status).toBe(200);
     expect(virtualFolder.update).toHaveBeenCalledWith("y", { path: "/y/Z/Y" }, { tenantId });
+  });
+
+  it("awaits the subtree rewrite before invalidating the cache", async () => {
+    const { cms, virtualFolder } = buildCms();
+    const folders = [
+      { _id: "a", name: "A", path: "/A", parentId: null },
+      { _id: "b", name: "B", path: "/A/B", parentId: "a" },
+    ];
+    virtualFolder.getAll.mockResolvedValue(ok(folders));
+    virtualFolder.getById.mockImplementation(async (id: string) =>
+      ok(folders.find((folder) => folder._id === id)),
+    );
+    const childUpdate = deferred();
+    virtualFolder.update.mockImplementation((id: string) =>
+      id === "b" ? childUpdate.promise : Promise.resolve(ok(true)),
+    );
+
+    const pending = run(event("PATCH", { folderId: "a", name: "Renamed" }), cms);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(cacheDelete).not.toHaveBeenCalled();
+
+    childUpdate.resolve(ok(true));
+    const res = await pending;
+    expect(res.status).toBe(200);
+    expect(cacheDelete).toHaveBeenCalledWith(`mediagallery:virtualFolders:${tenantId}`);
   });
 });
 
