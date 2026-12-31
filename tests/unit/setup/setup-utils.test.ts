@@ -16,6 +16,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 const redisMock = vi.hoisted(() => ({
+  on: vi.fn(),
   connect: vi.fn(),
   ping: vi.fn(),
   destroy: vi.fn(),
@@ -93,5 +94,13 @@ describe("checkRedis", () => {
     redisMock.ping.mockResolvedValueOnce("PONG");
     redisMock.destroy.mockResolvedValueOnce(undefined);
     await expect(checkRedis()).resolves.toBe(true);
+  });
+
+  it("treats a connected server whose PING fails as not detected", async () => {
+    // The probe must await the PING: a server that accepts the handshake but
+    // cannot answer must not be suggested as a working local Redis.
+    redisMock.connect.mockResolvedValueOnce(undefined);
+    redisMock.ping.mockRejectedValueOnce(new Error("Connection timeout"));
+    await expect(checkRedis()).resolves.toBe(false);
   });
 });
