@@ -3,7 +3,8 @@
  * @description Setup store failures must be visible, never silent.
  *
  * Covers seeding failures (remote-reported and thrown), seeding before a
- * connection test, and the invalid-state branch of completeSetup.
+ * connection test, thrown database tests, failed re-tests after a config
+ * change, and the invalid-state branch of completeSetup.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,5 +81,46 @@ describe("Setup Store error surfacing", () => {
     expect(wizard.errorMessage).toBe("Please fix validation errors before completing setup.");
     expect(wizard.currentStep).toBe(1);
     expect(h.completeSetup).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a thrown database test error in the result banner", async () => {
+    const { wizard } = setupStore;
+    // A previous successful test left a fingerprint for this config: the
+    // banner must still show when the next attempt throws.
+    wizard.dbTestPassed = true;
+    wizard.lastTestFingerprint = JSON.stringify(wizard.dbConfig);
+    h.testDatabaseConnection.mockRejectedValueOnce(
+      Object.assign(new Error("Setup already complete"), { status: 403 }),
+    );
+
+    const result = await setupStore.testDatabaseConnection();
+
+    expect(result).toBe(false);
+    expect(wizard.isLoading).toBe(false);
+    expect(wizard.dbTestPassed).toBe(false);
+    expect(wizard.lastDbTestResult?.success).toBe(false);
+    expect(wizard.lastDbTestResult?.error).toContain("Setup already complete");
+    expect(wizard.errorMessage).toContain("Setup already complete");
+    expect(wizard.showDbDetails).toBe(true);
+    // Stale success state must not hide the error banner.
+    expect(setupStore.dbConfigChangedSinceTest).toBe(false);
+  });
+
+  it("shows a failed re-test after a config change (no stale success fingerprint)", async () => {
+    const { wizard } = setupStore;
+    wizard.dbTestPassed = true;
+    wizard.lastTestFingerprint = JSON.stringify({ ...wizard.dbConfig, name: "other.db" });
+    wizard.dbConfig = { ...wizard.dbConfig, name: "changed.db" };
+    h.testDatabaseConnection.mockResolvedValueOnce({
+      success: false,
+      error: "Unknown database 'changed'",
+    });
+
+    const result = await setupStore.testDatabaseConnection();
+
+    expect(result).toBe(false);
+    expect(wizard.errorMessage).toBe("Unknown database 'changed'");
+    expect(wizard.lastDbTestResult?.error).toBe("Unknown database 'changed'");
+    expect(setupStore.dbConfigChangedSinceTest).toBe(false);
   });
 });

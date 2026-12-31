@@ -705,6 +705,9 @@ function createSetupStore() {
       wizard.errorMessage = result.error || "Database connection failed.";
       wizard.dbTestPassed = false;
       wizard.successMessage = "";
+      // A success fingerprint from an earlier config would mark the config as
+      // "changed since test" and hide the banner this failure needs to show.
+      wizard.lastTestFingerprint = null;
       wizard.showDbDetails = true;
 
       // Map server-side validation errors back to the UI
@@ -726,8 +729,14 @@ function createSetupStore() {
     } catch (e) {
       const errorMsg = await resolveSetupErrorMessage(e, "A server error occurred.");
       wizard.errorMessage = `Error: ${errorMsg}`;
+      // The database step renders its result banner from lastDbTestResult: left
+      // null, a thrown remote error (403 setup already complete, missing setup
+      // token, network) made the Test button look dead — "nothing happens".
+      wizard.lastDbTestResult = { success: false, error: errorMsg };
       wizard.dbTestPassed = false;
       wizard.successMessage = "";
+      wizard.lastTestFingerprint = null;
+      wizard.showDbDetails = true;
       logger.error("Error during database test server function:", e);
       return false;
     } finally {
