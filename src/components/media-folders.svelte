@@ -46,7 +46,7 @@ Uses the same shared TreeView as collections:
 	} from '@utils/media/media-dnd';
 	import { untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { goto } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { pinnedStore } from '@src/stores/collection-store.svelte';
 	import { page } from '$app/state';
 	import { clientJsonHeaders } from '@utils/security/client-csrf';
@@ -314,7 +314,7 @@ Uses the same shared TreeView as collections:
 		const path = resolved === 'root' ? '/mediagallery' : `/mediagallery?folderId=${resolved}`;
 		// slop:suppress — tree-interaction navigation (expand + select + mobile
 		// sidebar close), not a static link — goto is the escape hatch here
-		goto(path);
+		navigateSafely(path);
 	}
 
 	/** Folder reorder / reparent — mirrors collections TreeView (before | after | inside). */

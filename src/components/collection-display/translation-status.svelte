@@ -34,7 +34,7 @@ FIXES:
 	import { getFieldName } from '@utils/schema/field-utils';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { goto } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { page } from '$app/state';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
 
@@ -366,14 +366,14 @@ FIXES:
 
 			if (currentCollectionId) {
 				const newPath = `/${selectedLanguage}/${currentCollectionId}${currentSearch}`;
-				goto(newPath, { replace: false, refreshAll: true });
+				navigateSafely(newPath, { replace: false, refreshAll: true });
 			} else {
 				const currentPath = page.url.pathname;
 				const pathParts = currentPath.split('/').filter(Boolean);
 				if (pathParts.length > 0) {
 					pathParts[0] = selectedLanguage;
 					const newPath = `/${pathParts.join('/')}${currentSearch}`;
-					goto(newPath, { replace: false, refreshAll: true });
+					navigateSafely(newPath, { replace: false, refreshAll: true });
 				}
 			}
 			return;

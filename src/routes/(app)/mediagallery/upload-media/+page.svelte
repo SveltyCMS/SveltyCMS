@@ -25,7 +25,7 @@ this page is the staged queue for larger batches. Both read the same
 		uploadMedia_local_upload,
 		uploadMedia_remote_upload
 	} from '@src/paraglide/messages';
-	import { goto } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import type { PageData } from './$types';
 	import LocalUpload from './local-upload.svelte';
 	import RemoteUpload from './remote-upload.svelte';
@@ -45,7 +45,7 @@ this page is the staged queue for larger batches. Both read the same
 
 	function handleUploadComplete() {
 		// slop:suppress — post-action redirect after upload completes, not primary navigation
-		goto(galleryHref);
+		navigateSafely(galleryHref);
 	}
 </script>
 

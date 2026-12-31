@@ -27,7 +27,7 @@
 
 import { SvelteURLSearchParams } from "svelte/reactivity";
 import { browser } from "$app/env";
-import { goto } from "$app/navigation";
+import { navigateSafely } from "@utils/navigation";
 import { page } from "$app/state";
 
 type ParsedValue = string | number | boolean;
@@ -46,7 +46,7 @@ export function useReactiveSearchParams() {
   function scheduleSync(replace = true) {
     clearTimeout(timeout);
     timeout = setTimeout(() => {
-      goto(`?${params.toString()}`, {
+      navigateSafely(`?${params.toString()}`, {
         replace,
         // 🚀 SK3: keepFocus + noScroll → reset: false
         reset: false,

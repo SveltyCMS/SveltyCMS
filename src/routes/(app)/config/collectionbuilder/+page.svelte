@@ -91,7 +91,8 @@ None (TreeView has its own keyboard navigation)
 	import { logger } from '@utils/logger';
 	import { modalState, createUnsavedLeaveHandler, showConfirm } from '@utils/modal.svelte';
 	import { memoizeLazyLoader } from '@utils/lazy-module';
-	import { beforeNavigate, goto, invalidate } from '$app/navigation';
+	import { beforeNavigate, invalidate } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { registerHotkey } from '@src/utils/hotkeys';
 	import { onMount, untrack } from 'svelte';
 
@@ -119,7 +120,7 @@ None (TreeView has its own keyboard navigation)
 				}
 				setupNewCollection();
 				// slop:suppress — keyboard-hotkey fallback navigation (no anchor target to preload)
-				goto(newCollectionHref);
+				navigateSafely(newCollectionHref);
 			},
 			{ description: 'New collection' }
 		);
@@ -218,7 +219,7 @@ None (TreeView has its own keyboard navigation)
 			isDirty: () => hasUnsavedChanges,
 			body: 'You have unsaved collection or category layout changes. Leave without saving?',
 			// slop:suppress — resuming an interrupted navigation after user confirmed discard
-			navigate: (href) => goto(href)
+			navigate: (href) => navigateSafely(href)
 		})
 	);
 
@@ -775,7 +776,7 @@ None (TreeView has its own keyboard navigation)
 				} as any);
 				toast.success(`Schema ingested: ${schema.name} (${schema.fields.length} fields)`);
 				// slop:suppress — post-action redirect after schema-ingestion modal completes
-				goto(newCollectionHref);
+				navigateSafely(newCollectionHref);
 			}
 		);
 	}

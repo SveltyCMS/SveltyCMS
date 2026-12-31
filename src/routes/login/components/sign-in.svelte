@@ -62,6 +62,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 	import { forgotFormSchema, loginFormSchema, resetFormSchema } from '@utils/schemas';
 	import { browser } from '$app/env';
 	import { goto, preloadData } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { untrack } from 'svelte';
 	// Stores
 	import { page } from '$app/state';
@@ -554,7 +555,7 @@ Note: First-user registration is now handled by /setup route (enforced by handle
 				description: 'You can now sign in with your new password'
 			});
 			if (result.redirectPath) {
-				goto(result.redirectPath);
+				navigateSafely(result.redirectPath);
 			}
 		} catch (error: any) {
 			isSubmitting = false;

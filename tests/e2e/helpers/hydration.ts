@@ -147,12 +147,16 @@ export async function runAfterHydration<T>(
 }
 
 /**
- * Select `value` in `select` and retry the `change` dispatch until the page URL
- * matches `urlPattern`.
+ * Select `value` in `select` and wait for the page URL to match `urlPattern`.
  *
- * `selectOption` already fires `input`/`change`, so the first attempt normally
- * wins; the re-dispatch repairs an attempt that raced the hydration walk. Fails
- * with the selected value, the select's locator, and the expected URL pattern.
+ * `selectOption` already fires `input`/`change` and the hydrated handler starts
+ * a client-side navigation, so the first wait normally succeeds. Only when that
+ * navigation did not land is the `change` re-dispatched — and never while the
+ * in-flight goto could still complete: SvelteKit rejects a superseded navigation
+ * with "navigation aborted", which surfaces as an uncaught pageerror and fails
+ * the PageError guard for a reason that has nothing to do with the page under
+ * test (run 52998033090: settings.spec.ts:84). Fails with the selected value,
+ * the select's locator, and the expected URL pattern.
  */
 export async function selectAndWaitForUrl(
   page: Page,
@@ -163,23 +167,45 @@ export async function selectAndWaitForUrl(
 ): Promise<void> {
   const timeout = options.timeout ?? DEFAULT_TIMEOUT;
   const urlTimeout = options.urlTimeout ?? DEFAULT_ASSERT_TIMEOUT;
+  const deadline = Date.now() + timeout;
 
   await waitForHydrationSignal(page, options);
   await select.selectOption(value);
 
   try {
-    await expect(async () => {
-      await select.dispatchEvent("change");
-      await expect(page).toHaveURL(urlPattern, { timeout: urlTimeout });
-    }).toPass({ timeout, intervals: options.intervals ?? DEFAULT_INTERVALS });
-  } catch (err) {
-    throw new Error(
-      `Selected "${value}" in ${describeTarget(select)}, but the URL never matched ` +
-        `${describePattern(urlPattern)} within ${timeout}ms. The change handler is attached on ` +
-        `hydration, so the event was dropped or the selection no longer triggers navigation.`,
-      { cause: err },
-    );
+    await expect(page).toHaveURL(urlPattern, { timeout: urlTimeout });
+    return;
+  } catch {
+    // The selection's navigation is slower than urlTimeout or never started;
+    // the bounded retry below lets it settle before dispatching again.
   }
+
+  for (const interval of options.intervals ?? DEFAULT_INTERVALS) {
+    if (Date.now() > deadline) break;
+    await page.waitForTimeout(interval);
+
+    // The first navigation may have landed while we waited.
+    try {
+      await expect(page).toHaveURL(urlPattern, { timeout: 250 });
+      return;
+    } catch {
+      // still not there — re-dispatch the change and give the goto a fresh window
+    }
+
+    await select.dispatchEvent("change");
+    try {
+      await expect(page).toHaveURL(urlPattern, { timeout: urlTimeout });
+      return;
+    } catch {
+      // next interval
+    }
+  }
+
+  throw new Error(
+    `Selected "${value}" in ${describeTarget(select)}, but the URL never matched ` +
+      `${describePattern(urlPattern)} within ${timeout}ms. The change handler is attached on ` +
+      `hydration, so the event was dropped or the selection no longer triggers navigation.`,
+  );
 }
 
 /**
