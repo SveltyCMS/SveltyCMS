@@ -51,13 +51,14 @@ vi.mock("@src/databases/auth/constants", () => ({
 }));
 
 import { load, actions } from "../../../src/routes/setup/+page.server";
+import { createSetupTokenProof } from "../../../src/services/setup/setup-token.server";
 
 type SetupLoadEvent = Parameters<typeof load>[0];
 
 function makeLoadEvent(): SetupLoadEvent {
   return {
     locals: { theme: "dark", darkMode: true },
-    cookies: {},
+    cookies: { get: () => undefined, set: vi.fn() },
     url: new URL("https://cms.example.test/setup"),
     getClientAddress: () => "127.0.0.1",
   } as unknown as SetupLoadEvent;
@@ -165,6 +166,69 @@ describe("/setup +page.server load", () => {
     expect(Array.isArray(data.availableLanguages)).toBe(true);
     expect(data.availableLanguages).toEqual(expect.arrayContaining(["en", "de"]));
     expect(h.clearAllSessionCookies).toHaveBeenCalledWith(expect.anything(), "/");
+  });
+
+  it("reports the token gate closed and the rejection for a wrong token", async () => {
+    process.env.SETUP_TOKEN = "a".repeat(32);
+    const event = {
+      ...makeLoadEvent(),
+      url: new URL("https://cms.example.test/setup?setup_token=wrong-token-value"),
+    } as unknown as SetupLoadEvent;
+
+    const data = (await load(event)) as {
+      setupTokenRequired: boolean;
+      setupUnlocked: boolean;
+      setupTokenRejected: boolean;
+    };
+
+    expect(data.setupTokenRequired).toBe(true);
+    expect(data.setupUnlocked).toBe(false);
+    expect(data.setupTokenRejected).toBe(true);
+  });
+
+  it("reports the gate open when the request carries a valid proof cookie", async () => {
+    process.env.SETUP_TOKEN = "a".repeat(32);
+    const proof = createSetupTokenProof(process.env.SETUP_TOKEN);
+    const event = {
+      ...makeLoadEvent(),
+      cookies: { get: () => proof, set: vi.fn() },
+    } as unknown as SetupLoadEvent;
+
+    const data = (await load(event)) as {
+      setupTokenRequired: boolean;
+      setupUnlocked: boolean;
+      setupTokenRejected: boolean;
+    };
+
+    expect(data.setupTokenRequired).toBe(true);
+    expect(data.setupUnlocked).toBe(true);
+    expect(data.setupTokenRejected).toBe(false);
+  });
+
+  it("reports the gate closed without a rejection when no token was supplied", async () => {
+    process.env.SETUP_TOKEN = "a".repeat(32);
+
+    const data = (await load(makeLoadEvent())) as {
+      setupTokenRequired: boolean;
+      setupUnlocked: boolean;
+      setupTokenRejected: boolean;
+    };
+
+    expect(data.setupTokenRequired).toBe(true);
+    expect(data.setupUnlocked).toBe(false);
+    expect(data.setupTokenRejected).toBe(false);
+  });
+
+  it("keeps the gate open when no SETUP_TOKEN is configured", async () => {
+    const data = (await load(makeLoadEvent())) as {
+      setupTokenRequired: boolean;
+      setupUnlocked: boolean;
+      setupTokenRejected: boolean;
+    };
+
+    expect(data.setupTokenRequired).toBe(false);
+    expect(data.setupUnlocked).toBe(true);
+    expect(data.setupTokenRejected).toBe(false);
   });
 });
 

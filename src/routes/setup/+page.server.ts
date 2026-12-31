@@ -30,6 +30,7 @@ import {
   readSetupTokenFromRequest,
   resolveSetupClientAddress,
   verifySetupToken,
+  verifySetupTokenProof,
 } from "@src/services/setup/setup-token.server";
 import { lazyModule } from "@utils/lazy-module";
 import { clearAllSessionCookies } from "@utils/security/session-cookie";
@@ -78,6 +79,13 @@ export const load: PageServerLoad = async ({ locals, cookies, url, getClientAddr
     throw redirect(303, url.pathname);
   }
 
+  // Whether this request already proved the token (valid proof cookie), or the
+  // gate is off. The wizard only renders when unlocked; otherwise the token form
+  // is shown instead of a wizard whose every connection test answers 403.
+  const setupUnlocked = verifySetupTokenProof(cookies.get(SETUP_TOKEN_COOKIE));
+  // A token was supplied but did not verify — show the rejection next to the form.
+  const setupTokenRejected = setupTokenRequired && !setupUnlocked && providedToken !== null;
+
   const availableLanguages: string[] = inlangSettings.locales || ["en", "de"];
 
   return {
@@ -87,8 +95,10 @@ export const load: PageServerLoad = async ({ locals, cookies, url, getClientAddr
     // hard-coded localhost default (the browser and server share this origin).
     origin: url.origin,
     availableLanguages,
-    // Non-secret hint only — never return the token or its proof.
+    // Non-secret hints only — never return the token or its proof.
     setupTokenRequired,
+    setupUnlocked,
+    setupTokenRejected,
     settings: {
       PKG_VERSION: pkgVersion,
     },
