@@ -6,7 +6,7 @@ order: 75
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-23"
+updated: "2026-12-31"
 tags:
   - "security"
   - "threat-model"
@@ -27,6 +27,13 @@ setup/test-isolation gates. **Related surfaces:** api-dispatch, auth-session,
 content-write. **Critical paths:** `hooks.server.ts`, the fast lane and state
 gate, security headers, test isolation, the setup handler and the test bypass —
 a change there fails the gate even when a supporting endpoint changes.
+
+> **Review 2026-12-31 (setup blocking reasons surfaced, no gate change)** —
+> `src/routes/setup/setup-blocking-reason.ts` and `setup-navigation.svelte` explain
+> why the wizard cannot proceed (setup already complete, remote blocked, setup
+> token required) instead of failing silently. The gate order and enforcement
+> (`assertRemoteSetupAllowed`, `isSetupCompleteAsync`, `assertSetupAccessAllowed`,
+> `assertSetupToken`) are unchanged; only the message the wizard shows was added.
 
 > **Review 2026-12-23 (WebSocket session MFA enforcement)** — `hooks.ws.ts`
 > now carries the session AMR/mfaVerifiedAt returned by

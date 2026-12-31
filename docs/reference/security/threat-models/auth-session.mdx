@@ -6,7 +6,7 @@ order: 71
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-26"
+updated: "2026-12-31"
 tags:
   - "security"
   - "threat-model"
@@ -26,6 +26,13 @@ test gates), admin-pages (page guards). **Critical paths:** the permission
 bitmask/catalog, `can()`, the auth service, the session manager, SSO, and the
 authentication/authorization/security hooks — a change there fails the gate even
 when the rest of the surface is unchanged.
+
+> **Review 2026-12-31 (permission data module extracted, no behavior change)** —
+> `corePermissions` now lives in `src/databases/auth/core-permission-definitions.ts`
+> (pure data, no imports) and `permissions.ts` imports it from there; the dynamic
+> `import("./permissions")` in `core-permissions.ts` is gone. Permission catalog,
+> bitmask, role resolution and every authorization decision are unchanged — only
+> the module graph changed to remove an ineffective dynamic import.
 
 > **Review 2026-12-26 (pending-2FA enrollment state hidden from client payloads)** —
 > `auth_users` gained the `twoFactorPending` column (boolean, default false) so a
