@@ -525,13 +525,27 @@ bun run scripts/check/check-skip-inventory.ts --update
 
 ### `scripts/test/check-e2e-coverage-budget.ts` — E2E coverage ratchet
 
-Compares `coverage-e2e/coverage-summary.json` (the E2E-only `src/**` summary written by `e2e-coverage.ts`) with a cached baseline. The first full run seeds the baseline; later runs fail when any metric (lines/statements/functions/branches) drops more than 0.5 pp, and on pass the baseline ratchets upward only.
+Compares `coverage-e2e/coverage-summary.json` (the E2E-only `src/**` summary written by `e2e-coverage.ts`) with a cached baseline. The first full run seeds the baseline; later runs fail when any metric (lines/statements/functions/branches) drops more than 0.5 pp plus the observed run-to-run noise band, and on pass the baseline ratchets upward only.
+
+The baseline keeps a rolling `history` of the last 5 passing samples per metric; the spread (max - min) of that history widens the tolerance for that metric, capped at 1 pp. The same tree measured 56.26 / 56.54 / 56.86 % in three runs, so a best-ever baseline with a flat 0.5 pp tolerance failed PRs that had changed nothing. History is appended only on a passing run and never on a failure.
 
 ```bash
 bun run coverage:e2e:budget
 ```
 
 **Used by**: CI `e2e-coverage` job (baseline stored in the Actions cache).
+
+**CLI options**
+
+- `--update` — reseed the baseline from the current summary (ignores a cached baseline)
+- `--current=<path>` — summary to check (default `coverage-e2e/coverage-summary.json`)
+- `--current-files=<path>` — merged per-file report (default `coverage-e2e/coverage-merged.json`); when the file is missing the gate falls back to aggregate comparison and says so
+- `--baseline=<path>` — baseline JSON to read and rewrite (default `coverage-e2e/coverage-baseline.json`)
+- `--tolerance=<pp>` — allowed drop per metric before the noise band (default `0.5`)
+
+**Reseeding in CI.** The baseline lives in the Actions cache (`e2e-coverage-baseline-Linux-*`), not in the repository, so a local `--update` does not reach CI. When a reviewed change legitimately lowers coverage below the cached baseline, delete the `e2e-coverage-baseline-*` caches (Settings → Actions → Caches) and re-run the failed `e2e-coverage` job: the first run without a baseline seeds itself from its own measurement and passes. A failing run never writes the baseline.
+
+**Tests**: `tests/unit/scripts/check-e2e-coverage-budget.test.ts` — parsers, ratchet maths, noise band, per-file comparison, and the CLI (help, argument validation, seed, pass, fail, `--update`).
 
 ### `scripts/check/check-flake-budget.ts` — Flake Budget Enforcement
 

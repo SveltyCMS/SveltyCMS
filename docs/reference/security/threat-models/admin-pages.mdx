@@ -6,7 +6,7 @@ order: 74
 icon: "mdi:shield-search"
 author: "SveltyCMS Team"
 created: "2026-11-05"
-updated: "2026-12-22"
+updated: "2026-12-31"
 tags:
   - "security"
   - "threat-model"
@@ -24,6 +24,14 @@ The admin layout owns the session-aware page payload; the authorization hook
 pages under `(app)/[language]/**`). **Critical paths:** the admin layout data,
 the config pages and the shared page guards — a change there fails the gate even
 when a supporting page changes.
+
+> **Review 2026-12-31 (safe goto in admin pages)** — the config pages and the
+> media/collection pages now call `navigateSafely()` from `src/utils/navigation.ts`
+> instead of fire-and-forget `goto()`, and the NavigationManager treats a
+> superseded navigation ("navigation aborted") as the newer navigation winning.
+> The helper only swallows that abort rejection and logs any other failure; no
+> page guard, layout payload or permission decision changed, and every guard still
+> runs on a client-side navigation that hits a server load.
 
 > **Review 2026-12-26 (tenant lockout publishes a revocation marker)** — the
 > tenant status toggle (`src/routes/(app)/config/tenants/tenants-actions.server.ts`,

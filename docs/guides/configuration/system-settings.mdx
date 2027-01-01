@@ -543,6 +543,18 @@ After changing TTL settings, monitor:
 - Maintenance mode
 - System diagnostics
 
+### Appearance — Seasonal Effects
+
+`/config/system-settings?group=appearance` is titled **Seasonal Effects**. It only controls
+the decorative login overlay, never themes:
+
+- `SEASONS` — seasonal decorations on the login chooser (off by default)
+- `SEASON_REGION` — `Western_Europe`, `East_Asia` or `South_Asia`
+- The overlay is mounted on the login chooser only; the Sign in / Sign up panes never
+  render it
+- Preview a festival off-season with `/login?season=<key>` — see
+  [Login tests](../../tests/routes/login.mdx)
+
 ---
 
 ## Using System Settings

@@ -12,6 +12,7 @@ import {
 import type { RequestEvent } from "@sveltejs/kit";
 import type { LocalCMS } from "@src/services/sdk";
 import type { DatabaseId } from "@src/content/types";
+import type { SystemVirtualFolder } from "@src/databases/db-interface";
 import { successResponse } from "../base";
 import { cacheService } from "@src/databases/cache/cache-service";
 
@@ -139,7 +140,13 @@ export async function handleSystemVirtualFolderRoutes(
         );
         parentById.set(movingId, targetId);
 
-        await updateFolderPathsRecursive(cms, folderId as DatabaseId, newPath, tenantId);
+        await updateFolderPathsRecursive(
+          cms,
+          folderId as DatabaseId,
+          newPath,
+          tenantId,
+          allFoldersResult.data,
+        );
       }
 
       await invalidateVirtualFolderCache(tenantId);
@@ -172,6 +179,13 @@ export async function handleSystemVirtualFolderRoutes(
 
     const newPath = parentPath === "/" ? `/${name}` : `${parentPath}/${name}`;
 
+    // Read the subtree before the first write: a rename that cannot rewrite its
+    // descendants would leave stale paths behind while still answering 200.
+    const allFoldersResult = await cms.db.system.virtualFolder.getAll(tenantOpts);
+    if (!allFoldersResult.success || !allFoldersResult.data) {
+      raise(500, "Unable to load the folder hierarchy");
+    }
+
     const result = await cms.db.system.virtualFolder.update(
       folderId as DatabaseId,
       {
@@ -181,7 +195,13 @@ export async function handleSystemVirtualFolderRoutes(
       tenantOpts,
     );
 
-    await updateFolderPathsRecursive(cms, folderId as DatabaseId, newPath, tenantId);
+    await updateFolderPathsRecursive(
+      cms,
+      folderId as DatabaseId,
+      newPath,
+      tenantId,
+      allFoldersResult.data,
+    );
 
     await invalidateVirtualFolderCache(tenantId);
     return successResponse(event, result);
@@ -209,18 +229,23 @@ export async function handleSystemVirtualFolderRoutes(
       throw new AppError("Folder not found", 404);
     }
     const allFolders = await cms.db.system.virtualFolder.getAll(tenantOpts);
-    const childFolderCount =
-      allFolders.success && Array.isArray(allFolders.data)
-        ? allFolders.data.filter(
-            (folder) =>
-              folder.parentId != null && String(folder.parentId) === String(folderResult.data!._id),
-          ).length
-        : 0;
+    if (!allFolders.success || !Array.isArray(allFolders.data)) {
+      // Fail closed: treating an unreadable list as "empty" would delete a
+      // folder whose children still point at it.
+      raise(500, "Unable to verify that the folder is empty");
+    }
+    const childFolderCount = allFolders.data.filter(
+      (folder) =>
+        folder.parentId != null && String(folder.parentId) === String(folderResult.data!._id),
+    ).length;
     let fileCount = 0;
     const getByFolder = cms.db.media?.files?.getByFolder;
     if (typeof getByFolder === "function") {
       const files = await getByFolder(folderId as DatabaseId, { tenantId, pageSize: 1 });
-      if (files.success && files.data) fileCount = files.data.total ?? 0;
+      if (!files.success || !files.data) {
+        raise(500, "Unable to verify that the folder is empty");
+      }
+      fileCount = files.data.total ?? 0;
     }
     const blocker = folderDeletionBlocker({ childFolderCount, fileCount });
     if (blocker) {
@@ -237,19 +262,17 @@ export async function handleSystemVirtualFolderRoutes(
 
 /**
  * Recursively update paths of child folders when parent changes path or name.
+ * The caller passes the folder snapshot it already read for validation, so a
+ * mutation never runs on a hierarchy the request could not see.
  */
 async function updateFolderPathsRecursive(
   cms: LocalCMS,
   parentId: DatabaseId,
   parentPath: string,
   tenantId: DatabaseId,
+  allFolders: SystemVirtualFolder[],
 ) {
   const tenantOpts = { tenantId };
-  const allFoldersResult = await cms.db.system.virtualFolder.getAll(tenantOpts);
-  if (!allFoldersResult.success || !allFoldersResult.data) {
-    return;
-  }
-  const allFolders = allFoldersResult.data;
 
   async function updateChildren(currentParentId: DatabaseId, currentParentPath: string) {
     // Guard against a pre-existing corrupt cycle: without this, a folder whose

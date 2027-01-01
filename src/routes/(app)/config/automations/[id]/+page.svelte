@@ -36,7 +36,7 @@ and preview/test functionality. Reuses TokenPicker patterns.
 	import { untrack } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { generateUUID as uuidv4 } from '@utils/native-utils';
-	import { goto } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import Badge from '@components/ui/badge.svelte';
 	import Button from '@components/ui/button.svelte';
 	import {
@@ -135,7 +135,7 @@ and preview/test functionality. Reuses TokenPicker patterns.
 
 			if (result.success) {
 				toast.success(`Automation ${isNew ? 'created' : 'updated'}`);
-				goto('/config/automations');
+				navigateSafely('/config/automations');
 			} else {
 				toast.error(result.error || result.message || 'Save failed');
 			}
@@ -716,7 +716,7 @@ and preview/test functionality. Reuses TokenPicker patterns.
 						{:else}
 							<Button
 								variant="surface"
-								onclick={() => goto('/config/automations')}
+								onclick={() => navigateSafely('/config/automations')}
 								aria-label={automation_cancel_aria()}
 								data-testid="automation-cancel"
 								class="w-full sm:w-auto h-9 sm:h-10 justify-center"

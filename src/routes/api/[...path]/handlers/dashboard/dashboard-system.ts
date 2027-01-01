@@ -255,8 +255,8 @@ export async function handleDashboardLogs({
   const limitParam = Number(url.searchParams.get("limit"));
   if (limitParam > 100) raise(400, "Limit exceeds maximum of 100", "BAD_REQUEST");
 
-  const limit = Math.min(limitParam || 100, 100);
-  const page = Number(url.searchParams.get("page")) || 1;
+  const limit = Math.max(1, Math.min(limitParam || 100, 100));
+  const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
   const level = url.searchParams.get("level");
   const search = url.searchParams.get("search");
 
@@ -270,6 +270,8 @@ export async function handleDashboardLogs({
   if (!result.success) raise(500, result.message || "Failed to query logs", "INTERNAL_ERROR");
 
   let logs = ((result.data || []) as unknown as RawAuditLogRecord[]).map(normalizeDashboardLog);
+  // A full raw page means the store has more rows, whatever the local filters keep.
+  const fetched = logs.length;
   if (level) {
     const expectedLevel = level.toLowerCase();
     logs = logs.filter((l) => String(l.level || "").toLowerCase() === expectedLevel);
@@ -292,7 +294,7 @@ export async function handleDashboardLogs({
     logs,
     total: logs.length,
     page,
-    hasMore: logs.length === limit,
+    hasMore: fetched === limit,
   });
 }
 
@@ -300,7 +302,7 @@ export async function handleDashboardAudit({
   event,
   tenantId,
 }: DashboardContext): Promise<Response> {
-  const auditLimit = Math.min(Number(event.url.searchParams.get("limit")) || 50, 100);
+  const auditLimit = Math.max(1, Math.min(Number(event.url.searchParams.get("limit")) || 50, 100));
   const result = await auditLogService.queryLogs({
     limit: auditLimit,
     tenantId: tenantId || undefined,
@@ -315,7 +317,7 @@ export async function handleDashboardSystemMessages({
   event,
   tenantId,
 }: DashboardContext): Promise<Response> {
-  const limit = Number(event.url.searchParams.get("limit")) || 10;
+  const limit = Math.max(1, Math.min(Number(event.url.searchParams.get("limit")) || 10, 100));
   interface SystemMessage {
     id: string | number;
     title: string;
@@ -325,11 +327,13 @@ export async function handleDashboardSystemMessages({
     type: "error" | "warning" | "info";
   }
   let messages: SystemMessage[] = [];
+  let failed = false;
   try {
     const result = await auditLogService.queryLogs({
       limit,
       tenantId: tenantId || undefined,
     });
+    if (!result?.success || !Array.isArray(result.data)) failed = true;
     if (result?.success && Array.isArray(result.data)) {
       messages = result.data.map((l) => {
         const severity = String(l.severity || "info");
@@ -350,24 +354,25 @@ export async function handleDashboardSystemMessages({
       });
     }
   } catch (err) {
+    failed = true;
     logger.warn("[DashboardRoute] system-messages queryLogs failed:", err);
   }
 
-  return rawResponse(
-    event,
-    messages.length
-      ? messages
-      : [
-          {
-            id: "mock-1",
-            title: "System Healthy",
-            message: "All services are operating normally.",
-            level: "info",
-            timestamp: nowISODateString(),
-            type: "info",
-          },
-        ],
-  );
+  // A failing store returns nothing instead of claiming health; a reachable
+  // store with no entries keeps the widget's single healthy placeholder.
+  if (failed) return rawResponse(event, []);
+  if (messages.length > 0) return rawResponse(event, messages);
+
+  return rawResponse(event, [
+    {
+      id: "mock-1",
+      title: "System Healthy",
+      message: "All services are operating normally.",
+      level: "info",
+      timestamp: nowISODateString(),
+      type: "info",
+    },
+  ]);
 }
 
 export async function handleDashboardCacheMetrics({ event }: DashboardContext): Promise<Response> {
@@ -418,15 +423,20 @@ export async function handleDashboardSecurity({
     countSecurityEntries("throttle"),
   ]);
 
-  const report = metricsService.getReport(tenantId as string);
+  let report: ReturnType<typeof metricsService.getReport> | null = null;
+  try {
+    report = metricsService.getReport(tenantId as string);
+  } catch (err) {
+    logger.error("[DashboardRoute] security getReport failed:", err);
+  }
 
   return rawResponse(event, {
     stats: {
       activeIncidents: statsRes.activeIncidents,
       blockedIPs,
       throttledIPs,
-      cspViolations: report.security.cspViolations,
-      rateLimitHits: report.security.rateLimitViolations,
+      cspViolations: report?.security.cspViolations ?? 0,
+      rateLimitHits: report?.security.rateLimitViolations ?? 0,
       totalIncidents: statsRes.totalIncidentsLast24h,
       threatLevelDistribution: statsRes.threatDistribution,
     },

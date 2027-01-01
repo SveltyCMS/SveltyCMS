@@ -18,9 +18,13 @@ import { spawnSync } from "node:child_process";
 
 const BIN = "node_modules/svelte-check/bin/svelte-check";
 
-const result = spawnSync("node", [BIN, "--tsconfig", "./tsconfig.json", "--output", "machine"], {
-  encoding: "utf8",
-});
+const result = spawnSync(
+  "node",
+  [BIN, "--tsconfig", "./tsconfig.json", "--output", "machine", "--incremental"],
+  {
+    encoding: "utf8",
+  },
+);
 
 const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
 

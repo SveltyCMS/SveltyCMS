@@ -10,7 +10,8 @@
 -->
 
 <script lang="ts">
-	import { goto, refreshAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { page } from '$app/state';
 	import { clearCompleted, deleteJob, retryFailed, retryJob } from './queue.remote';
 	import { toast } from '@src/stores/toast.svelte.ts';
@@ -316,7 +317,7 @@
 		params.set('offset', '0');
 		// URL-sync for sort/filter: replace the history entry instead of pushing one per
 		// keystroke, and keep the scroll position (the table below must not jump).
-		goto(`?${params.toString()}`, { replaceState: true });
+		navigateSafely(`?${params.toString()}`, { replaceState: true });
 	}
 
 	function toggleHideRoutine() {
@@ -330,7 +331,7 @@
 		params.set('offset', '0');
 		// URL-sync for sort/filter: replace the history entry instead of pushing one per
 		// keystroke, and keep the scroll position (the table below must not jump).
-		goto(`?${params.toString()}`, { replaceState: true });
+		navigateSafely(`?${params.toString()}`, { replaceState: true });
 	}
 </script>
 
@@ -665,8 +666,8 @@
 					{pagesCount}
 					totalItems={data.totalCount}
 					rowsPerPageOptions={[10, 25, 50, 100]}
-					onUpdatePage={(next) => goto(getPaginationUrl((next - 1) * pageSize))}
-					onUpdateRowsPerPage={(rows) => goto(getLimitUrl(rows))}
+					onUpdatePage={(next) => navigateSafely(getPaginationUrl((next - 1) * pageSize))}
+					onUpdateRowsPerPage={(rows) => navigateSafely(getLimitUrl(rows))}
 				>
 					{#snippet emptyAction()}
 						<div data-testid="queue-empty-action" class="flex items-center justify-center gap-2">

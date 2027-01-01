@@ -103,7 +103,8 @@ bulk actions, and predictive preloading.
 	import { untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { browser } from '$app/env';
-	import { goto, refreshAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { page } from '$app/state';
 	import { createSmartTable } from '@components/ui/smart-table/create-smart-table.svelte';
 	import type { ColumnSortDescriptor } from '@components/ui/smart-table/types';
@@ -213,7 +214,7 @@ bulk actions, and predictive preloading.
 		});
 		// Guard: skip goto if URL hasn't changed to prevent effect_update_depth_exceeded
 		if (newUrl.href === page.url.href) return;
-		goto(newUrl, { reset: false });
+		navigateSafely(newUrl, { reset: false });
 	}
 
 	// Unified Smart Table (server mode) — selection, virtualization, density, sort/page callbacks
