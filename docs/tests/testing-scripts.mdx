@@ -525,7 +525,9 @@ bun run scripts/check/check-skip-inventory.ts --update
 
 ### `scripts/test/check-e2e-coverage-budget.ts` — E2E coverage ratchet
 
-Compares `coverage-e2e/coverage-summary.json` (the E2E-only `src/**` summary written by `e2e-coverage.ts`) with a cached baseline. The first full run seeds the baseline; later runs fail when any metric (lines/statements/functions/branches) drops more than 0.5 pp, and on pass the baseline ratchets upward only.
+Compares `coverage-e2e/coverage-summary.json` (the E2E-only `src/**` summary written by `e2e-coverage.ts`) with a cached baseline. The first full run seeds the baseline; later runs fail when any metric (lines/statements/functions/branches) drops more than 0.5 pp plus the observed run-to-run noise band, and on pass the baseline ratchets upward only.
+
+The baseline keeps a rolling `history` of the last 5 passing samples per metric; the spread (max - min) of that history widens the tolerance for that metric, capped at 1 pp. The same tree measured 56.26 / 56.54 / 56.86 % in three runs, so a best-ever baseline with a flat 0.5 pp tolerance failed PRs that had changed nothing. History is appended only on a passing run and never on a failure.
 
 ```bash
 bun run coverage:e2e:budget
