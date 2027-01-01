@@ -6,7 +6,7 @@ order: 14
 icon: "mdi:login"
 author: "SveltyCMS Team"
 created: "2026-06-13"
-updated: "2026-06-13"
+updated: "2027-01-01"
 tags:
   - "testing"
   - "e2e"
@@ -26,6 +26,7 @@ This document details the end-to-end test specifications and coverage checklist 
 - [x] OAuth signup and authentication (Google, GitHub)
 - [x] Accessibility (Axe-Core, WCAG 2.2 AA / WCAG 3.0 focus traversal)
 - [x] RTL directionality audit & layout mirroring
+- [x] Seasonal decorations on the chooser only — never inside the Sign in / Sign up panes
 - [ ] Two-factor authentication (2FA) verification - _Gaps identified, pending integration_
 - [ ] Rate limiting & account lockout - _Gaps identified, pending integration_
 
@@ -37,6 +38,26 @@ This document details the end-to-end test specifications and coverage checklist 
 - [accessibility.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/login/accessibility.spec.ts)
 - [branding.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/login/branding.spec.ts)
 - [extended-auth.spec.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/e2e/routes/login/extended-auth.spec.ts)
+
+## Seasonal decorations
+
+`src/components/system/icons/seasons.svelte` renders the greeting, festival icons and — on
+1 January — the New Year fireworks. `src/routes/login/+page.svelte` mounts it inside
+`{#if active === undefined}`, so the overlay exists **only while the Sign in / Sign up
+chooser is showing**: as soon as a pane is opened the component is unmounted and neither
+form carries seasonal chrome.
+
+- Settings: **Seasonal Effects** group (`SEASONS`, `SEASON_REGION`) —
+  `/config/system-settings?group=appearance`.
+- New Year (1 January): greeting, the current year and fireworks, independent of `SEASONS`.
+- Off-season preview: `/login?season=<key>` with `newyear`, `valentine`, `mayday`,
+  `halloween`, `christmas`, `easter`, `chinese-new-year`, `dragon-boat`, `mid-autumn`,
+  `diwali`, `holi` or `navratri`. An unknown key falls back to today.
+- DOM regression tests:
+  [seasons-new-year.test.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/unit/components/dom/seasons-new-year.test.ts)
+  (greeting, year, fireworks, midnight refresh, `SEASONS` gate) and
+  [login-seasons-gating.test.ts](https://github.com/SveltyCMS/SveltyCMS/blob/next/tests/unit/components/dom/login-seasons-gating.test.ts)
+  (overlay only on the chooser, never in the Sign in / Sign up panes).
 
 ## Implementation Details
 

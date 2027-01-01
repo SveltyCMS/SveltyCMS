@@ -6,7 +6,7 @@ order: 27
 icon: "mdi:palette"
 author: "SveltyCMS Team"
 created: "2026-07-18"
-updated: "2026-07-18"
+updated: "2027-01-01"
 tags: ["testing", "e2e", "appearance"]
 ---
 
@@ -31,13 +31,19 @@ duplicate that POSTed `{ themeName }` to `/api/theme/update-theme`, which expect
 
 ## Control → test matrix
 
-| Control                       | Unit                | E2E                   |
-| ----------------------------- | ------------------- | --------------------- |
-| User prefs save/clear/reload  | appearance-api      | ✅ appearance.spec    |
-| Themes tab shell              | —                   | ✅ appearance-golden  |
-| **Golden create→list→delete** | appearance-api      | ✅ appearance-golden  |
-| Live Preview tab              | —                   | ✅ design-system.spec |
-| Surface → `--admin-bg-card`   | theme-preset-mapper | unit                  |
+| Control                        | Unit                | E2E                       |
+| ------------------------------ | ------------------- | ------------------------- |
+| User prefs save/clear/reload   | appearance-api      | ✅ appearance.spec        |
+| Themes tab shell               | —                   | ✅ appearance-golden      |
+| **Golden create→list→delete**  | appearance-api      | ✅ appearance-golden      |
+| Live Preview tab               | —                   | ✅ design-system.spec     |
+| Surface → `--admin-bg-card`    | theme-preset-mapper | unit                      |
+| Seasonal Effects login overlay | seasons-new-year    | DOM: login-seasons-gating |
+
+The Seasonal Effects group has no other surface: `SEASONS` / `SEASON_REGION` drive
+`src/components/system/icons/seasons.svelte`, which `src/routes/login/+page.svelte` mounts
+only on the chooser (`{#if active === undefined}`). `/login?season=<key>` previews a
+festival off-season; the Sign in / Sign up panes never render the overlay.
 
 ## Run
 

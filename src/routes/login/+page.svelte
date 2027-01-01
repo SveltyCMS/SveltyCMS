@@ -398,7 +398,7 @@
 	aria-label="Authentication Page"
 >
 	{#if active === undefined}
-		<div class="pointer-events-none fixed inset-0 z-10">
+		<div class="pointer-events-none fixed inset-0 z-10" aria-hidden="true">
 			{#if versionCheckReady}
 				<svelte:boundary>
 					{const { default: Seasons } = await loadSeasons()}
