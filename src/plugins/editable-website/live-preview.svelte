@@ -8,6 +8,7 @@
 -->
 
 <script lang="ts">
+	import { page } from '$app/state';
 	import Button from '@components/ui/button.svelte';
 	import Loader from '@components/ui/loader.svelte';
 	import UpgradePrompt from '@components/ui/upgrade-prompt.svelte';
@@ -56,6 +57,12 @@
 		tenantId,
 		active = false
 	}: Props = $props();
+
+	const fieldWriteDenied = $derived(
+		new Set<string>(
+			Array.isArray(page.data?.fieldWriteDenied) ? (page.data.fieldWriteDenied as string[]) : []
+		)
+	);
 
 	let iframeEl = $state<HTMLIFrameElement | null>(null);
 	// Split Canvas renders a second iframe; both frames must receive every message.
@@ -363,6 +370,15 @@
 	});
 
 	function applyPreviewEdits(msg: Parameters<typeof mergePreviewEdits>[1]) {
+		if (msg.type === 'svelty:document:update' && fieldWriteDenied.has(msg.fieldName)) return;
+		if (msg.type === 'svelty:save') {
+			const writableData = Object.fromEntries(
+				Object.entries(msg.data).filter(([fieldName]) => !fieldWriteDenied.has(fieldName))
+			);
+			if (Object.keys(writableData).length === 0) return;
+			msg = { ...msg, data: writableData };
+		}
+
 		const merged = mergePreviewEdits(currentCollectionValue as Record<string, unknown>, msg);
 		pendingPreviewEdits++;
 		lastSyncSource = 'visual';
@@ -403,7 +419,11 @@
 			toast.info('Navigation is paused inside Live Preview — use Open to visit the page.');
 		}
 
-		if (data.type === 'svelty:field:click' && visualEditingEnabled) {
+		if (
+			data.type === 'svelty:field:click' &&
+			visualEditingEnabled &&
+			!fieldWriteDenied.has(data.fieldName)
+		) {
 			document.dispatchEvent(
 				new CustomEvent('svelty:focus-field', {
 					detail: { fieldName: data.fieldName },
