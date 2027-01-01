@@ -14,14 +14,20 @@
  * - A run-to-run noise band (spread of the last HISTORY_LIMIT passing samples,
  *   capped at MAX_NOISE_BAND_PP) widens the tolerance so an unchanged tree does
  *   not fail against a best-ever baseline
+ * - The CLI entry point: --help, argument validation, seed, ratchet, --update
+ *   reseed and the aggregate fallback when the merged report is missing
  */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   DEFAULT_TOLERANCE_PP,
   HISTORY_LIMIT,
   MAX_NOISE_BAND_PP,
   evaluateE2ECoverageBudget,
+  main,
   noiseBandFor,
   parseE2EBudgetBaseline,
   parseE2EMergedCoverage,
@@ -355,5 +361,195 @@ describe("evaluateE2ECoverageBudget noise band", () => {
         }),
       ),
     ).toThrow(/history\.lines/);
+  });
+});
+
+describe("check-e2e-coverage-budget CLI", () => {
+  let dir: string;
+  let logs: string[];
+  let errors: string[];
+
+  function summaryFile(totals: {
+    lines: number;
+    statements: number;
+    functions: number;
+    branches: number;
+  }): string {
+    const path = join(dir, "coverage-summary.json");
+    writeFileSync(path, summaryJson(totals), "utf8");
+    return path;
+  }
+
+  function mergedFile(entries: Record<string, { covered: number; total: number }>): string {
+    const report: Record<string, unknown> = {};
+    for (const [file, { covered, total }] of Object.entries(entries)) {
+      const statementMap: Record<string, unknown> = {};
+      const s: Record<string, number> = {};
+      for (let index = 0; index < total; index++) {
+        statementMap[String(index)] = {
+          start: { line: index + 1, column: 0 },
+          end: { line: index + 1, column: 1 },
+        };
+        s[String(index)] = index < covered ? 1 : 0;
+      }
+      report[file] = { path: file, statementMap, fnMap: {}, branchMap: {}, s, f: {}, b: {} };
+    }
+    const path = join(dir, "coverage-merged.json");
+    writeFileSync(path, JSON.stringify(report), "utf8");
+    return path;
+  }
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "e2e-coverage-budget-"));
+    logs = [];
+    errors = [];
+    vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
+    });
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      errors.push(args.map(String).join(" "));
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("prints the usage text for --help", () => {
+    expect(main(["--help"])).toBe(0);
+    const out = logs.join("\n");
+    expect(out).toContain("Usage: bun run scripts/test/check-e2e-coverage-budget.ts");
+    expect(out).toContain("--tolerance=<pp>");
+    expect(errors).toEqual([]);
+  });
+
+  it("rejects unknown arguments and out-of-range tolerances before reading files", () => {
+    expect(main(["--bogus"])).toBe(1);
+    expect(errors.join("\n")).toContain("Unknown argument: --bogus");
+    expect(main(["--tolerance=abc"])).toBe(1);
+    expect(errors.join("\n")).toContain("--tolerance must be a number between 0 and 100");
+    expect(main(["--tolerance=101"])).toBe(1);
+  });
+
+  it("fails with a pointer to the merge step when the summary is missing", () => {
+    const baselinePath = join(dir, "coverage-baseline.json");
+    expect(main([`--current=${join(dir, "missing.json")}`, `--baseline=${baselinePath}`])).toBe(1);
+    expect(errors.join("\n")).toContain("E2E coverage summary not found");
+    expect(errors.join("\n")).toContain("e2e-coverage.ts --merge");
+    expect(existsSync(baselinePath)).toBe(false);
+  });
+
+  it("fails on a malformed summary instead of treating it as zero coverage", () => {
+    const currentPath = join(dir, "coverage-summary.json");
+    writeFileSync(currentPath, "{}", "utf8");
+    expect(main([`--current=${currentPath}`, `--baseline=${join(dir, "b.json")}`])).toBe(1);
+    expect(errors.join("\n")).toContain("missing totals");
+  });
+
+  it("seeds the baseline on the first run with per-file counts and history", () => {
+    const currentPath = summaryFile({ lines: 50, statements: 50, functions: 50, branches: 50 });
+    const filesPath = mergedFile({ "src/a.svelte": { covered: 5, total: 10 } });
+    const baselinePath = join(dir, "coverage-baseline.json");
+    const code = main([
+      `--current=${currentPath}`,
+      `--current-files=${filesPath}`,
+      `--baseline=${baselinePath}`,
+    ]);
+    expect(code).toBe(0);
+    const written = JSON.parse(readFileSync(baselinePath, "utf8"));
+    expect(written.metrics.lines).toBeCloseTo(50);
+    expect(written.files["src/a.svelte"].statements).toEqual([5, 10]);
+    expect(written.history.lines).toEqual([50]);
+    expect(logs.join("\n")).toContain("E2E coverage baseline seeded (first run)");
+  });
+
+  it("ratchets a passing run and appends the sample to the history", () => {
+    const currentPath = summaryFile({ lines: 42, statements: 50, functions: 50, branches: 50 });
+    const baselinePath = join(dir, "coverage-baseline.json");
+    writeFileSync(
+      baselinePath,
+      JSON.stringify({
+        metrics: { lines: 40, statements: 50, functions: 50, branches: 50 },
+        tolerance: 0.5,
+        history: { lines: [40], statements: [50], functions: [50], branches: [50] },
+      }),
+      "utf8",
+    );
+    const code = main([
+      `--current=${currentPath}`,
+      `--current-files=${join(dir, "coverage-merged.json")}`,
+      `--baseline=${baselinePath}`,
+    ]);
+    expect(code).toBe(0);
+    expect(logs.join("\n")).toContain("falling back to aggregate comparison");
+    const written = JSON.parse(readFileSync(baselinePath, "utf8"));
+    expect(written.metrics.lines).toBeCloseTo(42);
+    expect(written.history.lines).toEqual([40, 42]);
+    expect(logs.join("\n")).toContain("ratcheted upward");
+  });
+
+  it("leaves the baseline byte-identical when the run fails", () => {
+    const currentPath = summaryFile({ lines: 20, statements: 50, functions: 50, branches: 50 });
+    const baselinePath = join(dir, "coverage-baseline.json");
+    const original = JSON.stringify({
+      metrics: { lines: 50, statements: 50, functions: 50, branches: 50 },
+      tolerance: 0.5,
+    });
+    writeFileSync(baselinePath, original, "utf8");
+    const code = main([
+      `--current=${currentPath}`,
+      `--current-files=${join(dir, "coverage-merged.json")}`,
+      `--baseline=${baselinePath}`,
+    ]);
+    expect(code).toBe(1);
+    expect(readFileSync(baselinePath, "utf8")).toBe(original);
+    expect(errors.join("\n")).toContain("E2E coverage dropped more than 0.5 pp");
+    expect(errors.join("\n")).toContain("allowed -0.50 pp");
+  });
+
+  it("honours --tolerance for a drop inside the override", () => {
+    const currentPath = summaryFile({ lines: 48.5, statements: 50, functions: 50, branches: 50 });
+    const baselinePath = join(dir, "coverage-baseline.json");
+    writeFileSync(
+      baselinePath,
+      JSON.stringify({
+        metrics: { lines: 50, statements: 50, functions: 50, branches: 50 },
+        tolerance: 0.5,
+      }),
+      "utf8",
+    );
+    const args = [
+      `--current=${currentPath}`,
+      `--current-files=${join(dir, "coverage-merged.json")}`,
+      `--baseline=${baselinePath}`,
+    ];
+    expect(main(args)).toBe(1);
+    expect(main([...args, "--tolerance=2"])).toBe(0);
+  });
+
+  it("reseeds the baseline with --update even against a higher baseline", () => {
+    const currentPath = summaryFile({ lines: 40, statements: 40, functions: 40, branches: 40 });
+    const baselinePath = join(dir, "coverage-baseline.json");
+    writeFileSync(
+      baselinePath,
+      JSON.stringify({
+        metrics: { lines: 90, statements: 90, functions: 90, branches: 90 },
+        tolerance: 0.5,
+        history: { lines: [90], statements: [90], functions: [90], branches: [90] },
+      }),
+      "utf8",
+    );
+    const code = main([
+      "--update",
+      `--current=${currentPath}`,
+      `--current-files=${join(dir, "coverage-merged.json")}`,
+      `--baseline=${baselinePath}`,
+    ]);
+    expect(code).toBe(0);
+    const written = JSON.parse(readFileSync(baselinePath, "utf8"));
+    expect(written.metrics.lines).toBeCloseTo(40);
+    expect(written.history.lines).toEqual([40]);
+    expect(logs.join("\n")).toContain("E2E coverage baseline written");
   });
 });

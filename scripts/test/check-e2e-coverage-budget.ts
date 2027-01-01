@@ -622,7 +622,7 @@ function printRows(result: E2EBudgetResult, fileCount: number): void {
   }
 }
 
-function main(argv: readonly string[] = process.argv.slice(2)): number {
+export function main(argv: readonly string[] = process.argv.slice(2)): number {
   const options = parseArgs(argv);
   if (options.help) {
     console.log(`Usage: bun run scripts/test/check-e2e-coverage-budget.ts [options]

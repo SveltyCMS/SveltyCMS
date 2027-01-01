@@ -535,6 +535,18 @@ bun run coverage:e2e:budget
 
 **Used by**: CI `e2e-coverage` job (baseline stored in the Actions cache).
 
+**CLI options**
+
+- `--update` — reseed the baseline from the current summary (ignores a cached baseline)
+- `--current=<path>` — summary to check (default `coverage-e2e/coverage-summary.json`)
+- `--current-files=<path>` — merged per-file report (default `coverage-e2e/coverage-merged.json`); when the file is missing the gate falls back to aggregate comparison and says so
+- `--baseline=<path>` — baseline JSON to read and rewrite (default `coverage-e2e/coverage-baseline.json`)
+- `--tolerance=<pp>` — allowed drop per metric before the noise band (default `0.5`)
+
+**Reseeding in CI.** The baseline lives in the Actions cache (`e2e-coverage-baseline-Linux-*`), not in the repository, so a local `--update` does not reach CI. When a reviewed change legitimately lowers coverage below the cached baseline, delete the `e2e-coverage-baseline-*` caches (Settings → Actions → Caches) and re-run the failed `e2e-coverage` job: the first run without a baseline seeds itself from its own measurement and passes. A failing run never writes the baseline.
+
+**Tests**: `tests/unit/scripts/check-e2e-coverage-budget.test.ts` — parsers, ratchet maths, noise band, per-file comparison, and the CLI (help, argument validation, seed, pass, fail, `--update`).
+
 ### `scripts/check/check-flake-budget.ts` — Flake Budget Enforcement
 
 Enforces retried-test limits per E2E shard. `--max-flaky` governs a single retried pass; the percentage check only applies when more than one test retried and at least 20 tests executed, so one retry in a 25-test shard does not contradict `--max-flaky=2`.
