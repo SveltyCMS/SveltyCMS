@@ -49,7 +49,10 @@ async function resolveNamedCollection(
 function parseOptionalFilter(raw: string | null): Record<string, unknown> | undefined {
   if (!raw) return undefined;
   try {
-    return JSON.parse(raw) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(raw);
+    // Only a plain object is a filter; an array or primitive must not reach the query builder.
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    return parsed as Record<string, unknown>;
   } catch (error) {
     logger.debug("[dashboard] suppressed error", error);
     return undefined;
@@ -121,7 +124,7 @@ export async function handleDashboardAnalytics({
 
     const sources = await cacheService.coalesceQuery(cacheKey, async () => {
       const data = await collectionAnalyticsService.getCollectionSources(cms, tenantId);
-      cacheService.set(cacheKey, data, 15000, tenantId);
+      cacheService.set(cacheKey, data, 15, tenantId);
       return data;
     });
     return rawResponse(event, sources);
@@ -145,9 +148,10 @@ export async function handleDashboardAnalytics({
     const endDate = url.searchParams.get("endDate") || undefined;
     const compare = (url.searchParams.get("compare") || "previous") as "previous" | "none";
     const goalParam = url.searchParams.get("goal");
-    const goal = goalParam ? Number(goalParam) : undefined;
+    const goalNumber = goalParam ? Number(goalParam) : undefined;
+    const goal = goalNumber !== undefined && Number.isFinite(goalNumber) ? goalNumber : undefined;
 
-    const cacheKey = `dashboard:analytics:metric:${tenantId || "global"}:${collectionId}:${measure}:${field || ""}:${period}:${dateField || ""}:${startDate || ""}:${endDate || ""}:${compare}:${goal || ""}:${filterStr || ""}`;
+    const cacheKey = `dashboard:analytics:metric:${tenantId || "global"}:${collectionId}:${measure}:${field || ""}:${period}:${dateField || ""}:${startDate || ""}:${endDate || ""}:${compare}:${goal ?? ""}:${filterStr || ""}`;
     const cached = cacheService.getSync<unknown>(cacheKey, tenantId);
     if (cached) return rawResponse(event, cached);
 
@@ -166,7 +170,7 @@ export async function handleDashboardAnalytics({
         goal,
         filter,
       });
-      cacheService.set(cacheKey, data, 5000, tenantId);
+      cacheService.set(cacheKey, data, 5, tenantId);
       return data;
     });
     return rawResponse(event, metric);
@@ -184,7 +188,7 @@ export async function handleDashboardAnalytics({
     const metricField = url.searchParams.get("metricField") || undefined;
     const period = (url.searchParams.get("period") || "last30") as AnalyticsPeriod;
     const dateField = url.searchParams.get("dateField") || undefined;
-    const limit = Math.min(Number(url.searchParams.get("limit")) || 12, 50);
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit")) || 12, 50));
 
     const cacheKey = `dashboard:analytics:chart:${tenantId || "global"}:${collectionId}:${groupBy}:${groupField || ""}:${timeGranularity}:${measure}:${metricField || ""}:${period}:${dateField || ""}:${limit}:${filterStr || ""}`;
     const cached = cacheService.getSync<unknown>(cacheKey, tenantId);
@@ -205,14 +209,14 @@ export async function handleDashboardAnalytics({
         filter,
         limit,
       });
-      cacheService.set(cacheKey, data, 5000, tenantId);
+      cacheService.set(cacheKey, data, 5, tenantId);
       return data;
     });
     return rawResponse(event, chart);
   }
 
   if (subaction === "list") {
-    const limit = Math.min(Number(url.searchParams.get("limit")) || 5, 50);
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit")) || 5, 50));
     const sortField = url.searchParams.get("sortField") || undefined;
     const sortDirection = (url.searchParams.get("sortDirection") || "desc") as "asc" | "desc";
     const fieldsStr = url.searchParams.get("fields");
@@ -238,7 +242,7 @@ export async function handleDashboardAnalytics({
         fields,
         filter,
       });
-      cacheService.set(cacheKey, data, 5000, tenantId);
+      cacheService.set(cacheKey, data, 5, tenantId);
       return data;
     });
     return rawResponse(event, list);

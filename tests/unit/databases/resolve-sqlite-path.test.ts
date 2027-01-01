@@ -115,6 +115,14 @@ describe("resolveSqlitePath — extension canonicalization", () => {
       "config/test-database/benchmark_shared.sqlite",
     );
   });
+
+  it("keeps a .db name as given (the wizard's default is sveltycms.db)", () => {
+    // Appending `.sqlite` turned `sveltycms.db` into `sveltycms.db.sqlite`; the
+    // setup probe then reported the real database as missing.
+    expect(resolveSqlitePath("127.0.0.1", "sveltycms.db")).toBe("config/database/sveltycms.db");
+    expect(resolveSqlitePath(undefined, "content.db")).toBe("config/database/content.db");
+    expect(resolveSqlitePath("/var/lib/svelty", "content.DB")).toBe("/var/lib/svelty/content.DB");
+  });
 });
 
 describe("resolveSqlitePath — best-effort directory creation", () => {

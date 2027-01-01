@@ -6,7 +6,7 @@ order: 5
 icon: "mdi:file-tree"
 author: "SveltyCMS Team"
 created: "2026-12-05"
-updated: "2026-12-27"
+updated: "2026-12-31"
 tags:
   - "generated"
   - "source-map"
@@ -20,7 +20,7 @@ tags:
 > [!NOTE]
 > Generated from the mandatory `@file`/`@description` headers. Run `bun run docs:source-map` after changing a source header.
 
-126 files in the `databases` area.
+128 files in the `databases` area.
 
 | File | Description |
 | :--- | :--- |
@@ -28,6 +28,7 @@ tags:
 | `src/databases/auth/auth-hooks.server.ts` | Shared runner for plugin 'afterAuthenticate' hooks across every |
 | `src/databases/auth/auth-service.ts` | Quantum-resistant authentication and authorization service with multi-tenant support |
 | `src/databases/auth/constants.ts` | Authentication constants that are safe to import on both client and server |
+| `src/databases/auth/core-permission-definitions.ts` | Built-in permission definitions (pure data + permission |
 | `src/databases/auth/core-permissions.ts` | Core permissions configuration for the authentication system |
 | `src/databases/auth/default-roles.ts` | Default roles for CMS initialization and fallback |
 | `src/databases/auth/endpoint-authorization.ts` | Fail-closed endpoint authorization shared by the API request hook |
@@ -116,6 +117,7 @@ tags:
 | `src/databases/mongodb/system-entities.ts` | Consolidated MongoDB schemas, models, and method classes for |
 | `src/databases/mongodb/system-module.ts` | Consolidated System management module for MongoDB. |
 | `src/databases/mongodb/transaction-module.ts` | Transaction module for MongoDB with session-bound domain scoping, |
+| `src/databases/mongodb/widget-schema.ts` | Widget Mongoose schema and statics. |
 | `src/databases/policy.ts` | Typed read/write policy contracts for the database layer. |
 | `src/databases/postgresql/adapter-core.ts` | Core functionality for PostgreSQL database adapter. |
 | `src/databases/postgresql/fts-adapter.ts` | PostgreSQL Full-Text Search adapter using generated tsvector columns, |

@@ -51,7 +51,7 @@ import {
   jobSchema,
   roleSchema,
 } from "./schema";
-// widgetSchema loaded lazily inside registerSystemModels to avoid adapter-core ↔ system-entities ↔ crud-module cycle
+import { widgetSchema } from "./widget-schema";
 import { UserSchema, SessionSchema, TokenSchema, ApiKeySchema } from "./auth-module";
 import { normalizeCollectionName } from "./mongodb-utils";
 
@@ -1019,8 +1019,7 @@ export async function registerSystemModels(connection: Connection): Promise<void
     // Themes
     registerModel(connection, "system_theme", themeSchema);
 
-    // Widgets (lazy import avoids adapter-core ↔ system-entities ↔ crud-module cycle)
-    const { widgetSchema } = await import("./system-entities");
+    // Widgets
     registerModel(connection, "system_widgets", widgetSchema);
 
     // Settings & Preferences

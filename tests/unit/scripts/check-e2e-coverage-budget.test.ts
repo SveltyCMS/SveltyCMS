@@ -4,9 +4,13 @@
  *
  * Features:
  * - Summary parsing maps metric percentages and rejects malformed totals
+ * - Merged per-file report parsing maps covered/total counts per file
  * - Baseline parsing rejects invalid shapes and falls back on missing tolerance
  * - Missing baseline seeds the first observation; drops beyond tolerance fail
  * - A passing run never lowers the baseline (ratchet upward only)
+ * - Per-file mode compares only files present in both runs: a new file (e.g. a
+ *   lazily loaded component) is reported and never reddens the gate
+ * - Legacy aggregate baselines migrate once instead of failing
  */
 
 import { describe, expect, it } from "vitest";
@@ -14,8 +18,11 @@ import {
   DEFAULT_TOLERANCE_PP,
   evaluateE2ECoverageBudget,
   parseE2EBudgetBaseline,
+  parseE2EMergedCoverage,
   parseE2ESummary,
   type E2EBudgetBaseline,
+  type E2EFileMap,
+  type MetricCounts,
 } from "../../../scripts/test/check-e2e-coverage-budget";
 
 function summaryJson(totals: {
@@ -36,6 +43,15 @@ function summaryJson(totals: {
     },
     byArea: {},
   });
+}
+
+function fileMetrics(
+  lines: MetricCounts,
+  statements: MetricCounts,
+  functions: MetricCounts,
+  branches: MetricCounts,
+): Record<"lines" | "statements" | "functions" | "branches", MetricCounts> {
+  return { lines, statements, functions, branches };
 }
 
 const baseline: E2EBudgetBaseline = {
@@ -63,6 +79,37 @@ describe("parseE2ESummary", () => {
   });
 });
 
+describe("parseE2EMergedCoverage", () => {
+  it("maps the merged per-file report into covered/total counts", () => {
+    const merged = JSON.stringify({
+      "src/a.svelte": {
+        path: "src/a.svelte",
+        statementMap: {
+          "0": { start: { line: 1, column: 0 }, end: { line: 1, column: 5 } },
+          "1": { start: { line: 3, column: 0 }, end: { line: 3, column: 5 } },
+        },
+        fnMap: {},
+        branchMap: {},
+        s: { "0": 1, "1": 0 },
+        f: { "0": 0 },
+        b: {},
+      },
+    });
+    const map = parseE2EMergedCoverage(merged);
+    expect(map["src/a.svelte"]).toEqual({
+      lines: [1, 2],
+      statements: [1, 2],
+      functions: [0, 1],
+      branches: [0, 0],
+    });
+  });
+
+  it("rejects an empty or non-object report", () => {
+    expect(() => parseE2EMergedCoverage("{}")).toThrow(/no file entries/);
+    expect(() => parseE2EMergedCoverage("[]")).toThrow(/expected a JSON object/);
+  });
+});
+
 describe("parseE2EBudgetBaseline", () => {
   it("parses a valid baseline and falls back to the default tolerance", () => {
     const parsed = parseE2EBudgetBaseline(
@@ -70,6 +117,25 @@ describe("parseE2EBudgetBaseline", () => {
     );
     expect(parsed.metrics.lines).toBe(30);
     expect(parsed.tolerance).toBe(DEFAULT_TOLERANCE_PP);
+    expect(parsed.files).toBeUndefined();
+  });
+
+  it("parses the per-file map and rejects malformed counts", () => {
+    const parsed = parseE2EBudgetBaseline(
+      JSON.stringify({
+        metrics: { lines: 30, statements: 30, functions: 25, branches: 20 },
+        files: { "src/a.svelte": fileMetrics([1, 2], [1, 2], [0, 1], [0, 0]) },
+      }),
+    );
+    expect(parsed.files?.["src/a.svelte"]?.lines).toEqual([1, 2]);
+    expect(() =>
+      parseE2EBudgetBaseline(
+        JSON.stringify({
+          metrics: { lines: 30, statements: 30, functions: 25, branches: 20 },
+          files: { "src/a.svelte": { lines: [5, 2] } },
+        }),
+      ),
+    ).toThrow(/covered <= total/);
   });
 
   it("rejects a baseline without metrics or with out-of-range percentages", () => {
@@ -119,6 +185,109 @@ describe("evaluateE2ECoverageBudget", () => {
       statements: 30.4,
       functions: 25,
       branches: 20.2,
+    });
+  });
+});
+
+describe("evaluateE2ECoverageBudget per-file mode", () => {
+  const steady = { lines: 10, statements: 10, functions: 10, branches: 10 };
+  const perFileBaseline: E2EBudgetBaseline = {
+    ...baseline,
+    metrics: steady,
+    files: {
+      "src/a.svelte": fileMetrics([10, 100], [10, 100], [1, 10], [1, 10]),
+    },
+  };
+
+  it("ignores files only the current run reports (new lazily loaded component)", () => {
+    const files: E2EFileMap = {
+      "src/a.svelte": fileMetrics([10, 100], [10, 100], [1, 10], [1, 10]),
+      "src/new.svelte": fileMetrics([1, 393], [1, 393], [0, 0], [0, 0]),
+    };
+    const result = evaluateE2ECoverageBudget(
+      perFileBaseline,
+      parseE2ESummary(summaryJson(steady)),
+      undefined,
+      files,
+    );
+    expect(result.ok).toBe(true);
+    expect(result.mode).toBe("files");
+    expect(result.comparedFiles).toBe(1);
+    expect(result.newFiles).toEqual(["src/new.svelte"]);
+    expect(result.rows.find((row) => row.metric === "lines")?.delta).toBeCloseTo(0);
+  });
+
+  it("fails when a common file drops beyond the tolerance", () => {
+    const files: E2EFileMap = {
+      "src/a.svelte": fileMetrics([9, 100], [10, 100], [1, 10], [1, 10]),
+    };
+    const result = evaluateE2ECoverageBudget(
+      perFileBaseline,
+      parseE2ESummary(summaryJson(steady)),
+      undefined,
+      files,
+    );
+    expect(result.ok).toBe(false);
+    expect(result.rows.find((row) => row.metric === "lines")?.delta).toBeCloseTo(-1);
+    expect(result.nextBaseline.files).toEqual(perFileBaseline.files);
+  });
+
+  it("retains baseline files the run did not report and skips them in the ratio", () => {
+    const withSecond: E2EBudgetBaseline = {
+      ...perFileBaseline,
+      files: {
+        ...perFileBaseline.files,
+        "src/b.svelte": fileMetrics([0, 50], [0, 50], [0, 0], [0, 0]),
+      },
+    };
+    const files: E2EFileMap = {
+      "src/a.svelte": fileMetrics([10, 100], [10, 100], [1, 10], [1, 10]),
+    };
+    const result = evaluateE2ECoverageBudget(
+      withSecond,
+      parseE2ESummary(summaryJson(steady)),
+      undefined,
+      files,
+    );
+    expect(result.ok).toBe(true);
+    expect(result.comparedFiles).toBe(1);
+    expect(result.removedFiles).toEqual(["src/b.svelte"]);
+    expect(result.nextBaseline.files?.["src/b.svelte"]).toBeDefined();
+  });
+
+  it("ratchets per file upward on pass", () => {
+    const files: E2EFileMap = {
+      "src/a.svelte": fileMetrics([12, 100], [10, 100], [1, 10], [1, 10]),
+    };
+    const result = evaluateE2ECoverageBudget(
+      perFileBaseline,
+      parseE2ESummary(summaryJson(steady)),
+      undefined,
+      files,
+    );
+    expect(result.ok).toBe(true);
+    expect(result.nextBaseline.files?.["src/a.svelte"]?.lines).toEqual([12, 100]);
+    // A lower metric keeps the better baseline counts.
+    expect(result.nextBaseline.files?.["src/a.svelte"]?.branches).toEqual([1, 10]);
+  });
+
+  it("migrates a legacy aggregate baseline once instead of failing", () => {
+    const current = parseE2ESummary(
+      summaryJson({ lines: 29, statements: 29, functions: 25, branches: 20 }),
+    );
+    const files: E2EFileMap = {
+      "src/a.svelte": fileMetrics([29, 100], [29, 100], [25, 100], [20, 100]),
+    };
+    const result = evaluateE2ECoverageBudget(baseline, current, undefined, files);
+    expect(result.ok).toBe(true);
+    expect(result.mode).toBe("migrated");
+    expect(result.nextBaseline.files).toEqual(files);
+    // Aggregate floor from the legacy baseline is preserved.
+    expect(result.nextBaseline.metrics).toEqual({
+      lines: 30,
+      statements: 30,
+      functions: 25,
+      branches: 20,
     });
   });
 });

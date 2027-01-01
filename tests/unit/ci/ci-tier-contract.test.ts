@@ -323,7 +323,11 @@ describe("ci.yml two-tier contract", () => {
     expect(coverage!).toContain("pattern: e2e-coverage-*");
     expect(coverage!).toContain("merge-multiple: true");
     expect(coverage!).toContain("bun run scripts/test/e2e-coverage.ts --merge");
-    expect(coverage!).toContain("e2e-coverage-report");
+    expect(coverage!).toContain("e2e-cov-report");
+    // The report artifact must not match the raw-coverage download glob
+    // `e2e-coverage-*`: a re-run would otherwise merge its summary JSONs
+    // into coverage-e2e/raw and fail the conversion as malformed.
+    expect(coverage!).not.toContain("name: e2e-coverage-report");
     expect(needsOf(coverage!)).toEqual([
       "plan",
       "bootstrap",

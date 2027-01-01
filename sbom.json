@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:ceccf586-dd8c-4893-b3e2-6ade0532deaf",
+  "serialNumber": "urn:uuid:70bbc22e-7994-480a-86b3-304f2512f48d",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-26T13:01:54.810Z",
+    "timestamp": "2027-01-01T10:39:47.589Z",
     "tools": [
       {
         "name": "sveltycms-sbom",
@@ -9191,6 +9191,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/svelte-confetti@2.3.2",
+      "name": "svelte-confetti",
+      "version": "2.3.2",
+      "purl": "pkg:npm/svelte-confetti@2.3.2",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "sha512-cfIwoGqMPYWRYDUz2g7mG1uHYWy7VBepelQdzCC3j/M42UrAqaBYmIi9xaoQfow4fbINHO9WuARnTyK2bjjGQg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/svelte@5.63.0",
       "name": "svelte",
       "version": "5.63.0",
@@ -13798,6 +13812,10 @@
         "pkg:npm/picocolors@1.1.1",
         "pkg:npm/sade@1.8.1"
       ]
+    },
+    {
+      "ref": "pkg:npm/svelte-confetti@2.3.2",
+      "dependsOn": []
     },
     {
       "ref": "pkg:npm/svelte@5.63.0",

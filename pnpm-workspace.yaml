@@ -5,6 +5,6 @@
 # Setting pmOnFail to "warn" downgrades that abort to a warning, which is what
 # makes the pnpm path of .githooks/lib.sh (pm_run / pm_exec / pm_bench /
 # pm_check_lockfile) usable. bun stays the default; nothing changes for bun
-# users. Documented in docs/contributing/contributing.mdx (package manager
-# support matrix).
+# users. Documented in docs/contributing/first-pr.mdx (§ "Package manager
+# support matrix").
 pmOnFail: warn

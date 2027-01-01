@@ -576,7 +576,12 @@ export function getDatabaseConnectionString(): string {
  * 3. Network address / default → `config/database/`
  */
 export function resolveSqlitePath(host: string | undefined, name: string): string {
-  const finalName = name.endsWith(".sqlite") ? name : `${name}.sqlite`;
+  // `.db` is as canonical as `.sqlite`: the wizard names the SQLite file
+  // `sveltycms.db` by default and src/databases/sqlite/path-resolver.ts accepts
+  // both extensions. Appending `.sqlite` to a `.db` name resolved the real file
+  // to `sveltycms.db.sqlite`, so the setup probe reported the existing database
+  // as missing and completing the wizard created a second, empty one.
+  const finalName = /\.(sqlite|db)$/i.test(name) ? name : `${name}.sqlite`;
 
   // Test mode: use config/test-database/ to avoid clobbering dev DB.
   // The name check is the shared classifier also used by enforceTestSafety()

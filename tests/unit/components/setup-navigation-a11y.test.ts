@@ -62,3 +62,49 @@ describe("Setup navigation - seeding progressbar a11y", () => {
     expect(body).toContain("42%");
   });
 });
+
+function renderBlocked(props: {
+  canProceed: boolean;
+  isLoading: boolean;
+  blockedReason: string | null;
+}): string {
+  return render(SetupNavigation, {
+    props: {
+      currentStep: 0,
+      totalSteps: 6,
+      canProceed: props.canProceed,
+      isLoading: props.isLoading,
+      isSeeding: false,
+      seedingProgress: 0,
+      blockedReason: props.blockedReason,
+      onprev: () => {},
+      onnext: () => {},
+      oncomplete: () => {},
+    },
+  }).body;
+}
+
+describe("Setup navigation - blocked reason", () => {
+  const reason = "Test the database connection before continuing.";
+
+  it("renders the blocked reason as a status message when the step is blocked", () => {
+    const body = renderBlocked({ canProceed: false, isLoading: false, blockedReason: reason });
+    const match = /<p[^>]*data-testid="setup-blocked-reason"[^>]*>([\s\S]*?)<\/p>/.exec(body);
+
+    expect(match, "blocked reason must be rendered").toBeTruthy();
+    expect(match?.[0]).toContain('role="status"');
+    expect(match?.[1]?.trim()).toBe(reason);
+  });
+
+  it("hides the blocked reason once the step can proceed", () => {
+    const body = renderBlocked({ canProceed: true, isLoading: false, blockedReason: reason });
+
+    expect(body).not.toContain('data-testid="setup-blocked-reason"');
+  });
+
+  it("hides the blocked reason while loading", () => {
+    const body = renderBlocked({ canProceed: false, isLoading: true, blockedReason: reason });
+
+    expect(body).not.toContain('data-testid="setup-blocked-reason"');
+  });
+});

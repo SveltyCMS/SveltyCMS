@@ -8,7 +8,7 @@
 
 // System Logger
 import { logger } from "@utils/logger";
-import { corePermissions } from "./core-permissions";
+import { corePermissions } from "./core-permission-definitions";
 import { isCatalogPermissionId, resolvePermissionId } from "./permission-catalog";
 import { permissionCache } from "@utils/security/permission-cache";
 import { isAdmin } from "./constants";

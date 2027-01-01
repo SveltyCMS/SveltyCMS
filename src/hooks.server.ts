@@ -76,7 +76,8 @@ import {
 } from "./hooks/handle-collection-write-lane";
 import { isSimpleCollectionRead, tryCollectionReadLane } from "./hooks/handle-collection-read-lane";
 import { isSystemReady, overallState } from "@src/stores/system/state.svelte.ts";
-import { handleApiError } from "@utils/error-handling";
+import { handleApiError, isAppError } from "@utils/error-handling";
+import { resolveSafeErrorMessage } from "@utils/server/error-visibility";
 import {
   handleTurboPipeline,
   resolveInternalDiagnosticsAllowed,
@@ -1379,11 +1380,18 @@ export const handleError: HandleServerError = (input) => {
   // opt-in); a bare TEST_MODE flag must not start leaking raw error messages.
   const isDevOrTest = IS_TEST_MODE || process.env.NODE_ENV !== "production";
 
-  // App and framework errors are already safe to expose to users per SvelteKit docs
-  const safeMessage =
-    kind === "app" || kind === "framework" || kind === "validation" || isDevOrTest
-      ? message || "Internal Error"
-      : "Internal Error";
+  // A deliberate `raise(status, message, code)` (AppError) is our own user-facing
+  // error — e.g. the setup wizard's 403 "Invalid setup token". SvelteKit reports
+  // it as kind "unknown", so without this it reached the operator as
+  // "Internal Error (HTTP 403)" and hid the real cause. 5xx AppErrors stay masked.
+  const deliberate = kind === "unknown" && isAppError(error) && status >= 400 && status < 500;
+
+  const safeMessage = resolveSafeErrorMessage({
+    kind,
+    message,
+    deliberate,
+    isDevOrTest,
+  });
 
   return {
     status,

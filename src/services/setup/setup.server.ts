@@ -34,7 +34,7 @@ import { safeParse } from "valibot";
 import type { DatabaseId, ISODateString, IDBAdapter } from "@src/databases/db-interface";
 import { lazyModule } from "@utils/lazy-module";
 import { verifySetupToken, withSetupCompletionLock } from "@src/services/setup/setup-token.server";
-import { normalizeProductionUrl } from "./setup-utils";
+import { describeRedisError, normalizeProductionUrl } from "./setup-utils";
 
 export interface DbConfig {
   type: string;
@@ -1081,23 +1081,43 @@ export async function testEmailConnection(cfg: {
 
 export async function testRedisConnection(host = "localhost", port = 6379, password?: string) {
   const start = performance.now();
+  // Cleanup handle: every exit path (success, refused, auth failure) must close the socket,
+  // so a failed probe never leaves a live client or a reconnect timer behind.
+  let client: { destroy: () => void } | undefined;
   try {
     const { createClient } = await import("redis");
     const c = createClient({
       url: "redis://" + host + ":" + port,
       password: password || undefined,
-      socket: { connectTimeout: 5000 },
+      socket: {
+        connectTimeout: 5000,
+        // One attempt only: with the default reconnect strategy connect() keeps retrying
+        // forever, so a wrong host/port would hang the wizard instead of reporting
+        // "No Redis server".
+        reconnectStrategy: false,
+      },
+    });
+    client = c;
+    // node-redis re-emits socket failures as an "error" event; an EventEmitter "error"
+    // without a listener throws at process level and would take the server down.
+    c.on("error", (err: Error) => {
+      logger.debug(`[Setup] Redis probe socket error: ${err.message}`);
     });
     await c.connect();
     await c.ping();
     const latency = Math.round(performance.now() - start);
-    await c.destroy();
     return { success: true, message: "Redis connected!", latencyMs: latency };
   } catch (e) {
     return {
       success: false,
-      error: e instanceof Error ? e.message : String(e),
+      error: describeRedisError(e instanceof Error ? e.message : String(e)),
     };
+  } finally {
+    try {
+      client?.destroy();
+    } catch {
+      // destroy() is safe on a closed client; never mask the probe result with a cleanup error.
+    }
   }
 }
 

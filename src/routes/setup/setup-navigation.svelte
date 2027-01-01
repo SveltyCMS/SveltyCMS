@@ -31,6 +31,7 @@ Features:
 		isLoading,
 		isSeeding = false,
 		seedingProgress = 0,
+		blockedReason = null,
 		onprev = () => {},
 		onnext = () => {},
 		oncomplete = () => {}
@@ -167,4 +168,14 @@ Features:
 			{/if}
 		</div>
 	</div>
+
+	{#if !canProceed && !isLoading && blockedReason}
+		<p
+			class="px-4 pb-2 text-xs text-(--admin-text-muted) sm:px-8"
+			role="status"
+			data-testid="setup-blocked-reason"
+		>
+			{blockedReason}
+		</p>
+	{/if}
 </div>

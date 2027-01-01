@@ -243,6 +243,14 @@ test.describe("Setup Wizard: Error Handling", () => {
     await expect(page.getByLabel("Next", { exact: true }).first()).toBeDisabled({
       timeout: 15_000,
     });
+    await expect(page.getByTestId("setup-blocked-reason")).toContainText(
+      "Test the database connection before continuing.",
+    );
+    // The failed probe must render the error banner — a silently dead Test
+    // button (no banner, only a disabled Next) is the bug this guards.
+    await expect(page.getByText(/connection failed/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test("should show error on admin user password mismatch", async ({ wizard, page }) => {
