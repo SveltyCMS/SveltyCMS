@@ -31,7 +31,9 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 	} from '@src/paraglide/messages';
 	import { publicEnv } from '@src/stores/global-settings.svelte';
 	// Svelte 5 reactive Date
+	import { untrack } from 'svelte';
 	import { SvelteDate } from 'svelte/reactivity';
+	import Confetti from 'svelte-confetti';
 
 	// =====================================================================
 	// LUNAR PHASE CALCULATIONS (Meeus Algorithm - Simplified)
@@ -196,8 +198,35 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 	// REACTIVE STATE
 	// =====================================================================
 
-	// Use SvelteDate for reactivity in Svelte 5 mode
-	let currentDate = new SvelteDate();
+	// `?season=<key>` preview: shows a festival decoration without waiting for its
+	// calendar date. Unknown keys fall back to today.
+	let { seasonPreview = null }: { seasonPreview?: string | null } = $props();
+
+	const PREVIEW_DATES: Record<string, (year: number) => Date> = {
+		newyear: (year) => new Date(year, 0, 1),
+		valentine: (year) => new Date(year, 1, 14),
+		mayday: (year) => new Date(year, 4, 1),
+		halloween: (year) => new Date(year, 9, 31),
+		christmas: (year) => new Date(year, 11, 25),
+		easter: calculateEaster,
+		'chinese-new-year': calculateChineseNewYear,
+		'dragon-boat': calculateDragonBoatFestival,
+		'mid-autumn': calculateMidAutumnFestival,
+		diwali: calculateDiwali,
+		holi: calculateHoli,
+		navratri: calculateNavratri
+	};
+
+	let previewDate = $derived(
+		seasonPreview
+			? (PREVIEW_DATES[seasonPreview.trim().toLowerCase()]?.(new Date().getFullYear()) ?? null)
+			: null
+	);
+
+	// Reactive clock: a timestamp in plain $state keeps the date derived values
+	// cheap and makes the midnight rollover testable.
+	let now = $state(untrack(() => previewDate?.getTime()) ?? Date.now());
+	let currentDate = $derived(new Date(now));
 	let year = $derived(currentDate.getFullYear());
 
 	// Calculate all festival dates for the current year
@@ -265,32 +294,55 @@ Supports regional celebrations for Western Europe, East Asia, and South Asia, wi
 	// Settings
 	let seasonsEnabled = $derived(publicEnv.SEASONS === true);
 	let seasonRegion = $derived(publicEnv.SEASON_REGION);
+
+	// A tab left open across midnight (or a changed ?season=) must not keep
+	// yesterday's decoration.
+	$effect(() => {
+		const preview = previewDate;
+		if (preview) {
+			now = preview.getTime();
+			return;
+		}
+		now = Date.now();
+		const timer = setInterval(() => {
+			now = Date.now();
+		}, 60_000);
+		return () => clearInterval(timer);
+	});
 </script>
 
-<!-- New Year Confetti - Always shows on Jan 1st regardless of settings -->
+<!-- New Year fireworks - always on Jan 1st, independent of the seasons setting -->
 {#if isNewYear}
-	<div class="pointer-events-none fixed inset-0 z-50 flex justify-center"></div>
+	<div class="pointer-events-none fixed inset-0 z-50 flex justify-center">
+		<Confetti
+			x={[-0.6, 0.6]}
+			y={[0.2, 1]}
+			delay={[0, 1500]}
+			duration={4000}
+			amount={120}
+			infinite
+			fallDistance="100vh"
+			rounded
+			disableForReducedMotion
+		/>
+	</div>
+
+	<div
+		class="pointer-events-none absolute inset-x-0 top-6 z-20 mx-auto flex w-fit flex-col items-center gap-1.5 text-center"
+	>
+		<p class="text-sm font-semibold tracking-[0.3em] text-error-500 uppercase">
+			{login_new_year()}
+		</p>
+		<p
+			class="bg-linear-to-br from-error-400 to-error-600 bg-clip-text text-5xl leading-none font-extrabold tracking-tight text-transparent tabular-nums"
+		>
+			{year}
+		</p>
+	</div>
 {/if}
 
 {#if seasonsEnabled}
 	{#if seasonRegion === 'Western_Europe'}
-		{#if isNewYear}
-			<!-- New Year with Confetti -->
-			<div class="pointer-events-none fixed inset-0 z-50 flex justify-center"></div>
-
-			<p
-				class="absolute inset-x-0 -top-28 z-20 mx-auto w-fit -translate-y-1/2 whitespace-nowrap text-4xl font-bold text-error-500"
-			>
-				{login_new_year()}
-			</p>
-
-			<p
-				class="absolute inset-x-0 top-28 z-20 mx-auto w-fit -translate-y-1/2 whitespace-nowrap text-5xl font-bold text-error-500"
-			>
-				{currentDate.getFullYear()}
-			</p>
-		{/if}
-
 		{#if isValentine}
 			<!-- Valentine's Day -->
 			<div class="absolute inset-x-0 -top-28 mx-auto w-fit -translate-y-1/2">

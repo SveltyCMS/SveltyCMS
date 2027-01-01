@@ -53,6 +53,7 @@
 	import { onMount } from 'svelte';
 	import { sanitizeCss } from '@utils/theme-merge';
 	// SvelteKit
+	import { page } from '$app/state';
 	// Components
 	import SignIn from './components/sign-in.svelte';
 	import Button from '@components/ui/button.svelte';
@@ -86,6 +87,8 @@
 	// Derive hasAdminUser to make it reactive (fixes state_referenced_locally warning)
 	const hasAdminUser = $derived(data.hasAdminUser);
 	const returningUser = $derived(data.returningUser);
+	// `?season=<key>` previews a seasonal decoration without changing the clock.
+	const seasonPreview = $derived(page.url.searchParams.get('season'));
 
 	// Invite links used to land on the Sign In / Sign Up chooser, so an invited
 	// user had to pick Sign Up themselves (retest m7). Default to the Sign Up form
@@ -394,19 +397,16 @@
 	role="main"
 	aria-label="Authentication Page"
 >
-	<div
-		class={[
-			'pointer-events-none fixed inset-0 z-10 transition-all duration-300',
-			active === undefined ? 'opacity-0' : 'opacity-100'
-		]}
-	>
-		{#if versionCheckReady}
-			<svelte:boundary>
-				{const { default: Seasons } = await loadSeasons()}
-				<Seasons />
-			</svelte:boundary>
-		{/if}
-	</div>
+	{#if active === undefined}
+		<div class="pointer-events-none fixed inset-0 z-10">
+			{#if versionCheckReady}
+				<svelte:boundary>
+					{const { default: Seasons } = await loadSeasons()}
+					<Seasons {seasonPreview} />
+				</svelte:boundary>
+			{/if}
+		</div>
+	{/if}
 
 	<!-- Database Error Display -->
 	{#if data.showDatabaseError}
