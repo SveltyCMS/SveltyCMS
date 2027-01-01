@@ -16,8 +16,13 @@
  *   of a single run decided the ratio (measured 2026-12-31: one lazily loaded
  *   393-line component with a single hit line cost -0.68 pp and reddened every
  *   PR, while the same 585 files moved only -0.14 pp);
- * - a drop beyond `--tolerance` percentage points (default 0.5) over the common
- *   files fails the gate;
+ * - a drop beyond `--tolerance` percentage points (default 0.5) PLUS the
+ *   observed run-to-run noise band over the common files fails the gate. The
+ *   band is the spread (max - min) of the last HISTORY_LIMIT passing
+ *   measurements per metric, capped at MAX_NOISE_BAND_PP: the same tree
+ *   measured 56.26, 56.54 and 56.86 % in three runs (measured 2027-01-01),
+ *   so a best-ever baseline with a flat 0.5 pp tolerance reddened PRs that
+ *   had changed nothing;
  * - on pass the baseline ratchets upward only: per file and metric the better
  *   observation wins, aggregate totals never lower;
  * - a legacy aggregate-only baseline is migrated once (reported as
@@ -45,6 +50,12 @@ import { nowISODateString } from "@utils/date";
 import { computeFileMetrics, type IstanbulFileCoverage } from "./e2e-coverage";
 
 export const DEFAULT_TOLERANCE_PP = 0.5;
+
+/** How many passing measurements the noise band remembers per metric. */
+export const HISTORY_LIMIT = 5;
+
+/** Upper bound for the observed run-to-run noise band in percentage points. */
+export const MAX_NOISE_BAND_PP = 1;
 
 export type E2EMetricKey = "lines" | "statements" | "functions" | "branches";
 
@@ -74,12 +85,16 @@ export interface ParsedE2ESummary {
   totals: Record<E2EMetricKey, number>;
 }
 
+export type E2EMetricHistory = Partial<Record<E2EMetricKey, number[]>>;
+
 export interface E2EBudgetBaseline {
   generatedAt: string;
   note: string;
   tolerance: number;
   metrics: Record<E2EMetricKey, number>;
   files?: E2EFileMap;
+  /** Recent passing observations per metric — drives the run-to-run noise band. */
+  history?: E2EMetricHistory;
 }
 
 export interface E2EBudgetRow {
@@ -88,6 +103,8 @@ export interface E2EBudgetRow {
   current: number;
   delta: number | null;
   dropped: boolean;
+  /** Extra allowance (pp) from the observed run-to-run spread of this metric. */
+  noiseBand: number;
 }
 
 export interface E2EBudgetResult {
@@ -208,6 +225,30 @@ export function parseE2EMergedCoverage(raw: string): E2EFileMap {
   return files;
 }
 
+function parseHistory(value: unknown): E2EMetricHistory | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    throw new Error("Invalid E2E budget baseline history: expected an object");
+  }
+  const history: E2EMetricHistory = {};
+  for (const metric of E2E_METRIC_KEYS) {
+    const raw = value[metric];
+    if (raw === undefined) continue;
+    if (
+      !Array.isArray(raw) ||
+      raw.some(
+        (entry) => typeof entry !== "number" || !Number.isFinite(entry) || entry < 0 || entry > 100,
+      )
+    ) {
+      throw new Error(
+        `Invalid E2E budget baseline history.${metric}: expected percentages within 0-100`,
+      );
+    }
+    history[metric] = raw as number[];
+  }
+  return history;
+}
+
 /** Parses and validates a cached baseline; throws when the shape is unusable. */
 export function parseE2EBudgetBaseline(raw: string): E2EBudgetBaseline {
   const parsed: unknown = JSON.parse(raw);
@@ -221,6 +262,7 @@ export function parseE2EBudgetBaseline(raw: string): E2EBudgetBaseline {
       ? parsed.tolerance
       : DEFAULT_TOLERANCE_PP;
   const files = parseBaselineFiles(parsed.files);
+  const history = parseHistory(parsed.history);
   return {
     generatedAt: typeof parsed.generatedAt === "string" ? parsed.generatedAt : "",
     note: typeof parsed.note === "string" ? parsed.note : BASELINE_NOTE,
@@ -232,7 +274,33 @@ export function parseE2EBudgetBaseline(raw: string): E2EBudgetBaseline {
       branches: numericPercent(metrics.branches, "baseline.branches"),
     },
     ...(files ? { files } : {}),
+    ...(history ? { history } : {}),
   };
+}
+
+/** Spread (max - min) of the recent passing observations, capped at MAX_NOISE_BAND_PP. */
+export function noiseBandFor(history: readonly number[] | undefined): number {
+  if (!history || history.length < 2) return 0;
+  const spread = Math.max(...history) - Math.min(...history);
+  return Math.min(MAX_NOISE_BAND_PP, Math.round(spread * 100) / 100);
+}
+
+function appendHistory(
+  history: E2EMetricHistory | undefined,
+  values: Record<E2EMetricKey, number>,
+): E2EMetricHistory {
+  const next: E2EMetricHistory = {};
+  for (const metric of E2E_METRIC_KEYS) {
+    const previous = history?.[metric] ?? [];
+    next[metric] = [...previous, Math.round(values[metric] * 100) / 100].slice(-HISTORY_LIMIT);
+  }
+  return next;
+}
+
+function rowValues(rows: readonly E2EBudgetRow[]): Record<E2EMetricKey, number> {
+  const values = {} as Record<E2EMetricKey, number>;
+  for (const row of rows) values[row.metric] = row.current;
+  return values;
 }
 
 function toPct(counts: MetricCounts): number {
@@ -295,6 +363,7 @@ function buildBaseline(
   tolerance: number,
   metrics: Record<E2EMetricKey, number>,
   files?: E2EFileMap,
+  history?: E2EMetricHistory,
 ): E2EBudgetBaseline {
   return {
     generatedAt: nowISODateString(),
@@ -302,6 +371,7 @@ function buildBaseline(
     tolerance,
     metrics,
     ...(files ? { files } : {}),
+    ...(history ? { history } : {}),
   };
 }
 
@@ -312,6 +382,7 @@ function seedRows(current: ParsedE2ESummary): E2EBudgetRow[] {
     current: current.totals[metric],
     delta: null,
     dropped: false,
+    noiseBand: 0,
   }));
 }
 
@@ -348,6 +419,7 @@ export function evaluateE2ECoverageBudget(
         tolerance,
         ratchetTotals(undefined, current.totals),
         files ?? undefined,
+        appendHistory(undefined, current.totals),
       ),
     };
   }
@@ -368,6 +440,7 @@ export function evaluateE2ECoverageBudget(
         tolerance,
         ratchetTotals(baseline.metrics, current.totals),
         files,
+        appendHistory(baseline.history, current.totals),
       ),
     };
   }
@@ -380,12 +453,14 @@ export function evaluateE2ECoverageBudget(
       const baselineValue = toPct(baselineSums[metric]);
       const currentValue = toPct(currentSums[metric]);
       const delta = currentValue - baselineValue;
+      const noiseBand = noiseBandFor(baseline.history?.[metric]);
       return {
         metric,
         baseline: baselineValue,
         current: currentValue,
         delta,
-        dropped: delta < -tolerance,
+        dropped: delta < -(tolerance + noiseBand),
+        noiseBand,
       };
     });
     const ok = rows.every((row) => !row.dropped);
@@ -405,6 +480,7 @@ export function evaluateE2ECoverageBudget(
         tolerance,
         ok ? ratchetTotals(baseline.metrics, current.totals) : baseline.metrics,
         ok ? ratchetFileMap(baselineFiles, files) : baselineFiles,
+        ok ? appendHistory(baseline.history, rowValues(rows)) : baseline.history,
       ),
     };
   }
@@ -414,12 +490,14 @@ export function evaluateE2ECoverageBudget(
     const baselineValue = baseline.metrics[metric];
     const currentValue = current.totals[metric];
     const delta = currentValue - baselineValue;
+    const noiseBand = noiseBandFor(baseline.history?.[metric]);
     return {
       metric,
       baseline: baselineValue,
       current: currentValue,
       delta,
-      dropped: delta < -tolerance,
+      dropped: delta < -(tolerance + noiseBand),
+      noiseBand,
     };
   });
   const ok = rows.every((row) => !row.dropped);
@@ -435,6 +513,7 @@ export function evaluateE2ECoverageBudget(
       tolerance,
       ok ? ratchetTotals(baseline.metrics, current.totals) : baseline.metrics,
       baselineFiles,
+      ok ? appendHistory(baseline.history, rowValues(rows)) : baseline.history,
     ),
   };
 }
@@ -513,6 +592,14 @@ function printRows(result: E2EBudgetResult, fileCount: number): void {
       ? `${result.comparedFiles} of ${fileCount} src files compared`
       : `${fileCount} src files`;
   console.log(`E2E coverage ratchet — ${scope} (tolerance ${result.tolerance} pp)`);
+  const banded = result.rows.filter((row) => row.noiseBand > 0);
+  if (banded.length > 0) {
+    console.log(
+      `   observed run-to-run noise band added to the tolerance: ${banded
+        .map((row) => `${row.metric} +${row.noiseBand.toFixed(2)} pp`)
+        .join(", ")}`,
+    );
+  }
   console.log("| Metric     | Baseline | Current |  Delta |");
   console.log("| :--------- | -------: | ------: | -----: |");
   for (const row of result.rows) {
@@ -618,7 +705,7 @@ Options:
     );
     for (const row of dropped) {
       console.error(
-        `   - ${row.metric}: ${row.current.toFixed(2)}% vs baseline ${row.baseline?.toFixed(2)}% (${row.delta?.toFixed(2)} pp)`,
+        `   - ${row.metric}: ${row.current.toFixed(2)}% vs baseline ${row.baseline?.toFixed(2)}% (${row.delta?.toFixed(2)} pp, allowed -${(result.tolerance + row.noiseBand).toFixed(2)} pp)`,
       );
     }
     console.error(

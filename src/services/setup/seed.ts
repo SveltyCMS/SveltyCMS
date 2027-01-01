@@ -1585,10 +1585,10 @@ export const defaultPublicSettings: Array<{
     description: "Enable archiving instead of permanent deletion",
   },
 
-  // Seasons Icons for login page
+  // Seasons Icons for login page (off by default; the demo seed turns it on)
   {
     key: "SEASONS",
-    value: true,
+    value: false,
     description: "Enable seasonal themes on the login page",
   },
   {

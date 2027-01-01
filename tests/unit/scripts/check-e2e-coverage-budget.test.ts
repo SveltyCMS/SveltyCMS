@@ -11,12 +11,18 @@
  * - Per-file mode compares only files present in both runs: a new file (e.g. a
  *   lazily loaded component) is reported and never reddens the gate
  * - Legacy aggregate baselines migrate once instead of failing
+ * - A run-to-run noise band (spread of the last HISTORY_LIMIT passing samples,
+ *   capped at MAX_NOISE_BAND_PP) widens the tolerance so an unchanged tree does
+ *   not fail against a best-ever baseline
  */
 
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TOLERANCE_PP,
+  HISTORY_LIMIT,
+  MAX_NOISE_BAND_PP,
   evaluateE2ECoverageBudget,
+  noiseBandFor,
   parseE2EBudgetBaseline,
   parseE2EMergedCoverage,
   parseE2ESummary,
@@ -289,5 +295,65 @@ describe("evaluateE2ECoverageBudget per-file mode", () => {
       functions: 25,
       branches: 20,
     });
+  });
+});
+
+describe("evaluateE2ECoverageBudget noise band", () => {
+  const market = { statements: 57.12, functions: 56.94, branches: 32.72 };
+
+  it("widens the tolerance by the observed run-to-run spread and records the sample", () => {
+    const noisy: E2EBudgetBaseline = {
+      ...baseline,
+      metrics: { lines: 56.86, ...market },
+      history: { lines: [56.26, 56.54, 56.86] },
+    };
+    const current = parseE2ESummary(summaryJson({ lines: 56.26, ...market }));
+    const result = evaluateE2ECoverageBudget(noisy, current);
+    expect(result.ok).toBe(true);
+    const lines = result.rows.find((row) => row.metric === "lines");
+    expect(lines?.delta).toBeCloseTo(-0.6);
+    expect(lines?.noiseBand).toBeCloseTo(0.6);
+    expect(result.nextBaseline.history?.lines).toEqual([56.26, 56.54, 56.86, 56.26]);
+  });
+
+  it("keeps failing a drop beyond tolerance plus band and leaves the history untouched", () => {
+    const noisy: E2EBudgetBaseline = {
+      ...baseline,
+      metrics: { lines: 56.86, ...market },
+      history: { lines: [56.26, 56.54, 56.86] },
+    };
+    const current = parseE2ESummary(summaryJson({ lines: 55.2, ...market }));
+    const result = evaluateE2ECoverageBudget(noisy, current);
+    expect(result.ok).toBe(false);
+    expect(result.rows.find((row) => row.metric === "lines")?.dropped).toBe(true);
+    expect(result.nextBaseline.history).toEqual(noisy.history);
+  });
+
+  it("caps the band at MAX_NOISE_BAND_PP and keeps only HISTORY_LIMIT samples", () => {
+    expect(noiseBandFor([50, 60])).toBe(MAX_NOISE_BAND_PP);
+    expect(noiseBandFor([56.86])).toBe(0);
+    expect(noiseBandFor(undefined)).toBe(0);
+    const capped: E2EBudgetBaseline = {
+      ...baseline,
+      metrics: { lines: 56.86, ...market },
+      history: { lines: [52, 54, 55.5, 56.2, 56.86] },
+    };
+    const current = parseE2ESummary(summaryJson({ lines: 55.7, ...market }));
+    const result = evaluateE2ECoverageBudget(capped, current);
+    const lines = result.rows.find((row) => row.metric === "lines");
+    expect(lines?.noiseBand).toBe(MAX_NOISE_BAND_PP);
+    expect(result.ok).toBe(true);
+    expect(result.nextBaseline.history?.lines).toHaveLength(HISTORY_LIMIT);
+  });
+
+  it("rejects a malformed history instead of ignoring it", () => {
+    expect(() =>
+      parseE2EBudgetBaseline(
+        JSON.stringify({
+          metrics: { lines: 30, statements: 30, functions: 25, branches: 20 },
+          history: { lines: [101] },
+        }),
+      ),
+    ).toThrow(/history\.lines/);
   });
 });
