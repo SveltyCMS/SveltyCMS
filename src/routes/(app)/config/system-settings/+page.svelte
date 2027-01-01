@@ -62,7 +62,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		unsaved_changes_title
 	} from '@src/paraglide/messages';
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { page } from '$app/state';
 	import GenericSettingsGroup from './generic-settings-group.svelte';
 
@@ -109,7 +109,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		if (groupId === activeGroupId) return;
 		const url = new URL(page.url.href);
 		url.searchParams.set('group', groupId);
-		goto(`${url.pathname}?${url.searchParams.toString()}`, { reset: false });
+		navigateSafely(`${url.pathname}?${url.searchParams.toString()}`, { reset: false });
 	}
 
 	// Repair Action State
@@ -250,7 +250,7 @@ Catalog-driven settings grouped by domain. Mirrors the `(app)` page contract:
 		if (!selectedGroupId && availableGroups.length > 0) {
 			const url = new URL(window.location.href);
 			url.searchParams.set('group', availableGroups[0].id);
-			goto(url.toString(), { replace: true });
+			navigateSafely(url.toString(), { replace: true });
 		}
 	});
 

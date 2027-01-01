@@ -68,6 +68,40 @@ function cancelPreload(entryId: string): void {
   }
 }
 
+// --- Safe navigation ---
+
+/**
+ * SvelteKit rejects a client-side navigation that a newer one superseded with
+ * `new Error("navigation aborted")`. A fire-and-forget `goto()` that loses the
+ * race (double click, debounced URL sync, a re-dispatched change event) would
+ * otherwise surface as an unhandled rejection / pageerror.
+ */
+export function isNavigationAbortError(error: unknown): boolean {
+  return error instanceof Error && error.message === "navigation aborted";
+}
+
+/**
+ * `goto()` for handlers that cannot await it (event handlers, timers, debounced
+ * URL syncs). A superseded navigation is ignored; any other failure is logged
+ * instead of surfacing as an unhandled rejection.
+ */
+export async function navigateSafely(
+  href: string | URL,
+  options?: Parameters<typeof goto>[1],
+): Promise<void> {
+  try {
+    if (options === undefined) {
+      await goto(href);
+    } else {
+      await goto(href, options);
+    }
+  } catch (error) {
+    if (!isNavigationAbortError(error)) {
+      logger.error(`[navigation] Failed to navigate to ${String(href)}`, error);
+    }
+  }
+}
+
 /**
  * Reflects the current UI mode and entry in the URL without a full navigation.
  */
@@ -135,6 +169,12 @@ class NavigationManager {
 
     try {
       await task(controller.signal);
+    } catch (error) {
+      // A navigation superseded by the next click rejects its goto with
+      // "navigation aborted": the newer navigation wins, this is not a failure.
+      if (!isNavigationAbortError(error)) {
+        logger.error(`[navigation] ${action} failed`, error);
+      }
     } finally {
       // Only the newest navigation owns the loading state: a superseded call must
       // not hide the spinner the newer one just started.

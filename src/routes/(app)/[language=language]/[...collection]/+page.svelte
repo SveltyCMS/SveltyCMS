@@ -59,6 +59,7 @@ This page dynamically switches between List views and Field editors based on the
 		() => import('@src/components/collection-display/review-diff-panel.svelte')
 	);
 	import { beforeNavigate, refreshAll, goto } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { page } from '$app/state';
 
 	interface PageData {
@@ -226,7 +227,7 @@ This page dynamically switches between List views and Field editors based on the
 						// Use shallow goto at the end of the microtask to avoid recursive updates
 						Promise.resolve().then(() => {
 							if (page.url.pathname === currentPath) {
-								goto(newPath, { shallow: true, replace: true, state: {} });
+								navigateSafely(newPath, { shallow: true, replace: true, state: {} });
 							}
 						});
 					});

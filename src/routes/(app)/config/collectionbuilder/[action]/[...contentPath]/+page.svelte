@@ -57,6 +57,7 @@
 	// oxlint-disable-next-line eslint/no-restricted-imports
 	import { deserialize } from '$app/forms';
 	import { goto } from '$app/navigation';
+	import { navigateSafely } from '@utils/navigation';
 	import { page } from '$app/state';
 	import type { MigrationPlan } from '@src/services/core/migration-engine';
 	import CollectionForm from './tabs/collection-form.svelte';
@@ -271,7 +272,7 @@
 		registerHotkey(
 			'escape',
 			// slop:suppress — keyboard Escape shortcut (no anchor target to preload)
-			() => goto('/config/collectionbuilder'),
+			() => navigateSafely('/config/collectionbuilder'),
 			{ description: 'Cancel & Exit', enableInInputs: false }
 		);
 	});
@@ -458,7 +459,7 @@
 					}
 					if (res.ok && result?.type === 'success') {
 						toast.success('Collection Deleted');
-						goto('/config/collectionbuilder');
+						navigateSafely('/config/collectionbuilder');
 					} else {
 						const msg =
 							(result?.type === 'failure' || result?.type === 'success'
