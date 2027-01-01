@@ -315,7 +315,7 @@ bun run coverage:e2e:merge  # union with unit/DOM reports → coverage-merged.js
 
 `scripts/test/e2e-coverage.ts` maps built chunks back to `src/` through `build/client` sourcemaps. Malformed raw files, missing sourcemaps, and an empty raw directory (without `--allow-empty`) fail loudly. There is no invented minimum floor yet — pass `--min-lines=<n>` once a baseline exists.
 
-CI: the `build` job sets `BUILD_SOURCEMAP=true`, so sourcemaps ride the `build-output` artifact. `e2e-prep`, the `e2e` matrix (Chromium rows; `firefox-smoke` is `false`), and `e2e-demo-mt` set `E2E_COVERAGE=true` and upload `coverage-e2e/raw/` as `e2e-coverage-prep` / `e2e-coverage-<shardId>` / `e2e-coverage-demo-mt` (`if: always()`, ignored when absent). The `e2e-coverage` job downloads all raw artifacts (`merge-multiple: true`), runs `bun run scripts/test/e2e-coverage.ts --merge`, uploads the `e2e-coverage-report` artifact (final/merged JSON + summaries), and fails the full-tier gate if conversion fails.
+CI: the `build` job sets `BUILD_SOURCEMAP=true`, so sourcemaps ride the `build-output` artifact. `e2e-prep`, the `e2e` matrix (Chromium rows; `firefox-smoke` is `false`), and `e2e-demo-mt` set `E2E_COVERAGE=true` and upload `coverage-e2e/raw/` as `e2e-coverage-prep` / `e2e-coverage-<shardId>` / `e2e-coverage-demo-mt` (`if: always()`, ignored when absent). The `e2e-coverage` job downloads all raw artifacts (`merge-multiple: true`), runs `bun run scripts/test/e2e-coverage.ts --merge`, uploads the `e2e-cov-report` artifact (final/merged JSON + summaries), and fails the full-tier gate if conversion fails.
 
 ## Next Steps
 
