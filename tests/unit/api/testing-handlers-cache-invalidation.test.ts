@@ -19,14 +19,25 @@ const redirectCacheMocks = vi.hoisted(() => ({
   invalidateRedirectCache: vi.fn(),
 }));
 
+const seedSettingsMocks = vi.hoisted(() => ({
+  seedSettings: vi.fn(async () => {}),
+}));
+
+const settingsServiceMocks = vi.hoisted(() => ({
+  setPublicSetting: vi.fn(async () => {}),
+  clearSettingsCache: vi.fn(),
+}));
+
+const setupCheckMocks = vi.hoisted(() => ({
+  invalidateSetupCache: vi.fn(),
+}));
+
 vi.mock("@src/databases/auth/turbo-auth-cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@src/databases/auth/turbo-auth-cache")>()),
   ...authCacheMocks,
 }));
 vi.mock("@src/services/cache/redirect-cache.server", () => redirectCacheMocks);
-vi.mock("@src/utils/server/setup-check", () => ({
-  invalidateSetupCache: vi.fn(),
-}));
+vi.mock("@src/utils/server/setup-check", () => setupCheckMocks);
 vi.mock("@src/databases/cache/cache-service", () => ({
   cacheService: { invalidateAll: vi.fn(async () => {}) },
 }));
@@ -39,9 +50,7 @@ vi.mock("@src/services/sdk/namespaces/collections/schema-store", () => ({
 vi.mock("@src/services/security/response-service", () => ({
   securityResponseService: { reset: vi.fn() },
 }));
-vi.mock("@src/services/core/settings-service", () => ({
-  clearSettingsCache: vi.fn(),
-}));
+vi.mock("@src/services/core/settings-service", () => settingsServiceMocks);
 vi.mock("@src/services/openapi/openapi-generator", () => ({
   invalidateSpecCache: vi.fn(),
 }));
@@ -64,7 +73,7 @@ vi.mock("@src/content/index.server", () => ({
 }));
 vi.mock("@src/services/setup/seed", () => ({
   seedRoles: vi.fn(async () => {}),
-  seedSettings: vi.fn(async () => {}),
+  seedSettings: seedSettingsMocks.seedSettings,
 }));
 vi.mock("@src/services/setup/setup.server", () => ({
   seedRolesAndPermissions: vi.fn(async () => ({ success: true })),
@@ -165,5 +174,67 @@ describe("Testing handlers cache invalidation", () => {
     await pending;
     expect(themeManagerMocks.refresh).toHaveBeenCalledTimes(1);
     themeManagerMocks.initialized = false;
+  });
+
+  it("enables SEASONS in the testing seed database", async () => {
+    const { handleTestingSeedRoutes } =
+      await import("@src/routes/api/[...path]/handlers/testing/testing-seed");
+
+    const res = await handleTestingSeedRoutes({
+      action: "seed",
+      tenantId: "t-1" as never,
+      params: { email: "seasons@example.com", password: "TestPassword123!" },
+      initializedAdapter: {
+        system: { themes: { ensure: vi.fn(async () => ({ success: true })) } },
+        crud: { insert: vi.fn(async () => ({ success: true })) },
+      } as never,
+      event: {} as never,
+      cms: {
+        auth: {
+          createUser: vi.fn(async () => ({ success: true, data: { _id: "u-1" } })),
+        },
+      } as never,
+    });
+
+    expect(res?.status).toBe(200);
+    expect(settingsServiceMocks.setPublicSetting).toHaveBeenCalledWith("SEASONS", true, "t-1");
+  });
+
+  it("awaits the SEASONS override before finishing the seed", async () => {
+    const { handleTestingSeedRoutes } =
+      await import("@src/routes/api/[...path]/handlers/testing/testing-seed");
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    settingsServiceMocks.setPublicSetting.mockImplementationOnce(async () => {
+      await gate;
+    });
+    setupCheckMocks.invalidateSetupCache.mockClear();
+
+    const pending = handleTestingSeedRoutes({
+      action: "seed",
+      tenantId: "t-1" as never,
+      params: { email: "seasons-order@example.com", password: "TestPassword123!" },
+      initializedAdapter: {
+        system: { themes: { ensure: vi.fn(async () => ({ success: true })) } },
+        crud: { insert: vi.fn(async () => ({ success: true })) },
+      } as never,
+      event: {} as never,
+      cms: {
+        auth: {
+          createUser: vi.fn(async () => ({ success: true, data: { _id: "u-1" } })),
+        },
+      } as never,
+    });
+
+    await vi.waitFor(() => expect(settingsServiceMocks.setPublicSetting).toHaveBeenCalled());
+    // The setup cache must not be invalidated while the SEASONS write is still pending.
+    expect(setupCheckMocks.invalidateSetupCache).not.toHaveBeenCalled();
+
+    release();
+    await pending;
+    expect(setupCheckMocks.invalidateSetupCache).toHaveBeenCalled();
   });
 });

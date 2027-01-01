@@ -93,6 +93,11 @@ test.describe("Unified Data Hub — always-on", () => {
     await enablePlugin(page, "unified-data-hub", true).catch(() => undefined);
     await page.goto("/config/extensions");
     await page.getByTestId("extensions-tab-plugins").click();
+    // The plugins view is a lazily imported chunk: count() before it mounts is 0 and
+    // used to skip the test (and drop its coverage) at random. Wait for the view
+    // (grid or empty state) before judging whether the hub is registered.
+    const mounted = page.getByTestId("plugins-grid").or(page.getByTestId("plugins-empty"));
+    await expect(mounted.first()).toBeVisible({ timeout: 15_000 });
     const card = page
       .getByTestId("plugin-card-unified-data-hub")
       .or(page.locator("[data-plugin-id='unified-data-hub']"));

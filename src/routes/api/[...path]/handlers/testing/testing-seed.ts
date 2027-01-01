@@ -145,6 +145,10 @@ export async function handleTestingSeedRoutes(ctx: TestingContext): Promise<Resp
     try {
       const { seedSettings } = await import("@src/services/setup/seed");
       await seedSettings(initializedAdapter, tenantId);
+      // The shipped seed keeps SEASONS off (opt-in login decorations), but the
+      // E2E suite exercises the seasonal overlay — turn it on for the test DB only.
+      const { setPublicSetting } = await import("@src/services/core/settings-service");
+      await setPublicSetting("SEASONS", true, tenantId ?? undefined);
     } catch (err: any) {
       logger.warn(`[TestingHandler] Non-fatal settings seeding error: ${err.message}`);
     }
