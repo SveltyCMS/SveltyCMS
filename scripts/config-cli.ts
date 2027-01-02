@@ -17,6 +17,7 @@
 
 import { configService, type ConfigSyncStatus } from "@src/services/core/config-service";
 import { getDbInitPromise } from "@src/databases/db";
+import { getCLIErrorExitCode } from "./lib/cli-exit-codes";
 import { logger } from "@utils/logger";
 
 export interface ConfigCLIArgs {
@@ -398,6 +399,6 @@ if (isDirectCLI) {
     })
     .catch((err) => {
       console.error("Fatal:", err);
-      process.exit(1);
+      process.exit(getCLIErrorExitCode({ error: err }));
     });
 }
