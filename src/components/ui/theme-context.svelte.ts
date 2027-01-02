@@ -10,6 +10,8 @@ export interface ThemeFeatures {
   brandedLogin: boolean;
   highContrastMode: boolean;
   reducedMotion: boolean;
+  /** Caps the admin content column at 1080px on desktop viewports */
+  constrainWidth: boolean;
   /** Controls which sidebar displays the collections tree and media galleries */
   layoutRegions?: {
     collections: "left" | "right" | "both" | "floating";
@@ -47,6 +49,7 @@ export const DEFAULT_THEME_FEATURES: ThemeFeatures = {
   brandedLogin: false,
   highContrastMode: false,
   reducedMotion: false,
+  constrainWidth: false,
   layoutRegions: {
     collections: "left",
     mediaGalleries: "left",

@@ -2355,6 +2355,8 @@
   "theme_preview_rest": "— Vorschau aller nativen Komponenten und Tokens in Echtzeit.",
   "theme_reduced_motion": "Reduzierte Bewegung",
   "theme_reduced_motion_desc": "Alle Animationen und Übergänge global deaktivieren",
+  "theme_constrain_width": "Inhaltsbreite begrenzen",
+  "theme_constrain_width_desc": "Begrenzt die Admin-Inhaltsspalte auf Desktop-Ansichten auf 1080px",
   "theme_reset_defaults": "Auf Standardeinstellungen zurücksetzen",
   "theme_reset_intro": "Auf Werkseinstellungen zurücksetzen.",
   "theme_save_preferences": "Meine Einstellungen speichern",

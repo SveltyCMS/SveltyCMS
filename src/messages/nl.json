@@ -2342,6 +2342,8 @@
   "theme_preview_rest": "— bekijk alle native componenten en tokens live.",
   "theme_reduced_motion": "Beperkte beweging",
   "theme_reduced_motion_desc": "Schakel alle animaties en overgangen wereldwijd uit",
+  "theme_constrain_width": "Inhoudsbreedte beperken",
+  "theme_constrain_width_desc": "Beperkt de inhoudskolom van beheer tot 1080px op desktopweergaven",
   "theme_reset_defaults": "Terugzetten naar standaardwaarden",
   "theme_reset_intro": "Terugzetten naar fabrieksstandaarden.",
   "theme_save_preferences": "Mijn voorkeuren opslaan",

@@ -108,6 +108,8 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 		theme_presets_intro,
 		theme_reduced_motion,
 		theme_reduced_motion_desc,
+		theme_constrain_width,
+		theme_constrain_width_desc,
 		theme_reset_defaults,
 		theme_reset_intro,
 		theme_save_preferences,
@@ -549,6 +551,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 	let brandedLogin = $state(untrack(() => loadedTheme?.features?.brandedLogin ?? false));
 	let highContrastMode = $state(untrack(() => loadedTheme?.features?.highContrastMode ?? false));
 	let reducedMotion = $state(untrack(() => loadedTheme?.features?.reducedMotion ?? false));
+	let constrainWidth = $state(untrack(() => loadedTheme?.features?.constrainWidth ?? false));
 	let collectionsLayout = $state<'left' | 'right' | 'both'>(
 		untrack(() => (loadedTheme?.features?.layoutRegions?.collections as any) || 'left')
 	);
@@ -588,6 +591,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 		brandedLogin: boolean;
 		highContrastMode: boolean;
 		reducedMotion: boolean;
+		constrainWidth: boolean;
 		collectionsLayout: 'left' | 'right' | 'both';
 		customCss: string;
 		lockDensity: boolean;
@@ -605,6 +609,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 		'brandedLogin',
 		'highContrastMode',
 		'reducedMotion',
+		'constrainWidth',
 		'collectionsLayout',
 		'customCss',
 		'lockDensity',
@@ -623,6 +628,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 			brandedLogin,
 			highContrastMode,
 			reducedMotion,
+			constrainWidth,
 			collectionsLayout,
 			customCss,
 			lockDensity,
@@ -653,6 +659,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 			brandedLogin: next.brandedLogin,
 			highContrastMode: next.highContrastMode,
 			reducedMotion: next.reducedMotion,
+			constrainWidth: next.constrainWidth,
 			layoutRegions: { collections: next.collectionsLayout, mediaGalleries: 'left' }
 		};
 		liveTheme.customCss = next.customCss || undefined;
@@ -666,6 +673,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 		brandedLogin = target.brandedLogin;
 		highContrastMode = target.highContrastMode;
 		reducedMotion = target.reducedMotion;
+		constrainWidth = target.constrainWidth;
 		collectionsLayout = target.collectionsLayout;
 		customCss = target.customCss;
 		lockDensity = target.lockDensity;
@@ -719,6 +727,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 				brandedLogin = a.features.brandedLogin;
 				highContrastMode = a.features.highContrastMode;
 				reducedMotion = a.features.reducedMotion;
+				constrainWidth = a.features.constrainWidth ?? false;
 				if (a.features.layoutRegions?.collections) {
 					collectionsLayout = a.features.layoutRegions.collections as any;
 				}
@@ -753,6 +762,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 						brandedLogin,
 						highContrastMode,
 						reducedMotion,
+						constrainWidth,
 						layoutRegions: { collections: collectionsLayout, mediaGalleries: 'left' }
 					},
 					customCss: customCss || undefined
@@ -814,6 +824,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 					brandedLogin,
 					highContrastMode,
 					reducedMotion,
+					constrainWidth,
 					layoutRegions: { collections: collectionsLayout, mediaGalleries: 'left' }
 				},
 				customCss: customCss || undefined,
@@ -849,6 +860,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 				brandedLogin =
 				highContrastMode =
 				reducedMotion =
+				constrainWidth =
 					false;
 			collectionsLayout = 'left';
 			customCss = '';
@@ -886,6 +898,7 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 				brandedLogin = imported.features.brandedLogin;
 				highContrastMode = imported.features.highContrastMode;
 				reducedMotion = imported.features.reducedMotion;
+				constrainWidth = imported.features.constrainWidth ?? false;
 			}
 			if (imported.customCss) customCss = imported.customCss;
 			importPresetJson = '';
@@ -921,7 +934,8 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 							collapsibleSidebar,
 							brandedLogin,
 							highContrastMode,
-							reducedMotion
+							reducedMotion,
+							constrainWidth
 						},
 						customCss: customCss || undefined
 					},
@@ -1692,6 +1706,17 @@ Deep links: /config/design-system?tab=themes|customizer|preview|overrides
 												</div>
 											</div>
 											<Toggle bind:value={reducedMotion} />
+										</AdminCard>
+										<AdminCard
+											class="p-4 border border-(--admin-border-default) flex items-center justify-between"
+										>
+											<div>
+												<div class="font-bold text-sm">{theme_constrain_width()}</div>
+												<div class="text-xs text-(--admin-text-muted)">
+													{theme_constrain_width_desc()}
+												</div>
+											</div>
+											<Toggle bind:value={constrainWidth} />
 										</AdminCard>
 
 										<!-- Layout Region: Collections Position -->

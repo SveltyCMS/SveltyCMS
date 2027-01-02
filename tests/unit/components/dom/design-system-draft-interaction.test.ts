@@ -62,6 +62,7 @@ const FEATURES = {
   brandedLogin: false,
   highContrastMode: false,
   reducedMotion: false,
+  constrainWidth: false,
   layoutRegions: { collections: "left" as const, mediaGalleries: "left" as const },
 };
 

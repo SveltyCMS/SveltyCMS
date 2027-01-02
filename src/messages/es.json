@@ -2342,6 +2342,8 @@
   "theme_preview_rest": "— vista previa en vivo de todos los componentes y tokens nativos.",
   "theme_reduced_motion": "Movimiento reducido",
   "theme_reduced_motion_desc": "Desactiva todas las animaciones y transiciones de forma global",
+  "theme_constrain_width": "Limitar el ancho del contenido",
+  "theme_constrain_width_desc": "Limita la columna de contenido de administracion a 1080px en escritorio",
   "theme_reset_defaults": "Restablecer valores por defecto",
   "theme_reset_intro": "Restablecer los valores por defecto de fábrica.",
   "theme_save_preferences": "Guardar mis preferencias",

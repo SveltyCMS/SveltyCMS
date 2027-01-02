@@ -2385,6 +2385,8 @@
   "theme_preview_rest": "— preview all native components and tokens live.",
   "theme_reduced_motion": "Reduced Motion",
   "theme_reduced_motion_desc": "Disable all animations and transitions globally",
+  "theme_constrain_width": "Constrain content width",
+  "theme_constrain_width_desc": "Cap the admin content column at 1080px on desktop viewports",
   "theme_reset_defaults": "Reset to Defaults",
   "theme_reset_intro": "Reset to factory defaults.",
   "theme_save_preferences": "Save My Preferences",

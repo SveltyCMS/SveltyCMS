@@ -2342,6 +2342,8 @@
   "theme_preview_rest": "— عاين جميع المكونات والرموز الأصلية مباشرة.",
   "theme_reduced_motion": "حركة مقلّلة",
   "theme_reduced_motion_desc": "تعطيل جميع الحركات والانتقالات عالميًا",
+  "theme_constrain_width": "تقييد عرض المحتوى",
+  "theme_constrain_width_desc": "يحد من عمود محتوى لوحة الإدارة عند 1080 بكسل على شاشات سطح المكتب",
   "theme_reset_defaults": "إعادة التعيين إلى الافتراضي",
   "theme_reset_intro": "إعادة التعيين إلى افتراضيات المصنع.",
   "theme_save_preferences": "حفظ تفضيلاتي",

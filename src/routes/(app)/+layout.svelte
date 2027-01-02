@@ -178,6 +178,7 @@ This layout provides the administrative shell, including sidebars and header con
 						?.reducedMotion ??
 					dbAdminConfig?.features?.reducedMotion ??
 					false,
+				constrainWidth: dbAdminConfig?.features?.constrainWidth ?? false,
 				layoutRegions: dbAdminConfig?.features?.layoutRegions ?? {
 					collections: 'left',
 					mediaGalleries: 'left'
@@ -277,6 +278,7 @@ This layout provides the administrative shell, including sidebars and header con
 			root.style.setProperty('--admin-border-width', '1px');
 		}
 		root.setAttribute('data-reduced-motion', theme.features.reducedMotion ? 'true' : 'false');
+		root.setAttribute('data-constrain-width', theme.features.constrainWidth ? 'true' : 'false');
 		// High-contrast preference (SV-084): utilities.css maps the --admin-* tokens under
 		// [data-contrast="high"]. Only set when enabled, so the default look is untouched.
 		if (theme.features.highContrastMode) {
@@ -841,6 +843,7 @@ This layout provides the administrative shell, including sidebars and header con
 		data-admin-theme={theme.themeName}
 		data-density={theme.density}
 		data-reduced-motion={theme.features.reducedMotion ? 'true' : 'false'}
+		data-constrain-width={theme.features.constrainWidth ? 'true' : 'false'}
 		style="
 			--admin-spacing-scale: {theme.spacingScale};
 			--admin-density: {theme.densityScale};
@@ -916,7 +919,7 @@ This layout provides the administrative shell, including sidebars and header con
 							{#key page.url.pathname}
 								<div
 									in:adminPage={{ duration: viewTransitionsEnabled ? 0 : 240, rise: 8 }}
-									class="relative flex w-full min-w-0 flex-1 flex-col min-h-0"
+									class="relative flex w-full min-w-0 flex-1 flex-col min-h-0 admin-content-column"
 								>
 									{@render children?.()}
 								</div>
