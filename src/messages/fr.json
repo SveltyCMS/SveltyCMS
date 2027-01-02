@@ -2342,6 +2342,8 @@
   "theme_preview_rest": "— prévisualisez tous les composants et jetons natifs en direct.",
   "theme_reduced_motion": "Mouvement réduit",
   "theme_reduced_motion_desc": "Désactiver toutes les animations et transitions globalement",
+  "theme_constrain_width": "Limiter la largeur du contenu",
+  "theme_constrain_width_desc": "Limite la colonne de contenu d'administration a 1080px sur les ecrans de bureau",
   "theme_reset_defaults": "Réinitialiser aux valeurs par défaut",
   "theme_reset_intro": "Réinitialiser aux valeurs d'usine.",
   "theme_save_preferences": "Enregistrer mes préférences",

@@ -2342,6 +2342,8 @@
   "theme_preview_rest": "— podgląd wszystkich natywnych komponentów i tokenów na żywo.",
   "theme_reduced_motion": "Ograniczenie ruchu",
   "theme_reduced_motion_desc": "Wyłącz globalnie wszystkie animacje i przejścia",
+  "theme_constrain_width": "Ogranicz szerokosc tresci",
+  "theme_constrain_width_desc": "Ogranicza kolumne tresci panelu administracyjnego do 1080px na ekranach desktopowych",
   "theme_reset_defaults": "Resetuj do domyślnych",
   "theme_reset_intro": "Resetuj do ustawień fabrycznych.",
   "theme_save_preferences": "Zapisz moje preferencje",

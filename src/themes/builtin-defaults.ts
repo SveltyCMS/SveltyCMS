@@ -91,6 +91,7 @@ function inlineFallbackFor(presetId: BuiltinThemePresetId): Partial<StoredAdminT
       brandedLogin: true,
       highContrastMode: false,
       reducedMotion: false,
+      constrainWidth: false,
       layoutRegions: { collections: "left", mediaGalleries: "left" },
     },
     layoutState: {

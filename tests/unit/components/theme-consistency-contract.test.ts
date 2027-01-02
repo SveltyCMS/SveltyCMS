@@ -78,6 +78,7 @@ const VALID_FEATURE_KEYS = new Set([
   "brandedLogin",
   "highContrastMode",
   "reducedMotion",
+  "constrainWidth",
   "layoutRegions",
 ]);
 

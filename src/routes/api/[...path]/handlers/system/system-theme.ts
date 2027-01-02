@@ -43,6 +43,7 @@ const SaveAdminThemeSchema = object({
       brandedLogin: optional(boolean()),
       highContrastMode: optional(boolean()),
       reducedMotion: optional(boolean()),
+      constrainWidth: optional(boolean()),
       layoutRegions: optional(record(string(), string())),
     }),
   ),

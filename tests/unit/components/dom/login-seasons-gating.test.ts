@@ -41,13 +41,13 @@ function stubFetch() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  window.history.replaceState({}, "", "/");
+  page.url = new URL("http://localhost/");
 });
 
 describe("Login page — seasonal overlay gating", () => {
   beforeEach(() => {
     Object.assign(page.data, baseData);
-    window.history.replaceState({}, "", "/login?season=newyear");
+    page.url = new URL("http://localhost/login?season=newyear");
     stubFetch();
   });
 

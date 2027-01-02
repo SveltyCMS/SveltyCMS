@@ -189,6 +189,16 @@ when a supporting page changes.
 > **Review 2026-12-27 (system collections protected from deletion and rename)** — the Collection Builder's delete and rename paths now refuse to operate on system collections. In `(app)/config/collectionbuilder/+page.server.ts`, `deleteCollections` checks each node against `isSystemCollection()` before any upsert; in `(app)/config/collectionbuilder/[action]/[...contentPath]/+page.server.ts`, both the rename action (`originalName`) and the delete action (`rawName`) call `isSystemCollection()` and return 400 if true. The canonical registry lives at `src/utils/system-collections.ts` (13 names: users, sessions, tokens, apikeys, …). No new server route was added; every existing path still enforces the same permission gate — only system collections are now rejected before they reach storage.
 > **Related:** content-sync-service already blocked writes to these tables at DB level via drizzle-sql-helpers; this guard moves that protection into user-space so an admin cannot accidentally wipe auth records through the builder GUI without going behind it.
 
+> **Review 2027-01-02 (admin content-width constraint feature flag)** — a new
+> `constrainWidth` boolean was added to `ThemeFeatures` (default `false`) so the
+> admin layout can cap its content column at 1080px on desktop viewports
+> (`src/routes/(app)/+layout.svelte` + `src/utilities.css`, driven by
+> `data-constrain-width`). Purely presentational: the flag carries no identity,
+> permission or write semantics; the design-system toggle and the `system-theme`
+> write schema accept it as a plain boolean, and the layout only reads it after
+> the existing authenticated load. No auth guard, endpoint permission or write
+> path changed.
+
 ## STRIDE
 
 | Threat                                                                                             | Surface                                                                                                                                                                                                                                                                                      | Existing control (file reference)                                                                                                                                                                                                                                                                                                                                                                                  | Residual risk                                                                                                                                                                        |

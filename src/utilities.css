@@ -509,6 +509,16 @@ html.dark[data-contrast="high"] .admin-theme-container {
   --admin-sticky-bar-height: 64px;
 }
 
+/* Admin content width cap (theme feature `constrainWidth`, set on :root as
+   data-constrain-width). Desktop only — mobile/tablet keep the full-width
+   stacking behaviour. The column centres itself when a cap is active. */
+@media (min-width: 768px) {
+  [data-constrain-width="true"] .admin-content-column {
+    max-width: 1080px;
+    margin-inline: auto;
+  }
+}
+
 /* ========================================================================
    📐 GLOBAL CORNER ANGLE & CUSTOM COLOR SYSTEM
    ======================================================================== */

@@ -170,6 +170,7 @@ function buildDefaults(name: string): StoredAdminTheme {
       brandedLogin: false,
       highContrastMode: false,
       reducedMotion: false,
+      constrainWidth: false,
       layoutRegions: {
         collections: "left",
         mediaGalleries: "left",

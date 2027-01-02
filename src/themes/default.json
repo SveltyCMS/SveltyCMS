@@ -9,6 +9,7 @@
     "brandedLogin": true,
     "highContrastMode": false,
     "reducedMotion": false,
+    "constrainWidth": false,
     "layoutRegions": {
       "collections": "left",
       "mediaGalleries": "left"
